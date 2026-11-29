@@ -6,8 +6,9 @@ import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
   type CreateRoleRequest,
-  type UpdateRoleRequest,
+  type PatchRoleRequest,
   type RoleIdRequest,
+  type UpdateRoleRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
 import { roleProfileMapper } from '@identity/role/mappers/role-profile.mapper';
@@ -52,6 +53,13 @@ export class RoleController {
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.UPDATE_ROLE)
   async update(params: UpdateRoleRequest) {
     const role = await this.roleService.update(params.id, params);
+
+    return { role: roleProfileMapper(role) };
+  }
+
+  @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.PATCH_ROLE)
+  async patch(params: PatchRoleRequest) {
+    const role = await this.roleService.patch(params);
 
     return { role: roleProfileMapper(role) };
   }

@@ -9,6 +9,7 @@ import {
   roleProfileMapper,
 } from '@identity/role/mappers/role-profile.mapper';
 import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
+import { isAccessProtected } from '@identity/user/user-access';
 
 export function userProfileMapper(user: UserWithRoles): UserProfile {
   return {
@@ -38,7 +39,7 @@ export function internalUserProfileMapper(
       ...roleDisplayNamesMapper(user.role),
     },
     status: user.status,
-    accessProtected: user.userId === actorUserId || user.initialAdministrator,
+    accessProtected: isAccessProtected(user, actorUserId),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
   };

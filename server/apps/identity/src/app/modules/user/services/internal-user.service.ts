@@ -3,7 +3,6 @@ import { randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
-  ForbiddenException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -28,6 +27,7 @@ import {
   type InternalUserRecord,
 } from '@identity/user/repositories/internal-user.repository';
 import { UserRepository } from '@identity/user/repositories/user.repository';
+import { requireAccessChange } from '@identity/user/user-access';
 
 @Injectable()
 export class InternalUserService {
@@ -181,7 +181,7 @@ export class InternalUserService {
     return this.withCurrentRole(
       input.userId,
       async (current) => {
-        this.requireAccessChange(current, input.actorUserId);
+        requireAccessChange(current, input.actorUserId ?? '');
         const role = await this.roles.getById(roleId);
         this.requireDashboardRole(role.permissions);
 
@@ -211,7 +211,7 @@ export class InternalUserService {
 
   async setStatus(input: SetInternalUserStatusRequest) {
     return this.withCurrentRole(input.userId, async (current) => {
-      this.requireAccessChange(current, input.actorUserId);
+      requireAccessChange(current, input.actorUserId ?? '');
 
       if ((current.status === 'locked') === input.locked) {
         return internalUserProfileMapper(current, input.actorUserId);
@@ -296,16 +296,6 @@ export class InternalUserService {
       throw new BadRequestException(
         'The role must grant access to a dashboard page',
       );
-    }
-  }
-
-  private requireAccessChange(user: InternalUserRecord, actorUserId: string) {
-    if (
-      !actorUserId ||
-      user.userId === actorUserId ||
-      user.initialAdministrator
-    ) {
-      throw new ForbiddenException('Cannot change this account access');
     }
   }
 }

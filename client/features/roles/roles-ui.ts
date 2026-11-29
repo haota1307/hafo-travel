@@ -64,6 +64,8 @@ export function getRoleErrorKey(error: unknown, deleting = false) {
         return "errors.systemProtected";
       case "ROLE_NAME_RESERVED":
         return "errors.reservedName";
+      case "ROLE_PERMISSIONS_CHANGED":
+        return "errors.permissionsChanged";
     }
 
     switch (error.status) {

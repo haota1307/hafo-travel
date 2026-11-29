@@ -223,6 +223,7 @@
       "permissions": "Bỏ chọn các quyền không còn trong danh mục rồi thử lại.",
       "systemProtected": "Vai trò hệ thống chỉ cho phép xem.",
       "reservedName": "Mã này dành cho vai trò hệ thống.",
+      "permissionsChanged": "Quyền của vai trò vừa thay đổi. Vui lòng thử lại.",
       "duplicate": "Mã vai trò này đã được sử dụng.",
       "assigned": "Vai trò đang được gán cho tài khoản. Hãy chuyển các tài khoản sang vai trò khác trước khi xóa.",
       "invalid": "Dữ liệu vai trò chưa hợp lệ. Kiểm tra lại thông tin rồi thử lại.",

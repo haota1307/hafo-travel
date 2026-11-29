@@ -64,7 +64,7 @@ Tại trang **Tài khoản**, dùng menu `…` ở cuối dòng để xem chi ti
 
 Tại trang **Vai trò**, người được cấp quyền có thể tạo, sửa và xóa vai trò nghiệp vụ. Nhập tên tiếng Việt và tiếng Anh để ứng dụng hiển thị theo ngôn ngữ đang chọn. Số tài khoản tính mọi hồ sơ được gán, gồm tài khoản đang chờ kích hoạt và bị khóa. Liên kết trong chi tiết mở trang Tài khoản nội bộ đã lọc theo vai trò khi có quyền tra cứu. [Quyền và contract vai trò](../server/instructions/rbac.md#http-api).
 
-Tại trang **Phân quyền**, quyền được lưu khi bật hoặc tắt ô tương ứng. Ô ở đầu cột áp dụng cho tất cả chức năng hỗ trợ thao tác đó. Quyền **Sửa** ở hàng Tài khoản bao gồm đổi vai trò. Hai vai trò hệ thống `administrator` và `client` chỉ xem. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`.
+Tại trang **Phân quyền**, thay đổi được gửi qua `PATCH /api/role/:id` khi bật hoặc tắt ô. Ô ở đầu cột áp dụng cho tất cả chức năng hỗ trợ thao tác đó. Quyền **Sửa** ở hàng Tài khoản bao gồm đổi vai trò. Hai vai trò hệ thống `administrator` và `client` chỉ xem. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`.
 
 Đặt `API_URL` cho Next server. Đặt `NEXT_PUBLIC_SITE_URL` theo origin của frontend, ví dụ `http://localhost:3000` khi chạy local. Next.js dùng giá trị này cho metadata và kiểm tra origin của yêu cầu ghi. Khi triển khai, đặt origin HTTPS chính thức cho cả lúc build và lúc chạy. Cookie production dùng HttpOnly, Secure và SameSite=Lax. Xem [cách cấp tài khoản và quyền](../server/instructions/rbac.md).
 

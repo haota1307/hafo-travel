@@ -1,7 +1,7 @@
-import { createKeyv } from '@keyv/redis';
-import { CacheModule } from '@nestjs/cache-manager';
+import { Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { Redis, type RedisOptions } from 'ioredis';
 
 import { envNumber } from '@common/utils/env-number.util';
 
@@ -25,20 +25,35 @@ export class RedisConfiguration {
   }
 }
 
-export const RedisProvider = CacheModule.registerAsync({
-  isGlobal: true,
-  imports: [ConfigModule],
-  inject: [ConfigService],
-  useFactory: async (configService: ConfigService) => {
-    const host = configService.get<string>('REDIS_CONFIG.HOST');
-    const port = configService.get<number>('REDIS_CONFIG.PORT');
-    const ttl = configService.get<number>('REDIS_CONFIG.TTL');
+@Injectable()
+export class RedisProvider implements OnModuleDestroy {
+  private readonly clients = new Set<Redis>();
 
-    return {
-      stores: [
-        createKeyv({ url: `redis://${host}:${port}` }, { throwOnErrors: true }),
-      ],
-      ttl,
-    };
-  },
-});
+  constructor(private readonly config: ConfigService) {}
+
+  createClient(options: Omit<RedisOptions, 'host' | 'port'> = {}) {
+    const client = new Redis({
+      ...options,
+      host: this.config.getOrThrow<string>('REDIS_CONFIG.HOST'),
+      port: this.config.getOrThrow<number>('REDIS_CONFIG.PORT'),
+    });
+    this.clients.add(client);
+
+    return client;
+  }
+
+  onModuleDestroy() {
+    for (const client of this.clients) {
+      client.disconnect();
+    }
+
+    this.clients.clear();
+  }
+}
+
+@Module({
+  imports: [ConfigModule],
+  providers: [RedisProvider],
+  exports: [RedisProvider],
+})
+export class RedisModule {}

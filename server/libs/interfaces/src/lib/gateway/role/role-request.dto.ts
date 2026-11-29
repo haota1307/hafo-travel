@@ -1,4 +1,9 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  OmitType,
+  PartialType,
+} from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayUnique,
@@ -63,4 +68,23 @@ export class SaveRoleRequestDto {
   @ArrayUnique()
   @IsEnum(PERMISSION, { each: true })
   permissions: PERMISSION[];
+}
+
+export class PatchRoleRequestDto extends PartialType(
+  OmitType(SaveRoleRequestDto, ['permissions']),
+  { skipNullProperties: false },
+) {
+  @ApiPropertyOptional({ enum: PERMISSION, isArray: true })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(PERMISSION, { each: true })
+  grantPermissions?: PERMISSION[];
+
+  @ApiPropertyOptional({ enum: PERMISSION, isArray: true })
+  @ValidateIf((_object: unknown, value: unknown) => value !== undefined)
+  @IsArray()
+  @ArrayUnique()
+  @IsEnum(PERMISSION, { each: true })
+  revokePermissions?: PERMISSION[];
 }

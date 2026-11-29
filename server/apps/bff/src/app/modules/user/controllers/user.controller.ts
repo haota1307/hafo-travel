@@ -92,11 +92,12 @@ export class UserController implements OnModuleInit {
   setRoles(
     @Param('userId') userId: string,
     @Body() body: SetUserRolesRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.users.setUserRoles,
-      { userId, roles: body.roles },
+      { userId, roles: body.roles, actorUserId: actor.userId },
       { processId },
     ).pipe(map((response) => response.user));
   }

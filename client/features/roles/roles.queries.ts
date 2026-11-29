@@ -86,7 +86,7 @@ export function useUpdateRolePermissions(actorId: string) {
     }: {
       id: string;
       permissions: RolePermissionChanges;
-    }) => rolesApiRequest.update(id, { permissionChanges: permissions }),
+    }) => rolesApiRequest.updatePermissions(id, permissions),
     onSuccess: (role) => {
       client.setQueryData<Role[]>(rolesQueryKeys.list(actorId), (roles) =>
         roles?.map((current) =>

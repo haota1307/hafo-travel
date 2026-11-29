@@ -6,6 +6,7 @@ import {
   Inject,
   type OnModuleInit,
   Param,
+  Patch,
   Post,
   Put,
 } from '@nestjs/common';
@@ -18,7 +19,10 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
-import { SaveRoleRequestDto } from '@common/interfaces/gateway/role/role-request.dto';
+import {
+  PatchRoleRequestDto,
+  SaveRoleRequestDto,
+} from '@common/interfaces/gateway/role/role-request.dto';
 import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
@@ -98,6 +102,26 @@ export class RoleController implements OnModuleInit {
         displayNameEn: body.displayNameEn,
         description: body.description,
         permissions: body.permissions,
+      },
+      { processId },
+    ).pipe(map((response) => response.role));
+  }
+
+  @Patch(':id')
+  @Permissions([PERMISSION.ROLE_UPDATE])
+  @ApiOperation({ summary: 'Update selected role fields and grants' })
+  patch(
+    @Param('id') id: string,
+    @Body() body: PatchRoleRequestDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.patchRole,
+      {
+        ...body,
+        id,
+        grantPermissions: body.grantPermissions ?? [],
+        revokePermissions: body.revokePermissions ?? [],
       },
       { processId },
     ).pipe(map((response) => response.role));

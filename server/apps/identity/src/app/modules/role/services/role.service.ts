@@ -11,10 +11,14 @@ import { Types } from 'mongoose';
 import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
-import type { CreateRoleRequest } from '@common/interfaces/grpc/identity/v1/identity';
+import type {
+  CreateRoleRequest,
+  PatchRoleRequest,
+} from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 
 import { RoleRepository } from '@identity/role/repositories/role.repository';
+import { applyPermissionChanges } from '@identity/role/role-permissions';
 
 @Injectable()
 export class RoleService {
@@ -67,24 +71,67 @@ export class RoleService {
     this.validateId(id);
     const input = this.validateInput(data);
 
-    try {
-      const role = await this.withRoleWrite(id, async () => {
-        await this.requireEditableRole(id);
-        this.requireCustomName(input.name);
+    return this.withRoleUpdate(id, input.name, () =>
+      this.cache.change(this.cache.roleKey(id), () =>
+        this.roleRepository.update(id, input),
+      ),
+    );
+  }
 
-        return this.cache.change(this.cache.roleKey(id), () =>
-          this.roleRepository.update(id, input),
-        );
-      });
+  async patch(data: PatchRoleRequest) {
+    const { id, name, description } = data;
+    this.validateId(id);
 
-      if (!role) {
-        throw new NotFoundException('Role not found');
+    if (name !== undefined) {
+      this.validateName(name);
+    }
+    if (description !== undefined) {
+      this.validateDescription(description);
+    }
+
+    const grant = this.validatePermissions(data.grantPermissions);
+    const revoke = this.validatePermissions(data.revokePermissions);
+    const info = {
+      ...this.validateDisplayNames(data),
+      ...(name !== undefined && { name }),
+      ...(description !== undefined && { description }),
+    };
+
+    if (grant.some((permission) => revoke.includes(permission))) {
+      throw new BadRequestException(
+        'A permission cannot be granted and revoked in the same request',
+      );
+    }
+
+    return this.withRoleUpdate(id, name, async (role) => {
+      const current = role.permissions ?? [];
+      const permissions =
+        grant.length || revoke.length
+          ? applyPermissionChanges(current, grant, revoke)
+          : current;
+      const permissionsChanged =
+        permissions.length !== current.length ||
+        permissions.some((permission) => !current.includes(permission));
+      const changes = { ...info, ...(permissionsChanged && { permissions }) };
+
+      if (Object.keys(changes).length === 0) {
+        return role;
       }
 
-      return role;
-    } catch (error) {
-      this.rethrowWriteError(error);
-    }
+      const updated = await this.cache.change(this.cache.roleKey(id), () =>
+        this.roleRepository.update(
+          id,
+          changes,
+          permissionsChanged ? current : undefined,
+        ),
+      );
+
+      if (!updated && permissionsChanged) {
+        throw new ConflictException(CODE_ERROR.ROLE_PERMISSIONS_CHANGED);
+      }
+
+      return updated;
+    });
   }
 
   async delete(id: string) {
@@ -180,6 +227,32 @@ export class RoleService {
     }
   }
 
+  private async withRoleUpdate(
+    id: string,
+    name: string | undefined,
+    write: (role: Role) => Promise<Role | null>,
+  ) {
+    try {
+      const role = await this.withRoleWrite(id, async () => {
+        const current = await this.requireEditableRole(id);
+
+        if (name !== undefined) {
+          this.requireCustomName(name);
+        }
+
+        return write(current);
+      });
+
+      if (!role) {
+        throw new NotFoundException('Role not found');
+      }
+
+      return role;
+    } catch (error) {
+      this.rethrowWriteError(error);
+    }
+  }
+
   private validateId(id: string) {
     if (!Types.ObjectId.isValid(id)) {
       throw new BadRequestException('Invalid role ID');
@@ -192,6 +265,8 @@ export class RoleService {
     if (this.isSystemRole(role.name)) {
       throw new ForbiddenException(CODE_ERROR.ROLE_SYSTEM_PROTECTED);
     }
+
+    return role;
   }
 
   private requireCustomName(name: string) {
@@ -205,20 +280,34 @@ export class RoleService {
   }
 
   private validateInput(data: CreateRoleRequest) {
-    if (
-      typeof data.name !== 'string' ||
-      !/^[a-z][a-z0-9_-]{0,63}$/.test(data.name)
-    ) {
+    this.validateName(data.name);
+    this.validateDescription(data.description);
+
+    return {
+      name: data.name,
+      ...this.validateDisplayNames(data),
+      description: data.description,
+      permissions: this.validatePermissions(data.permissions),
+    };
+  }
+
+  private validateName(name: string) {
+    if (typeof name !== 'string' || !/^[a-z][a-z0-9_-]{0,63}$/.test(name)) {
       throw new BadRequestException('Invalid role name');
     }
-    if (typeof data.description !== 'string' || data.description.length > 500) {
+  }
+
+  private validateDescription(description: string) {
+    if (typeof description !== 'string' || description.length > 500) {
       throw new BadRequestException('Invalid role description');
     }
+  }
 
+  private validatePermissions(permissions: string[]) {
     if (
-      !Array.isArray(data.permissions) ||
-      new Set(data.permissions).size !== data.permissions.length ||
-      data.permissions.some(
+      !Array.isArray(permissions) ||
+      new Set(permissions).size !== permissions.length ||
+      permissions.some(
         (permission) =>
           !Object.values(PERMISSION).includes(permission as PERMISSION),
       )
@@ -226,6 +315,10 @@ export class RoleService {
       throw new BadRequestException('Invalid role permissions');
     }
 
+    return permissions as PERMISSION[];
+  }
+
+  private validateDisplayNames(data: RoleDisplayNames) {
     const displayNames: RoleDisplayNames = {};
 
     for (const field of [
@@ -248,12 +341,7 @@ export class RoleService {
       displayNames[field] = displayName;
     }
 
-    return {
-      name: data.name,
-      ...displayNames,
-      description: data.description,
-      permissions: data.permissions as PERMISSION[],
-    };
+    return displayNames;
   }
 
   private rethrowWriteError(error: unknown): never {

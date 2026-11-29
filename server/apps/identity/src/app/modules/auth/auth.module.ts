@@ -14,6 +14,7 @@ import { AuthSessionRepository } from '@identity/auth/repositories/auth.reposito
 import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
+import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import { RoleModule } from '@identity/role/role.module';
 import { UserModule } from '@identity/user/user.module';
 
@@ -33,6 +34,7 @@ import { UserModule } from '@identity/user/user.module';
     AuthSessionRepository,
     AccountService,
     AccountEmailService,
+    EmailActionTokenService,
     AccountRepository,
   ],
 })

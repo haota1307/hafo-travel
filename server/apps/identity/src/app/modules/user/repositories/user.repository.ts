@@ -63,10 +63,18 @@ export class UserRepository {
       .exec();
   }
 
+  getAccessTarget(userId: string) {
+    return this.userModel
+      .findOne({ userId })
+      .select('userId +initialAdministrator')
+      .lean<Pick<User, 'userId' | 'initialAdministrator'> | null>()
+      .exec();
+  }
+
   setRoles(userId: string, roles: Types.ObjectId[]) {
     return this.userModel
       .findOneAndUpdate(
-        { userId },
+        { userId, initialAdministrator: { $ne: true } },
         { $set: { roles } },
         { new: true, runValidators: true },
       )

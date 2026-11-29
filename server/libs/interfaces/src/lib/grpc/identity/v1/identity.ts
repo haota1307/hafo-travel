@@ -53,6 +53,7 @@ export interface RoleProfile {
 export interface SetUserRolesRequest {
   userId: string;
   roles: string[];
+  actorUserId?: string | undefined;
 }
 
 export interface InternalUserRole {
@@ -159,6 +160,17 @@ export interface UpdateRoleRequest {
   displayName?: string | undefined;
   displayNameVi?: string | undefined;
   displayNameEn?: string | undefined;
+}
+
+export interface PatchRoleRequest {
+  id: string;
+  name?: string | undefined;
+  description?: string | undefined;
+  displayName?: string | undefined;
+  displayNameVi?: string | undefined;
+  displayNameEn?: string | undefined;
+  grantPermissions: string[];
+  revokePermissions: string[];
 }
 
 export interface RoleResponse {
@@ -277,6 +289,10 @@ export interface IdentityServiceClient {
   ): Observable<RoleResponse>;
   updateRole(
     request: UpdateRoleRequest,
+    metadata?: Metadata,
+  ): Observable<RoleResponse>;
+  patchRole(
+    request: PatchRoleRequest,
     metadata?: Metadata,
   ): Observable<RoleResponse>;
   deleteRole(
@@ -411,6 +427,10 @@ export interface IdentityServiceController {
     request: UpdateRoleRequest,
     metadata?: Metadata,
   ): Promise<RoleResponse> | Observable<RoleResponse> | RoleResponse;
+  patchRole(
+    request: PatchRoleRequest,
+    metadata?: Metadata,
+  ): Promise<RoleResponse> | Observable<RoleResponse> | RoleResponse;
   deleteRole(
     request: RoleIdRequest,
     metadata?: Metadata,
@@ -482,6 +502,7 @@ export const IDENTITY_SERVICE_METHODS = {
   GET_ROLE: 'GetRole',
   CREATE_ROLE: 'CreateRole',
   UPDATE_ROLE: 'UpdateRole',
+  PATCH_ROLE: 'PatchRole',
   DELETE_ROLE: 'DeleteRole',
   REGISTER: 'Register',
   VERIFY_EMAIL: 'VerifyEmail',

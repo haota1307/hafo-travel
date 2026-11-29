@@ -51,6 +51,3 @@ export type RoleForm = z.infer<typeof RoleFormSchema>;
 export type RoleInfoFormValues = z.infer<typeof RoleInfoFormSchema>;
 
 export type RolePermissionChanges = ReadonlyMap<string, boolean>;
-
-export type RoleUpdate =
-  RoleInfoFormValues | { permissionChanges: RolePermissionChanges };

@@ -12,15 +12,13 @@
     "lint": "nx run-many -t lint",
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
-    "test": "nx run-many -t test --projects=bff,identity,audit,interceptors --runInBand"
+    "test": "nx run-many -t test --projects=bff,identity,audit,configuration,interceptors --runInBand"
   },
   "private": true,
   "dependencies": {
     "@grpc/grpc-js": "1.14.7",
     "@grpc/proto-loader": "0.8.1",
-    "@keyv/redis": "6.1.0",
     "@nest-lab/throttler-storage-redis": "^1.2.0",
-    "@nestjs/cache-manager": "12.0.4",
     "@nestjs/common": "12.4.2",
     "@nestjs/config": "12.1.1",
     "@nestjs/core": "12.4.2",
@@ -31,7 +29,6 @@
     "@nestjs/swagger": "12.1.1",
     "@nestjs/throttler": "^6.8.0",
     "@nestjs/typeorm": "12.0.3",
-    "cache-manager": "7.2.9",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
     "express": "5.3.0",
@@ -110,8 +107,7 @@
     "@nx/webpack": {
       "webpack-dev-server": "$webpack-dev-server"
     },
-    "ioredis": "$ioredis",
-    "keyv": "6.1.0"
+    "ioredis": "$ioredis"
   },
   "engines": {
     "node": ">=26.13.0 <27"

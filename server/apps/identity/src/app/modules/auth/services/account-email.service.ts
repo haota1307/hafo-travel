@@ -16,6 +16,7 @@ import {
 } from '@common/interfaces/grpc/notification/v1/notification';
 import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 
+import type { EmailAction } from '@identity/auth/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 
 const messages = {
@@ -77,7 +78,7 @@ export class AccountEmailService implements OnModuleInit {
   }
 
   async send(
-    action: keyof typeof messages.vi,
+    action: EmailAction,
     email: string,
     token: string,
     language: string,

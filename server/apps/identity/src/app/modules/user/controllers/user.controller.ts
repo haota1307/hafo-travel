@@ -45,7 +45,11 @@ export class UserController {
   async setUserRoles(
     params: SetUserRolesRequest,
   ): Promise<GetUserByIdResponse> {
-    const user = await this.userService.setRoles(params.userId, params.roles);
+    const user = await this.userService.setRoles(
+      params.userId,
+      params.roles,
+      params.actorUserId,
+    );
 
     return { user: userProfileMapper(user) };
   }

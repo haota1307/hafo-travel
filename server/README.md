@@ -23,7 +23,7 @@ Dùng Node.js 26.13.0 LTS và npm đi kèm theo `.nvmrc` ở root. Với nvm-win
 
 Dependency được ghim stable trong `package.json` và `package-lock.json`: Nx 24.0.6, NestJS 12.4.2, TypeORM 1.1.2, Mongoose 9.12.1 và ESLint 10.14.0. Compiler TypeScript 7.0.2 cài qua `@typescript/native`; alias `typescript` trỏ tới `@typescript/typescript6@6.0.2` cho programmatic API của Nx, ts-loader, ts-jest và editor theo [hướng dẫn Nx](https://nx.dev/docs/kb/typescript-7). Khi nâng tiếp, chạy migration và kiểm tra tương thích cả toolchain.
 
-Cấu hình ngoại lệ dependency nằm trong mục `overrides` của `package.json`: override `@nx/nest > @nestjs/schematics` lên `12.0.13`, `keyv` lên `6.1.0` (để `@keyv/redis` và `@nestjs/cache-manager` dùng cùng bản `keyv` 6), và các ngoại lệ peer cho `@nest-lab/throttler-storage-redis`, `@nestjs/typeorm`, `typeorm`, `@nx/nest`, `@nx/webpack` vì metadata còn khai báo major cũ. Giữ phiên bản ghim trong `package.json` và kiểm chứng build/test/generator khi nâng cấp. Công cụ seed dùng MongoDB driver từ `mongoose.mongo`.
+Cấu hình ngoại lệ dependency trong `overrides` của `package.json` ghim `@nx/nest > @nestjs/schematics` ở `12.0.13` và khai báo các ngoại lệ peer cho `@nest-lab/throttler-storage-redis`, `@nestjs/typeorm`, `typeorm`, `@nx/nest` và `@nx/webpack` vì metadata còn khai báo major cũ. Giữ phiên bản ghim trong `package.json` và kiểm chứng build/test/generator khi nâng cấp. Công cụ seed dùng MongoDB driver từ `mongoose.mongo`.
 
 1. Chạy `npm ci`.
 2. Tạo `.env` từ `.env.example`, điền thông tin kết nối và [hai khóa riêng cho access JWT và refresh JWT](instructions/rbac.md#khóa-ký-jwt). Dùng database riêng để giữ dữ liệu độc lập; chỉ đưa `.env.example` vào Git.
@@ -33,6 +33,8 @@ Cấu hình ngoại lệ dependency nằm trong mục `overrides` của `package
 Từ thư mục `server`, dùng `npx nx serve booking` để xem riêng một app mới hoặc `npm run dev` để chạy cả bảy app. Booking, Payment và AI Agent chỉ cần Node và các dependency đã cài. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit cần MongoDB.
 
 Các app dùng chung `server/.env`. Identity chọn database qua `IDENTITY_MONGODB_DB_NAME`, AI Agent qua `AI_AGENT_MONGODB_DB_NAME` và Audit qua `AUDIT_MONGODB_DB_NAME`. Từ thư mục `server` có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`. [Cấu hình theo service](instructions/services.md#cấu-hình-và-seed).
+
+`RedisProvider` tạo và đóng client `ioredis` cho cache phân quyền và giới hạn request. BFF dùng hai client theo tùy chọn kết nối của mỗi luồng. Identity có client cache trong tiến trình riêng. Cả hai app dùng cùng Redis server với host và port từ `REDIS_CONFIG`. [Cấu hình Redis](libs/configuration/src/lib/redis.config.ts)
 
 Để gửi email, điền `RESEND_API_KEY` có quyền gửi và `RESEND_FROM_EMAIL` là địa chỉ gửi trên domain đã xác minh với Resend vào `server/.env`. Chạy riêng app bằng `npx nx serve notification`. App lắng nghe gRPC ở cổng `5105`. Khi chưa cấu hình Resend, app vẫn khởi động và trả `UNAVAILABLE` cho yêu cầu gửi.
 
@@ -81,7 +83,7 @@ App và library dùng TypeScript strict chung. ESLint kiểm tra dấu ngoặc v
 - `npm run build`: build cả bảy app.
 - `npm run typecheck`: dùng compiler TypeScript 7 để kiểm tra toàn bộ app/library/spec.
 - `npm run lint`: kiểm tra lint workspace.
-- `npm test` chạy các suite BFF, Identity, Audit và interceptors. Suite BFF dùng HTTP và gRPC trên localhost với repository MongoDB được mock.
+- `npm test` chạy các suite BFF, Identity, Audit, configuration và interceptors. Suite BFF dùng HTTP và gRPC trên localhost với repository MongoDB được mock.
 - `npx nx run-many -t test`: chạy các test được bổ sung cho dự án mới.
 
 Nâng cấp toolchain đã chạy migration Nx; không chạy seed/migration database, không khởi động container và không xóa dữ liệu hiện có.
@@ -95,5 +97,7 @@ Next đọc quyền từ `GET /api/user/me` để kiểm tra từng trang độc
 Client ở [../client](../client/README.md), cấu hình mẫu `API_URL=http://localhost:3300/api` theo `PORT=3300`, `GLOBAL_PREFIX=api` của `.env.example`. Nếu đổi cấu hình backend, cập nhật URL phía client tương ứng.
 
 BFF có `GET /api/user/me`, tạo user, thay role user và CRUD role theo [bảng API RBAC](instructions/rbac.md). Chưa có `GET /api`. Response HTTP thành công là `{ statusCode, message, data, code, processId, duration }`, giữ `code: Success`. Frontend unwrap `data`; validation 400 trả mảng chuỗi, chưa có field/path hoặc contract phân trang. Next lấy access token từ cookie HttpOnly cho request BFF.
+
+Dashboard dùng `PATCH /api/role/:id` để lưu thông tin và thay đổi quyền. Cập nhật BFF và Identity cùng bản triển khai để dùng RPC v1 `PatchRole`. [Hợp đồng cập nhật vai trò](instructions/rbac.md#http-api)
 
 BFF gọi Identity qua `IDENTITY_SERVICE_HOST` và `IDENTITY_SERVICE_PORT` (mặc định `localhost:5101`). Identity bind theo `GRPC_BIND_HOST`. Chỉ cho service tin cậy truy cập cổng gRPC nội bộ.

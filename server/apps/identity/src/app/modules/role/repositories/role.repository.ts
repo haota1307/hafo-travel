@@ -2,6 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { Types } from 'mongoose';
 
+import type { PERMISSION } from '@common/constants/enum/role.enum';
 import {
   Role,
   type RoleDisplayNames,
@@ -36,9 +37,22 @@ export class RoleRepository {
     return this.roleModel.create(data);
   }
 
-  update(id: string, data: RoleInput) {
+  update(
+    id: string,
+    data: Partial<RoleInput>,
+    currentPermissions?: PERMISSION[],
+  ) {
+    const filter =
+      currentPermissions?.length === 0
+        ? { $or: [{ permissions: [] }, { permissions: null }] }
+        : { permissions: currentPermissions };
+
     return this.roleModel
-      .findByIdAndUpdate(id, { $set: data }, { new: true, runValidators: true })
+      .findOneAndUpdate(
+        { _id: id, ...(currentPermissions && filter) },
+        { $set: data },
+        { new: true, runValidators: true },
+      )
       .exec();
   }
 

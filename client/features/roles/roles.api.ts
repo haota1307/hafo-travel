@@ -2,13 +2,13 @@ import { z } from "zod";
 
 import http from "@/lib/http";
 
-import { applyPermissionChanges } from "./role-permissions";
 import {
   RolePermissionsSchema,
   RoleSchema,
   RolesSchema,
   type RoleForm,
-  type RoleUpdate,
+  type RoleInfoFormValues,
+  type RolePermissionChanges,
 } from "./roles.schema";
 
 const rolesPath = "/role";
@@ -47,34 +47,24 @@ export const rolesApiRequest = {
     return RoleSchema.parse(payload);
   },
 
-  async update(id: string, changes: RoleUpdate) {
-    const role = await rolesApiRequest.detail(id);
-    const { name, description, permissions } = role;
-    const updates =
-      "permissionChanges" in changes
-        ? {
-            permissions: applyPermissionChanges(
-              permissions,
-              changes.permissionChanges,
-            ),
-          }
-        : changes;
+  async update(id: string, changes: RoleInfoFormValues) {
+    const { payload } = await http.patch(rolePath(id), changes);
 
-    if (
-      "permissions" in updates &&
-      updates.permissions.length === permissions.length &&
-      updates.permissions.every((permission) =>
-        permissions.includes(permission),
-      )
-    ) {
-      return role;
+    return RoleSchema.parse(payload);
+  },
+
+  async updatePermissions(id: string, changes: RolePermissionChanges) {
+    const grantPermissions: string[] = [];
+    const revokePermissions: string[] = [];
+
+    for (const [permission, granted] of changes) {
+      const permissions = granted ? grantPermissions : revokePermissions;
+      permissions.push(permission);
     }
 
-    const { payload } = await http.put(rolePath(id), {
-      name,
-      description,
-      permissions,
-      ...updates,
+    const { payload } = await http.patch(rolePath(id), {
+      grantPermissions,
+      revokePermissions,
     });
 
     return RoleSchema.parse(payload);

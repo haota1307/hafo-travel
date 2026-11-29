@@ -223,6 +223,7 @@
       "permissions": "Deselect permissions that are no longer available and try again.",
       "systemProtected": "System roles are read-only.",
       "reservedName": "This code is reserved for a system role.",
+      "permissionsChanged": "This role's permissions changed. Please try again.",
       "duplicate": "This role code is already in use.",
       "assigned": "This role has assigned accounts. Move them to another role before deleting it.",
       "invalid": "Check the role details and try again.",

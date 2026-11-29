@@ -1,4 +1,4 @@
-import { createHmac, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
@@ -10,7 +10,6 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { JwtService } from '@nestjs/jwt';
 import { isEmail } from 'class-validator';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
@@ -36,13 +35,11 @@ import {
 } from '@identity/auth/repositories/account.repository';
 import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AuthService } from '@identity/auth/services/auth.service';
+import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { RoleService } from '@identity/role/services/role.service';
 import { InternalUserService } from '@identity/user/services/internal-user.service';
 import { UserService } from '@identity/user/services/user.service';
-
-type EmailAction =
-  'verify-email' | 'reset-password' | 'verify-google' | 'accept-invitation';
 
 function duplicateKey(error: unknown) {
   return (
@@ -58,7 +55,6 @@ export class AccountService {
   private readonly logger = new Logger(AccountService.name);
   private readonly google = new OAuth2Client();
   private readonly config: AuthConfiguration;
-  private readonly actionKey: Buffer;
 
   constructor(
     private readonly accounts: AccountRepository,
@@ -66,14 +62,11 @@ export class AccountService {
     private readonly internalUsers: InternalUserService,
     private readonly sessions: AuthService,
     private readonly mail: AccountEmailService,
-    private readonly jwt: JwtService,
+    private readonly tokens: EmailActionTokenService,
     private readonly roles: RoleService,
     configuration: ConfigService,
   ) {
     this.config = configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
-    this.actionKey = createHmac('sha256', this.config.RF_TOKEN_KEY)
-      .update('identity/email-actions/v1')
-      .digest();
   }
 
   async register(
@@ -89,7 +82,7 @@ export class AccountService {
       return {};
     }
 
-    const token = await this.issueToken('verify-email', address);
+    const token = await this.tokens.issue('verify-email', address);
     await this.mail.send('verify-email', address, token, locale, context);
 
     return {};
@@ -116,7 +109,7 @@ export class AccountService {
   }
 
   async acceptInvitation({ token, password }: ResetPasswordRequest) {
-    const { sub, version } = await this.readToken('accept-invitation', token);
+    const { sub, version } = await this.tokens.read('accept-invitation', token);
 
     if (!version || !isProvisioningPasswordValid(password)) {
       throw new BadRequestException('Invalid account details');
@@ -142,7 +135,7 @@ export class AccountService {
     firstName,
     lastName,
   }: VerifyEmailRequest) {
-    const { sub: email } = await this.readToken('verify-email', token);
+    const { sub: email } = await this.tokens.read('verify-email', token);
 
     if (
       !isProvisioningPasswordValid(password) ||
@@ -182,7 +175,7 @@ export class AccountService {
     const user = await this.users.getAuthProfileByEmail(email.trim());
 
     if (user?.passwordHash && user.userId && !user.lockedAt) {
-      const token = await this.issueToken(
+      const token = await this.tokens.issue(
         'reset-password',
         user._id.toHexString(),
         { version: user.credentialVersion },
@@ -200,7 +193,7 @@ export class AccountService {
   }
 
   async resetPassword({ token, password }: ResetPasswordRequest) {
-    const { sub, version } = await this.readToken('reset-password', token);
+    const { sub, version } = await this.tokens.read('reset-password', token);
 
     if (!isProvisioningPasswordValid(password)) {
       throw new BadRequestException('Invalid password');
@@ -235,9 +228,13 @@ export class AccountService {
     }
 
     if (!emailToken && !email.endsWith('@gmail.com') && !profile.hd) {
-      const confirmation = await this.issueToken('verify-google', profile.sub, {
-        email,
-      });
+      const confirmation = await this.tokens.issue(
+        'verify-google',
+        profile.sub,
+        {
+          email,
+        },
+      );
       await this.mail.send(
         'verify-google',
         email,
@@ -281,7 +278,7 @@ export class AccountService {
     const email = profile.email.toLowerCase();
 
     if (emailToken) {
-      const claims = await this.readToken('verify-google', emailToken);
+      const claims = await this.tokens.read('verify-google', emailToken);
 
       if (claims.sub !== profile.sub || claims.email !== email) {
         throw new BadRequestException(
@@ -340,7 +337,7 @@ export class AccountService {
     context: GrpcCallContext,
   ) {
     try {
-      const token = await this.issueToken('accept-invitation', user.userId, {
+      const token = await this.tokens.issue('accept-invitation', user.userId, {
         version: invitationVersion,
       });
       await this.mail.send(
@@ -372,49 +369,5 @@ export class AccountService {
         emailVerifiedAt: new Date(),
       }),
     );
-  }
-
-  private issueToken(
-    action: EmailAction,
-    subject: string,
-    claims: { version?: string; email?: string } = {},
-  ) {
-    return this.jwt.signAsync(
-      { ...claims, version: claims.version ?? '', jti: randomUUID() },
-      {
-        secret: this.actionKey,
-        algorithm: 'HS256',
-        audience: action,
-        subject,
-        expiresIn: 1800,
-      },
-    );
-  }
-
-  private async readToken(action: EmailAction, token: string) {
-    try {
-      const claims = await this.jwt.verifyAsync<{
-        sub: string;
-        version: string;
-        email?: string;
-      }>(token, {
-        secret: this.actionKey,
-        algorithms: ['HS256'],
-        audience: action,
-        maxAge: 1800,
-      });
-
-      if (
-        typeof claims.sub === 'string' &&
-        claims.sub &&
-        typeof claims.version === 'string'
-      ) {
-        return claims;
-      }
-    } catch {
-      throw new BadRequestException('Invalid or expired link');
-    }
-
-    throw new BadRequestException('Invalid or expired link');
   }
 }

@@ -4,11 +4,12 @@ import {
   Injectable,
   Logger,
   Module,
-  type OnModuleDestroy,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
-import { Redis } from 'ioredis';
+import { ConfigModule, ConfigService } from '@nestjs/config';
+import type { Redis } from 'ioredis';
+
+import { RedisModule, RedisProvider } from './redis.config';
 
 const readEntry = `
   local value = redis.call('HGET', KEYS[1], 'value')
@@ -34,16 +35,14 @@ const beginChange = `
 `;
 
 @Injectable()
-export class AuthorizationCache implements OnModuleDestroy {
+export class AuthorizationCache {
   private readonly logger = new Logger(AuthorizationCache.name);
   private readonly redis: Redis;
   private readonly ttl: number;
 
-  constructor(config: ConfigService) {
+  constructor(config: ConfigService, redisProvider: RedisProvider) {
     this.ttl = config.getOrThrow<number>('REDIS_CONFIG.TTL');
-    this.redis = new Redis({
-      host: config.getOrThrow<string>('REDIS_CONFIG.HOST'),
-      port: config.getOrThrow<number>('REDIS_CONFIG.PORT'),
+    this.redis = redisProvider.createClient({
       maxRetriesPerRequest: 1,
       commandTimeout: 1500,
       lazyConnect: true,
@@ -111,13 +110,10 @@ export class AuthorizationCache implements OnModuleDestroy {
       }
     }
   }
-
-  onModuleDestroy() {
-    this.redis.disconnect();
-  }
 }
 
 @Module({
+  imports: [ConfigModule, RedisModule],
   providers: [AuthorizationCache],
   exports: [AuthorizationCache],
 })

@@ -9,6 +9,7 @@ import { AccountRepository } from '@identity/auth/repositories/account.repositor
 import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
+import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { InternalUserService } from '@identity/user/services/internal-user.service';
 import { UserService } from '@identity/user/services/user.service';
@@ -40,6 +41,7 @@ describe('Google sign-in', () => {
     module = await Test.createTestingModule({
       providers: [
         AccountService,
+        EmailActionTokenService,
         { provide: AccountRepository, useValue: accounts },
         { provide: AuthService, useValue: { startSession } },
         { provide: AccountEmailService, useValue: { send } },

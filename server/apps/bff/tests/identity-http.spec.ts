@@ -181,6 +181,17 @@ describe('BFF HTTP over real gRPC services', () => {
           }
         : null,
     ),
+    getAccessTarget: jest.fn(
+      async (
+        id: string,
+      ): Promise<Pick<
+        UserWithRoles,
+        'userId' | 'initialAdministrator'
+      > | null> =>
+        id === fixture.userId
+          ? { userId: id, initialAdministrator: fixture.initialAdministrator }
+          : null,
+    ),
     setRoles: jest.fn(async (id: string, roles: Types.ObjectId[]) => {
       if (id !== fixture.userId) {
         return null;
@@ -248,17 +259,30 @@ describe('BFF HTTP over real gRPC services', () => {
 
       return role;
     }),
-    update: jest.fn(async (id: string, data: RoleInput) => {
-      const role = storedRoles.get(id);
+    update: jest.fn(
+      async (
+        id: string,
+        data: Partial<RoleInput>,
+        currentPermissions?: PERMISSION[],
+      ) => {
+        const role = storedRoles.get(id);
 
-      if (!role) {
-        return null;
-      }
+        if (
+          !role ||
+          (currentPermissions &&
+            (role.permissions.length !== currentPermissions.length ||
+              currentPermissions.some(
+                (permission, index) => role.permissions[index] !== permission,
+              )))
+        ) {
+          return null;
+        }
 
-      Object.assign(role, data);
+        Object.assign(role, data);
 
-      return role;
-    }),
+        return role;
+      },
+    ),
     delete: jest.fn(async (id: string) => {
       const role = storedRoles.get(id);
       storedRoles.delete(id);
@@ -363,7 +387,7 @@ describe('BFF HTTP over real gRPC services', () => {
   }
 
   function writeRole(
-    method: 'POST' | 'PUT' | 'DELETE',
+    method: 'POST' | 'PUT' | 'PATCH' | 'DELETE',
     id?: string,
     body?: object,
   ) {
@@ -803,6 +827,43 @@ describe('BFF HTTP over real gRPC services', () => {
     });
   });
 
+  it('protects the actor and bootstrap administrator when assigning a role', async () => {
+    const assignRole = (userId: string) =>
+      fetch(`${baseUrl}/api/user/${userId}/roles`, {
+        method: 'PATCH',
+        headers: {
+          Authorization: `Bearer ${tokenPair.accessToken}`,
+          'Content-Type': 'application/json',
+          Connection: 'close',
+        },
+        body: JSON.stringify({ roles: [clientRole.id] }),
+      });
+    const bootstrapUserId = 'bootstrap-admin';
+
+    expect((await assignRole(fixture.userId)).status).toBe(403);
+    repository.getAccessTarget.mockResolvedValueOnce({
+      userId: bootstrapUserId,
+      initialAdministrator: true,
+    });
+    expect((await assignRole(bootstrapUserId)).status).toBe(403);
+    expect(repository.setRoles).not.toHaveBeenCalled();
+
+    const userId = 'another-user';
+    repository.getAccessTarget.mockResolvedValueOnce({ userId });
+    repository.setRoles.mockResolvedValueOnce({
+      ...fixture,
+      userId,
+      roles: [clientRole],
+    });
+    const response = await assignRole(userId);
+
+    expect(response.status).toBe(200);
+    expect(repository.setRoles).toHaveBeenCalledWith(userId, [clientRole._id]);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { userId, roles: [{ id: clientRole.id }] },
+    });
+  });
+
   it('creates, reads, updates and deletes roles while protecting assigned roles', async () => {
     const input = {
       name: 'operator',
@@ -853,6 +914,64 @@ describe('BFF HTTP over real gRPC services', () => {
     await requestGrpcData(users.deleteRole, { id });
     await expect(requestGrpcData(users.getRole, { id })).rejects.toMatchObject({
       status: 404,
+    });
+  });
+
+  it('merges concurrent partial role edits and retains shared read permissions', async () => {
+    const { id } = await roleRepository.create({
+      name: 'operator',
+      description: 'Operations',
+      permissions: [
+        PERMISSION.UI_DASHBOARD_ROLES,
+        PERMISSION.ROLE_GET_ALL,
+        PERMISSION.ROLE_GET_BY_ID,
+        PERMISSION.USER_CREATE,
+      ],
+    });
+    const responses = await Promise.all([
+      writeRole('PATCH', id, {
+        revokePermissions: [PERMISSION.UI_DASHBOARD_ROLES],
+      }),
+      writeRole('PATCH', id, {
+        grantPermissions: [PERMISSION.USER_ASSIGN_ROLES],
+      }),
+      writeRole('PATCH', id, { displayNameEn: '  Operations team  ' }),
+    ]);
+
+    for (const response of responses) {
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ data: { id } });
+    }
+
+    const { role } = await requestGrpcData(users.getRole, { id });
+    expect(role?.displayNameEn).toBe('Operations team');
+    expect(new Set(role?.permissions)).toEqual(
+      new Set([
+        PERMISSION.ROLE_GET_ALL,
+        PERMISSION.USER_CREATE,
+        PERMISSION.USER_ASSIGN_ROLES,
+      ]),
+    );
+
+    for (const invalid of [
+      { displayNameEn: null },
+      { grantPermissions: ['invalid'] },
+      {
+        grantPermissions: [PERMISSION.USER_UPDATE],
+        revokePermissions: [PERMISSION.USER_UPDATE],
+      },
+    ]) {
+      expect((await writeRole('PATCH', id, invalid)).status).toBe(400);
+    }
+
+    roleRepository.update.mockResolvedValueOnce(null);
+    const conflict = await writeRole('PATCH', id, {
+      grantPermissions: [PERMISSION.USER_UPDATE],
+    });
+
+    expect(conflict.status).toBe(409);
+    await expect(conflict.json()).resolves.toMatchObject({
+      message: CODE_ERROR.ROLE_PERMISSIONS_CHANGED,
     });
   });
 

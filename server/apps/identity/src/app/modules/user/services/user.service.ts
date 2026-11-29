@@ -14,6 +14,7 @@ import type { CreateUserRequest } from '@common/interfaces/grpc/identity/v1/iden
 import { RoleService } from '@identity/role/services/role.service';
 import { createUserRequestMapper } from '@identity/user/mappers/user-request.mapper';
 import { UserRepository } from '@identity/user/repositories/user.repository';
+import { requireAccessChange } from '@identity/user/user-access';
 
 @Injectable()
 export class UserService {
@@ -49,11 +50,22 @@ export class UserService {
     return this.userRepository.getAuthProfileById(profileId);
   }
 
-  async setRoles(userId: string, roles: string[]) {
-    const user = await this.roleService.withRoleAssignment(roles, (roleIds) =>
-      this.cache.change(this.cache.userKey(userId), () =>
-        this.userRepository.setRoles(userId, roleIds),
-      ),
+  async setRoles(userId: string, roles: string[], actorUserId?: string) {
+    const user = await this.roleService.withRoleAssignment(
+      roles,
+      async (roleIds) => {
+        const target = await this.userRepository.getAccessTarget(userId);
+
+        if (!target) {
+          throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+        }
+
+        requireAccessChange(target, actorUserId);
+
+        return this.cache.change(this.cache.userKey(userId), () =>
+          this.userRepository.setRoles(userId, roleIds),
+        );
+      },
     );
 
     if (!user) {

@@ -3,9 +3,11 @@ import { ConfigService } from '@nestjs/config';
 import { Redis } from 'ioredis';
 
 import { AuthorizationCache } from '../src/lib/authorization-cache.config';
+import { RedisProvider } from '../src/lib/redis.config';
 
 describe('AuthorizationCache mutations', () => {
   let cache: AuthorizationCache;
+  let redisProvider: RedisProvider;
 
   beforeEach(() => {
     jest.spyOn(Logger.prototype, 'warn').mockImplementation(() => undefined);
@@ -13,15 +15,15 @@ describe('AuthorizationCache mutations', () => {
     jest
       .spyOn(Redis.prototype, 'hdel')
       .mockRejectedValue(new Error('Redis unavailable'));
-    cache = new AuthorizationCache(
-      new ConfigService({
-        REDIS_CONFIG: { HOST: '127.0.0.1', PORT: 6379, TTL: 60 },
-      }),
-    );
+    const config = new ConfigService({
+      REDIS_CONFIG: { HOST: '127.0.0.1', PORT: 6379, TTL: 60 },
+    });
+    redisProvider = new RedisProvider(config);
+    cache = new AuthorizationCache(config, redisProvider);
   });
 
   afterEach(() => {
-    cache.onModuleDestroy();
+    redisProvider.onModuleDestroy();
     jest.restoreAllMocks();
   });
 

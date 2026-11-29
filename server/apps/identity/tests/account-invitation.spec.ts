@@ -9,6 +9,7 @@ import type { AccountRepository } from '@identity/auth/repositories/account.repo
 import type { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AccountService } from '@identity/auth/services/account.service';
 import type { AuthService } from '@identity/auth/services/auth.service';
+import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { RoleService } from '@identity/role/services/role.service';
 import type { InternalUserService } from '@identity/user/services/internal-user.service';
 import type { UserService } from '@identity/user/services/user.service';
@@ -64,7 +65,7 @@ describe('internal account invitations', () => {
     internalUsers as unknown as InternalUserService,
     sessions,
     mail,
-    new JwtService(),
+    new EmailActionTokenService(new JwtService(), configuration),
     roles,
     configuration,
   );

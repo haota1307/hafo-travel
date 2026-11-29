@@ -9,7 +9,6 @@ import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
 import { ThrottlerGuard } from '@nestjs/throttler/dist/throttler.guard';
 
 import { AccessTokenModule } from '@common/configuration/access-token.config';
-import { RedisProvider } from '@common/configuration/redis.config';
 import { ThrottlerProvider } from '@common/configuration/throttler.config';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { UserGuard } from '@common/guards/user.guard';
@@ -29,7 +28,6 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
     AuthModule,
     UserModule,
     RoleModule,
-    RedisProvider,
     ThrottlerProvider,
   ],
   controllers: [],
