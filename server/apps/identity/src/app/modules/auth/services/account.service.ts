@@ -93,7 +93,7 @@ export class AccountService {
     context: GrpcCallContext,
   ) {
     const { user, invitationVersion } =
-      await this.internalUsers.createInvitation(input);
+      await this.internalUsers.createInvitation(input, context.processId);
 
     return this.sendInvitation(user, invitationVersion, input.locale, context);
   }

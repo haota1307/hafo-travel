@@ -18,6 +18,8 @@
         "UI:dashboard/users",
         "UI:dashboard/roles",
         "UI:dashboard/permissions",
+        "UI:dashboard/audit-logs",
+        "audit.get_all",
         "user.create",
         "user.get_by_id",
         "user.get_all",

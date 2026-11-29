@@ -7,20 +7,35 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { isEmail } from 'class-validator';
-import { Types } from 'mongoose';
+import { type ClientSession, Types } from 'mongoose';
 
 import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
+import { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
 import type {
   InternalUserTarget,
   InviteInternalUserRequest,
+  ListInternalUsersRequest,
   SetInternalUserRoleRequest,
   SetInternalUserStatusRequest,
   UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
+import {
+  auditUserCreated,
+  auditUserRoleChanged,
+  auditUserStatusChanged,
+  auditUserUpdated,
+} from '@identity/audit-outbox/mappers/audit-changes.mapper';
+import {
+  type AuditContext,
+  type AuditMutation,
+  AuditOutboxService,
+} from '@identity/audit-outbox/services/audit-outbox.service';
+import { normalizeListSort } from '@identity/list-sort';
 import { RoleService } from '@identity/role/services/role.service';
+import { sortInternalUsers } from '@identity/user/internal-user-list';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
 import {
   InternalUserRepository,
@@ -36,19 +51,22 @@ export class InternalUserService {
     private readonly users: UserRepository,
     private readonly roles: RoleService,
     private readonly cache: AuthorizationCache,
+    private readonly audit: AuditOutboxService,
   ) {}
 
-  async list(actorUserId: string) {
+  async list({ actorUserId, sort }: ListInternalUsersRequest) {
+    const order = normalizeListSort(sort, INTERNAL_USER_LIST_SORT_FIELDS);
     const users = await this.internalUsers.list();
+    const ordered = order ? sortInternalUsers(users, order) : users;
 
-    return users.map((user) => internalUserProfileMapper(user, actorUserId));
+    return ordered.map((user) => internalUserProfileMapper(user, actorUserId));
   }
 
   async get({ userId, actorUserId }: InternalUserTarget) {
     return internalUserProfileMapper(await this.find(userId), actorUserId);
   }
 
-  async createInvitation(input: InviteInternalUserRequest) {
+  async createInvitation(input: InviteInternalUserRequest, processId?: string) {
     const name = this.validateName(input);
     const email = input.email.trim().toLowerCase();
 
@@ -65,28 +83,41 @@ export class InternalUserService {
     try {
       const user = await this.roles.withRoleAssignment(
         input.roles,
-        async (roles, role) => {
+        (roles, role) => {
           this.requireDashboardRole(role.permissions);
-          const user = await this.users.create({
-            ...name,
-            email,
-            userId,
-            roles,
-            invitationVersion,
-          });
 
-          return internalUserProfileMapper(
-            {
-              ...name,
-              email,
-              userId,
-              role,
-              status: 'pending',
-              initialAdministrator: false,
-              createdAt: user.createdAt,
-              updatedAt: user.updatedAt,
+          return this.audit.transact(
+            { actorUserId: input.actorUserId, processId },
+            async (session) => {
+              const user = await this.users.create(
+                {
+                  ...name,
+                  email,
+                  userId,
+                  roles,
+                  invitationVersion,
+                },
+                session,
+              );
+              const profile = internalUserProfileMapper(
+                {
+                  ...name,
+                  email,
+                  userId,
+                  role,
+                  status: 'pending',
+                  initialAdministrator: false,
+                  createdAt: user.createdAt,
+                  updatedAt: user.updatedAt,
+                },
+                input.actorUserId,
+              );
+
+              return {
+                value: profile,
+                event: auditUserCreated({ ...name, userId }, role),
+              };
             },
-            input.actorUserId,
           );
         },
       );
@@ -153,25 +184,26 @@ export class InternalUserService {
     }
   }
 
-  async updateName(input: UpdateInternalUserRequest) {
+  async updateName(input: UpdateInternalUserRequest, processId: string) {
     const name = this.validateName(input);
 
-    return this.withCurrentRole(input.userId, async (current) => {
-      const result = await this.internalUsers.updateName(
-        current.userId,
-        current.role._id,
-        name,
-      );
-
-      if (!result.matchedCount) {
-        throw new ConflictException('Account changed. Reload and try again.');
-      }
-
-      return this.get(input);
-    });
+    return this.withCurrentRole(input.userId, (current) =>
+      this.writeChange(
+        current,
+        { actorUserId: input.actorUserId, processId },
+        (session) =>
+          this.internalUsers.updateName(
+            current.userId,
+            current.role._id,
+            name,
+            session,
+          ),
+        auditUserUpdated,
+      ),
+    );
   }
 
-  async setRole(input: SetInternalUserRoleRequest) {
+  async setRole(input: SetInternalUserRoleRequest, processId: string) {
     if (input.roles.length !== 1 || !Types.ObjectId.isValid(input.roles[0])) {
       throw new BadRequestException('Exactly one valid role is required');
     }
@@ -189,27 +221,27 @@ export class InternalUserService {
           return internalUserProfileMapper(current, input.actorUserId);
         }
 
-        const result = await this.cache.change(
-          this.cache.userKey(input.userId),
-          () =>
-            this.internalUsers.setRole(
-              input.userId,
-              current.role._id,
-              role._id,
-            ),
+        return this.cache.change(this.cache.userKey(input.userId), () =>
+          this.writeChange(
+            current,
+            { actorUserId: input.actorUserId, processId },
+            (session) =>
+              this.internalUsers.setRole(
+                input.userId,
+                current.role._id,
+                role._id,
+                session,
+              ),
+            (before, after) =>
+              auditUserRoleChanged(after, before.role, after.role),
+          ),
         );
-
-        if (!result.matchedCount) {
-          throw new ConflictException('Account changed. Reload and try again.');
-        }
-
-        return this.get(input);
       },
       roleId,
     );
   }
 
-  async setStatus(input: SetInternalUserStatusRequest) {
+  async setStatus(input: SetInternalUserStatusRequest, processId: string) {
     return this.withCurrentRole(input.userId, async (current) => {
       requireAccessChange(current, input.actorUserId ?? '');
 
@@ -217,28 +249,58 @@ export class InternalUserService {
         return internalUserProfileMapper(current, input.actorUserId);
       }
 
-      const result = await this.cache.change(
-        this.cache.userKey(input.userId),
-        () =>
-          this.internalUsers.setLocked(
-            input.userId,
-            current.role._id,
-            input.locked,
-            randomUUID(),
-          ),
+      return this.cache.change(this.cache.userKey(input.userId), () =>
+        this.writeChange(
+          current,
+          { actorUserId: input.actorUserId, processId },
+          (session) =>
+            this.internalUsers.setLocked(
+              input.userId,
+              current.role._id,
+              input.locked,
+              randomUUID(),
+              session,
+            ),
+          auditUserStatusChanged,
+        ),
       );
+    });
+  }
+
+  private writeChange(
+    current: InternalUserRecord,
+    context: AuditContext,
+    write: (session: ClientSession) => Promise<{ matchedCount: number }>,
+    event: (
+      before: InternalUserRecord,
+      after: InternalUserRecord,
+    ) => AuditMutation | undefined,
+  ) {
+    return this.audit.transact(context, async (session) => {
+      const before = await this.find(current.userId, session);
+
+      if (!before.role._id.equals(current.role._id)) {
+        throw new ConflictException('Account changed. Reload and try again.');
+      }
+
+      const result = await write(session);
 
       if (!result.matchedCount) {
         throw new ConflictException('Account changed. Reload and try again.');
       }
 
-      return this.get(input);
+      const after = await this.find(current.userId, session);
+
+      return {
+        value: internalUserProfileMapper(after, context.actorUserId ?? ''),
+        event: event(before, after),
+      };
     });
   }
 
-  private async find(userId: string) {
+  private async find(userId: string, session?: ClientSession) {
     const user = userId.trim()
-      ? await this.internalUsers.get(userId)
+      ? await this.internalUsers.get(userId, session)
       : undefined;
 
     if (!user) {

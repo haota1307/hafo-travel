@@ -41,6 +41,13 @@ export class AuditService {
 
   async listAuditEvents(input: AuditListInput) {
     const query = normalizeAuditQuery(input);
+
+    if (query.page !== undefined) {
+      const result = await this.auditRepository.listPage(query, query.page);
+
+      return { ...result, nextCursor: undefined };
+    }
+
     const results = await this.auditRepository.list(query);
     const events = results.slice(0, query.limit);
     const nextCursor =
@@ -48,7 +55,7 @@ export class AuditService {
         ? encodeAuditCursor(events[query.limit - 1])
         : undefined;
 
-    return { events, nextCursor };
+    return { events, nextCursor, total: undefined, actionCounts: undefined };
   }
 
   private isDuplicateEventId(error: unknown): boolean {

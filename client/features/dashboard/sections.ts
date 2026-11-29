@@ -7,6 +7,7 @@ import {
   MessagesSquare,
   NotebookTabs,
   ShieldCheck,
+  ScrollText,
   SlidersHorizontal,
   UsersRound,
 } from "lucide-react";
@@ -23,7 +24,7 @@ const sampleSections = [
 export type SampleSection = (typeof sampleSections)[number];
 
 export type Destination =
-  SampleSection | "users" | "roles" | "overview" | "permissions";
+  SampleSection | "users" | "roles" | "overview" | "permissions" | "audit-logs";
 
 export const navigation: { label: string; pages: Destination[] }[] = [
   {
@@ -39,7 +40,7 @@ export const navigation: { label: string; pages: Destination[] }[] = [
   },
   {
     label: "administration",
-    pages: ["content", "users", "roles", "permissions"],
+    pages: ["content", "users", "roles", "permissions", "audit-logs"],
   },
 ];
 
@@ -54,6 +55,7 @@ export const sectionIcons = {
   users: UsersRound,
   roles: ShieldCheck,
   permissions: SlidersHorizontal,
+  "audit-logs": ScrollText,
 };
 
 export function dashboardPath(section: Destination, id?: string) {

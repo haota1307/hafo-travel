@@ -10,6 +10,7 @@ export interface CreateUserRequest {
   lastName: string;
   email: string;
   roles: string[];
+  actorUserId?: string | undefined;
 }
 
 export interface CreateUserResponse {
@@ -76,8 +77,15 @@ export interface InternalUser {
   updatedAt: string;
 }
 
+export interface ListSortOptions {
+  sortBy: string;
+  sortOrder?: string | undefined;
+  locale?: string | undefined;
+}
+
 export interface ListInternalUsersRequest {
   actorUserId: string;
+  sort?: ListSortOptions | undefined;
 }
 
 export interface ListInternalUsersResponse {
@@ -132,7 +140,9 @@ export interface InternalUserInvitationResponse {
   invitationDelivery: string;
 }
 
-export type ListRolesRequest = Record<string, never>;
+export interface ListRolesRequest {
+  sort?: ListSortOptions | undefined;
+}
 
 export interface ListRolesResponse {
   roles: RoleProfile[];
@@ -141,6 +151,7 @@ export interface ListRolesResponse {
 export interface RoleIdRequest {
   id: string;
   includeMemberCount?: boolean | undefined;
+  actorUserId?: string | undefined;
 }
 
 export interface CreateRoleRequest {
@@ -150,6 +161,7 @@ export interface CreateRoleRequest {
   displayName?: string | undefined;
   displayNameVi?: string | undefined;
   displayNameEn?: string | undefined;
+  actorUserId?: string | undefined;
 }
 
 export interface UpdateRoleRequest {
@@ -160,6 +172,7 @@ export interface UpdateRoleRequest {
   displayName?: string | undefined;
   displayNameVi?: string | undefined;
   displayNameEn?: string | undefined;
+  actorUserId?: string | undefined;
 }
 
 export interface PatchRoleRequest {
@@ -171,6 +184,7 @@ export interface PatchRoleRequest {
   displayNameEn?: string | undefined;
   grantPermissions: string[];
   revokePermissions: string[];
+  actorUserId?: string | undefined;
 }
 
 export interface RoleResponse {

@@ -2,26 +2,30 @@ import { BadRequestException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 import { Types } from 'mongoose';
 
+import {
+  type AuditAction,
+  AUDIT_ACTION_TARGETS,
+} from '@common/constants/audit.constants';
 import type {
   AuditActor,
   AuditChanges,
+  AuditDisplayNames,
   AuditEventData,
   AuditTarget,
   RoleReference,
   RoleSnapshot,
   RoleUpdate,
   TextChange,
+  UserStatusChange,
+  UserUpdate,
 } from '@common/schemas/audit-event.schema';
 
-const actionTargets = {
-  'role.create': 'role',
-  'role.update': 'role',
-  'role.delete': 'role',
-  'user.create': 'user',
-  'user.assign_roles': 'user',
-} as const;
-
-export type AuditAction = keyof typeof actionTargets;
+const displayNameFields = [
+  'displayName',
+  'displayNameVi',
+  'displayNameEn',
+] as const;
+const unlockedStatuses = ['pending', 'active'];
 
 export type AuditEventInput = {
   eventId: string;
@@ -36,7 +40,7 @@ export type AuditEventInput = {
 };
 
 export function isAuditAction(value: string): value is AuditAction {
-  return Object.hasOwn(actionTargets, value);
+  return Object.hasOwn(AUDIT_ACTION_TARGETS, value);
 }
 
 export function hasText(value: unknown): value is string {
@@ -88,18 +92,26 @@ export function normalizeAuditEvent(event?: AuditEventInput): AuditEventData {
     throw new BadRequestException('Invalid audit event');
   }
 
-  if (!event.target || event.target.type !== actionTargets[event.action]) {
+  if (
+    !event.target ||
+    event.target.type !== AUDIT_ACTION_TARGETS[event.action]
+  ) {
     throw new BadRequestException('Audit target does not match action');
   }
+
+  const displayName = normalizeDisplayName(event.actor.displayName);
 
   return {
     eventId: event.eventId.toLowerCase(),
     schemaVersion: event.schemaVersion,
     source: event.source,
     occurredAt: parseAuditDate(event.occurredAt),
-    actor: { userId: event.actor.userId },
+    actor: { userId: event.actor.userId, ...(displayName && { displayName }) },
     action: event.action,
-    target: normalizeAuditTarget(event.target),
+    target: {
+      ...normalizeAuditTarget(event.target),
+      ...normalizeDisplayNames(event.target),
+    },
     changes: normalizeChanges(event.action, event.changes),
     processId: event.processId,
   };
@@ -123,27 +135,44 @@ function normalizeChanges(action: AuditAction, changes?: AuditChanges) {
     case 'user.create':
       return { userCreated: normalizeRoleReference(changes.userCreated) };
     case 'user.assign_roles': {
-      const before = normalizeRoleReference(changes.userRolesAssigned?.before);
+      const priorRole = changes.userRolesAssigned?.before;
+      const before =
+        priorRole === undefined ? undefined : normalizeRoleReference(priorRole);
       const after = normalizeRoleReference(changes.userRolesAssigned?.after);
 
-      if (before.id === after.id) {
+      if (before?.id === after.id) {
         throw new BadRequestException('Expected a different assigned role');
       }
 
-      return { userRolesAssigned: { before, after } };
+      return { userRolesAssigned: { ...(before && { before }), after } };
     }
+    case 'user.update':
+      return { userUpdated: normalizeUserUpdate(changes.userUpdated) };
+    case 'user.lock':
+    case 'user.unlock':
+      return {
+        userStatusChanged: normalizeStatusChange(
+          action,
+          changes.userStatusChanged,
+        ),
+      };
   }
 }
 
 function normalizeRoleSnapshot(snapshot?: RoleSnapshot): RoleSnapshot {
-  if (!hasText(snapshot?.name) || typeof snapshot.description !== 'string') {
+  if (
+    !hasText(snapshot?.name) ||
+    (snapshot.description !== undefined &&
+      typeof snapshot.description !== 'string')
+  ) {
     throw new BadRequestException('Invalid audit role snapshot');
   }
 
   return {
     name: snapshot.name,
-    description: snapshot.description,
+    description: snapshot.description ?? '',
     permissions: normalizePermissions(snapshot.permissions),
+    ...normalizeDisplayNames(snapshot),
   };
 }
 
@@ -152,11 +181,15 @@ function normalizeRoleReference(role?: RoleReference): RoleReference {
     throw new BadRequestException('Invalid audit role reference');
   }
 
-  return { id: role.id.toLowerCase(), name: role.name };
+  return {
+    id: role.id.toLowerCase(),
+    name: role.name,
+    ...normalizeDisplayNames(role),
+  };
 }
 
 function normalizeRoleUpdate(update?: RoleUpdate): RoleUpdate {
-  if (!update || !(update.name || update.description || update.permissions)) {
+  if (!update) {
     throw new BadRequestException('Expected a changed role field');
   }
 
@@ -188,7 +221,95 @@ function normalizeRoleUpdate(update?: RoleUpdate): RoleUpdate {
     normalized.permissions = { added, removed };
   }
 
+  for (const field of displayNameFields) {
+    const change = update[field];
+
+    if (change !== undefined) {
+      normalized[field] = normalizeDisplayNameChange(change);
+    }
+  }
+
+  if (Object.keys(normalized).length === 0) {
+    throw new BadRequestException('Expected a changed role field');
+  }
+
   return normalized;
+}
+
+function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
+  if (!update || !(update.firstName || update.lastName)) {
+    throw new BadRequestException('Expected a changed account name');
+  }
+
+  const normalized: UserUpdate = {};
+
+  for (const field of ['firstName', 'lastName'] as const) {
+    const change = update[field];
+
+    if (change !== undefined) {
+      if (!hasText(change?.after)) {
+        throw new BadRequestException('Invalid audit account name');
+      }
+
+      normalized[field] = normalizeTextChange(change);
+    }
+  }
+
+  return normalized;
+}
+
+function normalizeStatusChange(
+  action: 'user.lock' | 'user.unlock',
+  change?: UserStatusChange,
+): UserStatusChange {
+  if (!change) {
+    throw new BadRequestException('Expected a changed account status');
+  }
+
+  const { before, after } = change;
+  const valid =
+    action === 'user.lock'
+      ? unlockedStatuses.includes(before) && after === 'locked'
+      : before === 'locked' && unlockedStatuses.includes(after);
+
+  if (!valid) {
+    throw new BadRequestException('Invalid audit account status change');
+  }
+
+  return { before, after };
+}
+
+function normalizeDisplayNames(input: AuditDisplayNames): AuditDisplayNames {
+  const normalized: AuditDisplayNames = {};
+
+  for (const field of displayNameFields) {
+    const value = normalizeDisplayName(input[field]);
+
+    if (value !== undefined) {
+      normalized[field] = value;
+    }
+  }
+
+  return normalized;
+}
+
+function normalizeDisplayName(value?: string) {
+  if (value !== undefined && !hasText(value)) {
+    throw new BadRequestException('Invalid audit display name');
+  }
+
+  return value;
+}
+
+function normalizeDisplayNameChange(change: TextChange): TextChange {
+  const before = normalizeDisplayName(change?.before);
+  const after = normalizeDisplayName(change?.after);
+
+  if (before === after) {
+    throw new BadRequestException('Expected a changed audit display name');
+  }
+
+  return { ...(before && { before }), ...(after && { after }) };
 }
 
 function normalizeTextChange({ before, after }: TextChange): TextChange {

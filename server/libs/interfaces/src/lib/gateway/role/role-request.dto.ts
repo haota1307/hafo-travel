@@ -9,6 +9,8 @@ import {
   ArrayUnique,
   IsArray,
   IsEnum,
+  IsIn,
+  IsOptional,
   IsString,
   Length,
   Matches,
@@ -17,9 +19,19 @@ import {
 } from 'class-validator';
 
 import { PERMISSION } from '@common/constants/enum/role.enum';
+import { ROLE_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+
+import { ListSortQueryDto } from '../common/list-sort-query.dto';
 
 function trimDisplayName({ value }: { value: unknown }) {
   return typeof value === 'string' ? value.trim() : value;
+}
+
+export class ListRolesQueryDto extends ListSortQueryDto {
+  @ApiPropertyOptional({ enum: [...ROLE_LIST_SORT_FIELDS] })
+  @IsOptional()
+  @IsIn(ROLE_LIST_SORT_FIELDS)
+  sortBy?: string;
 }
 
 export class SaveRoleRequestDto {

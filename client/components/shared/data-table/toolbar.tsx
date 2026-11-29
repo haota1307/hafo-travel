@@ -16,10 +16,12 @@ export type DataTableToolbarProps<TData extends object> = {
   label: (id: string) => string;
   children?: React.ReactNode;
   searchPlaceholder?: string;
+  searchMaxLength?: number;
   searchKey?: string;
   filters?: {
     columnId: string;
     title: string;
+    counts?: ReadonlyMap<string, number>;
     options: {
       label: string;
       value: string;
@@ -31,6 +33,7 @@ export type DataTableToolbarProps<TData extends object> = {
 export function DataTableToolbar<TData extends object>({
   table,
   searchPlaceholder,
+  searchMaxLength,
   label,
   container,
   children,
@@ -48,6 +51,7 @@ export function DataTableToolbar<TData extends object>({
           <Input
             aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
+            maxLength={searchMaxLength}
             value={
               (table.getColumn(searchKey)?.getFilterValue() as string) ?? ""
             }
@@ -60,6 +64,7 @@ export function DataTableToolbar<TData extends object>({
           <Input
             aria-label={searchPlaceholder}
             placeholder={searchPlaceholder}
+            maxLength={searchMaxLength}
             value={table.state.globalFilter ?? ""}
             onChange={(event) => table.setGlobalFilter(event.target.value)}
             className="h-8 w-37.5 rounded-md shadow-xs lg:w-62.5"
@@ -79,6 +84,7 @@ export function DataTableToolbar<TData extends object>({
                 container={container}
                 column={column}
                 title={filter.title}
+                counts={filter.counts}
                 options={filter.options}
               />
             );

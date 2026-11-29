@@ -5,6 +5,7 @@ import {
   InternalUsersSchema,
   UserInvitationResultSchema,
   type InviteUserForm,
+  type UserListSort,
   type UserName,
 } from "./users.schema";
 
@@ -15,8 +16,9 @@ function accountPath(userId: string) {
 }
 
 export const usersApiRequest = {
-  async list(signal: AbortSignal) {
-    const { payload } = await http.getAuthenticated(usersPath, { signal });
+  async list(signal: AbortSignal, sort?: UserListSort) {
+    const path = sort ? `${usersPath}?${new URLSearchParams(sort)}` : usersPath;
+    const { payload } = await http.getAuthenticated(path, { signal });
 
     return InternalUsersSchema.parse(payload);
   },

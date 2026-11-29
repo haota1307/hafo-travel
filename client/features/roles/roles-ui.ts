@@ -7,7 +7,9 @@ import type { RoleSummary } from "./roles.schema";
 
 type RoleLabels = ReturnType<typeof useTranslations<"roles">>;
 
-export function getRoleName(role: RoleSummary, t: RoleLabels, locale: string) {
+type RoleName = Omit<RoleSummary, "id">;
+
+export function getRoleName(role: RoleName, t: RoleLabels, locale: string) {
   if (isSystemRole(role)) {
     return t(`systemNames.${role.name}`);
   }
@@ -33,7 +35,7 @@ export function getRoleOptionLabel(
   return name === role.name ? name : `${name} · ${role.name}`;
 }
 
-export function isSystemRole(role: RoleSummary) {
+export function isSystemRole(role: Pick<RoleName, "name">) {
   return role.name === "administrator" || role.name === "client";
 }
 

@@ -51,10 +51,16 @@ export class UserController implements OnModuleInit {
   @Permissions([PERMISSION.USER_CREATE, PERMISSION.USER_ASSIGN_ROLES])
   @ApiOkResponse({ type: ResponseDto<string> })
   @ApiOperation({ summary: 'Create a new user.' })
-  create(@Body() body: CreateUserRequestDto, @ProcessId() processId: string) {
-    return requestGrpc(this.users.createUser, body, { processId }).pipe(
-      map((response) => response.message),
-    );
+  create(
+    @Body() body: CreateUserRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.createUser,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.message));
   }
 
   @Get('me')

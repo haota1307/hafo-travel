@@ -8,6 +8,7 @@ import {
   RolesSchema,
   type RoleForm,
   type RoleInfoFormValues,
+  type RoleListSort,
   type RolePermissionChanges,
 } from "./roles.schema";
 
@@ -18,8 +19,9 @@ function rolePath(id: string) {
 }
 
 export const rolesApiRequest = {
-  async list(signal: AbortSignal) {
-    const { payload } = await http.getAuthenticated(rolesPath, { signal });
+  async list(signal: AbortSignal, sort?: RoleListSort) {
+    const path = sort ? `${rolesPath}?${new URLSearchParams(sort)}` : rolesPath;
+    const { payload } = await http.getAuthenticated(path, { signal });
 
     return RolesSchema.parse(payload);
   },

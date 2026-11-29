@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { routing } from "@/i18n/routing";
+
 import { RoleIdSchema, RoleSummarySchema } from "@/features/roles/roles.schema";
 
 const NameSchema = z.string().trim().min(1).max(100);
@@ -21,6 +23,14 @@ export const InternalUserSchema = z.object({
 });
 
 export const InternalUsersSchema = z.array(InternalUserSchema);
+
+export const UserListSortSchema = z.object({
+  sortBy: z.enum(["name", "email", "role", "status"]),
+  sortOrder: z.enum(["asc", "desc"]),
+  locale: z.enum(routing.locales),
+});
+
+export type UserListSort = z.infer<typeof UserListSortSchema>;
 
 export const UserInvitationResultSchema = z.object({
   user: InternalUserSchema,

@@ -97,7 +97,10 @@ describe('internal account invitations', () => {
       user,
       invitationDelivery: 'unconfirmed',
     });
-    expect(internalUsers.createInvitation).toHaveBeenCalledWith(create);
+    expect(internalUsers.createInvitation).toHaveBeenCalledWith(
+      create,
+      context.processId,
+    );
     await expect(
       service.resendInternalUserInvitation(target, context),
     ).resolves.toEqual({

@@ -21,6 +21,18 @@ test("dashboard and guest pages follow the current role across locales", async (
   };
   let sessionRoleName = role.name;
   const invitations = [];
+  const auditPageData = {
+    events: [
+      {
+        eventId: "bb09f012-6dc3-4631-9700-02752020ecc6",
+        occurredAt: "2026-11-29T00:00:00.000Z",
+        action: "user.lock",
+        actor: { userId: "staff", displayName: "Test User" },
+        target: { type: "user", id: "employee", displayName: "Test Staff" },
+        changes: { userStatusChanged: { before: "active", after: "locked" } },
+      },
+    ],
+  };
   const bff = createServer(async (request, response) => {
     if (request.method === "POST" && request.url === "/auth/google") {
       request.resume();
@@ -62,6 +74,23 @@ test("dashboard and guest pages follow the current role across locales", async (
 
       response.end(
         JSON.stringify({ statusCode: 200, message: "OK", data: [role] }),
+      );
+
+      return;
+    }
+
+    const url = new URL(request.url, "https://local.invalid");
+
+    if (request.method === "GET" && url.pathname === "/audit/events") {
+      if (!permissions.includes("audit.get_all")) {
+        response.statusCode = 403;
+        response.end(JSON.stringify({ statusCode: 403, message: "Forbidden" }));
+
+        return;
+      }
+
+      response.end(
+        JSON.stringify({ statusCode: 200, message: "OK", data: auditPageData }),
       );
 
       return;
@@ -146,6 +175,41 @@ test("dashboard and guest pages follow the current role across locales", async (
   await deniedRoles.json();
   assert.equal((await open("/vi/dashboard", signedIn)).status, 200);
   await expectRedirect("/en/dashboard/permissions", signedIn, "/en");
+
+  const auditUiPermission = "UI:dashboard/audit-logs";
+  const auditApiPermission = "audit.get_all";
+  const auditApiPath = "/api/backend/audit/events?limit=20";
+  permissions = [auditApiPermission];
+  await expectRedirect("/vi/dashboard/audit-logs", signedIn, "/vi");
+
+  permissions = [auditUiPermission, auditApiPermission];
+
+  for (const [locale, label] of [
+    ["vi", "Nhật ký quản trị"],
+    ["en", "Audit log"],
+  ]) {
+    const page = await open(`/${locale}/dashboard/audit-logs`, signedIn);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes(`${label}</h1>`));
+    assert.ok(html.includes(`href="/${locale}/dashboard/audit-logs"`));
+    assert.doesNotMatch(
+      html,
+      /Access denied<\/h2>|Không có quyền truy cập<\/h2>/,
+    );
+  }
+
+  const auditApi = await open(auditApiPath, signedIn);
+  assert.equal(auditApi.status, 200);
+  assert.deepEqual((await auditApi.json()).data, auditPageData);
+
+  permissions = [auditUiPermission];
+  const auditAfterRevoke = await open("/en/dashboard/audit-logs", signedIn);
+  assert.equal(auditAfterRevoke.status, 200);
+  assert.match(await auditAfterRevoke.text(), /Access denied<\/h2>/);
+  const auditApiAfterRevoke = await open(auditApiPath, signedIn);
+  assert.equal(auditApiAfterRevoke.status, 403);
+  await auditApiAfterRevoke.json();
 
   permissions = ["UI:dashboard/permissions"];
   const deniedMatrix = await open("/en/dashboard/permissions", signedIn);

@@ -9,6 +9,8 @@ import {
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import type { Redis } from 'ioredis';
 
+import { roleAuthorizationCacheKey } from '@common/constants/auth-storage.constants';
+
 import { RedisModule, RedisProvider } from './redis.config';
 
 const readEntry = `
@@ -54,7 +56,7 @@ export class AuthorizationCache {
   }
 
   roleKey(roleId: string) {
-    return `authz:v1:role:${roleId.toLowerCase()}`;
+    return roleAuthorizationCacheKey(roleId);
   }
 
   async read<T>(key: string, load: () => Promise<T>): Promise<T> {

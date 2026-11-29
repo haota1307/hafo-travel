@@ -28,9 +28,14 @@ export class AuditController {
   async listAuditEvents(
     request: ListAuditEventsRequest,
   ): Promise<ListAuditEventsResponse> {
-    const { events, nextCursor } =
+    const { events, nextCursor, total, actionCounts } =
       await this.auditService.listAuditEvents(request);
 
-    return { events: events.map(auditEventProfileMapper), nextCursor };
+    return {
+      events: events.map(auditEventProfileMapper),
+      nextCursor,
+      total,
+      actionCounts: actionCounts ?? [],
+    };
   }
 }

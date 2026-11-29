@@ -14,6 +14,7 @@ export enum PERMISSION {
   UI_DASHBOARD_USERS = 'UI:dashboard/users',
   UI_DASHBOARD_ROLES = 'UI:dashboard/roles',
   UI_DASHBOARD_PERMISSIONS = 'UI:dashboard/permissions',
+  UI_DASHBOARD_AUDIT_LOGS = 'UI:dashboard/audit-logs',
   USER_CREATE = 'user.create',
   USER_GET_BY_ID = 'user.get_by_id',
   USER_GET_ALL = 'user.get_all',
@@ -25,6 +26,7 @@ export enum PERMISSION {
   ROLE_GET_ALL = 'role.get_all',
   ROLE_UPDATE = 'role.update',
   ROLE_DELETE = 'role.delete',
+  AUDIT_GET_ALL = 'audit.get_all',
 }
 
 export const DASHBOARD_PERMISSIONS = Object.values(PERMISSION).filter(

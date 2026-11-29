@@ -33,7 +33,7 @@ proxy.ts                      Locale middleware
 ```
 
 - Page mỏng; nghiệp vụ nằm trong `features/<domain>`, không đưa nghiệp vụ thật vào dữ liệu demo.
-- Dashboard có route riêng cho Tổng quan, Tài khoản, Vai trò và Phân quyền. Route `[section]` chỉ phục vụ danh sách mẫu. `DashboardLayoutProvider` cấp điều hướng và container popup. `DashboardSampleDataProvider` chỉ bọc Tổng quan và danh sách mẫu.
+- Dashboard có route riêng cho Tổng quan, Tài khoản, Vai trò, Phân quyền và Nhật ký quản trị. Route `[section]` chỉ phục vụ danh sách mẫu. `DashboardLayoutProvider` cấp điều hướng và container popup. `DashboardSampleDataProvider` chỉ bọc Tổng quan và danh sách mẫu.
 - Input một dòng và Button mặc định cao 36px (`h-9`). Form dùng kích thước từ `components/ui`; chỉ chọn biến thể kích thước khi thiết kế yêu cầu.
 - Luôn đặt dấu `*` màu đỏ ngay sau nhãn của trường bắt buộc, ví dụ `Họ tên *`. Dùng `text-destructive` và `aria-hidden="true"` cho dấu sao. Giữ `required` hoặc `aria-required` theo loại control và dùng cùng điều kiện với validation của form.
 - Trường chọn từ danh sách trong form dashboard dùng Combobox shadcn ở `components/ui/combobox.tsx`. Tái sử dụng `features/dashboard/components/form-combobox.tsx` để tìm theo nhãn tiếng Việt/Anh và gửi mã lựa chọn qua form. Trong Sheet, truyền container của layout cho popup để giữ theme. Bộ lọc nhiều lựa chọn trên bảng dùng `DataTableFacetedFilter`, số dòng mỗi trang dùng `Select`.
@@ -81,7 +81,7 @@ Server không dùng React Query hook. Component không gọi fetch trực tiếp
 - `{ baseUrl: "" }` dùng cho route nội bộ Next trên browser. Server phải dùng URL tuyệt đối. URL tuyệt đối bỏ qua baseUrl/proxy.
 - `get/post/put/patch/delete` trả `{ status, payload }`. `post/put/patch` nhận body rồi options; `delete` giữ signature `(path, options)` hiện có.
 - JSON body tự serialize và gắn Content-Type; FormData giữ nguyên multipart boundary. Options hỗ trợ AbortSignal và tùy chọn fetch; mặc định `cache: "no-store"`.
-- Response BFF nhận diện bằng `statusCode` và `message` dạng chuỗi hoặc mảng chuỗi; wrapper unwrap `data`. Backend chưa có contract phân trang; không tự chuyển đổi pagination, feature parse theo contract của endpoint khi bổ sung.
+- Response BFF nhận diện bằng `statusCode` và `message` dạng chuỗi hoặc mảng chuỗi. Wrapper unwrap `data` và feature xử lý phân trang theo contract của endpoint.
 - Response không phải envelope giữ nguyên, text giữ chuỗi, body rỗng trả `null`. Binary download chưa có API riêng trong HTTP wrapper.
 - HTTP lỗi: `HttpError.status`, `HttpError.payload` giữ nguyên body; 422 là `EntityError`. Lỗi mạng, abort hoặc JSON thành công sai định dạng giữ lỗi gốc. Đối với query cần phiên trên browser, dùng `http.getAuthenticated` với path BFF bắt đầu bằng `/`. Khi gặp 401, helper đồng bộ refresh rồi đọc lại tối đa một lần. Lệnh ghi và request thông thường trả nguyên lỗi cho caller.
 - Generic TypeScript không validate runtime; feature API có thể parse payload bằng Zod theo contract thật.
@@ -115,16 +115,26 @@ Trang `/[locale]/dashboard/roles` và `/[locale]/dashboard/permissions` dùng mo
 
 Luồng **mở danh sách → chọn vai trò → lưu chỉnh sửa** đi qua các lớp sau:
 
-1. **Mở danh sách.** Route kiểm tra `UI:dashboard/roles` qua `PageAccess`. Với `role.get_all`, màn hình đọc `GET /role` và dùng `memberCount` từ Identity cho số tài khoản được gán. Tìm kiếm, sắp xếp và phân trang thực hiện trên bảng.
+1. **Mở danh sách.** Route kiểm tra `UI:dashboard/roles` qua `PageAccess`. Với `role.get_all`, màn hình đọc `GET /role` và dùng `memberCount` từ Identity cho số tài khoản được gán. Khi đổi thứ tự, bảng gửi `sortBy`, `sortOrder` và `locale` lên API. Query key chứa cả ba tham số. Bảng lọc và chia trang từ danh sách đã sắp xếp do API trả về.
 2. **Chọn vai trò.** Mở Sheet **Xem chi tiết** qua `?record=<id>` và tải dữ liệu theo ID với `role.get_by_id`. Form tạo và sửa vai trò hiển thị tên tiếng Việt, tên tiếng Anh, mã và mô tả. Vai trò mới được tạo với danh sách quyền rỗng.
 3. **Phân quyền.** Trang **Phân quyền** dùng `UI:dashboard/permissions`. Ma trận tải vai trò và danh mục qua `GET /role` và `GET /role/permissions` với `role.get_all`. Cần thêm `role.get_by_id` và `role.update` để sửa. Ô **Xem** bật hoặc tắt quyền vào từng trang. Ma trận tính trước trạng thái cùng quyền đọc phụ thuộc và Identity áp dụng các quy tắc đó khi lưu. Quyền **Sửa** ở hàng Tài khoản gồm `user.update` và `user.assign_roles`. Để mời tài khoản cần cả **Tạo** và khả năng chọn vai trò thuộc nhóm **Sửa**.
 4. **Lưu chỉnh sửa.** Form Vai trò dùng `PATCH /role/:id` với các trường thông tin. Ma trận gọi cùng endpoint với `grantPermissions` và `revokePermissions` khi bật hoặc tắt ô. Với vai trò đang được dùng, gỡ toàn bộ quyền vào dashboard cần xác nhận. Hook làm mới danh sách, chi tiết vai trò và dữ liệu Tài khoản sau yêu cầu. Khi lưu lỗi, ma trận bỏ trạng thái đang lưu và hiển thị quyền từ dữ liệu đã tải lại. Layout đọc lại session khi sửa vai trò của người thao tác.
 
 Màn Vai trò và Tài khoản chọn tên theo locale hiện tại. Với dữ liệu thiếu tên theo locale, dùng `displayName`, tên ngôn ngữ còn lại, rồi đến mã vai trò. Nhãn hai vai trò hệ thống lấy từ bộ messages.
 
+Màn Tài khoản áp dụng cùng cách sắp xếp qua `GET /user/internal`. Các bảng này dùng `manualSorting` trong `useDataTable` để giữ thứ tự do Identity trả về. [Tham số sắp xếp của hai API](../../server/instructions/rbac.md#sắp-xếp-danh-sách)
+
 Quyền từng thao tác lấy từ session để điều khiển giao diện. BFF xác thực và kiểm tra quyền cho từng request. Sau khi mời hoặc đổi vai trò của tài khoản, làm mới query có số lượt gán theo vai trò.
 
 Khi áp dụng cho feature khác, đặt mã triển khai tại `client/features/<domain>/` và đối chiếu endpoint, DTO cùng response của feature đó trước khi chọn schema, hook và tham số của query key. Ví dụ, danh sách có bộ lọc gửi lên server cần đưa bộ lọc vào key. Màn hình chỉ đọc dùng query, màn hình có thao tác ghi dùng thêm mutation và xác định dữ liệu cần làm mới.
+
+### Module Nhật ký quản trị
+
+Trang `/[locale]/dashboard/audit-logs` yêu cầu `UI:dashboard/audit-logs` qua `PageAccess` và tải `GET /audit/events` với `audit.get_all`. Cột **Xem** ở trang Phân quyền quản lý cả hai mã. Frontend đọc `{ events, total, actionCounts }` qua `http.getAuthenticated` và dùng `useQuery` với query key chứa ID người xem, vai trò, bộ lọc, sắp xếp và phân trang.
+
+Nhật ký dùng thanh bảng, tiêu đề cột, bộ lọc nhiều hành động, menu **Hiển thị** và phân trang dùng chung. Tìm kiếm theo người thực hiện hoặc đối tượng. Khi đổi bộ lọc hoặc thứ tự sắp xếp, bảng trở về trang đầu. Bộ lọc Thời điểm dùng `Calendar` ở chế độ `range`. API nhận mốc UTC từ đầu ngày bắt đầu đến trước đầu ngày kế tiếp của ngày kết thúc theo giờ Việt Nam. Bảng mở với bản ghi mới nhất trước. Khi sắp xếp, API nhận `sortBy`, `sortOrder` và `locale` cùng `page`.
+
+Chọn **Xem chi tiết** trong menu của dòng để mở sự kiện đã tải. Giá trị **Trước** và **Sau** lấy từ dữ liệu lúc ghi. Danh sách quyền trong sự kiện cập nhật thể hiện các quyền được thêm hoặc bị gỡ. Sự kiện cũ thiếu tên hoặc giá trị hiển thị nhãn thay thế. [Các quyền và hợp đồng backend](../../server/instructions/rbac.md)
 
 ### State, query và tìm kiếm
 

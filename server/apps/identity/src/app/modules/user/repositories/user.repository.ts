@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 
 import { Role } from '@common/schemas/role.schema';
 import {
@@ -15,8 +15,10 @@ export class UserRepository {
     @InjectModel(UserModelName) private readonly userModel: UserModel,
   ) {}
 
-  create(data: Partial<User>): Promise<User> {
-    return this.userModel.create(data);
+  async create(data: Partial<User>, session: ClientSession): Promise<User> {
+    const [user] = await this.userModel.create([data], { session });
+
+    return user;
   }
 
   getById(id: string) {
@@ -63,20 +65,34 @@ export class UserRepository {
       .exec();
   }
 
-  getAccessTarget(userId: string) {
+  getAccessTarget(userId: string, session: ClientSession) {
     return this.userModel
       .findOne({ userId })
-      .select('userId +initialAdministrator')
-      .lean<Pick<User, 'userId' | 'initialAdministrator'> | null>()
+      .select('userId firstName lastName roles +initialAdministrator')
+      .session(session)
+      .populate({
+        path: 'roles',
+        select: 'name displayName displayNameVi displayNameEn',
+        retainNullValues: true,
+      })
+      .lean<
+        | (Pick<
+            User,
+            'userId' | 'firstName' | 'lastName' | 'initialAdministrator'
+          > & {
+            roles: (Role | null)[];
+          })
+        | null
+      >()
       .exec();
   }
 
-  setRoles(userId: string, roles: Types.ObjectId[]) {
+  setRoles(userId: string, roles: Types.ObjectId[], session: ClientSession) {
     return this.userModel
       .findOneAndUpdate(
         { userId, initialAdministrator: { $ne: true } },
         { $set: { roles } },
-        { new: true, runValidators: true },
+        { new: true, runValidators: true, session },
       )
       .populate<{ roles: Role[] }>('roles')
       .exec();

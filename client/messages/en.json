@@ -50,7 +50,8 @@
       "content": "Website content",
       "users": "Accounts",
       "roles": "Roles",
-      "permissions": "Permissions"
+      "permissions": "Permissions",
+      "audit-logs": "Audit log"
     },
     "descriptions": {
       "overview": "Keep track of guest inquiries and upcoming departures.",
@@ -62,7 +63,8 @@
       "content": "Manage website pages and their translations.",
       "users": "Browse staff accounts and their assigned roles.",
       "roles": "Manage roles and review the accounts assigned to them.",
-      "permissions": "Review and grant permissions to roles by feature."
+      "permissions": "Review and grant permissions to roles by feature.",
+      "audit-logs": "Review changes to roles, permissions and staff accounts."
     },
     "primary": {
       "inquiries": "Guest",
@@ -205,6 +207,8 @@
       "dashboard_users": "Accounts",
       "dashboard_roles": "Roles",
       "dashboard_permissions": "Permissions",
+      "dashboard_audit-logs": "Audit log",
+      "audit_get_all": "View the audit log",
       "user_create": "Create accounts",
       "user_get_by_id": "View account details",
       "user_get_all": "View account list",
@@ -233,6 +237,54 @@
       "rateLimit": "Too many requests. Try again later.",
       "unavailable": "The request could not be completed. Try again."
     }
+  },
+  "auditLogs": {
+    "fields": {
+      "time": "Date and time",
+      "action": "Action",
+      "actor": "Performed by",
+      "target": "Target"
+    },
+    "actions": {
+      "role": {
+        "create": "Create role",
+        "update": "Update role",
+        "delete": "Delete role"
+      },
+      "user": {
+        "create": "Create account",
+        "update": "Edit name",
+        "assign_roles": "Change role",
+        "lock": "Lock account",
+        "unlock": "Unlock account"
+      }
+    },
+    "targets": {
+      "role": "Role",
+      "user": "Account"
+    },
+    "fromDate": "From date",
+    "toDate": "To date",
+    "applyFilters": "Apply",
+    "clearDate": "Clear {label}",
+    "loading": "Loading audit log…",
+    "empty": "No administrative activity has been recorded yet.",
+    "noAccess": "You don’t have permission to view the audit log.",
+    "rowActions": "Actions",
+    "viewDetails": "View details",
+    "detail": "Activity details",
+    "changes": "Changes",
+    "before": "Before",
+    "after": "After",
+    "unknownActor": "Unknown person",
+    "unavailableValue": "Unavailable",
+    "emptyValue": "Blank",
+    "notCreated": "Did not exist",
+    "deleted": "Deleted",
+    "permissionsAdded": "Permissions added",
+    "permissionsRemoved": "Permissions removed",
+    "noPermissions": "None",
+    "unknownPermissions": "{count, plural, one {# unnamed permission} other {# unnamed permissions}}"
   },
   "users": {
     "account": "Account",

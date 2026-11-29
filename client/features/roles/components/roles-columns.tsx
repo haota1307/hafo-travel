@@ -43,11 +43,6 @@ export function useRolesColumns({
         id: "name",
         accessorFn: (role) => getRoleName(role, t, locale),
         enableHiding: false,
-        sortFn: (left, right) =>
-          getRoleName(left.original, t, locale).localeCompare(
-            getRoleName(right.original, t, locale),
-            locale,
-          ),
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -100,7 +95,6 @@ export function useRolesColumns({
       {
         id: "members",
         accessorFn: (role) => role.memberCount,
-        sortUndefined: "last",
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

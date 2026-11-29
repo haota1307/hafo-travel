@@ -1,5 +1,7 @@
 "use client";
 
+import { useState } from "react";
+import type { SortingState } from "@tanstack/react-table";
 import { useLocale, useTranslations } from "next-intl";
 import { Download } from "lucide-react";
 
@@ -17,7 +19,7 @@ import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
 
 import { useGetRoles } from "../roles.queries";
-import type { Role } from "../roles.schema";
+import { RoleListSortSchema, type Role } from "../roles.schema";
 import { getRoleName } from "../roles-ui";
 import type { RoleActionProps } from "./role-actions";
 import { getRoleScope, useRolesColumns } from "./roles-columns";
@@ -35,7 +37,16 @@ export function RolesTable({
   const dashboard = useTranslations("dashboard");
   const locale = useLocale();
   const { container } = useDashboardLayout();
-  const query = useGetRoles(actorId);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnSort] = sorting;
+  const sort = columnSort
+    ? RoleListSortSchema.parse({
+        sortBy: columnSort.id,
+        sortOrder: columnSort.desc ? "desc" : "asc",
+        locale,
+      })
+    : undefined;
+  const query = useGetRoles(actorId, sort);
   const rows = query.data ?? noRoles;
   const columns = useRolesColumns({ allowed, container, onAction });
 
@@ -43,6 +54,8 @@ export function RolesTable({
     data: rows,
     columns,
     getRowId: (role) => role.id,
+    manualSorting: true,
+    sorting: { state: sorting, onChange: setSorting },
     globalFilterFn: (row, _id, value) =>
       normalizeSearch(
         [
@@ -115,7 +128,10 @@ export function RolesTable({
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16">
+    <div
+      className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16"
+      aria-busy={query.isFetching}
+    >
       <DataTableToolbar
         table={table}
         container={container}

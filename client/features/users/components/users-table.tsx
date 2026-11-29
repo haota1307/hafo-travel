@@ -1,9 +1,9 @@
 "use client";
 
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import type { ColumnFiltersState } from "@tanstack/react-table";
+import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
 
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
@@ -17,7 +17,11 @@ import { getRoleName } from "@/features/roles/roles-ui";
 import { HttpError } from "@/lib/http";
 
 import { useGetUsers } from "../users.queries";
-import { UserStatusSchema, type InternalUser } from "../users.schema";
+import {
+  UserListSortSchema,
+  UserStatusSchema,
+  type InternalUser,
+} from "../users.schema";
 import { getUserName } from "../users-ui";
 import type { UserActionProps } from "./user-row-actions";
 import { UsersBulkActions } from "./users-bulk-actions";
@@ -37,7 +41,16 @@ export function UsersTable({
   const locale = useLocale();
   const { container } = useDashboardLayout();
   const params = useSearchParams();
-  const query = useGetUsers(actorId, true);
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnSort] = sorting;
+  const sort = columnSort
+    ? UserListSortSchema.parse({
+        sortBy: columnSort.id,
+        sortOrder: columnSort.desc ? "desc" : "asc",
+        locale,
+      })
+    : undefined;
+  const query = useGetUsers(actorId, true, sort);
   const rows = query.isSuccess ? query.data : noUsers;
   const columns = useUsersColumns({
     actorId,
@@ -67,6 +80,8 @@ export function UsersTable({
     data: rows,
     columns,
     getRowId: (row) => row.userId,
+    manualSorting: true,
+    sorting: { state: sorting, onChange: setSorting },
     globalFilterFn: (row, _columnId, value) =>
       normalizeSearch(
         [
@@ -139,7 +154,10 @@ export function UsersTable({
   );
 
   return (
-    <div className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16">
+    <div
+      className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16"
+      aria-busy={query.isFetching}
+    >
       <DataTableToolbar
         table={table}
         container={container}

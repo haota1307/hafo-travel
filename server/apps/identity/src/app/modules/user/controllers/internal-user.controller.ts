@@ -1,6 +1,7 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
@@ -26,7 +27,7 @@ export class InternalUserController {
   async list(
     request: ListInternalUsersRequest,
   ): Promise<ListInternalUsersResponse> {
-    return { users: await this.users.list(request.actorUserId) };
+    return { users: await this.users.list(request) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_INTERNAL_USER)
@@ -39,9 +40,10 @@ export class InternalUserController {
     IDENTITY_SERVICE_METHODS.UPDATE_INTERNAL_USER,
   )
   async update(
-    request: UpdateInternalUserRequest,
+    @Payload() request: UpdateInternalUserRequest,
+    @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
-    return { user: await this.users.updateName(request) };
+    return { user: await this.users.updateName(request, processId) };
   }
 
   @GrpcMethod(
@@ -49,9 +51,10 @@ export class InternalUserController {
     IDENTITY_SERVICE_METHODS.SET_INTERNAL_USER_ROLE,
   )
   async setRole(
-    request: SetInternalUserRoleRequest,
+    @Payload() request: SetInternalUserRoleRequest,
+    @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
-    return { user: await this.users.setRole(request) };
+    return { user: await this.users.setRole(request, processId) };
   }
 
   @GrpcMethod(
@@ -59,8 +62,9 @@ export class InternalUserController {
     IDENTITY_SERVICE_METHODS.SET_INTERNAL_USER_STATUS,
   )
   async setStatus(
-    request: SetInternalUserStatusRequest,
+    @Payload() request: SetInternalUserStatusRequest,
+    @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
-    return { user: await this.users.setStatus(request) };
+    return { user: await this.users.setStatus(request, processId) };
   }
 }

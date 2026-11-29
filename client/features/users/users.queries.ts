@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   skipToken,
   useMutation,
   useQuery,
@@ -11,7 +12,12 @@ import { HttpError } from "@/lib/http";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
 
 import { usersApiRequest } from "./users.api";
-import type { InternalUser, InviteUserForm, UserName } from "./users.schema";
+import type {
+  InternalUser,
+  InviteUserForm,
+  UserListSort,
+  UserName,
+} from "./users.schema";
 
 export const usersQueryKeys = {
   list: (actorId: string) => ["users", actorId, "list"] as const,
@@ -20,10 +26,19 @@ export const usersQueryKeys = {
     [...usersQueryKeys.details(actorId), userId] as const,
 };
 
-export function useGetUsers(actorId: string, enabled: boolean) {
+export function useGetUsers(
+  actorId: string,
+  enabled: boolean,
+  sort?: UserListSort,
+) {
+  const listKey = usersQueryKeys.list(actorId);
+
   return useQuery({
-    queryKey: usersQueryKeys.list(actorId),
-    queryFn: enabled ? ({ signal }) => usersApiRequest.list(signal) : skipToken,
+    queryKey: sort ? [...listKey, sort] : listKey,
+    queryFn: enabled
+      ? ({ signal }) => usersApiRequest.list(signal, sort)
+      : skipToken,
+    placeholderData: keepPreviousData,
     staleTime: 0,
   });
 }

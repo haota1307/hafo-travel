@@ -5,23 +5,30 @@ import { BaseSchema, createSchema } from './base.schema';
 
 export type AuditActor = {
   userId: string;
+  displayName?: string;
+};
+
+export type AuditDisplayNames = {
+  displayName?: string;
+  displayNameVi?: string;
+  displayNameEn?: string;
 };
 
 export type AuditTarget = {
   type: string;
   id: string;
-};
+} & AuditDisplayNames;
 
 export type RoleReference = {
   id: string;
   name: string;
-};
+} & AuditDisplayNames;
 
 export type RoleSnapshot = {
   name: string;
   description: string;
   permissions: string[];
-};
+} & AuditDisplayNames;
 
 export type TextChange = {
   before?: string;
@@ -37,11 +44,24 @@ export type RoleUpdate = {
   name?: TextChange;
   description?: TextChange;
   permissions?: PermissionChange;
+  displayName?: TextChange;
+  displayNameVi?: TextChange;
+  displayNameEn?: TextChange;
 };
 
 type UserRoleChange = {
   before?: RoleReference;
   after?: RoleReference;
+};
+
+export type UserUpdate = {
+  firstName?: TextChange;
+  lastName?: TextChange;
+};
+
+export type UserStatusChange = {
+  before: string;
+  after: string;
 };
 
 export type AuditChanges = {
@@ -50,6 +70,8 @@ export type AuditChanges = {
   roleDeleted?: RoleSnapshot;
   userCreated?: RoleReference;
   userRolesAssigned?: UserRoleChange;
+  userUpdated?: UserUpdate;
+  userStatusChanged?: UserStatusChange;
 };
 
 @Schema({ collection: 'audit_events', autoIndex: true })

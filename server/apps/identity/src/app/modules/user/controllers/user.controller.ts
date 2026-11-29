@@ -1,7 +1,8 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
 import { HTTP_MESSAGE } from '@common/constants/enum/http-message.enum';
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
@@ -20,8 +21,11 @@ export class UserController {
   constructor(private readonly userService: UserService) {}
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.CREATE_USER)
-  async createUser(params: CreateUserRequest): Promise<CreateUserResponse> {
-    await this.userService.create(params);
+  async createUser(
+    @Payload() params: CreateUserRequest,
+    @ProcessId() processId: string,
+  ): Promise<CreateUserResponse> {
+    await this.userService.create(params, processId);
 
     return { message: HTTP_MESSAGE.CREATED };
   }
@@ -43,13 +47,13 @@ export class UserController {
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.SET_USER_ROLES)
   async setUserRoles(
-    params: SetUserRolesRequest,
+    @Payload() params: SetUserRolesRequest,
+    @ProcessId() processId: string,
   ): Promise<GetUserByIdResponse> {
-    const user = await this.userService.setRoles(
-      params.userId,
-      params.roles,
-      params.actorUserId,
-    );
+    const user = await this.userService.setRoles(params.userId, params.roles, {
+      actorUserId: params.actorUserId,
+      processId,
+    });
 
     return { user: userProfileMapper(user) };
   }

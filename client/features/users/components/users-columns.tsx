@@ -51,11 +51,6 @@ export function useUsersColumns({
             title={headers.name}
           />
         ),
-        sortFn: (left, right) =>
-          getUserName(left.original, locale).localeCompare(
-            getUserName(right.original, locale),
-            locale,
-          ),
         cell: ({ row, getValue }) =>
           access.detail ? (
             <button
@@ -101,11 +96,6 @@ export function useUsersColumns({
             title={headers.role}
           />
         ),
-        sortFn: (left, right) =>
-          roleLabel(left.original).localeCompare(
-            roleLabel(right.original),
-            locale,
-          ),
         filterFn: (row, columnId, values: string[]) =>
           values.includes(row.getValue(columnId)),
         cell: ({ row }) => (
@@ -130,11 +120,6 @@ export function useUsersColumns({
         ),
         filterFn: (row, columnId, values: string[]) =>
           values.includes(row.getValue(columnId)),
-        sortFn: (left, right) =>
-          t(`statuses.${left.original.status}`).localeCompare(
-            t(`statuses.${right.original.status}`),
-            locale,
-          ),
         cell: ({ row }) => <UserStatusBadge status={row.original.status} />,
       },
     ];

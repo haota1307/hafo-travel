@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
@@ -14,6 +15,7 @@ import { rolesQueryKeys } from "./roles-query-keys";
 import type {
   Role,
   RoleInfoFormValues,
+  RoleListSort,
   RolePermissionChanges,
 } from "./roles.schema";
 
@@ -30,10 +32,13 @@ async function invalidateUpdatedRole(
   ]);
 }
 
-export function useGetRoles(actorId: string) {
+export function useGetRoles(actorId: string, sort?: RoleListSort) {
+  const listKey = rolesQueryKeys.list(actorId);
+
   return useQuery({
-    queryKey: rolesQueryKeys.list(actorId),
-    queryFn: ({ signal }) => rolesApiRequest.list(signal),
+    queryKey: sort ? [...listKey, sort] : listKey,
+    queryFn: ({ signal }) => rolesApiRequest.list(signal, sort),
+    placeholderData: keepPreviousData,
     staleTime: 0,
   });
 }

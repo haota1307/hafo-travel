@@ -11,6 +11,14 @@ import { AuthorizationCache } from '@common/configuration/authorization-cache.co
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import type { CreateUserRequest } from '@common/interfaces/grpc/identity/v1/identity';
 
+import {
+  auditUserCreated,
+  auditUserRoleChanged,
+} from '@identity/audit-outbox/mappers/audit-changes.mapper';
+import {
+  type AuditContext,
+  AuditOutboxService,
+} from '@identity/audit-outbox/services/audit-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { createUserRequestMapper } from '@identity/user/mappers/user-request.mapper';
 import { UserRepository } from '@identity/user/repositories/user.repository';
@@ -22,19 +30,34 @@ export class UserService {
     private readonly userRepository: UserRepository,
     private readonly roleService: RoleService,
     private readonly cache: AuthorizationCache,
+    private readonly audit: AuditOutboxService,
   ) {}
 
-  async create(data: CreateUserRequest) {
+  async create(data: CreateUserRequest, processId: string) {
     const existingUser = await this.userRepository.exists(data.email);
 
     if (existingUser) {
       throw new BadRequestException(CODE_ERROR.USER_ALREADY_EXISTS);
     }
 
-    return this.roleService.withRoleAssignment(data.roles, (roles) => {
-      const input = createUserRequestMapper(data, randomUUID(), roles);
+    return this.roleService.withRoleAssignment(data.roles, (roles, role) => {
+      const userId = randomUUID();
+      const input = createUserRequestMapper(data, userId, roles);
 
-      return this.userRepository.create(input);
+      return this.audit.transact(
+        { actorUserId: data.actorUserId, processId },
+        async (session) => {
+          const user = await this.userRepository.create(input, session);
+
+          return {
+            value: user,
+            event: auditUserCreated(
+              { userId, firstName: user.firstName, lastName: user.lastName },
+              role,
+            ),
+          };
+        },
+      );
     });
   }
 
@@ -50,28 +73,40 @@ export class UserService {
     return this.userRepository.getAuthProfileById(profileId);
   }
 
-  async setRoles(userId: string, roles: string[], actorUserId?: string) {
-    const user = await this.roleService.withRoleAssignment(
-      roles,
-      async (roleIds) => {
-        const target = await this.userRepository.getAccessTarget(userId);
+  setRoles(userId: string, roles: string[], context: AuditContext) {
+    return this.roleService.withRoleAssignment(roles, (roleIds, role) =>
+      this.cache.change(this.cache.userKey(userId), () =>
+        this.audit.transact(context, async (session) => {
+          const target = await this.userRepository.getAccessTarget(
+            userId,
+            session,
+          );
 
-        if (!target) {
-          throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
-        }
+          if (!target) {
+            throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+          }
 
-        requireAccessChange(target, actorUserId);
+          requireAccessChange(target, context.actorUserId);
 
-        return this.cache.change(this.cache.userKey(userId), () =>
-          this.userRepository.setRoles(userId, roleIds),
-        );
-      },
+          const user = await this.userRepository.setRoles(
+            userId,
+            roleIds,
+            session,
+          );
+
+          if (!user) {
+            throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+          }
+
+          const before =
+            target.roles?.length === 1 ? target.roles[0] : undefined;
+
+          return {
+            value: user,
+            event: auditUserRoleChanged({ ...target, userId }, before, role),
+          };
+        }),
+      ),
     );
-
-    if (!user) {
-      throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
-    }
-
-    return user;
   }
 }

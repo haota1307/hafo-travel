@@ -1,0 +1,19 @@
+export const ROLE_LIST_SORT_FIELDS = [
+  'name',
+  'code',
+  'scope',
+  'members',
+] as const;
+
+export const INTERNAL_USER_LIST_SORT_FIELDS = [
+  'name',
+  'email',
+  'role',
+  'status',
+] as const;
+
+export const LIST_SORT_ORDERS = ['asc', 'desc'] as const;
+
+export const LIST_SORT_LOCALES = ['vi', 'en'] as const;
+
+export type ListSortLocale = (typeof LIST_SORT_LOCALES)[number];

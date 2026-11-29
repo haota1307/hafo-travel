@@ -27,8 +27,8 @@ Cấu hình ngoại lệ dependency trong `overrides` của `package.json` ghim 
 
 1. Chạy `npm ci`.
 2. Tạo `.env` từ `.env.example`, điền thông tin kết nối và [hai khóa riêng cho access JWT và refresh JWT](instructions/rbac.md#khóa-ký-jwt). Dùng database riêng để giữ dữ liệu độc lập; chỉ đưa `.env.example` vào Git.
-3. Chạy `docker compose -f docker-compose.provider.yaml up -d` để bật đủ MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6 và pgAdmin 9.19.0. Dữ liệu nằm trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Các cổng mặc định cần còn trống.
-4. Chạy `npm run dev-lite` để bật BFF, Identity và Notification.
+3. Chạy `docker compose -f docker-compose.provider.yaml up -d --wait` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6 và pgAdmin 9.19.0. MongoDB local khởi tạo replica set `rs0` có xác thực. Dữ liệu nằm trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Các cổng mặc định cần còn trống.
+4. Chạy `npm run dev-lite` để bật BFF, Identity, Notification và Audit.
 
 Từ thư mục `server`, dùng `npx nx serve booking` để xem riêng một app mới hoặc `npm run dev` để chạy cả bảy app. Booking, Payment và AI Agent chỉ cần Node và các dependency đã cài. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit cần MongoDB.
 
@@ -44,7 +44,13 @@ Trang quản lý tài khoản nội bộ dùng `/api/user/internal`. Lời mời
 
 RPC nội bộ `notification.v1.NotificationService/SendEmail` nhận `to`, `subject`, ít nhất một trong hai trường `text` hoặc `html`, và `idempotencyKey`. Dùng một khóa riêng cho mỗi email và giữ cùng khóa cùng nội dung khi thử lại. `emailId` là mã Resend trả về khi tiếp nhận thư. [Contract gRPC](libs/interfaces/src/lib/proto/notification/v1/notification.proto) · [API gửi email của Resend](https://resend.com/docs/api-reference/emails/send-email) · [Quy tắc chống gửi trùng](https://resend.com/docs/dashboard/emails/idempotency-keys).
 
-Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. `AppendAuditEvent` ghi sự kiện quản trị Identity. Khi gửi lại, giữ cùng `eventId`, `processId` gốc và nội dung. `ListAuditEvents` hỗ trợ lọc và phân trang, dùng cùng bộ lọc khi gửi lại `nextCursor`. Chỉ mở gRPC Audit cho service nội bộ tin cậy. [Contract gRPC](libs/interfaces/src/lib/proto/audit/v1/audit.proto)
+Trang **Nhật ký quản trị** đọc `GET /api/audit/events` để lọc, sắp xếp và phân trang. [Tham số truy vấn](instructions/services.md#ghi-và-tra-cứu-lịch-sử-quản-trị)
+
+Người xem cần quyền `UI:dashboard/audit-logs` trên trang và `audit.get_all` ở API. Seed mới cấp cả hai quyền cho `administrator`. Với dữ liệu đã có, chạy `node tools/audit-access.cjs migrate` từ `server` với MongoDB và Redis của môi trường đích. Lệnh chỉ bổ sung hai quyền vào vai trò `administrator` và xóa cache quyền của vai trò này. [Phân quyền nhật ký](instructions/rbac.md#cơ-chế-kiểm-tra)
+
+Nếu đang dùng MongoDB standalone từ Compose cũ, sao lưu dữ liệu trước khi khởi động Compose mới. Compose dùng lại mount `mongodb-9` và khởi tạo replica set sau khi xác thực. Thêm `replicaSet=rs0&directConnection=true` vào `MONGODB_URL` local theo `.env.example`, giữ tên database và thông tin xác thực đã dùng. Nếu volume đang dùng tài khoản quản trị MongoDB riêng, điền tên và mật khẩu đó vào `MONGO_INITDB_ROOT_USERNAME` và `MONGO_INITDB_ROOT_PASSWORD` để Compose kiểm tra trạng thái replica set. Với môi trường triển khai, chuẩn bị replica set theo cấu hình của môi trường, triển khai Audit trước rồi cập nhật BFF và Identity cùng đợt. [Chuyển MongoDB standalone sang replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/)
+
+Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. Identity lưu mục chờ gửi trong `audit_outbox` và tự gửi lại nếu Audit tạm dừng. Có thể theo dõi mục còn chờ qua `nextAttemptAt` và `attempts`, mục bị Audit từ chối qua `failedAt` và mã sự kiện trong server log. Chỉ mở gRPC Audit cho service nội bộ tin cậy. [Luồng nhật ký](instructions/services.md#ghi-và-tra-cứu-lịch-sử-quản-trị)
 
 Đăng nhập Google tự liên kết theo email với tài khoản tự đăng ký đã xác minh. Quản trị viên bootstrap có thể đăng nhập bằng đúng Gmail đã dùng khi khởi tạo. Khi email mới, Identity tạo tài khoản với role `client`. Lần đăng nhập sau tìm lại hồ sơ theo Google subject.
 
@@ -96,7 +102,9 @@ Next đọc quyền từ `GET /api/user/me` để kiểm tra từng trang độc
 
 Client ở [../client](../client/README.md), cấu hình mẫu `API_URL=http://localhost:3300/api` theo `PORT=3300`, `GLOBAL_PREFIX=api` của `.env.example`. Nếu đổi cấu hình backend, cập nhật URL phía client tương ứng.
 
-BFF có `GET /api/user/me`, tạo user, thay role user và CRUD role theo [bảng API RBAC](instructions/rbac.md). Chưa có `GET /api`. Response HTTP thành công là `{ statusCode, message, data, code, processId, duration }`, giữ `code: Success`. Frontend unwrap `data`; validation 400 trả mảng chuỗi, chưa có field/path hoặc contract phân trang. Next lấy access token từ cookie HttpOnly cho request BFF.
+BFF có `GET /api/user/me`, tạo user, thay role user, CRUD role và tra cứu nhật ký theo [bảng API RBAC](instructions/rbac.md). Response HTTP thành công là `{ statusCode, message, data, code, processId, duration }`, giữ `code: Success`. Frontend gửi `page` để đọc `events`, `total` và `actionCounts` cho nhật ký. Validation 400 trả mảng chuỗi. Next lấy access token từ cookie HttpOnly cho request BFF.
+
+Danh sách vai trò và tài khoản nội bộ nhận `sortBy`, `sortOrder` và `locale`. Identity áp dụng thứ tự sắp xếp trước khi trả danh sách cho BFF. [Tham số sắp xếp](instructions/rbac.md#sắp-xếp-danh-sách)
 
 Dashboard dùng `PATCH /api/role/:id` để lưu thông tin và thay đổi quyền. Cập nhật BFF và Identity cùng bản triển khai để dùng RPC v1 `PatchRole`. [Hợp đồng cập nhật vai trò](instructions/rbac.md#http-api)
 

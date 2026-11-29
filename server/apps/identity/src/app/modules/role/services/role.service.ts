@@ -6,18 +6,35 @@ import {
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { Types } from 'mongoose';
+import { type ClientSession, Types } from 'mongoose';
 
 import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
+import { ROLE_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
 import type {
   CreateRoleRequest,
+  ListRolesRequest,
   PatchRoleRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 
-import { RoleRepository } from '@identity/role/repositories/role.repository';
+import {
+  auditRoleCreated,
+  auditRoleDeleted,
+  auditRoleUpdated,
+} from '@identity/audit-outbox/mappers/audit-changes.mapper';
+import {
+  type AuditContext,
+  AuditOutboxService,
+} from '@identity/audit-outbox/services/audit-outbox.service';
+import { normalizeListSort } from '@identity/list-sort';
+import { roleProfileMapper } from '@identity/role/mappers/role-profile.mapper';
+import {
+  type RoleInput,
+  RoleRepository,
+} from '@identity/role/repositories/role.repository';
+import { sortRoles } from '@identity/role/role-list';
 import { applyPermissionChanges } from '@identity/role/role-permissions';
 
 @Injectable()
@@ -27,15 +44,23 @@ export class RoleService {
   constructor(
     private readonly roleRepository: RoleRepository,
     private readonly cache: AuthorizationCache,
+    private readonly audit: AuditOutboxService,
   ) {}
 
-  getAll() {
-    return this.roleRepository.getAll();
+  async list({ sort }: ListRolesRequest) {
+    const order = normalizeListSort(sort, ROLE_LIST_SORT_FIELDS);
+    const roles = await this.roleRepository.getAll();
+    const memberCounts = await this.getMemberCounts(roles);
+    const ordered = order ? sortRoles(roles, memberCounts, order) : roles;
+
+    return ordered.map((role) =>
+      roleProfileMapper(role, memberCounts.get(role.id) ?? 0),
+    );
   }
 
-  async getById(id: string) {
+  async getById(id: string, session?: ClientSession) {
     this.validateId(id);
-    const role = await this.roleRepository.getById(id);
+    const role = await this.roleRepository.getById(id, session);
 
     if (!role) {
       throw new NotFoundException('Role not found');
@@ -56,29 +81,34 @@ export class RoleService {
     return new Map(rows.map(({ _id, count }) => [_id.toHexString(), count]));
   }
 
-  async create(data: CreateRoleRequest) {
+  async create(data: CreateRoleRequest, processId: string) {
     const input = this.validateInput(data);
     this.requireCustomName(input.name);
 
     try {
-      return await this.roleRepository.create(input);
+      return await this.audit.transact(
+        { actorUserId: data.actorUserId, processId },
+        async (session) => {
+          const role = await this.roleRepository.create(input, session);
+
+          return { value: role, event: auditRoleCreated(role) };
+        },
+      );
     } catch (error) {
       this.rethrowWriteError(error);
     }
   }
 
-  async update(id: string, data: CreateRoleRequest) {
+  async update(id: string, data: CreateRoleRequest, processId: string) {
     this.validateId(id);
     const input = this.validateInput(data);
 
     return this.withRoleUpdate(id, input.name, () =>
-      this.cache.change(this.cache.roleKey(id), () =>
-        this.roleRepository.update(id, input),
-      ),
+      this.save(id, input, { actorUserId: data.actorUserId, processId }),
     );
   }
 
-  async patch(data: PatchRoleRequest) {
+  async patch(data: PatchRoleRequest, processId: string) {
     const { id, name, description } = data;
     this.validateId(id);
 
@@ -118,23 +148,16 @@ export class RoleService {
         return role;
       }
 
-      const updated = await this.cache.change(this.cache.roleKey(id), () =>
-        this.roleRepository.update(
-          id,
-          changes,
-          permissionsChanged ? current : undefined,
-        ),
+      return this.save(
+        id,
+        changes,
+        { actorUserId: data.actorUserId, processId },
+        permissionsChanged ? current : undefined,
       );
-
-      if (!updated && permissionsChanged) {
-        throw new ConflictException(CODE_ERROR.ROLE_PERMISSIONS_CHANGED);
-      }
-
-      return updated;
     });
   }
 
-  async delete(id: string) {
+  async delete(id: string, context: AuditContext) {
     this.validateId(id);
 
     const role = await this.withRoleWrite(id, async () => {
@@ -145,7 +168,14 @@ export class RoleService {
       }
 
       return this.cache.change(this.cache.roleKey(id), () =>
-        this.roleRepository.delete(id),
+        this.audit.transact(context, async (session) => {
+          const removed = await this.roleRepository.delete(id, session);
+
+          return {
+            value: removed,
+            event: removed ? auditRoleDeleted(removed) : undefined,
+          };
+        }),
       );
     });
 
@@ -259,8 +289,36 @@ export class RoleService {
     }
   }
 
-  private async requireEditableRole(id: string) {
-    const role = await this.getById(id);
+  private save(
+    id: string,
+    changes: Partial<RoleInput>,
+    context: AuditContext,
+    currentPermissions?: PERMISSION[],
+  ) {
+    return this.cache.change(this.cache.roleKey(id), () =>
+      this.audit.transact(context, async (session) => {
+        const before = await this.requireEditableRole(id, session);
+        const after = await this.roleRepository.update(
+          id,
+          changes,
+          currentPermissions,
+          session,
+        );
+
+        if (!after && currentPermissions) {
+          throw new ConflictException(CODE_ERROR.ROLE_PERMISSIONS_CHANGED);
+        }
+
+        return {
+          value: after,
+          event: after ? auditRoleUpdated(before, after) : undefined,
+        };
+      }),
+    );
+  }
+
+  private async requireEditableRole(id: string, session?: ClientSession) {
+    const role = await this.getById(id, session);
 
     if (this.isSystemRole(role.name)) {
       throw new ForbiddenException(CODE_ERROR.ROLE_SYSTEM_PROTECTED);

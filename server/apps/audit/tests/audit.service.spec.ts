@@ -22,12 +22,19 @@ const roleEvent: AuditEventInput = {
   processId: 'process-1',
 };
 
+const userTarget = {
+  type: 'user',
+  id: 'internal-user',
+  displayName: 'Nguyễn An',
+};
+
 describe('AuditService', () => {
   const duplicateEventId = { code: 11000, keyPattern: { eventId: 1 } };
   const repository = {
     create: jest.fn(),
     getByEventId: jest.fn(),
     list: jest.fn(),
+    listPage: jest.fn(),
   };
   let module: TestingModule;
   let service: AuditService;
@@ -90,6 +97,90 @@ describe('AuditService', () => {
     ).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('stores name snapshots and a newly added localized role name', async () => {
+    const event: AuditEventInput = {
+      ...roleEvent,
+      actor: { userId: 'admin-1', displayName: 'Quản trị viên' },
+      target: {
+        type: 'role',
+        id: '000000000000000000000001',
+        displayNameVi: 'Điều hành',
+      },
+      changes: { roleUpdated: { displayNameVi: { after: 'Điều hành' } } },
+    };
+
+    await service.appendAuditEvent(event);
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actor: event.actor,
+        target: event.target,
+        changes: event.changes,
+      }),
+    );
+  });
+
+  it.each<Pick<AuditEventInput, 'action' | 'changes'>>([
+    {
+      action: 'user.update',
+      changes: { userUpdated: { firstName: { before: '', after: 'An' } } },
+    },
+    {
+      action: 'user.assign_roles',
+      changes: {
+        userRolesAssigned: {
+          after: {
+            id: '000000000000000000000001',
+            name: 'operator',
+            displayNameVi: 'Điều hành',
+          },
+        },
+      },
+    },
+    {
+      action: 'user.lock',
+      changes: { userStatusChanged: { before: 'active', after: 'locked' } },
+    },
+    {
+      action: 'user.unlock',
+      changes: { userStatusChanged: { before: 'locked', after: 'pending' } },
+    },
+  ])('stores changes for $action', async (fields) => {
+    await service.appendAuditEvent({
+      ...roleEvent,
+      target: userTarget,
+      ...fields,
+    });
+
+    expect(repository.create).toHaveBeenCalledWith(
+      expect.objectContaining(fields),
+    );
+  });
+
+  it.each<Pick<AuditEventInput, 'action' | 'changes'>>([
+    {
+      action: 'user.update',
+      changes: { userUpdated: { firstName: { before: 'An', after: 'An' } } },
+    },
+    {
+      action: 'user.assign_roles',
+      changes: { userRolesAssigned: {} },
+    },
+    {
+      action: 'user.lock',
+      changes: { userStatusChanged: { before: 'locked', after: 'active' } },
+    },
+    {
+      action: 'user.unlock',
+      changes: { userStatusChanged: { before: 'locked', after: 'unknown' } },
+    },
+  ])('rejects invalid changes for $action', async (fields) => {
+    await expect(
+      service.appendAuditEvent({ ...roleEvent, target: userTarget, ...fields }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.create).not.toHaveBeenCalled();
+  });
+
   it('propagates other storage failures', async () => {
     const storageFailure = new Error('MongoDB unavailable');
     repository.create.mockRejectedValue(storageFailure);
@@ -105,6 +196,7 @@ describe('AuditService', () => {
     { occurredAt: '2026-02-30T00:00:00Z' },
     { target: { type: 'user', id: 'user-1' } },
     { changes: { roleUpdated: { description: { before: '', after: '' } } } },
+    { changes: { roleUpdated: { displayNameVi: {} } } },
   ])('rejects invalid event fields %o before writing', async (changes) => {
     await expect(
       service.appendAuditEvent({ ...roleEvent, ...changes }),
@@ -141,6 +233,62 @@ describe('AuditService', () => {
     await expect(
       service.listAuditEvents({ cursor: 'invalid-cursor' }),
     ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.list).not.toHaveBeenCalled();
+  });
+
+  it('passes the sort for a numbered page with total and action counts', async () => {
+    const event = normalizeAuditEvent(roleEvent);
+    const result = {
+      events: [event],
+      total: 12,
+      actionCounts: [
+        { action: 'role.update', count: 12 },
+        { action: 'role.create', count: 4 },
+      ],
+    };
+    repository.listPage.mockResolvedValue(result);
+
+    await expect(
+      service.listAuditEvents({
+        actions: ['role.update', 'user.lock'],
+        search: '  Dieu hanh  ',
+        limit: 10,
+        page: 2,
+        sort: { sortBy: 'actor', sortOrder: 'asc', locale: 'vi' },
+      }),
+    ).resolves.toMatchObject(result);
+    expect(repository.listPage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        actions: ['role.update', 'user.lock'],
+        search: 'Dieu hanh',
+        limit: 10,
+        sort: { field: 'actor', direction: 1, locale: 'vi' },
+      }),
+      2,
+    );
+    expect(repository.list).not.toHaveBeenCalled();
+  });
+
+  it('rejects incompatible pagination, filters and sort options before querying', async () => {
+    await expect(
+      service.listAuditEvents({ page: 1, cursor: 'old-page' }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.listAuditEvents({
+        action: 'role.update',
+        actions: ['role.create'],
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.listAuditEvents({ sort: { sortBy: 'actor' } }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    await expect(
+      service.listAuditEvents({
+        page: 1,
+        sort: { sortBy: 'invalid' },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+    expect(repository.listPage).not.toHaveBeenCalled();
     expect(repository.list).not.toHaveBeenCalled();
   });
 });

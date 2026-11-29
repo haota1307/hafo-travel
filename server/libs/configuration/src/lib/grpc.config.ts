@@ -103,6 +103,7 @@ export function grpcOptions(
       1,
       65535,
     );
+  const isAudit = service === GRPC_SERVICES.AUDIT_SERVICE;
 
   return {
     transport: Transport.GRPC,
@@ -114,8 +115,9 @@ export function grpcOptions(
         keepCase: false,
         longs: Number,
         enums: String,
-        defaults: true,
-        oneofs: service !== GRPC_SERVICES.IDENTITY_SERVICE,
+        defaults: !isAudit,
+        arrays: isAudit,
+        oneofs: service !== GRPC_SERVICES.IDENTITY_SERVICE && !isAudit,
         includeDirs: [protoRoot],
       },
       channelOptions: { 'grpc.enable_retries': 0 },

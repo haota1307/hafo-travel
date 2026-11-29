@@ -50,7 +50,8 @@
       "content": "Nội dung website",
       "users": "Tài khoản",
       "roles": "Vai trò",
-      "permissions": "Phân quyền"
+      "permissions": "Phân quyền",
+      "audit-logs": "Nhật ký quản trị"
     },
     "descriptions": {
       "overview": "Theo dõi yêu cầu tư vấn và các chuyến sắp khởi hành.",
@@ -62,7 +63,8 @@
       "content": "Quản lý các trang và bản dịch trên website.",
       "users": "Tra cứu tài khoản nội bộ và vai trò được cấp.",
       "roles": "Quản lý vai trò và xem các tài khoản được gán.",
-      "permissions": "Xem và cấp quyền cho từng vai trò theo chức năng."
+      "permissions": "Xem và cấp quyền cho từng vai trò theo chức năng.",
+      "audit-logs": "Xem lịch sử thay đổi vai trò, phân quyền và tài khoản nội bộ."
     },
     "primary": {
       "inquiries": "Khách liên hệ",
@@ -205,6 +207,8 @@
       "dashboard_users": "Tài khoản",
       "dashboard_roles": "Vai trò",
       "dashboard_permissions": "Phân quyền",
+      "dashboard_audit-logs": "Nhật ký quản trị",
+      "audit_get_all": "Xem nhật ký quản trị",
       "user_create": "Tạo tài khoản",
       "user_get_by_id": "Xem chi tiết tài khoản",
       "user_get_all": "Xem danh sách tài khoản",
@@ -233,6 +237,54 @@
       "rateLimit": "Quá nhiều yêu cầu. Hãy thử lại sau.",
       "unavailable": "Chưa thể hoàn tất yêu cầu. Hãy thử lại."
     }
+  },
+  "auditLogs": {
+    "fields": {
+      "time": "Thời điểm",
+      "action": "Hành động",
+      "actor": "Người thực hiện",
+      "target": "Đối tượng"
+    },
+    "actions": {
+      "role": {
+        "create": "Tạo vai trò",
+        "update": "Cập nhật vai trò",
+        "delete": "Xóa vai trò"
+      },
+      "user": {
+        "create": "Tạo tài khoản",
+        "update": "Sửa họ tên",
+        "assign_roles": "Đổi vai trò",
+        "lock": "Khóa tài khoản",
+        "unlock": "Mở khóa tài khoản"
+      }
+    },
+    "targets": {
+      "role": "Vai trò",
+      "user": "Tài khoản"
+    },
+    "fromDate": "Từ ngày",
+    "toDate": "Đến ngày",
+    "applyFilters": "Áp dụng",
+    "clearDate": "Xóa mốc {label}",
+    "loading": "Đang tải nhật ký…",
+    "empty": "Chưa có hoạt động quản trị nào được ghi nhận.",
+    "noAccess": "Bạn chưa có quyền xem nhật ký quản trị.",
+    "rowActions": "Thao tác",
+    "viewDetails": "Xem chi tiết",
+    "detail": "Chi tiết hoạt động",
+    "changes": "Thay đổi",
+    "before": "Trước",
+    "after": "Sau",
+    "unknownActor": "Không rõ người thực hiện",
+    "unavailableValue": "Không có dữ liệu",
+    "emptyValue": "Để trống",
+    "notCreated": "Chưa tồn tại",
+    "deleted": "Đã xóa",
+    "permissionsAdded": "Quyền được thêm",
+    "permissionsRemoved": "Quyền bị gỡ",
+    "noPermissions": "Không có",
+    "unknownPermissions": "{count, number} quyền không rõ tên"
   },
   "users": {
     "account": "Tài khoản",

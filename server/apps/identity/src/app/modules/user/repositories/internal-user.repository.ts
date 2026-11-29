@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 
 import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
 import {
@@ -41,8 +41,8 @@ export class InternalUserRepository {
     return this.find();
   }
 
-  async get(userId: string) {
-    const [user] = await this.find(userId);
+  async get(userId: string, session?: ClientSession) {
+    const [user] = await this.find(userId, session);
 
     return user;
   }
@@ -51,18 +51,24 @@ export class InternalUserRepository {
     userId: string,
     roleId: Types.ObjectId,
     name: Pick<User, 'firstName' | 'lastName'>,
+    session: ClientSession,
   ) {
     return this.users
-      .updateOne({ userId, roles: [roleId] }, { $set: name })
+      .updateOne({ userId, roles: [roleId] }, { $set: name }, { session })
       .exec();
   }
 
-  async setRole(userId: string, roleId: Types.ObjectId, next: Types.ObjectId) {
+  async setRole(
+    userId: string,
+    roleId: Types.ObjectId,
+    next: Types.ObjectId,
+    session: ClientSession,
+  ) {
     return this.users
       .updateOne(
         { userId, roles: [roleId], initialAdministrator: { $ne: true } },
         { $set: { roles: [next] } },
-        { runValidators: true },
+        { runValidators: true, session },
       )
       .exec();
   }
@@ -72,6 +78,7 @@ export class InternalUserRepository {
     roleId: Types.ObjectId,
     locked: boolean,
     version: string,
+    session: ClientSession,
   ) {
     const user = {
       userId,
@@ -91,6 +98,7 @@ export class InternalUserRepository {
             },
             $unset: { invitationVersion: 1 },
           },
+          { session },
         )
         .exec();
     }
@@ -99,6 +107,7 @@ export class InternalUserRepository {
       .updateOne(
         { ...user, lockedAt: { $type: 'date' } },
         { $unset: { lockedAt: 1 } },
+        { session },
       )
       .exec();
   }
@@ -143,7 +152,7 @@ export class InternalUserRepository {
     return result.modifiedCount === 1;
   }
 
-  private find(userId?: string) {
+  private find(userId?: string, session?: ClientSession) {
     return this.users
       .aggregate<InternalUserRecord>([
         {
@@ -208,6 +217,7 @@ export class InternalUserRepository {
           },
         },
       ])
+      .session(session ?? null)
       .exec();
   }
 }

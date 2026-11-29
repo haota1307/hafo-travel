@@ -5,6 +5,7 @@ import { AuthorizationCacheModule } from '@common/configuration/authorization-ca
 import { RoleDestination } from '@common/schemas/role.schema';
 import { UserDestination } from '@common/schemas/user.schema';
 
+import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { RoleModule } from '@identity/role/role.module';
 import { InternalUserController } from '@identity/user/controllers/internal-user.controller';
 import { UserController } from '@identity/user/controllers/user.controller';
@@ -16,6 +17,7 @@ import { UserService } from '@identity/user/services/user.service';
 @Module({
   imports: [
     AuthorizationCacheModule,
+    AuditOutboxModule,
     MongooseModule.forFeature([UserDestination, RoleDestination]),
     RoleModule,
   ],

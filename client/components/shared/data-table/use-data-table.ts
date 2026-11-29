@@ -14,32 +14,53 @@ import {
 } from "@tanstack/react-table";
 import { dataTableFeatures } from "./table-features";
 
+type ControlledState<T> = {
+  state: T;
+  onChange: OnChangeFn<T>;
+};
+
 type DataTableOptions<TData extends object> = Pick<
   TableOptions<typeof dataTableFeatures, TData>,
-  "columns" | "data" | "getRowId" | "globalFilterFn"
+  | "columns"
+  | "data"
+  | "getRowId"
+  | "globalFilterFn"
+  | "manualFiltering"
+  | "manualPagination"
+  | "manualSorting"
+  | "rowCount"
 > & {
-  columnFilters?: {
-    state: ColumnFiltersState;
-    onChange: OnChangeFn<ColumnFiltersState>;
-  };
+  columnFilters?: ControlledState<ColumnFiltersState>;
+  globalFilter?: ControlledState<string>;
+  pagination?: ControlledState<PaginationState>;
+  sorting?: ControlledState<SortingState>;
 };
 
 export function useDataTable<TData extends object>({
   columnFilters,
+  globalFilter: controlledSearch,
+  pagination: controlledPagination,
+  sorting: controlledSorting,
   ...options
 }: DataTableOptions<TData>) {
-  const [globalFilter, setGlobalFilter] = useState("");
-  const [sorting, setSorting] = useState<SortingState>([]);
+  const [localSearch, setLocalSearch] = useState("");
+  const [localSorting, setLocalSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] =
     useState<ColumnVisibilityState>({});
   const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
-  const [pagination, setPagination] = useState<PaginationState>({
+  const [localPagination, setLocalPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   });
+  const globalFilter = controlledSearch?.state ?? localSearch;
+  const setGlobalFilter = controlledSearch?.onChange ?? setLocalSearch;
+  const pagination = controlledPagination?.state ?? localPagination;
+  const setPagination = controlledPagination?.onChange ?? setLocalPagination;
 
   function resetPageIndex() {
-    setPagination((previous) => ({ ...previous, pageIndex: 0 }));
+    setPagination((previous) =>
+      previous.pageIndex ? { ...previous, pageIndex: 0 } : previous,
+    );
   }
 
   const table = useTable({
@@ -48,13 +69,13 @@ export function useDataTable<TData extends object>({
     autoResetPageIndex: false,
     state: {
       globalFilter,
-      sorting,
+      sorting: controlledSorting?.state ?? localSorting,
       columnVisibility,
       rowSelection,
       pagination,
       ...(columnFilters && { columnFilters: columnFilters.state }),
     },
-    onSortingChange: setSorting,
+    onSortingChange: controlledSorting?.onChange ?? setLocalSorting,
     onColumnVisibilityChange: setColumnVisibility,
     onRowSelectionChange: setRowSelection,
     onPaginationChange: setPagination,
@@ -69,10 +90,13 @@ export function useDataTable<TData extends object>({
       },
     }),
   });
-  const lastPage = Math.max(0, table.getPageCount() - 1);
+  const lastPage =
+    options.manualPagination && options.rowCount === undefined
+      ? undefined
+      : Math.max(0, table.getPageCount() - 1);
 
   useEffect(() => {
-    if (pagination.pageIndex > lastPage) {
+    if (lastPage !== undefined && pagination.pageIndex > lastPage) {
       table.setPageIndex(lastPage);
     }
   }, [lastPage, pagination.pageIndex, table]);

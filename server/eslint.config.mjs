@@ -76,6 +76,7 @@ export default [
         {
           ...appModuleBoundaries,
           allow: [
+            '@identity/audit-outbox/services/audit-outbox.service',
             '@identity/auth/controllers/auth.controller',
             '@identity/auth/services/auth.service',
             '@identity/role/controllers/role.controller',

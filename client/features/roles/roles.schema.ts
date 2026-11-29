@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { withSystemDashboardPermissions } from "@/features/dashboard/sections";
+import { routing } from "@/i18n/routing";
 
 const DisplayNameSchema = z.string().trim().min(1).max(100);
 
@@ -27,6 +28,12 @@ export const RoleSchema = RoleSummarySchema.extend({
 
 export const RolesSchema = z.array(RoleSchema);
 
+export const RoleListSortSchema = z.object({
+  sortBy: z.enum(["name", "code", "scope", "members"]),
+  sortOrder: z.enum(["asc", "desc"]),
+  locale: z.enum(routing.locales),
+});
+
 export const RolePermissionsSchema = z.array(z.string());
 
 export const RoleInfoFormSchema = z.object({
@@ -45,6 +52,7 @@ export const RoleFormSchema = RoleInfoFormSchema.extend({
 export type RoleSummary = z.infer<typeof RoleSummarySchema>;
 
 export type Role = z.infer<typeof RoleSchema>;
+export type RoleListSort = z.infer<typeof RoleListSortSchema>;
 
 export type RoleForm = z.infer<typeof RoleFormSchema>;
 

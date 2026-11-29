@@ -3,10 +3,20 @@ import { Buffer } from 'node:buffer';
 import { BadRequestException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
+import {
+  AUDIT_LIST_SORT_FIELDS,
+  type AuditAction,
+  type AuditListSortField,
+} from '@common/constants/audit.constants';
+import {
+  LIST_SORT_LOCALES,
+  LIST_SORT_ORDERS,
+  type ListSortLocale,
+} from '@common/constants/identity-list-sort.constants';
+import type { AuditListSortOptions } from '@common/interfaces/grpc/audit/v1/audit';
 import type { AuditTarget } from '@common/schemas/audit-event.schema';
 
 import {
-  type AuditAction,
   hasText,
   isAuditAction,
   normalizeAuditTarget,
@@ -17,10 +27,20 @@ export type AuditListInput = {
   from?: string;
   to?: string;
   action?: string;
+  actions?: string[];
+  search?: string;
   actorUserId?: string;
   target?: AuditTarget;
   limit?: number;
+  page?: number;
   cursor?: string;
+  sort?: AuditListSortOptions;
+};
+
+type AuditListSort = {
+  field: AuditListSortField;
+  direction: 1 | -1;
+  locale: ListSortLocale;
 };
 
 type AuditCursor = {
@@ -32,14 +52,18 @@ export type AuditQuery = {
   from?: Date;
   to?: Date;
   action?: AuditAction;
+  actions?: AuditAction[];
+  search?: string;
   actorUserId?: string;
   target?: AuditTarget;
   limit: number;
+  page?: number;
   cursor?: AuditCursor;
+  sort?: AuditListSort;
 };
 
 export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
-  const { action, actorUserId, target } = input;
+  const { action, actions, search, actorUserId, target, page } = input;
   const limit = input.limit ?? 50;
   const from =
     input.from === undefined ? undefined : parseAuditDate(input.from);
@@ -50,6 +74,29 @@ export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
   }
   if (action !== undefined && !isAuditAction(action)) {
     throw new BadRequestException('Invalid audit action');
+  }
+  if (
+    actions?.length &&
+    (action !== undefined || !actions.every(isAuditAction))
+  ) {
+    throw new BadRequestException('Invalid audit actions');
+  }
+  if (search !== undefined && search.length > 100) {
+    throw new BadRequestException(
+      'Audit search must contain at most 100 characters',
+    );
+  }
+  if (
+    page !== undefined &&
+    (!Number.isInteger(page) ||
+      page < 1 ||
+      page > 0xffffffff ||
+      input.cursor !== undefined)
+  ) {
+    throw new BadRequestException('Invalid audit page');
+  }
+  if (input.sort && page === undefined) {
+    throw new BadRequestException('Audit sorting requires a page number');
   }
   if (actorUserId !== undefined && !hasText(actorUserId)) {
     throw new BadRequestException('Invalid audit actor');
@@ -62,11 +109,31 @@ export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
     from,
     to,
     action,
+    ...(actions?.length && { actions: actions.filter(isAuditAction) }),
+    ...(search?.trim() && { search: search.trim() }),
+    ...(page !== undefined && { page }),
     actorUserId,
     target: target && normalizeAuditTarget(target),
     limit,
     cursor: input.cursor === undefined ? undefined : decodeCursor(input.cursor),
+    ...(input.sort && { sort: normalizeAuditSort(input.sort) }),
   };
+}
+
+function normalizeAuditSort({
+  sortBy,
+  sortOrder = 'asc',
+  locale = 'vi',
+}: AuditListSortOptions): AuditListSort {
+  const field = AUDIT_LIST_SORT_FIELDS.find((value) => value === sortBy);
+  const order = LIST_SORT_ORDERS.find((value) => value === sortOrder);
+  const sortLocale = LIST_SORT_LOCALES.find((value) => value === locale);
+
+  if (!field || !order || !sortLocale) {
+    throw new BadRequestException('Invalid audit sort options');
+  }
+
+  return { field, direction: order === 'desc' ? -1 : 1, locale: sortLocale };
 }
 
 export function encodeAuditCursor({

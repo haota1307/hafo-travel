@@ -17,6 +17,7 @@ async function bootstrap() {
     options,
   );
   app.useGlobalInterceptors(new GrpcLoggingInterceptor());
+  app.enableShutdownHooks();
 
   await app.listen();
   Logger.log(`Identity gRPC is listening on ${options.options.url}`);

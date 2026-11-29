@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { posix } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
 import { createTranslator } from "next-intl";
@@ -11,11 +12,9 @@ function moduleUrl(name) {
     return modules.get(name);
   }
 
+  const path = name.includes("/") ? name : `lib/${name}`;
   const source = readFileSync(
-    new URL(
-      `../${name.includes("/") ? name : `lib/${name}`}.ts`,
-      import.meta.url,
-    ),
+    new URL(`../${path}.ts`, import.meta.url),
     "utf8",
   );
   const { outputText } = ts.transpileModule(source, {
@@ -25,8 +24,17 @@ function moduleUrl(name) {
     },
   });
   const code = outputText.replace(
-    /from (['"])(?:\.\/|@\/lib\/)([\w-]+)\1/g,
-    (_, quote, dependency) => `from "${moduleUrl(dependency)}"`,
+    /from (['"])([^'"]+)\1/g,
+    (_, _quote, dependency) => {
+      if (dependency.startsWith("@/")) {
+        return `from "${moduleUrl(dependency.slice(2))}"`;
+      }
+      if (dependency.startsWith(".")) {
+        return `from "${moduleUrl(posix.join(posix.dirname(path), dependency))}"`;
+      }
+
+      return `from "${import.meta.resolve(dependency)}"`;
+    },
   );
   const url = `data:text/javascript;base64,${Buffer.from(code).toString("base64")}`;
   modules.set(name, url);
@@ -81,6 +89,176 @@ test("role labels follow the current locale and support older roles", async () =
       getRoleName({ ...role, name: "administrator" }, t, locale),
       administrator,
     );
+  }
+});
+
+test("Audit sends page, inclusive Vietnam dates, search, selected actions and sort", async (t) => {
+  const { AuditDateRangeSchema } = await import(
+    moduleUrl("features/audit-logs/audit-logs.schema")
+  );
+  const { auditLogsApiRequest } = await import(
+    moduleUrl("features/audit-logs/audit-logs.api")
+  );
+  const filters = AuditDateRangeSchema.parse({
+    from: "2026-12-31",
+    to: "2026-12-31",
+  });
+  assert.equal(filters.from, "2026-12-30T17:00:00.000Z");
+  assert.equal(filters.to, "2026-12-31T17:00:00.000Z");
+  assert.equal(
+    AuditDateRangeSchema.safeParse({ from: "2027-01-01", to: "2026-12-31" })
+      .success,
+    false,
+  );
+
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  });
+  const signal = new AbortController().signal;
+  const page = {
+    events: [],
+    total: 24,
+    actionCounts: [
+      { action: "role.update", count: 15 },
+      { action: "user.lock", count: 9 },
+    ],
+  };
+  globalThis.window = {};
+  globalThis.fetch = async (path, options) => {
+    const url = new URL(path, "https://local.invalid");
+    assert.equal(url.pathname, "/api/backend/audit/events");
+    assert.equal(url.searchParams.get("page"), "2");
+    assert.equal(url.searchParams.get("limit"), "10");
+    assert.equal(url.searchParams.get("from"), filters.from);
+    assert.equal(url.searchParams.get("to"), filters.to);
+    assert.equal(url.searchParams.get("search"), "Dieu hanh");
+    assert.equal(url.searchParams.get("sortBy"), "actor");
+    assert.equal(url.searchParams.get("sortOrder"), "asc");
+    assert.equal(url.searchParams.get("locale"), "vi");
+    assert.deepEqual(url.searchParams.getAll("actions"), [
+      "role.update",
+      "user.lock",
+    ]);
+    assert.equal(options.signal, signal);
+
+    return Response.json({
+      statusCode: 200,
+      message: "OK",
+      data: page,
+    });
+  };
+
+  assert.deepEqual(
+    await auditLogsApiRequest.list(
+      {
+        ...filters,
+        actions: ["role.update", "user.lock"],
+        search: "Dieu hanh",
+        page: 2,
+        limit: 10,
+        sort: { sortBy: "actor", sortOrder: "asc", locale: "vi" },
+      },
+      signal,
+    ),
+    page,
+  );
+});
+
+test("Audit reads older events without display names or a recorded prior role", async () => {
+  const { AuditPageSchema } = await import(
+    moduleUrl("features/audit-logs/audit-logs.schema")
+  );
+  const event = {
+    eventId: "bb09f012-6dc3-4631-9700-02752020ecc6",
+    occurredAt: "2026-11-29T00:00:00.000Z",
+    actor: { userId: "staff" },
+    action: "user.assign_roles",
+    target: { type: "user", id: "staff2" },
+    changes: {
+      userRolesAssigned: {
+        after: { id: "68a3f2f1b3e811435a8ad006", name: "operator" },
+      },
+    },
+  };
+  const forbiddenAction = { ...event, action: "user.lock" };
+  const textChange = {
+    ...event,
+    action: "role.update",
+    target: { type: "role", id: "68a3f2f1b3e811435a8ad006" },
+    changes: {
+      roleUpdated: {
+        description: { before: "Original description", after: "" },
+        displayNameVi: { after: "Điều hành tour" },
+      },
+    },
+  };
+
+  assert.deepEqual(
+    AuditPageSchema.parse({
+      events: [event, textChange],
+      total: 2,
+      actionCounts: [],
+    }).events,
+    [event, textChange],
+  );
+  assert.equal(
+    AuditPageSchema.safeParse({
+      events: [forbiddenAction],
+      total: 1,
+      actionCounts: [],
+    }).success,
+    false,
+  );
+});
+
+test("Audit view grants and revokes the page and API permissions together", async () => {
+  const { applyPermissionChanges, getPermissionRows, getPermissionSelection } =
+    await import(moduleUrl("features/roles/role-permissions"));
+  const permissions = ["UI:dashboard/audit-logs", "audit.get_all"];
+  const row = getPermissionRows(new Set(permissions)).find(
+    ({ page }) => page === "audit-logs",
+  );
+  const view = row?.actions.get("view");
+  assert.deepEqual(view, [permissions[0]]);
+  assert.equal(row.actions.size, 1);
+  assert.deepEqual(getPermissionSelection(view, new Set(view)), {
+    checked: false,
+    partial: true,
+  });
+
+  const granted = applyPermissionChanges([], new Map([[permissions[0], true]]));
+  assert.deepEqual(granted, permissions);
+  assert.deepEqual(
+    applyPermissionChanges(granted, new Map([[permissions[0], false]])),
+    [],
+  );
+
+  const { getPermissionLabel } = await import(
+    moduleUrl("features/roles/roles-ui")
+  );
+
+  for (const [locale, navLabel, apiLabel] of [
+    ["vi", "Nhật ký quản trị", "Xem nhật ký quản trị"],
+    ["en", "Audit log", "View the audit log"],
+  ]) {
+    const messages = JSON.parse(
+      readFileSync(
+        new URL(`../messages/${locale}.json`, import.meta.url),
+        "utf8",
+      ),
+    );
+    const t = createTranslator({ locale, messages, namespace: "roles" });
+
+    assert.equal(getPermissionLabel(permissions[0], t), navLabel);
+    assert.equal(getPermissionLabel(permissions[1], t), apiLabel);
   }
 });
 

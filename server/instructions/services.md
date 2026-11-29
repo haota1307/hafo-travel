@@ -8,6 +8,8 @@ Sơ đồ dưới đây thể hiện luồng đích. Mũi tên gRPC biểu thị
 flowchart LR
     Web[Web và admin] --> BFF
     BFF --> Identity
+    BFF -->|Đọc nhật ký quản trị| Audit
+    Identity -->|Gửi mục chờ đã lưu| Audit
     Identity -->|Email xác thực và đặt lại mật khẩu| Notification
     subgraph Booking
         Catalog[catalog]
@@ -31,17 +33,17 @@ flowchart LR
 
 ## Bên trong mỗi service
 
-Booking, Payment và AI Agent đã đăng ký tất cả module trong bảng với `AppModule` của từng app. Mỗi module có file `<module>.module.ts` và bốn thư mục `controllers/`, `mappers/`, `repositories/`, `services/` theo mẫu Identity. Các module nghiệp vụ có controller, service và repository dạng khung. Thư mục chưa có mã dùng `.gitkeep` để xuất hiện trong Git. Ba app đang lắng nghe gRPC với proto chỉ khai báo tên package. Khi thêm RPC đầu tiên cho một app, sinh lại contract và bỏ tùy chọn `registerPackage: false` trong `src/main.ts` của app đó để Nest đăng ký package. BFF và Identity hiện có `auth`, `user` và `role`; các module tiếp theo của hai app này vẫn là đề xuất.
+Booking, Payment và AI Agent đã đăng ký tất cả module trong bảng với `AppModule` của từng app. Mỗi module có file `<module>.module.ts` và bốn thư mục `controllers/`, `mappers/`, `repositories/`, `services/` theo mẫu Identity. Các module nghiệp vụ có controller, service và repository dạng khung. Thư mục chưa có mã dùng `.gitkeep` để xuất hiện trong Git. Ba app đang lắng nghe gRPC với proto chỉ khai báo tên package. Khi thêm RPC đầu tiên cho một app, sinh lại contract và bỏ tùy chọn `registerPackage: false` trong `src/main.ts` của app đó để Nest đăng ký package. BFF, Identity, Notification và Audit đã nối các luồng quản trị tài khoản, vai trò và nhật ký trong phạm vi bên dưới.
 
-| App và cổng mặc định   | Module                                                                    | Trách nhiệm và dữ liệu sở hữu                                                                                                                                                                                                                 |
-| ---------------------- | ------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bff` · HTTP 3300      | `auth`, `user`, `role`; tiếp theo là `catalog`, `booking`, `notification`, `chat` | Nhận request web/admin, kiểm tra quyền, chuyển danh tính caller và tổng hợp response. Ví dụ trang chi tiết lấy nội dung tour và ngày còn chỗ qua Booking.                                                                                     |
-| `identity` · gRPC 5101 | `auth`, `user`, `role`                                            | Identity sở hữu thông tin đăng nhập, hồ sơ, vai trò và phiên trong MongoDB. Identity cấp JWT qua gRPC. BFF xác minh JWT và tra quyền theo role hiện tại qua Redis.                                                                                           |
-| `booking` · gRPC 5103  | `catalog`, `departure`, `reservation`, `checkout`         | Catalog quản lý tour, điểm đến, lịch trình và chính sách. Departure quản lý chuyến, giá và sức chứa. Reservation lưu đơn và lượt giữ chỗ. Checkout điều phối Saga. |
-| `payment` · gRPC 5104  | `transaction`, `refund`, `provider`                                       | Transaction theo dõi số tiền, tiền tệ, mã tham chiếu và trạng thái giao dịch. Refund theo dõi yêu cầu và kết quả hoàn. Provider tích hợp cổng thanh toán, xác minh chữ ký callback và đối soát.                                               |
-| `notification` · gRPC 5105 | `notification` | Nhận RPC `SendEmail`, gửi thư qua Resend và trả mã thư khi nhà cung cấp tiếp nhận. Hộp thư, trạng thái đã đọc và gửi lại theo sự kiện là các chức năng dự kiến. |
-| `ai-agent` · gRPC 5106 | `conversation`, `agent`, `tools`                                          | Conversation lưu hội thoại theo người dùng. Agent dựng ngữ cảnh, gọi mô hình và chọn công cụ được phép. Tools gọi Booking để tìm tour, tra giá/chỗ và tạo yêu cầu đã được khách xác nhận.                                                     |
-| `audit` · gRPC 5107   | `audit`                                                                  | Audit sở hữu lịch sử quản trị trong MongoDB. App nhận sự kiện theo `eventId` và tra cứu theo thời gian, hành động, người thực hiện hoặc đối tượng.                                                                                            |
+| App và cổng mặc định       | Module                                                                                     | Trách nhiệm và dữ liệu sở hữu                                                                                                                                                                   |
+| -------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bff` · HTTP 3300          | `auth`, `user`, `role`, `audit`; tiếp theo là `catalog`, `booking`, `notification`, `chat` | Nhận request web/admin, kiểm tra quyền, chuyển danh tính caller và tổng hợp response. Ví dụ trang chi tiết lấy nội dung tour và ngày còn chỗ qua Booking.                                       |
+| `identity` · gRPC 5101     | `auth`, `user`, `role`, `audit-outbox`                                                     | Identity sở hữu thông tin đăng nhập, hồ sơ, vai trò, phiên và mục nhật ký chờ gửi trong MongoDB. Identity cấp JWT qua gRPC. BFF xác minh JWT và tra quyền theo role hiện tại qua Redis.         |
+| `booking` · gRPC 5103      | `catalog`, `departure`, `reservation`, `checkout`                                          | Catalog quản lý tour, điểm đến, lịch trình và chính sách. Departure quản lý chuyến, giá và sức chứa. Reservation lưu đơn và lượt giữ chỗ. Checkout điều phối Saga.                              |
+| `payment` · gRPC 5104      | `transaction`, `refund`, `provider`                                                        | Transaction theo dõi số tiền, tiền tệ, mã tham chiếu và trạng thái giao dịch. Refund theo dõi yêu cầu và kết quả hoàn. Provider tích hợp cổng thanh toán, xác minh chữ ký callback và đối soát. |
+| `notification` · gRPC 5105 | `notification`                                                                             | Nhận RPC `SendEmail`, gửi thư qua Resend và trả mã thư khi nhà cung cấp tiếp nhận. Hộp thư, trạng thái đã đọc và gửi lại theo sự kiện là các chức năng dự kiến.                                 |
+| `ai-agent` · gRPC 5106     | `conversation`, `agent`, `tools`                                                           | Conversation lưu hội thoại theo người dùng. Agent dựng ngữ cảnh, gọi mô hình và chọn công cụ được phép. Tools gọi Booking để tìm tour, tra giá/chỗ và tạo yêu cầu đã được khách xác nhận.       |
+| `audit` · gRPC 5107        | `audit`                                                                                    | Audit sở hữu lịch sử quản trị trong MongoDB. App nhận sự kiện theo `eventId` và tra cứu theo thời gian, hành động, người thực hiện hoặc đối tượng.                                              |
 
 Ví dụ với một tour Hà Giang, module `catalog` của Booking sở hữu lịch trình ba ngày. Module `departure` sở hữu chuyến ngày cụ thể, giá của chuyến và hai chỗ khách muốn giữ. Payment sở hữu giao dịch tương ứng với số tiền của đơn. Khi tour đổi nội dung hoặc giá cho các chuyến sau, Booking vẫn đọc được giá đã chốt của đơn cũ.
 
@@ -52,9 +54,13 @@ Ví dụ với một tour Hà Giang, module `catalog` của Booking sở hữu l
 
 ## Ghi và tra cứu lịch sử quản trị
 
-Audit cung cấp hai RPC nội bộ `AppendAuditEvent` và `ListAuditEvents`. Phiên bản đầu tiếp nhận sự kiện tạo, sửa, xóa role, tạo người dùng và gán lại role từ caller tin cậy. Sự kiện giữ thời điểm xảy ra, người thực hiện, đối tượng, thay đổi và `processId` gốc. Bản ghi đã lưu được giữ nguyên khi nhận lại cùng `eventId` và nội dung.
+Identity ghi thay đổi và mục `audit_outbox` trong cùng giao dịch MongoDB. Phạm vi gồm tạo, sửa, xóa vai trò, tạo tài khoản bằng thao tác quản trị, đổi họ tên, gán vai trò, khóa và mở khóa. Sự kiện lưu tên tại lúc thao tác và giá trị đã thay đổi. Lời mời tạo hồ sơ trước khi gửi email. Lưu lại giá trị y nguyên, thao tác bị từ chối và giao dịch hoàn tác không sinh mục mới.
 
-Đợt tích hợp tiếp theo nối outbox của Identity vào RPC ghi và nối BFF vào RPC tra cứu. Khi có Kafka, consumer của Audit dùng lại cùng service ghi. [Contract Audit v1](../libs/interfaces/src/lib/proto/audit/v1/audit.proto)
+Identity gửi qua `AppendAuditEvent` sau khi giao dịch hoàn tất. Nếu Audit tạm dừng, Identity thử lại với cùng `eventId`, `processId` và nội dung. Audit trả xác nhận cho sự kiện trùng nội dung, rồi Identity dọn mục chờ gửi. Các sự kiện chỉ chứa trường nghiệp vụ đã chọn, không chứa credential hoặc token. [Contract Audit v1](../libs/interfaces/src/lib/proto/audit/v1/audit.proto)
+
+BFF đọc `ListAuditEvents` qua `GET /api/audit/events`. Query nhận `from` và `to` dạng UTC với khoảng `[from, to)`, `search` theo tên người thực hiện hoặc đối tượng, `action` hoặc nhiều tham số `actions`, cùng `limit` từ 1 đến 100. Khi gửi `page` bắt đầu từ 1, response có `events`, `total` sau khi lọc và số lượng từng hành động theo các bộ lọc còn lại. Luồng dùng cursor trả `events` và `nextCursor` khi còn dữ liệu. Hai cách phân trang mặc định xếp bản ghi mới nhất trước. Gửi cursor với cùng bộ lọc. [Quyền truy cập](rbac.md#cơ-chế-kiểm-tra)
+
+Khi dùng `page`, gửi `sortBy` để sắp xếp theo `action`, `target`, `actor` hoặc `time`. `sortOrder` nhận `asc` hoặc `desc` và mặc định là `asc` khi có `sortBy`. `locale` nhận `vi` hoặc `en` và mặc định là `vi`. Audit sắp xếp theo nhãn hiển thị của ngôn ngữ đã chọn trước khi lấy các dòng của trang.
 
 ## Luồng đặt tour qua AI và thanh toán dự kiến
 
@@ -63,7 +69,7 @@ Audit cung cấp hai RPC nội bộ `AppendAuditEvent` và `ListAuditEvents`. Ph
 | Khách hỏi tour và giá cho hai người  | BFF gọi AI Agent. Agent tra tour và chỗ qua gRPC của Booking                         | Khách thấy lịch trình, ngày đi, giá và số chỗ tại thời điểm hỏi.                                                                                                                                                     |
 | Khách xác nhận ngày, số người và giá | Booking nhận cùng lệnh đặt chỗ từ web hoặc công cụ của agent                         | Kiểm tra danh tính, giá và tồn chỗ. Ghi đơn chờ thanh toán cùng lượt giữ chỗ trong một giao dịch cục bộ. Giá thay đổi thì yêu cầu khách xác nhận lại.                                                                |
 | Cần thu tiền                         | Checkout của Booking gửi yêu cầu tạo giao dịch cho Payment                           | Payment dùng mã yêu cầu để tránh tạo hai giao dịch khi retry. Webhook từ nhà cung cấp đi qua cổng HTTP và được Payment xác minh trên dữ liệu gốc trước khi ghi nhận.                                                 |
-| Thanh toán thành công                | Payment phát `PaymentSucceeded` qua Kafka. Booking xử lý theo trạng thái lưu của đơn | Nếu lượt giữ còn hiệu lực, xác nhận đơn và phát `BookingConfirmed`. App Notification nhận sự kiện để tạo thông báo và gửi tin.                                                                    |
+| Thanh toán thành công                | Payment phát `PaymentSucceeded` qua Kafka. Booking xử lý theo trạng thái lưu của đơn | Nếu lượt giữ còn hiệu lực, xác nhận đơn và phát `BookingConfirmed`. App Notification nhận sự kiện để tạo thông báo và gửi tin.                                                                                       |
 | Hết hạn hoặc thanh toán đến muộn     | Checkout xử lý hết hạn và kết quả thanh toán bằng cập nhật có điều kiện              | Trả chỗ đúng một lần. Nếu tiền đã thu sau khi chỗ được giải phóng, phương án đề xuất là yêu cầu hoàn, theo dõi đến khi Payment xác nhận thành công hoặc cần đối soát. Chính sách hoàn cụ thể cần chốt với nghiệp vụ. |
 
 Kafka phục vụ chuyển sự kiện giữa các app. Khi triển khai, mỗi service ghi thay đổi và bản ghi sự kiện chờ phát (outbox) trong cùng giao dịch. Dùng `bookingId` để liên kết luồng, `eventId` để nhận diện sự kiện lặp. Consumer ghi dấu đã xử lý cùng thay đổi nghiệp vụ. Yêu cầu thu hoặc hoàn tiền cần mã chống lặp riêng tại cổng thanh toán. Trạng thái Saga được lưu bền trong Booking để có thể tiếp tục sau khi tiến trình khởi động lại.
@@ -90,4 +96,4 @@ Từ thư mục `server`, chạy `npx nx run identity:seed` hoặc `npx nx run a
 
 ## Chạy thử
 
-Từ `server` dùng `npx nx serve audit` để chạy riêng Audit. `npm run dev-lite` chạy BFF, Identity và Notification. `npm run dev` chạy cả bảy app. Có thể đổi cổng qua `<SERVICE>_SERVICE_PORT` trong [cấu hình mẫu](../.env.example).
+Từ `server` dùng `npx nx serve audit` để chạy riêng Audit. `npm run dev-lite` chạy BFF, Identity, Notification và Audit. `npm run dev` chạy cả bảy app. Có thể đổi cổng qua `<SERVICE>_SERVICE_PORT` trong [cấu hình mẫu](../.env.example).

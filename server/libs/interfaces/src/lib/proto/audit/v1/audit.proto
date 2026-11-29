@@ -9,22 +9,32 @@ service AuditService {
 
 message AuditActor {
   string user_id = 1;
+  optional string display_name = 2;
 }
 
 message AuditTarget {
   string type = 1;
   string id = 2;
+  optional string display_name = 3;
+  optional string display_name_vi = 4;
+  optional string display_name_en = 5;
 }
 
 message AuditRoleReference {
   string id = 1;
   string name = 2;
+  optional string display_name = 3;
+  optional string display_name_vi = 4;
+  optional string display_name_en = 5;
 }
 
 message AuditRoleSnapshot {
   string name = 1;
   string description = 2;
   repeated string permissions = 3;
+  optional string display_name = 4;
+  optional string display_name_vi = 5;
+  optional string display_name_en = 6;
 }
 
 message AuditTextChange {
@@ -41,11 +51,24 @@ message AuditRoleUpdate {
   AuditTextChange name = 1;
   AuditTextChange description = 2;
   AuditPermissionChange permissions = 3;
+  AuditTextChange display_name = 4;
+  AuditTextChange display_name_vi = 5;
+  AuditTextChange display_name_en = 6;
 }
 
 message AuditUserRoleChange {
   AuditRoleReference before = 1;
   AuditRoleReference after = 2;
+}
+
+message AuditUserUpdate {
+  AuditTextChange first_name = 1;
+  AuditTextChange last_name = 2;
+}
+
+message AuditUserStatusChange {
+  string before = 1;
+  string after = 2;
 }
 
 message AuditChanges {
@@ -54,6 +77,8 @@ message AuditChanges {
   AuditRoleSnapshot role_deleted = 3;
   AuditRoleReference user_created = 4;
   AuditUserRoleChange user_roles_assigned = 5;
+  AuditUserUpdate user_updated = 6;
+  AuditUserStatusChange user_status_changed = 7;
 }
 
 message AuditEvent {
@@ -77,6 +102,12 @@ message AppendAuditEventResponse {
   bool duplicate = 2;
 }
 
+message AuditListSortOptions {
+  string sort_by = 1;
+  optional string sort_order = 2;
+  optional string locale = 3;
+}
+
 message ListAuditEventsRequest {
   optional string from = 1;
   optional string to = 2;
@@ -85,9 +116,20 @@ message ListAuditEventsRequest {
   AuditTarget target = 5;
   optional uint32 limit = 6;
   optional string cursor = 7;
+  optional uint32 page = 8;
+  repeated string actions = 9;
+  optional string search = 10;
+  AuditListSortOptions sort = 11;
+}
+
+message AuditActionCount {
+  string action = 1;
+  uint32 count = 2;
 }
 
 message ListAuditEventsResponse {
   repeated AuditEvent events = 1;
   optional string next_cursor = 2;
+  optional uint32 total = 3;
+  repeated AuditActionCount action_counts = 4;
 }

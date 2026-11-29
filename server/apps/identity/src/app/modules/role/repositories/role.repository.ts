@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 
 import type { PERMISSION } from '@common/constants/enum/role.enum';
 import {
@@ -11,7 +11,7 @@ import {
 } from '@common/schemas/role.schema';
 import { type UserModel, UserModelName } from '@common/schemas/user.schema';
 
-type RoleInput = Pick<Role, 'name' | 'description' | 'permissions'> &
+export type RoleInput = Pick<Role, 'name' | 'description' | 'permissions'> &
   RoleDisplayNames;
 
 @Injectable()
@@ -25,22 +25,28 @@ export class RoleRepository {
     return this.roleModel.find().exec();
   }
 
-  getById(id: string) {
-    return this.roleModel.findById(id).exec();
+  getById(id: string, session?: ClientSession) {
+    return this.roleModel
+      .findById(id)
+      .session(session ?? null)
+      .exec();
   }
 
   getByName(name: string) {
     return this.roleModel.findOne({ name }).exec();
   }
 
-  create(data: RoleInput) {
-    return this.roleModel.create(data);
+  async create(data: RoleInput, session: ClientSession) {
+    const [role] = await this.roleModel.create([data], { session });
+
+    return role;
   }
 
   update(
     id: string,
     data: Partial<RoleInput>,
     currentPermissions?: PERMISSION[],
+    session?: ClientSession,
   ) {
     const filter =
       currentPermissions?.length === 0
@@ -51,13 +57,13 @@ export class RoleRepository {
       .findOneAndUpdate(
         { _id: id, ...(currentPermissions && filter) },
         { $set: data },
-        { new: true, runValidators: true },
+        { new: true, runValidators: true, session },
       )
       .exec();
   }
 
-  delete(id: string) {
-    return this.roleModel.findByIdAndDelete(id).exec();
+  delete(id: string, session: ClientSession) {
+    return this.roleModel.findByIdAndDelete(id, { session }).exec();
   }
 
   async isAssigned(id: string): Promise<boolean> {

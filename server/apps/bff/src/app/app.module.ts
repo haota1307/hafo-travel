@@ -16,6 +16,7 @@ import { ExceptionInterceptor } from '@common/interceptors/exception.interceptor
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
 import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 
+import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
 import { RoleModule } from '@bff/role/role.module';
 import { UserModule } from '@bff/user/user.module';
@@ -25,6 +26,7 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [() => CONFIGURATION] }),
     AccessTokenModule,
+    AuditModule,
     AuthModule,
     UserModule,
     RoleModule,

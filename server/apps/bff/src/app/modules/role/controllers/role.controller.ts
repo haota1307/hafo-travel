@@ -9,6 +9,7 @@ import {
   Patch,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -19,7 +20,10 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
+  ListRolesQueryDto,
   PatchRoleRequestDto,
   SaveRoleRequestDto,
 } from '@common/interfaces/gateway/role/role-request.dto';
@@ -56,10 +60,15 @@ export class RoleController implements OnModuleInit {
   @Get()
   @Permissions([PERMISSION.ROLE_GET_ALL])
   @ApiOperation({ summary: 'List roles' })
-  list(@ProcessId() processId: string) {
-    return requestGrpc(this.users.listRoles, {}, { processId }).pipe(
-      map((response) => response.roles),
-    );
+  list(
+    @Query() { sortBy, sortOrder, locale }: ListRolesQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.listRoles,
+      { sort: sortBy ? { sortBy, sortOrder, locale } : undefined },
+      { processId },
+    ).pipe(map((response) => response.roles));
   }
 
   @Get(':id')
@@ -76,10 +85,16 @@ export class RoleController implements OnModuleInit {
   @Post()
   @Permissions([PERMISSION.ROLE_CREATE])
   @ApiOperation({ summary: 'Create a role' })
-  create(@Body() body: SaveRoleRequestDto, @ProcessId() processId: string) {
-    return requestGrpc(this.users.createRole, body, { processId }).pipe(
-      map((response) => response.role),
-    );
+  create(
+    @Body() body: SaveRoleRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.createRole,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.role));
   }
 
   @Put(':id')
@@ -90,6 +105,7 @@ export class RoleController implements OnModuleInit {
   update(
     @Param('id') id: string,
     @Body() body: SaveRoleRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
@@ -102,6 +118,7 @@ export class RoleController implements OnModuleInit {
         displayNameEn: body.displayNameEn,
         description: body.description,
         permissions: body.permissions,
+        actorUserId: actor.userId,
       },
       { processId },
     ).pipe(map((response) => response.role));
@@ -113,6 +130,7 @@ export class RoleController implements OnModuleInit {
   patch(
     @Param('id') id: string,
     @Body() body: PatchRoleRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
@@ -122,6 +140,7 @@ export class RoleController implements OnModuleInit {
         id,
         grantPermissions: body.grantPermissions ?? [],
         revokePermissions: body.revokePermissions ?? [],
+        actorUserId: actor.userId,
       },
       { processId },
     ).pipe(map((response) => response.role));
@@ -130,9 +149,15 @@ export class RoleController implements OnModuleInit {
   @Delete(':id')
   @Permissions([PERMISSION.ROLE_DELETE])
   @ApiOperation({ summary: 'Delete a role and revoke its permissions' })
-  delete(@Param('id') id: string, @ProcessId() processId: string) {
-    return requestGrpc(this.users.deleteRole, { id }, { processId }).pipe(
-      map((response) => response.message),
-    );
+  delete(
+    @Param('id') id: string,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.deleteRole,
+      { id, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.message));
   }
 }

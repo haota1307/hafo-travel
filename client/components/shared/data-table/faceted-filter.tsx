@@ -28,6 +28,7 @@ export type DataTableFacetedFilterProps<TData extends object, TValue> = {
   container: HTMLElement | null;
   column?: Column<TData, TValue>;
   title?: string;
+  counts?: ReadonlyMap<string, number>;
   options: {
     label: string;
     value: string;
@@ -39,10 +40,11 @@ export function DataTableFacetedFilter<TData extends object, TValue>({
   container,
   column,
   title,
+  counts,
   options,
 }: DataTableFacetedFilterProps<TData, TValue>) {
   const t = useTranslations("template");
-  const facets = column?.getFacetedUniqueValues();
+  const facets = counts ?? column?.getFacetedUniqueValues();
   const selectedValues = new Set(column?.getFilterValue() as string[]);
 
   return (

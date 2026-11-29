@@ -26,6 +26,7 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
 const requiredPermissions = new Map([
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
   [dashboardPermission("permissions"), ["role.get_all"]],
+  [dashboardPermission("audit-logs"), ["audit.get_all"]],
   ["role.update", ["role.get_by_id"]],
   ["user.assign_roles", ["role.get_all"]],
 ]);

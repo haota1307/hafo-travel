@@ -1,4 +1,8 @@
-import { ApiProperty, IntersectionType } from '@nestjs/swagger';
+import {
+  ApiProperty,
+  ApiPropertyOptional,
+  IntersectionType,
+} from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   ArrayMaxSize,
@@ -13,6 +17,17 @@ import {
   IsString,
   MaxLength,
 } from 'class-validator';
+
+import { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+
+import { ListSortQueryDto } from '../common/list-sort-query.dto';
+
+export class ListInternalUsersQueryDto extends ListSortQueryDto {
+  @ApiPropertyOptional({ enum: [...INTERNAL_USER_LIST_SORT_FIELDS] })
+  @IsOptional()
+  @IsIn(INTERNAL_USER_LIST_SORT_FIELDS)
+  sortBy?: string;
+}
 
 export class CreateUserRequestDto {
   @ApiProperty()

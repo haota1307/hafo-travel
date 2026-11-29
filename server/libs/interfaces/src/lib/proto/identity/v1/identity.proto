@@ -37,6 +37,7 @@ message CreateUserRequest {
   repeated string roles = 4;
   reserved 5;
   reserved "password";
+  optional string actor_user_id = 6;
 }
 
 message CreateUserResponse {
@@ -103,8 +104,15 @@ message InternalUser {
   string updated_at = 9;
 }
 
+message ListSortOptions {
+  string sort_by = 1;
+  optional string sort_order = 2;
+  optional string locale = 3;
+}
+
 message ListInternalUsersRequest {
   string actor_user_id = 1;
+  ListSortOptions sort = 2;
 }
 
 message ListInternalUsersResponse {
@@ -159,7 +167,9 @@ message InternalUserInvitationResponse {
   string invitation_delivery = 2;
 }
 
-message ListRolesRequest {}
+message ListRolesRequest {
+  ListSortOptions sort = 1;
+}
 
 message ListRolesResponse {
   repeated RoleProfile roles = 1;
@@ -168,6 +178,7 @@ message ListRolesResponse {
 message RoleIdRequest {
   string id = 1;
   optional bool include_member_count = 2;
+  optional string actor_user_id = 3;
 }
 
 message CreateRoleRequest {
@@ -177,6 +188,7 @@ message CreateRoleRequest {
   optional string display_name = 4;
   optional string display_name_vi = 5;
   optional string display_name_en = 6;
+  optional string actor_user_id = 7;
 }
 
 message UpdateRoleRequest {
@@ -187,6 +199,7 @@ message UpdateRoleRequest {
   optional string display_name = 5;
   optional string display_name_vi = 6;
   optional string display_name_en = 7;
+  optional string actor_user_id = 8;
 }
 
 message PatchRoleRequest {
@@ -198,6 +211,7 @@ message PatchRoleRequest {
   optional string display_name_en = 6;
   repeated string grant_permissions = 7;
   repeated string revoke_permissions = 8;
+  optional string actor_user_id = 9;
 }
 
 message RoleResponse {

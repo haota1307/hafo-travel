@@ -8,15 +8,45 @@ networks:
 services:
   mongodb:
     image: mongo:9.0.4
+    entrypoint:
+      - bash
+      - -euc
+      - |
+        mkdir -p /run/mongodb
+        keyfile=/run/mongodb/replica-key
+        umask 077
+        openssl rand -base64 96 > "$$keyfile"
+        chown mongodb:mongodb "$$keyfile"
+        chmod 400 "$$keyfile"
+        exec docker-entrypoint.sh mongod --replSet rs0 --keyFile "$$keyfile" --bind_ip_all
     ports:
       - 27017:27017
     networks:
       - backend-nw
     environment:
-      MONGO_INITDB_ROOT_USERNAME: root
-      MONGO_INITDB_ROOT_PASSWORD: password
+      MONGO_INITDB_ROOT_USERNAME: ${MONGO_INITDB_ROOT_USERNAME:-root}
+      MONGO_INITDB_ROOT_PASSWORD: ${MONGO_INITDB_ROOT_PASSWORD:-password}
     volumes:
       - ./docker/docker_data/mongodb-9:/data/db
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          mongosh 'mongodb://127.0.0.1:27017/?directConnection=true&serverSelectionTimeoutMS=2000'
+          --quiet --authenticationDatabase admin
+          --username "$$MONGO_INITDB_ROOT_USERNAME" --password "$$MONGO_INITDB_ROOT_PASSWORD"
+          --eval 'const hello = db.hello();
+          if (hello.setName === "rs0" && hello.isWritablePrimary) { quit(0); }
+          try { rs.status(); } catch (error) {
+            if (error.code === 94) {
+              rs.initiate({_id:"rs0",members:[{_id:0,host:"mongodb:27017"}]});
+            }
+          }
+          quit(1);'
+      interval: 3s
+      timeout: 5s
+      start_period: 10s
+      retries: 15
     restart: unless-stopped
 
   postgres:

@@ -9,6 +9,7 @@ import {
   Param,
   Patch,
   Post,
+  Query,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -26,6 +27,7 @@ import {
   InternalUserNameRequestDto,
   InternalUserStatusRequestDto,
   InviteInternalUserRequestDto,
+  ListInternalUsersQueryDto,
   SetUserRolesRequestDto,
 } from '@common/interfaces/gateway/user';
 import {
@@ -57,10 +59,17 @@ export class InternalUserController implements OnModuleInit {
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.USER_GET_ALL])
   @ApiOperation({ summary: 'List internal accounts' })
-  list(@UserData() actor: AuthenticatedActor, @ProcessId() processId: string) {
+  list(
+    @Query() { sortBy, sortOrder, locale }: ListInternalUsersQueryDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
     return requestGrpc(
       this.users.listInternalUsers,
-      { actorUserId: actor.userId },
+      {
+        actorUserId: actor.userId,
+        sort: sortBy ? { sortBy, sortOrder, locale } : undefined,
+      },
       { processId },
     ).pipe(map((response) => response.users));
   }

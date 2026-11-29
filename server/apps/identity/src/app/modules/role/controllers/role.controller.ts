@@ -1,11 +1,13 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
 import { HTTP_MESSAGE } from '@common/constants/enum/http-message.enum';
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
   type CreateRoleRequest,
+  type ListRolesRequest,
   type PatchRoleRequest,
   type RoleIdRequest,
   type UpdateRoleRequest,
@@ -19,15 +21,8 @@ export class RoleController {
   constructor(private readonly roleService: RoleService) {}
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.LIST_ROLES)
-  async list() {
-    const roles = await this.roleService.getAll();
-    const memberCounts = await this.roleService.getMemberCounts(roles);
-
-    return {
-      roles: roles.map((role) =>
-        roleProfileMapper(role, memberCounts.get(role.id) ?? 0),
-      ),
-    };
+  async list(request: ListRolesRequest) {
+    return { roles: await this.roleService.list(request) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_ROLE)
@@ -44,29 +39,44 @@ export class RoleController {
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.CREATE_ROLE)
-  async create(params: CreateRoleRequest) {
-    const role = await this.roleService.create(params);
+  async create(
+    @Payload() params: CreateRoleRequest,
+    @ProcessId() processId: string,
+  ) {
+    const role = await this.roleService.create(params, processId);
 
     return { role: roleProfileMapper(role) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.UPDATE_ROLE)
-  async update(params: UpdateRoleRequest) {
-    const role = await this.roleService.update(params.id, params);
+  async update(
+    @Payload() params: UpdateRoleRequest,
+    @ProcessId() processId: string,
+  ) {
+    const role = await this.roleService.update(params.id, params, processId);
 
     return { role: roleProfileMapper(role) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.PATCH_ROLE)
-  async patch(params: PatchRoleRequest) {
-    const role = await this.roleService.patch(params);
+  async patch(
+    @Payload() params: PatchRoleRequest,
+    @ProcessId() processId: string,
+  ) {
+    const role = await this.roleService.patch(params, processId);
 
     return { role: roleProfileMapper(role) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.DELETE_ROLE)
-  async delete(params: RoleIdRequest) {
-    await this.roleService.delete(params.id);
+  async delete(
+    @Payload() params: RoleIdRequest,
+    @ProcessId() processId: string,
+  ) {
+    await this.roleService.delete(params.id, {
+      actorUserId: params.actorUserId,
+      processId,
+    });
 
     return { message: HTTP_MESSAGE.DELETED };
   }

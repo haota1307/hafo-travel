@@ -1,6 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
+import type { Metadata } from '@grpc/grpc-js';
 import {
   ConflictException,
   Controller,
@@ -20,7 +21,7 @@ import {
 } from '@nestjs/microservices';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { Test } from '@nestjs/testing';
-import { Types } from 'mongoose';
+import { type ClientSession, Types } from 'mongoose';
 
 import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { AuthorizationService } from '@common/guards/authorization.service';
@@ -40,9 +41,19 @@ import { UserGuard } from '@common/guards/user.guard';
 import { ExceptionInterceptor } from '@common/interceptors/exception.interceptor';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
+import type { ResponseDto } from '@common/interfaces/gateway/response.interface';
+import {
+  AUDIT_SERVICE_NAME,
+  AUDIT_SERVICE_METHODS,
+  AUDIT_V1_PACKAGE_NAME,
+  type AuditEvent,
+  type ListAuditEventsRequest,
+  type ListAuditEventsResponse,
+} from '@common/interfaces/grpc/audit/v1/audit';
 import {
   IDENTITY_SERVICE_NAME,
   IDENTITY_SERVICE_METHODS,
+  IDENTITY_V1_PACKAGE_NAME,
   type IdentityServiceClient,
   type InternalUser,
   type InviteInternalUserRequest,
@@ -51,12 +62,14 @@ import {
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 import type { UserWithRoles } from '@common/schemas/user.schema';
-import { requestGrpcData } from '@common/utils/rpc.util';
+import { PROCESS_ID_METADATA, requestGrpcData } from '@common/utils/rpc.util';
 
+import { AuditController as BffAuditController } from '@bff/audit/controllers/audit.controller';
 import { AuthController as BffAuthController } from '@bff/auth/controllers/auth.controller';
 import { RoleController as BffRoleController } from '@bff/role/controllers/role.controller';
 import { InternalUserController as BffInternalUserController } from '@bff/user/controllers/internal-user.controller';
 import { UserController as BffUserController } from '@bff/user/controllers/user.controller';
+import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthController as RpcAuthController } from '@identity/auth/controllers/auth.controller';
 import { AuthService } from '@identity/auth/services/auth.service';
 import { RoleController as RpcRoleController } from '@identity/role/controllers/role.controller';
@@ -81,6 +94,41 @@ async function freePort(): Promise<number> {
   return port;
 }
 
+const auditEvent = {
+  eventId: 'd2d51882-1ff6-4388-a6af-86e171000001',
+  schemaVersion: 1,
+  source: 'identity',
+  occurredAt: '2026-11-27T03:15:00.000Z',
+  actor: { userId: 'admin-1', displayName: 'Quản trị viên' },
+  action: 'role.update',
+  target: {
+    type: 'role',
+    id: '000000000000000000000001',
+    displayNameVi: 'Điều hành',
+  },
+  changes: { roleUpdated: { displayNameVi: { after: 'Điều hành' } } },
+  processId: 'original-write-process',
+} satisfies AuditEvent;
+
+const listAuditEvents = jest
+  .fn<ListAuditEventsResponse, [ListAuditEventsRequest, string]>()
+  .mockReturnValue({
+    events: [auditEvent],
+    nextCursor: 'next-page',
+    actionCounts: [],
+  });
+
+@Controller()
+class AuditRpcFixture {
+  @GrpcMethod(AUDIT_SERVICE_NAME, AUDIT_SERVICE_METHODS.LIST_AUDIT_EVENTS)
+  list(request: ListAuditEventsRequest, metadata: Metadata) {
+    return listAuditEvents(
+      request,
+      String(metadata.get(PROCESS_ID_METADATA)[0] ?? ''),
+    );
+  }
+}
+
 const internalUser = {
   userId: 'pending-user',
   firstName: 'Internal',
@@ -99,6 +147,10 @@ const internalUser = {
   updatedAt: '2026-01-01T00:00:00.000Z',
 } satisfies InternalUser;
 
+const listInternalUsers = jest.fn((request: ListInternalUsersRequest) => ({
+  users: request.actorUserId ? [internalUser] : [],
+}));
+
 @Controller()
 class InternalUserRpcFixture {
   @GrpcMethod(
@@ -106,7 +158,7 @@ class InternalUserRpcFixture {
     IDENTITY_SERVICE_METHODS.LIST_INTERNAL_USERS,
   )
   list(request: ListInternalUsersRequest) {
-    return { users: request.actorUserId ? [internalUser] : [] };
+    return listInternalUsers(request);
   }
 
   @GrpcMethod(
@@ -129,6 +181,7 @@ describe('BFF HTTP over real gRPC services', () => {
   let app: INestApplication;
   let userApp: INestMicroservice;
   let userClient: ClientGrpcProxy;
+  let auditClient: ClientGrpcProxy;
   let baseUrl: string;
   const entries = new Map<string, unknown>();
   const cache = {
@@ -149,6 +202,16 @@ describe('BFF HTTP over real gRPC services', () => {
     },
   };
   const profileId = new Types.ObjectId();
+  const mockSession = {} as ClientSession;
+  const auditActor = { actorUserId: 'test-administrator' };
+  const outbox = {
+    transact: jest.fn(
+      async (
+        _context: unknown,
+        write: (session: ClientSession) => Promise<{ value: unknown }>,
+      ) => (await write(mockSession)).value,
+    ),
+  };
   const fixture: UserWithRoles = {
     _id: profileId,
     id: profileId.toHexString(),
@@ -184,12 +247,19 @@ describe('BFF HTTP over real gRPC services', () => {
     getAccessTarget: jest.fn(
       async (
         id: string,
-      ): Promise<Pick<
-        UserWithRoles,
-        'userId' | 'initialAdministrator'
-      > | null> =>
+      ): Promise<
+        | (Pick<UserWithRoles, 'userId' | 'initialAdministrator'> &
+            Partial<Pick<UserWithRoles, 'firstName' | 'lastName' | 'roles'>>)
+        | null
+      > =>
         id === fixture.userId
-          ? { userId: id, initialAdministrator: fixture.initialAdministrator }
+          ? {
+              userId: id,
+              initialAdministrator: fixture.initialAdministrator,
+              firstName: fixture.firstName,
+              lastName: fixture.lastName,
+              roles: fixture.roles,
+            }
           : null,
     ),
     setRoles: jest.fn(async (id: string, roles: Types.ObjectId[]) => {
@@ -234,7 +304,11 @@ describe('BFF HTTP over real gRPC services', () => {
       fixture.roles.some((role) => role.id === id),
     ),
     getAll: jest.fn(async () => [...storedRoles.values()]),
-    getById: jest.fn(async (id: string) => storedRoles.get(id)),
+    getById: jest.fn(async (id: string) => {
+      const role = storedRoles.get(id);
+
+      return role && { ...role };
+    }),
     getMemberCounts: jest.fn(async (ids: Types.ObjectId[]) =>
       ids.flatMap((_id) =>
         fixture.roles.some((role) => role._id.equals(_id))
@@ -407,11 +481,11 @@ describe('BFF HTTP over real gRPC services', () => {
   beforeAll(async () => {
     jest.spyOn(Logger, 'log').mockImplementation(() => undefined);
     jest.spyOn(Logger, 'error').mockImplementation(() => undefined);
-    const userOptions = grpcOptions(GRPC_SERVICES.IDENTITY_SERVICE, {
-      host: '127.0.0.1',
-      port: await freePort(),
-    });
+    const endpoint = { host: '127.0.0.1', port: await freePort() };
+    const userOptions = grpcOptions(GRPC_SERVICES.IDENTITY_SERVICE, endpoint);
+    const auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, endpoint);
     userClient = new ClientGrpcProxy(userOptions.options);
+    auditClient = new ClientGrpcProxy(auditOptions.options);
     users = userClient.getService<IdentityServiceClient>(IDENTITY_SERVICE_NAME);
 
     const userModule = await Test.createTestingModule({
@@ -420,6 +494,7 @@ describe('BFF HTTP over real gRPC services', () => {
         RpcRoleController,
         RpcAuthController,
         InternalUserRpcFixture,
+        AuditRpcFixture,
       ],
       providers: [
         UserService,
@@ -428,10 +503,18 @@ describe('BFF HTTP over real gRPC services', () => {
         { provide: RoleRepository, useValue: roleRepository },
         { provide: UserRepository, useValue: repository },
         { provide: AuthService, useValue: authService },
+        { provide: AuditOutboxService, useValue: outbox },
       ],
     }).compile();
     userApp = userModule.createNestMicroservice<GrpcOptions>({
       ...userOptions,
+      options: {
+        ...userOptions.options,
+        package: [IDENTITY_V1_PACKAGE_NAME, AUDIT_V1_PACKAGE_NAME],
+        protoPath: [userOptions, auditOptions].flatMap(
+          ({ options }) => options.protoPath ?? [],
+        ),
+      },
       logger: false,
     });
     userApp.useGlobalInterceptors(new GrpcLoggingInterceptor());
@@ -445,11 +528,13 @@ describe('BFF HTTP over real gRPC services', () => {
         BffRoleController,
         BffAuthController,
         BffInternalUserController,
+        BffAuditController,
       ],
       providers: [
         AuthorizationService,
         { provide: AuthorizationCache, useValue: cache },
         { provide: GRPC_SERVICES.IDENTITY_SERVICE, useValue: userClient },
+        { provide: GRPC_SERVICES.AUDIT_SERVICE, useValue: auditClient },
         { provide: APP_GUARD, useClass: UserGuard },
         { provide: APP_GUARD, useClass: PermissionGuard },
       ],
@@ -475,6 +560,7 @@ describe('BFF HTTP over real gRPC services', () => {
   afterAll(async () => {
     await app?.close();
     userClient?.close();
+    auditClient?.close();
     await userApp?.close();
     jest.restoreAllMocks();
 
@@ -495,6 +581,111 @@ describe('BFF HTTP over real gRPC services', () => {
     fixture.roles = [administrator];
     delete fixture.lockedAt;
     delete fixture.accessVersion;
+  });
+
+  it('requires login and the audit API permission to read audit events', async () => {
+    const response = await fetch(`${baseUrl}/api/audit/events`, {
+      headers: { Connection: 'close' },
+    });
+    expect(response.status).toBe(401);
+
+    administrator.permissions = [PERMISSION.UI_DASHBOARD_AUDIT_LOGS];
+    expect((await getProtected('audit/events')).status).toBe(403);
+    expect(listAuditEvents).not.toHaveBeenCalled();
+  });
+
+  it('validates and forwards supported audit filters and returns only display fields', async () => {
+    administrator.permissions = [PERMISSION.AUDIT_GET_ALL];
+
+    for (const query of [
+      'limit=101',
+      'action=user.delete',
+      'from=invalid',
+      'page=0',
+      'actions=user.delete',
+      'page=1&sortBy=eventId',
+      'page=1&sortBy=time&sortOrder=newest',
+    ]) {
+      const invalid = await getProtected(`audit/events?${query}`);
+      expect(invalid.status).toBe(400);
+    }
+
+    expect(listAuditEvents).not.toHaveBeenCalled();
+
+    const filters = {
+      from: '2026-11-27T00:00:00.000Z',
+      to: '2026-11-28T00:00:00.000Z',
+      action: 'role.update',
+      cursor: 'previous-page',
+    };
+    const query = new URLSearchParams({
+      ...filters,
+      limit: '20',
+      actorUserId: 'ignored',
+    });
+    const response = await getProtected(`audit/events?${query}`);
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('cache-control')).toBe('no-store');
+    const body = (await response.json()) as ResponseDto<unknown>;
+    expect(body.data).toEqual({
+      events: [
+        {
+          eventId: auditEvent.eventId,
+          occurredAt: auditEvent.occurredAt,
+          action: auditEvent.action,
+          actor: auditEvent.actor,
+          target: auditEvent.target,
+          changes: auditEvent.changes,
+        },
+      ],
+      nextCursor: 'next-page',
+    });
+    expect(listAuditEvents).toHaveBeenCalledWith(
+      expect.objectContaining({ ...filters, limit: 20 }),
+      body.processId,
+    );
+    expect(listAuditEvents.mock.calls[0][0]).not.toHaveProperty('actorUserId');
+  });
+
+  it('forwards audit pagination, filters and sorting and returns totals', async () => {
+    administrator.permissions = [PERMISSION.AUDIT_GET_ALL];
+    const actionCounts = [
+      { action: 'role.update', count: 12 },
+      { action: 'role.create', count: 4 },
+    ];
+    listAuditEvents.mockReturnValueOnce({
+      events: [auditEvent],
+      total: 12,
+      actionCounts,
+    });
+    const params = new URLSearchParams({
+      page: '2',
+      limit: '10',
+      search: 'Dieu hanh',
+      actions: 'role.update',
+      sortBy: 'target',
+      sortOrder: 'desc',
+      locale: 'en',
+    });
+    params.append('actions', 'user.lock');
+
+    const response = await getProtected(`audit/events?${params}`);
+
+    expect(response.status).toBe(200);
+    const body = (await response.json()) as ResponseDto<unknown>;
+    expect(body.data).toMatchObject({ total: 12, actionCounts });
+    expect(body.data).not.toHaveProperty('nextCursor');
+    expect(listAuditEvents).toHaveBeenCalledWith(
+      expect.objectContaining({
+        page: 2,
+        limit: 10,
+        search: 'Dieu hanh',
+        actions: ['role.update', 'user.lock'],
+        sort: { sortBy: 'target', sortOrder: 'desc', locale: 'en' },
+      }),
+      body.processId,
+    );
   });
 
   it.each([
@@ -649,7 +840,9 @@ describe('BFF HTTP over real gRPC services', () => {
       name: role.name,
       description: role.description,
       permissions: [],
+      ...auditActor,
     });
+    roleRepository.getById.mockClear();
 
     expect((await getProtected('role')).status).toBe(403);
     const legacyToken = issueAccessToken({
@@ -657,7 +850,7 @@ describe('BFF HTTP over real gRPC services', () => {
       permissions: [PERMISSION.ROLE_GET_ALL],
     });
     expect((await getProtected('role', legacyToken)).status).toBe(403);
-    expect(roleRepository.getById).toHaveBeenCalledTimes(3);
+    expect(roleRepository.getById).toHaveBeenCalledTimes(1);
     expect(repository.getByUserId).toHaveBeenCalledTimes(1);
 
     const me = await getProtected('user/me');
@@ -715,6 +908,24 @@ describe('BFF HTTP over real gRPC services', () => {
     });
     expect((await invite(body)).status).toBe(403);
     expect((await getProtected('user/internal')).status).toBe(200);
+  });
+
+  it('validates and forwards internal account sorting options', async () => {
+    for (const query of ['sortBy=members', 'sortOrder=invalid', 'locale=fr']) {
+      const response = await getProtected(`user/internal?${query}`);
+      expect(response.status).toBe(400);
+    }
+
+    expect(listInternalUsers).not.toHaveBeenCalled();
+
+    const response = await getProtected(
+      'user/internal?sortBy=role&sortOrder=desc&locale=en',
+    );
+    expect(response.status).toBe(200);
+    expect(listInternalUsers).toHaveBeenCalledWith({
+      actorUserId: fixture.userId,
+      sort: { sortBy: 'role', sortOrder: 'desc', locale: 'en' },
+    });
   });
 
   it('rejects access for a cached account when locked and rejects old tokens after unlocking', async () => {
@@ -809,22 +1020,43 @@ describe('BFF HTTP over real gRPC services', () => {
       [administrator.id, administrator.id],
     ]) {
       await expect(
-        requestGrpcData(users.createUser, { ...input, roles }),
+        requestGrpcData(users.createUser, { ...input, roles, ...auditActor }),
       ).rejects.toMatchObject({ status: 400 });
       await expect(
-        requestGrpcData(users.setUserRoles, { userId: fixture.userId, roles }),
+        requestGrpcData(users.setUserRoles, {
+          userId: fixture.userId,
+          roles,
+          ...auditActor,
+        }),
       ).rejects.toMatchObject({ status: 400 });
     }
 
     expect(repository.create).not.toHaveBeenCalled();
-    await expect(requestGrpcData(users.createUser, input)).resolves.toEqual({
-      message: 'Created Successfully',
+    const response = await fetch(`${baseUrl}/api/user`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${tokenPair.accessToken}`,
+        'Content-Type': 'application/json',
+        Connection: 'close',
+      },
+      body: JSON.stringify({ ...input, ...auditActor }),
     });
-    expect(repository.create).toHaveBeenCalledWith({
-      ...input,
-      roles: [administrator._id],
-      userId: expect.stringMatching(/^[a-f0-9-]{36}$/),
-    });
+
+    expect(response.status).toBe(201);
+    const body = (await response.json()) as ResponseDto<unknown>;
+    expect(body.data).toBe('Created Successfully');
+    expect(outbox.transact).toHaveBeenLastCalledWith(
+      { actorUserId: fixture.userId, processId: body.processId },
+      expect.any(Function),
+    );
+    expect(repository.create).toHaveBeenCalledWith(
+      {
+        ...input,
+        roles: [administrator._id],
+        userId: expect.stringMatching(/^[a-f0-9-]{36}$/),
+      },
+      mockSession,
+    );
   });
 
   it('protects the actor and bootstrap administrator when assigning a role', async () => {
@@ -858,7 +1090,11 @@ describe('BFF HTTP over real gRPC services', () => {
     const response = await assignRole(userId);
 
     expect(response.status).toBe(200);
-    expect(repository.setRoles).toHaveBeenCalledWith(userId, [clientRole._id]);
+    expect(repository.setRoles).toHaveBeenCalledWith(
+      userId,
+      [clientRole._id],
+      mockSession,
+    );
     await expect(response.json()).resolves.toMatchObject({
       data: { userId, roles: [{ id: clientRole.id }] },
     });
@@ -870,7 +1106,10 @@ describe('BFF HTTP over real gRPC services', () => {
       description: 'Operations',
       permissions: [PERMISSION.USER_CREATE],
     };
-    const created = await requestGrpcData(users.createRole, input);
+    const created = await requestGrpcData(users.createRole, {
+      ...input,
+      ...auditActor,
+    });
 
     if (!created.role) {
       throw new Error('Missing created role');
@@ -880,10 +1119,14 @@ describe('BFF HTTP over real gRPC services', () => {
     expect((await getProtected('role')).status).toBe(200);
 
     await expect(
-      requestGrpcData(users.createRole, input),
+      requestGrpcData(users.createRole, { ...input, ...auditActor }),
     ).rejects.toMatchObject({ status: 409 });
     await expect(
-      requestGrpcData(users.createRole, { ...input, permissions: ['invalid'] }),
+      requestGrpcData(users.createRole, {
+        ...input,
+        permissions: ['invalid'],
+        ...auditActor,
+      }),
     ).rejects.toMatchObject({ status: 400 });
     await expect(requestGrpcData(users.listRoles, {})).resolves.toMatchObject({
       roles: expect.arrayContaining([{ ...created.role, memberCount: 0 }]),
@@ -892,26 +1135,33 @@ describe('BFF HTTP over real gRPC services', () => {
       created,
     );
     await expect(
-      requestGrpcData(users.updateRole, { ...input, id, permissions: [] }),
+      requestGrpcData(users.updateRole, {
+        ...input,
+        id,
+        permissions: [],
+        ...auditActor,
+      }),
     ).resolves.toMatchObject({ role: { id, permissions: [] } });
     await expect(
       requestGrpcData(users.setUserRoles, {
         userId: fixture.userId,
         roles: [id],
+        ...auditActor,
       }),
     ).resolves.toMatchObject({
       user: { roles: [expect.objectContaining({ id })] },
     });
     expect((await getProtected('role')).status).toBe(403);
     await expect(
-      requestGrpcData(users.deleteRole, { id }),
+      requestGrpcData(users.deleteRole, { id, ...auditActor }),
     ).rejects.toMatchObject({ status: 409 });
     await requestGrpcData(users.setUserRoles, {
       userId: fixture.userId,
       roles: [administrator.id],
+      ...auditActor,
     });
     expect((await getProtected('role')).status).toBe(200);
-    await requestGrpcData(users.deleteRole, { id });
+    await requestGrpcData(users.deleteRole, { id, ...auditActor });
     await expect(requestGrpcData(users.getRole, { id })).rejects.toMatchObject({
       status: 404,
     });
@@ -975,6 +1225,46 @@ describe('BFF HTTP over real gRPC services', () => {
     });
   });
 
+  it('returns role lists in the requested localized or numeric order', async () => {
+    const operator = await roleRepository.create({
+      name: 'operator',
+      displayName: 'Operations',
+      displayNameVi: 'Điều hành',
+      displayNameEn: 'Operations',
+      description: '',
+      permissions: [PERMISSION.UI_DASHBOARD_TOURS],
+    });
+
+    for (const [path, roles] of [
+      ['role', [administrator, clientRole, operator]],
+      ['role?sortBy=name', [operator, clientRole, administrator]],
+      ['role?sortBy=name&locale=en', [administrator, clientRole, operator]],
+      [
+        'role?sortBy=scope&sortOrder=desc',
+        [administrator, operator, clientRole],
+      ],
+    ] as const) {
+      const response = await getProtected(path);
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({
+        data: roles.map(({ id }) => ({ id })),
+      });
+    }
+
+    const byMembers = await getProtected('role?sortBy=members&sortOrder=desc');
+    expect(byMembers.status).toBe(200);
+    await expect(byMembers.json()).resolves.toMatchObject({
+      data: [
+        { id: administrator.id, memberCount: 1 },
+        { memberCount: 0 },
+        { memberCount: 0 },
+      ],
+    });
+
+    const invalid = await getProtected('role?sortBy=email');
+    expect(invalid.status).toBe(400);
+  });
+
   it('round-trips localized role names and returns member counts only for role reads', async () => {
     const input = { name: 'operator', description: '', permissions: [] };
 
@@ -993,13 +1283,19 @@ describe('BFF HTTP over real gRPC services', () => {
 
     const created = await writeRole('POST', undefined, {
       ...input,
+      ...auditActor,
       displayNameVi: '  Điều hành  ',
       displayNameEn: '  Operations  ',
     });
     expect(created.status).toBe(201);
-    const { data: role } = (await created.json()) as {
+    const { data: role, processId } = (await created.json()) as {
       data: { id: string };
+      processId: string;
     };
+    expect(outbox.transact).toHaveBeenLastCalledWith(
+      { actorUserId: fixture.userId, processId },
+      expect.any(Function),
+    );
     expect(role).toMatchObject({
       displayName: 'Điều hành',
       displayNameVi: 'Điều hành',
@@ -1023,11 +1319,16 @@ describe('BFF HTTP over real gRPC services', () => {
         displayNameEn: 'Tour operations',
       },
     });
-    expect(roleRepository.update).toHaveBeenCalledWith(role.id, {
-      ...input,
-      description: 'Operations',
-      displayNameEn: 'Tour operations',
-    });
+    expect(roleRepository.update).toHaveBeenCalledWith(
+      role.id,
+      {
+        ...input,
+        description: 'Operations',
+        displayNameEn: 'Tour operations',
+      },
+      undefined,
+      mockSession,
+    );
 
     const me = await getProtected('user/me');
     const { data: profile } = (await me.json()) as {
@@ -1137,10 +1438,15 @@ describe('BFF HTTP over real gRPC services', () => {
 
     const assignment = userApp
       .get(UserService)
-      .setRoles(fixture.userId, [role.id]);
+      .setRoles(fixture.userId, [role.id], {
+        ...auditActor,
+        processId: 'assignment',
+      });
     await assignmentStarted;
     const deletion = expect(
-      userApp.get(RoleService).delete(role.id),
+      userApp
+        .get(RoleService)
+        .delete(role.id, { ...auditActor, processId: 'deletion' }),
     ).rejects.toBeInstanceOf(ConflictException);
     completeAssignment();
 
