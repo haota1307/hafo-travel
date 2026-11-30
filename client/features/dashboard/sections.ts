@@ -6,9 +6,10 @@ import {
   Map,
   MessagesSquare,
   NotebookTabs,
-  ShieldCheck,
   ScrollText,
-  SlidersHorizontal,
+  Settings,
+  UserRoundKey,
+  UserRoundShield,
   UsersRound,
 } from "lucide-react";
 
@@ -24,7 +25,13 @@ const sampleSections = [
 export type SampleSection = (typeof sampleSections)[number];
 
 export type Destination =
-  SampleSection | "users" | "roles" | "overview" | "permissions" | "audit-logs";
+  | SampleSection
+  | "users"
+  | "roles"
+  | "overview"
+  | "permissions"
+  | "audit-logs"
+  | "site-settings";
 
 export const navigation: { label: string; pages: Destination[] }[] = [
   {
@@ -40,9 +47,24 @@ export const navigation: { label: string; pages: Destination[] }[] = [
   },
   {
     label: "administration",
-    pages: ["content", "users", "roles", "permissions", "audit-logs"],
+    pages: [
+      "content",
+      "users",
+      "roles",
+      "permissions",
+      "audit-logs",
+      "site-settings",
+    ],
   },
 ];
+
+const sharedPagePermissions: Partial<Record<Destination, Destination>> = {
+  "site-settings": "content",
+};
+
+export const permissionDestinations = navigation.flatMap(({ pages }) =>
+  pages.filter((page) => !sharedPagePermissions[page]),
+);
 
 export const sectionIcons = {
   overview: LayoutDashboard,
@@ -52,9 +74,10 @@ export const sectionIcons = {
   bookings: NotebookTabs,
   payments: CreditCard,
   content: FileText,
+  "site-settings": Settings,
   users: UsersRound,
-  roles: ShieldCheck,
-  permissions: SlidersHorizontal,
+  roles: UserRoundShield,
+  permissions: UserRoundKey,
   "audit-logs": ScrollText,
 };
 
@@ -65,7 +88,9 @@ export function dashboardPath(section: Destination, id?: string) {
 }
 
 export function dashboardPermission(destination: Destination) {
-  return `UI:${dashboardPath(destination).slice(1)}`;
+  const page = sharedPagePermissions[destination] ?? destination;
+
+  return `UI:${dashboardPath(page).slice(1)}`;
 }
 
 export function withSystemDashboardPermissions(

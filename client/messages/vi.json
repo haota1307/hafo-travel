@@ -48,6 +48,7 @@
       "bookings": "Đơn đặt tour",
       "payments": "Thanh toán & hoàn tiền",
       "content": "Nội dung website",
+      "site-settings": "Cài đặt website",
       "users": "Tài khoản",
       "roles": "Vai trò",
       "permissions": "Phân quyền",
@@ -131,6 +132,54 @@
       "contact": "Liên hệ",
       "terms": "Điều khoản sử dụng",
       "privacy": "Chính sách bảo mật"
+    }
+  },
+  "siteSettings": {
+    "description": "Quản lý nhận diện, thông tin liên hệ và SEO mặc định của website.",
+    "sectionsLabel": "Các mục cài đặt website",
+    "sections": {
+      "branding": {
+        "title": "Nhận diện",
+        "description": "Tên và khẩu hiệu hiển thị trên website."
+      },
+      "contact": {
+        "title": "Liên hệ",
+        "description": "Thông tin để khách liên hệ và tìm địa chỉ của bạn."
+      },
+      "seo": {
+        "title": "SEO mặc định",
+        "description": "Tiêu đề và mô tả mặc định dùng cho kết quả tìm kiếm."
+      }
+    },
+    "fields": {
+      "name": "Tên website",
+      "taglineVi": "Khẩu hiệu tiếng Việt",
+      "taglineEn": "Khẩu hiệu tiếng Anh",
+      "phone": "Hotline",
+      "email": "Email liên hệ",
+      "address": "Địa chỉ",
+      "mapUrl": "Liên kết bản đồ",
+      "zaloUrl": "Liên kết Zalo",
+      "facebookUrl": "Liên kết Facebook",
+      "titleVi": "Tiêu đề tiếng Việt",
+      "titleEn": "Tiêu đề tiếng Anh",
+      "descriptionVi": "Mô tả tiếng Việt",
+      "descriptionEn": "Mô tả tiếng Anh"
+    },
+    "images": {
+      "logo": "Logo hiện tại",
+      "favicon": "Favicon",
+      "sharing": "Ảnh chia sẻ có sẵn"
+    },
+    "saveDraft": "Lưu bản nháp",
+    "discard": "Bỏ thay đổi",
+    "draftHint": "Bản nháp được lưu trong tab trình duyệt này.",
+    "draftSaved": "Đã lưu bản nháp.",
+    "draftFailed": "Không thể lưu bản nháp trong tab này.",
+    "errors": {
+      "required": "Nhập tên website.",
+      "email": "Nhập địa chỉ email hợp lệ.",
+      "url": "Nhập liên kết bắt đầu bằng https:// hoặc http://."
     }
   },
   "roles": {

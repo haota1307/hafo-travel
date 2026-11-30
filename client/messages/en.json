@@ -48,6 +48,7 @@
       "bookings": "Bookings",
       "payments": "Payments & refunds",
       "content": "Website content",
+      "site-settings": "Website settings",
       "users": "Accounts",
       "roles": "Roles",
       "permissions": "Permissions",
@@ -131,6 +132,54 @@
       "contact": "Contact",
       "terms": "Terms and conditions",
       "privacy": "Privacy policy"
+    }
+  },
+  "siteSettings": {
+    "description": "Manage your website branding, contact details and SEO defaults.",
+    "sectionsLabel": "Website settings sections",
+    "sections": {
+      "branding": {
+        "title": "Branding",
+        "description": "The name and tagline displayed on the website."
+      },
+      "contact": {
+        "title": "Contact",
+        "description": "Help visitors get in touch and find your location."
+      },
+      "seo": {
+        "title": "SEO defaults",
+        "description": "The default title and description for search results."
+      }
+    },
+    "fields": {
+      "name": "Website name",
+      "taglineVi": "Vietnamese tagline",
+      "taglineEn": "English tagline",
+      "phone": "Hotline",
+      "email": "Contact email",
+      "address": "Address",
+      "mapUrl": "Map link",
+      "zaloUrl": "Zalo link",
+      "facebookUrl": "Facebook link",
+      "titleVi": "Vietnamese title",
+      "titleEn": "English title",
+      "descriptionVi": "Vietnamese description",
+      "descriptionEn": "English description"
+    },
+    "images": {
+      "logo": "Current logo",
+      "favicon": "Favicon",
+      "sharing": "Existing sharing image"
+    },
+    "saveDraft": "Save draft",
+    "discard": "Discard changes",
+    "draftHint": "The draft is saved in this browser tab.",
+    "draftSaved": "Draft saved.",
+    "draftFailed": "Could not save the draft in this tab.",
+    "errors": {
+      "required": "Enter a website name.",
+      "email": "Enter a valid email address.",
+      "url": "Enter a link that starts with https:// or http://."
     }
   },
   "roles": {

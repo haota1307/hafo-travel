@@ -1,6 +1,6 @@
 import {
   dashboardPermission,
-  navigation,
+  permissionDestinations,
   type Destination,
 } from "@/features/dashboard/sections";
 
@@ -34,9 +34,7 @@ const requiredPermissions = new Map([
 const supportingPermissions = new Set([...requiredPermissions.values()].flat());
 
 export function getPermissionRows(catalog?: ReadonlySet<string>) {
-  const destinations = navigation.flatMap(({ pages }) => pages);
-
-  return destinations.flatMap((page) => {
+  return permissionDestinations.flatMap((page) => {
     const access = dashboardPermission(page);
     const group = pagePermissions[page];
     const actions = new Map<PermissionAction, string[]>();
