@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useState, useSyncExternalStore, type ReactNode } from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { MediaImage } from "@/features/media/media.schema";
 import { cn } from "@/lib/utils";
@@ -9,28 +9,58 @@ import { DashboardLayoutProvider } from "./dashboard-layout-context";
 import { DashboardSidebar } from "./dashboard-sidebar";
 import { DashboardToolbar } from "./dashboard-toolbar";
 
+import {
+  DashboardSettingsSheet,
+  type DashboardPreferences,
+} from "./dashboard-settings-sheet";
+import { OwnProfileSheet } from "@/features/users/components/own-profile-sheet";
+import type { AccountRow } from "@/features/users/users.schema";
+
+function subscribeSystemTheme(notify: () => void) {
+  const media = window.matchMedia("(prefers-color-scheme: dark)");
+  media.addEventListener("change", notify);
+
+  return () => media.removeEventListener("change", notify);
+}
+
 export function DashboardShell({
   destinations,
   siteName,
   logo,
-  initialDark,
+  initialPreferences,
+  user,
   sidebarOpen,
   children,
 }: {
   destinations: Destination[];
   siteName: string;
   logo: MediaImage | null;
-  initialDark: boolean;
+  initialPreferences: DashboardPreferences;
+  user: Pick<
+    AccountRow,
+    "firstName" | "lastName" | "email" | "userId" | "avatar"
+  >;
   sidebarOpen: boolean;
   children: ReactNode;
 }) {
-  const [dark, setDark] = useState(initialDark);
+  const [preferences, setPreferences] = useState(initialPreferences);
+  const [panel, setPanel] = useState<"profile" | "settings" | null>(null);
   const [container, setContainer] = useState<HTMLDivElement | null>(null);
+  const systemDark = useSyncExternalStore(
+    subscribeSystemTheme,
+    () => window.matchMedia("(prefers-color-scheme: dark)").matches,
+    () => false,
+  );
+  const dark =
+    preferences.theme === "dark" ||
+    (preferences.theme === "system" && systemDark);
 
-  function toggleTheme() {
-    const next = !dark;
-    setDark(next);
-    document.cookie = `dashboard-theme=${next ? "dark" : "light"}; path=/; max-age=31536000; SameSite=Lax`;
+  function updatePreferences(changes: Partial<DashboardPreferences>) {
+    for (const [key, value] of Object.entries(changes)) {
+      document.cookie = `dashboard-${key}=${value}; path=/; max-age=31536000; SameSite=Lax`;
+    }
+
+    setPreferences((previous) => ({ ...previous, ...changes }));
   }
 
   return (
@@ -46,11 +76,35 @@ export function DashboardShell({
         destinations={destinations}
       >
         <SidebarProvider defaultOpen={sidebarOpen}>
-          <DashboardSidebar siteName={siteName} logo={logo} />
+          <DashboardSidebar
+            user={user}
+            preferences={preferences}
+            onOpen={setPanel}
+            siteName={siteName}
+            logo={logo}
+          />
           <SidebarInset className="@container/content min-w-0">
-            <DashboardToolbar dark={dark} toggleTheme={toggleTheme} />
+            <DashboardToolbar
+              dark={dark}
+              toggleTheme={() =>
+                updatePreferences({ theme: dark ? "light" : "dark" })
+              }
+            />
             <div className="w-full space-y-6 px-4 py-6 sm:px-5">{children}</div>
           </SidebarInset>
+          {panel === "profile" && (
+            <OwnProfileSheet
+              actorId={user.userId}
+              onClose={() => setPanel(null)}
+            />
+          )}
+          {panel === "settings" && (
+            <DashboardSettingsSheet
+              preferences={preferences}
+              onChange={updatePreferences}
+              onClose={() => setPanel(null)}
+            />
+          )}
         </SidebarProvider>
       </DashboardLayoutProvider>
     </div>

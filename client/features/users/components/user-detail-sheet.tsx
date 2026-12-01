@@ -3,31 +3,31 @@
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { getRoleName } from "@/features/roles/roles-ui";
 
-import { useGetAccount, type AccountQueries } from "../account-queries";
+import {
+  useUpdateAccountProfile,
+  useGetAccount,
+  type AccountQueries,
+} from "../account-queries";
 import { useUpdateUsersRole } from "../users.queries";
 import type { InternalUser } from "../users.schema";
 import {
   getUserErrorKey,
-  getUserName,
   type UserAccess,
   type UserEditAction,
 } from "../users-ui";
-import { EditUserProfileForm, UserRoleForm } from "./user-forms";
+import { ProfileSheetHeader, useAvatarDraft } from "./profile-sheet-header";
+import { UserProfileForm, UserRoleForm } from "./user-forms";
 import { UserStatusBadge } from "./user-status-badge";
 
 export function UserDetailSheet({
   accounts,
   actorId,
   recordId,
+  internal,
   access,
   editAction,
   onEditDone,
@@ -36,30 +36,43 @@ export function UserDetailSheet({
   actorId: string;
   accounts: AccountQueries;
   recordId: string;
+  internal: boolean;
   access: UserAccess;
   editAction?: UserEditAction;
   onEditDone: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("users");
-  const locale = useLocale();
   const detail = useGetAccount(actorId, recordId, accounts);
   const user = detail.isSuccess ? detail.data : undefined;
 
+  const avatar = useAvatarDraft();
+  const canEditAvatar = internal && access.edit && editAction !== "changeRole";
+  const editing =
+    access.edit &&
+    (editAction === "editProfile" ||
+      (canEditAvatar && avatar.file !== undefined));
+  const update = useUpdateAccountProfile(
+    actorId,
+    recordId,
+    accounts,
+    canEditAvatar ? avatar.file : undefined,
+  );
+
+  function finishEdit() {
+    avatar.reset();
+    onEditDone();
+  }
+
   return (
-    <DashboardSheet onClose={onClose}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>
-          {t(
-            editAction === "editProfile" && access.edit
-              ? "editProfile"
-              : "detail",
-          )}
-        </SheetDescription>
-        <SheetTitle className="text-xl font-semibold">
-          {user ? getUserName(user, locale) : t("account")}
-        </SheetTitle>
-      </SheetHeader>
+    <DashboardSheet onClose={onClose} pending={update.isPending}>
+      <ProfileSheetHeader
+        user={user}
+        editing={editing}
+        preview={avatar.preview}
+        onSelect={canEditAvatar ? avatar.select : undefined}
+        disabled={update.isPending}
+      />
       <div className="grid gap-5 px-5 pb-6">
         {detail.isLoading && <p role="status">{t("loadingDetail")}</p>}
         {detail.isError && (
@@ -74,30 +87,39 @@ export function UserDetailSheet({
             </Button>
           </div>
         )}
-        {user && (
-          <UserDetail
-            accounts={accounts}
-            user={user}
-            actorId={actorId}
-            access={access}
-            editAction={editAction}
-            onEditDone={onEditDone}
-          />
-        )}
+        {user &&
+          (editing ? (
+            <UserProfileForm
+              user={user}
+              mutation={update}
+              hasAvatarChange={
+                avatar.file === null
+                  ? Boolean(detail.data?.avatar)
+                  : Boolean(avatar.file)
+              }
+              onDone={finishEdit}
+            />
+          ) : (
+            <UserDetail
+              user={user}
+              actorId={actorId}
+              access={access}
+              editAction={editAction}
+              onEditDone={onEditDone}
+            />
+          ))}
       </div>
     </DashboardSheet>
   );
 }
 
 function UserDetail({
-  accounts,
   user,
   actorId,
   access,
   editAction,
   onEditDone,
 }: {
-  accounts: AccountQueries;
   user: InternalUser;
   actorId: string;
   access: UserAccess;
@@ -110,7 +132,6 @@ function UserDetail({
   const format = useFormatter();
   const role = useUpdateUsersRole(actorId);
   const protectedAccess = user.accessProtected || user.userId === actorId;
-  const editingProfile = editAction === "editProfile" && access.edit;
   const editingRole =
     editAction === "changeRole" && access.assign && !protectedAccess;
   const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
@@ -161,18 +182,6 @@ function UserDetail({
           onEditDone();
         },
       },
-    );
-  }
-
-  if (editingProfile) {
-    return (
-      <EditUserProfileForm
-        key={user.userId}
-        accounts={accounts}
-        actorId={actorId}
-        user={user}
-        onDone={onEditDone}
-      />
     );
   }
 

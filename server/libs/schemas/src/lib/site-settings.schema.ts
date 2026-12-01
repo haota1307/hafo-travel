@@ -1,6 +1,7 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import type { Model } from 'mongoose';
 
+import { mediaImageSchema, type StoredMediaImage } from './media-image.schema';
 import { createSchema } from './base.schema';
 
 @Schema({ _id: false })
@@ -45,29 +46,6 @@ class SiteSettingsValues {
   descriptionEn: string;
 }
 
-@Schema({ _id: false })
-class SiteSettingsImage {
-  @Prop({ type: String, required: true })
-  mediaId: string;
-
-  @Prop({ type: String, required: true })
-  url: string;
-
-  @Prop({ type: String, required: true })
-  format: string;
-
-  @Prop({ type: Number, required: true })
-  bytes: number;
-
-  @Prop({ type: Number, required: true })
-  width: number;
-
-  @Prop({ type: Number, required: true })
-  height: number;
-}
-
-const imageSchema = SchemaFactory.createForClass(SiteSettingsImage);
-
 @Schema({ collection: 'site_settings' })
 export class SiteSettingsDocument {
   @Prop({ type: String, required: true })
@@ -82,14 +60,14 @@ export class SiteSettingsDocument {
   })
   values: SiteSettingsValues;
 
-  @Prop({ type: imageSchema, default: null })
-  logo: SiteSettingsImage | null;
+  @Prop({ type: mediaImageSchema, default: null })
+  logo: StoredMediaImage | null;
 
-  @Prop({ type: imageSchema, default: null })
-  favicon: SiteSettingsImage | null;
+  @Prop({ type: mediaImageSchema, default: null })
+  favicon: StoredMediaImage | null;
 
-  @Prop({ type: imageSchema, default: null })
-  sharingImage: SiteSettingsImage | null;
+  @Prop({ type: mediaImageSchema, default: null })
+  sharingImage: StoredMediaImage | null;
 }
 
 export type SiteSettingsModel = Model<SiteSettingsDocument>;

@@ -114,6 +114,8 @@ export function auditUserUpdated(
   const userUpdated = {
     firstName,
     lastName,
+    avatarChanged:
+      before.avatar?.mediaId !== after.avatar?.mediaId || undefined,
     birthDateChanged: before.birthDate !== after.birthDate || undefined,
     phoneNumberChanged: before.phoneNumber !== after.phoneNumber || undefined,
     addressChanged: before.address !== after.address || undefined,

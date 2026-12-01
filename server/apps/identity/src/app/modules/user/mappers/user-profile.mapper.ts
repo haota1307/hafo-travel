@@ -19,6 +19,7 @@ export function userProfileMapper(user: UserWithRoles): UserProfile {
     lastName: user.lastName,
     email: user.email,
     phoneNumber: user.phoneNumber,
+    avatar: user.avatar,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
     roles: user.roles.map((role) => roleProfileMapper(role)),
@@ -36,6 +37,7 @@ export function internalUserProfileMapper(
     email: user.email,
     birthDate: user.birthDate,
     phoneNumber: user.phoneNumber,
+    avatar: user.avatar,
     address: user.address,
     role: {
       id: user.role._id.toHexString(),

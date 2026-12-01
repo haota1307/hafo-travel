@@ -1,6 +1,13 @@
 import Image from "next/image";
-import { useTranslations } from "next-intl";
-import { ChevronRight, UserRound, UsersRound } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  ChevronRight,
+  UserRound,
+  UsersRound,
+  Settings,
+  LogOut,
+  ChevronsUpDown,
+} from "lucide-react";
 import {
   Collapsible,
   CollapsibleContent,
@@ -33,6 +40,13 @@ import {
 import type { MediaImage } from "@/features/media/media.schema";
 import { publicSiteConfig } from "@/features/public-site/site.config";
 import { Link, usePathname } from "@/i18n/navigation";
+import { getPathname } from "@/i18n/navigation";
+import { useLogout } from "@/features/auth/auth.queries";
+import { toast } from "@/components/ui/toast";
+import { ProfileAvatar } from "@/features/users/components/profile-avatar";
+import { getUserName } from "@/features/users/users-ui";
+import type { AccountRow } from "@/features/users/users.schema";
+import type { DashboardPreferences } from "./dashboard-settings-sheet";
 import { cn } from "@/lib/utils";
 import { dashboardPath, sectionIcons } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
@@ -137,18 +151,49 @@ function AccountsMenu({
 export function DashboardSidebar({
   siteName,
   logo,
+  user,
+  preferences,
+  onOpen,
 }: {
   siteName: string;
   logo: MediaImage | null;
+  user: Pick<
+    AccountRow,
+    "userId" | "firstName" | "lastName" | "email" | "avatar"
+  >;
+  preferences: DashboardPreferences;
+  onOpen: (panel: "profile" | "settings") => void;
 }) {
   const t = useTranslations("dashboard");
   const auth = useTranslations("auth");
   const pathname = usePathname();
   const { container, destinations, navigation } = useDashboardLayout();
-  const { setOpenMobile } = useSidebar();
+  const { isMobile, setOpenMobile } = useSidebar();
+  const locale = useLocale();
+  const common = useTranslations("template");
+  const logout = useLogout();
+  const name = getUserName(user, locale);
+  const identity = (
+    <>
+      <ProfileAvatar image={user.avatar} />
+      <span className="min-w-0 text-start">
+        <strong className="block truncate text-sm">{name}</strong>
+        <span className="block truncate text-xs">{user.email}</span>
+      </span>
+    </>
+  );
+
+  function openPanel(panel: "profile" | "settings") {
+    setOpenMobile(false);
+    onOpen(panel);
+  }
 
   return (
-    <Sidebar variant="inset" collapsible="icon" portalContainer={container}>
+    <Sidebar
+      variant={preferences.sidebar}
+      collapsible={preferences.layout}
+      portalContainer={container}
+    >
       <SidebarHeader className="mb-2">
         <Link
           href={dashboardPath(destinations[0])}
@@ -223,17 +268,68 @@ export function DashboardSidebar({
       <SidebarFooter className="border-t border-sidebar-border">
         <SidebarMenu>
           <SidebarMenuItem>
-            <SidebarMenuButton
-              render={<Link href="/account" />}
-              aria-label={auth("account")}
-              tooltip={{
-                children: auth("account"),
-                portalContainer: container,
-              }}
-            >
-              <UserRound />
-              <span>{auth("account")}</span>
-            </SidebarMenuButton>
+            <DropdownMenu>
+              <DropdownMenuTrigger
+                render={
+                  <SidebarMenuButton
+                    size="lg"
+                    className="group-data-[collapsible=icon]:p-0!"
+                    aria-label={auth("account")}
+                    tooltip={{
+                      children: auth("account"),
+                      portalContainer: container,
+                    }}
+                  />
+                }
+              >
+                {identity}
+                <ChevronsUpDown className="ms-auto" />
+              </DropdownMenuTrigger>
+              {container && (
+                <DropdownMenuContent
+                  portalContainer={container}
+                  side={isMobile ? "top" : "right"}
+                  align="end"
+                  className="min-w-56"
+                >
+                  <DropdownMenuGroup>
+                    <DropdownMenuLabel className="flex items-center gap-2 text-foreground">
+                      {identity}
+                    </DropdownMenuLabel>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem onClick={() => openPanel("profile")}>
+                      <UserRound />
+                      {t("accountInformation")}
+                    </DropdownMenuItem>
+                    <DropdownMenuItem onClick={() => openPanel("settings")}>
+                      <Settings />
+                      {common("settings")}
+                    </DropdownMenuItem>
+                    <DropdownMenuSeparator />
+                    <DropdownMenuItem
+                      variant="destructive"
+                      disabled={logout.isPending}
+                      onClick={() =>
+                        logout.mutate(undefined, {
+                          onSuccess: () =>
+                            window.location.replace(
+                              getPathname({ locale, href: "/" }),
+                            ),
+                          onError: () =>
+                            toast.add({
+                              type: "error",
+                              title: auth("unavailable"),
+                            }),
+                        })
+                      }
+                    >
+                      <LogOut />
+                      {auth("signOut")}
+                    </DropdownMenuItem>
+                  </DropdownMenuGroup>
+                </DropdownMenuContent>
+              )}
+            </DropdownMenu>
           </SidebarMenuItem>
         </SidebarMenu>
       </SidebarFooter>

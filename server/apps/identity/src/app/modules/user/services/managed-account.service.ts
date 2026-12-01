@@ -4,8 +4,17 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Inject,
+  type OnModuleInit,
   NotFoundException,
 } from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import {
+  MEDIA_SERVICE_NAME,
+  type MediaServiceClient,
+} from '@common/interfaces/grpc/media/v1/media';
+import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 import { isEmail, isDateString } from 'class-validator';
 import { type ClientSession, Types } from 'mongoose';
 
@@ -56,7 +65,8 @@ export type AccountInvitation =
   | { audience: 'internal'; request: InviteInternalUserRequest };
 
 @Injectable()
-export class ManagedAccountService {
+export class ManagedAccountService implements OnModuleInit {
+  private media: MediaServiceClient;
   private readonly customerWrites = new KeyedWriteQueue();
 
   constructor(
@@ -65,7 +75,14 @@ export class ManagedAccountService {
     private readonly roles: RoleService,
     private readonly cache: AuthorizationCache,
     private readonly audit: AuditOutboxService,
+    @Inject(GRPC_SERVICES.MEDIA_SERVICE)
+    private readonly mediaClient: ClientGrpc,
   ) {}
+
+  onModuleInit() {
+    this.media =
+      this.mediaClient.getService<MediaServiceClient>(MEDIA_SERVICE_NAME);
+  }
 
   async list({ actorUserId, sort }: ListInternalUsersRequest) {
     const order = normalizeListSort(sort, INTERNAL_USER_LIST_SORT_FIELDS);
@@ -231,15 +248,40 @@ export class ManagedAccountService {
 
   async updateProfile(
     input: UpdateInternalUserRequest,
-    processId: string,
+    context: GrpcCallContext,
     audience: AccountAudience = 'internal',
   ) {
+    const { processId } = context;
     const { birthDate } = input;
     const firstName = input.firstName?.trim();
     const lastName = input.lastName?.trim();
     const phoneNumber = input.phoneNumber?.trim();
     const address = input.address?.trim();
-    const profile = { firstName, lastName, birthDate, phoneNumber, address };
+
+    if (input.avatarMediaId !== undefined && audience !== 'internal') {
+      throw new BadRequestException('Expected an internal profile');
+    }
+
+    const avatar = input.avatarMediaId
+      ? await requestGrpcData(
+          this.media.confirmUpload,
+          { mediaId: input.avatarMediaId, actorUserId: input.actorUserId },
+          context,
+        )
+      : undefined;
+
+    if (avatar && !['jpg', 'png', 'webp'].includes(avatar.format)) {
+      throw new BadRequestException('Unsupported avatar format');
+    }
+
+    const profile = {
+      firstName,
+      lastName,
+      birthDate,
+      phoneNumber,
+      address,
+      avatar: input.avatarMediaId === '' ? null : avatar,
+    };
 
     if (Object.values(profile).every((value) => value === undefined)) {
       throw new BadRequestException('Expected a profile field');

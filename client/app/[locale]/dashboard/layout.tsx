@@ -50,12 +50,24 @@ export default async function DashboardLayout({
 
   const { values, logo } = await getPublicSiteSettings();
 
+  const theme = preferences.get("dashboard-theme")?.value;
+  const sidebar = preferences.get("dashboard-sidebar")?.value;
+
   return (
     <DashboardShell
       destinations={destinations}
       siteName={values.name}
       logo={logo}
-      initialDark={preferences.get("dashboard-theme")?.value === "dark"}
+      user={session.user}
+      initialPreferences={{
+        theme: theme === "dark" || theme === "system" ? theme : "light",
+        sidebar:
+          sidebar === "floating" || sidebar === "sidebar" ? sidebar : "inset",
+        layout:
+          preferences.get("dashboard-layout")?.value === "offcanvas"
+            ? "offcanvas"
+            : "icon",
+      }}
       sidebarOpen={preferences.get("sidebar_state")?.value !== "false"}
     >
       {children}

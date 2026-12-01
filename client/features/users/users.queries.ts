@@ -15,8 +15,15 @@ import {
 } from "./account-queries";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
 
+import { useAvatarUpload } from "@/features/media/media.queries";
+import { useRouter } from "@/i18n/navigation";
+import { authQueryKeys } from "@/features/auth/auth.queries";
 import { usersApiRequest } from "./users.api";
-import type { InviteUserForm, UserListSort } from "./users.schema";
+import type {
+  InviteUserForm,
+  UserListSort,
+  UserProfileUpdate,
+} from "./users.schema";
 
 export const usersQueryKeys = createAccountQueryKeys("users");
 
@@ -24,6 +31,41 @@ export const internalAccountQueries = {
   api: usersApiRequest,
   keys: usersQueryKeys,
 };
+
+const ownProfileKey = (actorId: string) => ["own-profile", actorId] as const;
+
+export function useOwnProfile(actorId: string) {
+  return useQuery({
+    queryKey: ownProfileKey(actorId),
+    queryFn: ({ signal }) => usersApiRequest.ownProfile(signal),
+  });
+}
+
+export function useUpdateOwnProfile(actorId: string, avatar?: File | null) {
+  const router = useRouter();
+  const uploadAvatar = useAvatarUpload(avatar);
+  const client = useQueryClient();
+  const refresh = useRefreshAccounts(actorId, internalAccountQueries);
+
+  return useMutation({
+    mutationFn: async (changes: UserProfileUpdate) => {
+      const avatarMediaId = await uploadAvatar();
+
+      return usersApiRequest.updateOwnProfile({
+        ...changes,
+        avatarMediaId,
+      });
+    },
+    onSuccess: async (user) => {
+      client.setQueryData(ownProfileKey(actorId), user);
+      router.refresh();
+      await Promise.all([
+        refresh([user]),
+        client.invalidateQueries({ queryKey: authQueryKeys.session }),
+      ]);
+    },
+  });
+}
 
 export function useGetUsers(
   actorId: string,

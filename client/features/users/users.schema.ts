@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MediaImageSchema } from "@/features/media/media.schema";
 import { routing } from "@/i18n/routing";
 import { isPhoneNumber } from "@/lib/phone-number";
 
@@ -16,6 +17,7 @@ export const InternalUserSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),
   email: z.string(),
+  avatar: MediaImageSchema.nullish().transform((image) => image ?? undefined),
   birthDate: z.iso.date().optional(),
   phoneNumber: z.string().optional(),
   address: z.string().optional(),
@@ -74,7 +76,7 @@ export const InviteUserFormSchema = UserNameSchema.extend({
 export type AccountRow = Pick<
   InternalUser,
   "userId" | "firstName" | "lastName" | "email" | "status"
-> & { accessProtected?: boolean };
+> & { accessProtected?: boolean; avatar?: InternalUser["avatar"] };
 
 export type InternalUser = z.infer<typeof InternalUserSchema>;
 

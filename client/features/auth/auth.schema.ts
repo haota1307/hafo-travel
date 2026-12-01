@@ -1,5 +1,6 @@
 import { z } from "zod";
 
+import { MediaImageSchema } from "@/features/media/media.schema";
 import { withSystemDashboardPermissions } from "@/features/dashboard/sections";
 
 export const LoginSchema = z.object({
@@ -68,6 +69,9 @@ export const SessionSchema = z
       email: z.string(),
       firstName: z.string(),
       lastName: z.string(),
+      avatar: MediaImageSchema.nullish().transform(
+        (image) => image ?? undefined,
+      ),
       phoneNumber: z.string().optional(),
       roles: z.array(z.object({ id: z.string(), name: z.string() })).length(1),
     }),

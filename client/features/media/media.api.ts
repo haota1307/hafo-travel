@@ -15,25 +15,35 @@ export class MediaConfirmationError extends Error {
 
 const mediaPath = "/media/uploads";
 
+async function uploadFile(file: File, path: string) {
+  const { payload } = await http.post(path, {
+    mimeType: getMediaFileMimeType(file),
+    bytes: file.size,
+  });
+  const { mediaId, uploadUrl, fields } = MediaUploadSchema.parse(payload);
+  const body = new FormData();
+
+  for (const [name, value] of Object.entries(fields)) {
+    body.append(name, value);
+  }
+
+  body.append("file", file);
+
+  await http.post(uploadUrl, body, {
+    credentials: "omit",
+    redirect: "error",
+  });
+
+  return mediaId;
+}
+
 export const mediaApiRequest = {
+  uploadAvatar(file: File) {
+    return uploadFile(file, "/media/avatar/uploads");
+  },
+
   async upload(file: File) {
-    const { payload } = await http.post(mediaPath, {
-      mimeType: getMediaFileMimeType(file),
-      bytes: file.size,
-    });
-    const { mediaId, uploadUrl, fields } = MediaUploadSchema.parse(payload);
-    const body = new FormData();
-
-    for (const [name, value] of Object.entries(fields)) {
-      body.append(name, value);
-    }
-
-    body.append("file", file);
-
-    await http.post(uploadUrl, body, {
-      credentials: "omit",
-      redirect: "error",
-    });
+    const mediaId = await uploadFile(file, mediaPath);
 
     return mediaApiRequest.confirmUpload(mediaId);
   },

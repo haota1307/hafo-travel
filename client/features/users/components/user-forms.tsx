@@ -4,17 +4,18 @@ import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 
+import { parseISO } from "date-fns";
+import { Field, FieldLabel, FieldError } from "@/components/ui/field";
+import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { HttpError } from "@/lib/http";
 
 import { getUserErrorKey, type UserLabels } from "../users-ui";
-import {
-  useUpdateAccountProfile,
-  type AccountQueries,
-} from "../account-queries";
+import type { useUpdateAccountProfile } from "../account-queries";
 import type { useInviteUser } from "../users.queries";
 import {
+  todayForBirthDate,
   InviteUserFormSchema,
   getProfileFormSchema,
   type UserProfileUpdate,
@@ -137,19 +138,18 @@ export function InviteUserForm({
   );
 }
 
-export function EditUserProfileForm({
-  accounts,
-  actorId,
+export function UserProfileForm({
+  hasAvatarChange = false,
   user,
+  mutation,
   onDone,
 }: {
-  actorId: string;
-  accounts: AccountQueries;
   user: InternalUser;
+  hasAvatarChange?: boolean;
+  mutation: ReturnType<typeof useUpdateAccountProfile>;
   onDone: () => void;
 }) {
   const t = useTranslations("users");
-  const mutation = useUpdateAccountProfile(actorId, user.userId, accounts);
   const form = useForm({
     resolver: zodResolver(getProfileFormSchema(Boolean(user.lastName))),
     defaultValues: {
@@ -201,7 +201,31 @@ export function EditUserProfileForm({
         disabled={mutation.isPending}
         lastNameRequired={Boolean(user.lastName)}
       />
-      {(["birthDate", "phoneNumber", "address"] as const).map((name) => (
+      <Controller
+        control={form.control}
+        name="birthDate"
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid || undefined}>
+            <FieldLabel htmlFor="profile-birth-date">
+              {t("fields.birthDate")}
+            </FieldLabel>
+            <FormDatePicker
+              {...field}
+              id="profile-birth-date"
+              label={t("fields.birthDate")}
+              invalid={fieldState.invalid}
+              disabled={mutation.isPending}
+              max={parseISO(todayForBirthDate())}
+            />
+            {fieldState.invalid && (
+              <FieldError id="profile-birth-date-error">
+                {t("errors.birthDate")}
+              </FieldError>
+            )}
+          </Field>
+        )}
+      />
+      {(["phoneNumber", "address"] as const).map((name) => (
         <UserTextField
           key={name}
           name={name}
@@ -218,7 +242,10 @@ export function EditUserProfileForm({
         >
           {t("cancel")}
         </Button>
-        <Button type="submit" disabled={mutation.isPending || !isDirty}>
+        <Button
+          type="submit"
+          disabled={mutation.isPending || (!isDirty && !hasAvatarChange)}
+        >
           {t("save")}
         </Button>
       </div>

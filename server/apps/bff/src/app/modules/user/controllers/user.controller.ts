@@ -214,6 +214,7 @@ export class UserController implements OnModuleInit {
             lastName: user.lastName,
             email: user.email,
             phoneNumber: user.phoneNumber,
+            avatar: user.avatar,
             roles: user.roles.map(({ id, name }) => ({ id, name })),
           },
           permissions: actor.permissions,

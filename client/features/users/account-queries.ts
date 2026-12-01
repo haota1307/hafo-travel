@@ -6,6 +6,8 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { useAvatarUpload } from "@/features/media/media.queries";
+import { useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 import type { createAccountApi } from "./account-api";
 import type { InternalUser, UserProfileUpdate } from "./users.schema";
@@ -78,13 +80,25 @@ export function useUpdateAccountProfile(
   actorId: string,
   userId: string,
   accounts: AccountQueries,
+  avatar?: File | null,
 ) {
   const refresh = useRefreshAccounts(actorId, accounts);
+  const uploadAvatar = useAvatarUpload(avatar);
+  const router = useRouter();
 
   return useMutation({
-    mutationFn: (data: UserProfileUpdate) =>
-      accounts.api.updateProfile(userId, data),
-    onSuccess: (user) => refresh([user]),
+    mutationFn: async (data: UserProfileUpdate) => {
+      const avatarMediaId = await uploadAvatar();
+
+      return accounts.api.updateProfile(userId, { ...data, avatarMediaId });
+    },
+    onSuccess: async (user) => {
+      await refresh([user]);
+
+      if (user.userId === actorId) {
+        router.refresh();
+      }
+    },
   });
 }
 

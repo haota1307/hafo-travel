@@ -1,5 +1,6 @@
 {
   "dashboard": {
+    "accountInformation": "Account information",
     "bulkEntity": "{count, plural, one {item} other {items}}",
     "assignOwner": "Assign advisor",
     "changeRole": "Change role",
@@ -386,6 +387,8 @@
     "empty": "No customers have registered yet."
   },
   "users": {
+    "removeAvatar": "Remove avatar",
+    "changeAvatar": "Change avatar",
     "account": "Account",
     "invite": "Invite account",
     "inviteDescription": "The recipient will verify their email and set their own password.",
@@ -423,6 +426,7 @@
     "save": "Save",
     "retry": "Try again",
     "fields": {
+      "avatar": "Avatar",
       "name": "Full name",
       "firstName": "First name",
       "lastName": "Last name",

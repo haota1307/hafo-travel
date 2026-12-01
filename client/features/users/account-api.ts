@@ -27,7 +27,10 @@ export function createAccountApi(basePath: string) {
       return UserInvitationResultSchema.parse(payload);
     },
 
-    async updateProfile(userId: string, data: UserProfileUpdate) {
+    async updateProfile(
+      userId: string,
+      data: UserProfileUpdate & { avatarMediaId?: string },
+    ) {
       const { payload } = await http.patch(accountPath(userId), data);
 
       return InternalUserSchema.parse(payload);

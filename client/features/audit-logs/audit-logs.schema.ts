@@ -109,6 +109,7 @@ const AuditEventSchema = z.discriminatedUnion("action", [
       userUpdated: z.object({
         firstName: TextChangeSchema.optional(),
         lastName: TextChangeSchema.optional(),
+        avatarChanged: z.boolean().optional(),
         birthDateChanged: z.boolean().optional(),
         phoneNumberChanged: z.boolean().optional(),
         addressChanged: z.boolean().optional(),

@@ -7,12 +7,27 @@ import {
   UserInvitationResultSchema,
   type InviteUserForm,
   type UserListSort,
+  type UserProfileUpdate,
 } from "./users.schema";
 
 const usersPath = "/user/internal";
 
 export const usersApiRequest = {
   ...createAccountApi(usersPath),
+
+  async ownProfile(signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(usersPath + "/me/profile", {
+      signal,
+    });
+
+    return InternalUserSchema.parse(payload);
+  },
+
+  async updateOwnProfile(data: UserProfileUpdate & { avatarMediaId?: string }) {
+    const { payload } = await http.patch(usersPath + "/me/profile", data);
+
+    return InternalUserSchema.parse(payload);
+  },
 
   async list(signal: AbortSignal, sort?: UserListSort) {
     const path = sort ? `${usersPath}?${new URLSearchParams(sort)}` : usersPath;

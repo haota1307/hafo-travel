@@ -4,11 +4,16 @@ import { Model, Types } from 'mongoose';
 import { BaseSchema, createSchema } from './base.schema';
 import { Role } from './role.schema';
 
+import { mediaImageSchema, type StoredMediaImage } from './media-image.schema';
+
 @Schema({
   timestamps: true,
   collection: 'users',
 })
 export class User extends BaseSchema {
+  @Prop({ type: mediaImageSchema })
+  avatar?: StoredMediaImage;
+
   @Prop({ type: String, required: true })
   firstName: string;
 

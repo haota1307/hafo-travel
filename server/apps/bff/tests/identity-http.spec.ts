@@ -56,6 +56,7 @@ import {
   IDENTITY_V1_PACKAGE_NAME,
   type IdentityServiceClient,
   type InternalUser,
+  type InternalUserTarget,
   type InviteInternalUserRequest,
   type ListInternalUsersRequest,
   type LoginRequest,
@@ -161,6 +162,11 @@ const updateAccountProfile = jest.fn((request: UpdateInternalUserRequest) => ({
 
 @Controller()
 class InternalUserRpcFixture {
+  @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_INTERNAL_USER)
+  get(request: InternalUserTarget) {
+    return { user: { ...internalUser, userId: request.userId } };
+  }
+
   @GrpcMethod(
     IDENTITY_SERVICE_NAME,
     IDENTITY_SERVICE_METHODS.LIST_INTERNAL_USERS,
@@ -936,6 +942,38 @@ describe('BFF HTTP over real gRPC services', () => {
     expect((await getProtected('user/internal')).status).toBe(200);
   });
 
+  it('reads and updates the signed-in internal profile without account management permissions', async () => {
+    administrator.permissions = [];
+
+    const path = 'user/internal/me/profile';
+    const profile = await getProtected(path);
+    expect(profile.status).toBe(200);
+    await expect(profile.json()).resolves.toMatchObject({
+      data: { userId: fixture.userId },
+    });
+
+    const response = await fetch(`${baseUrl}/api/${path}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${tokenPair.accessToken}`,
+        'Content-Type': 'application/json',
+        Connection: 'close',
+      },
+      body: JSON.stringify({
+        address: 'Test',
+        avatarMediaId: 'd2d51882-1ff6-4388-a6af-86e171000001',
+      }),
+    });
+
+    expect(response.status).toBe(200);
+    expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+      userId: fixture.userId,
+      actorUserId: fixture.userId,
+      address: 'Test',
+      avatarMediaId: 'd2d51882-1ff6-4388-a6af-86e171000001',
+    });
+  });
+
   it.each(['internal', 'customers'])(
     'preserves omitted and cleared profile fields over HTTP and gRPC for %s',
     async (group) => {
@@ -971,6 +1009,28 @@ describe('BFF HTTP over real gRPC services', () => {
         firstName: 'An',
       });
       expect((await patch({ birthDate: null })).status).toBe(400);
+
+      if (group === 'internal') {
+        const avatarMediaId = 'd2d51882-1ff6-4388-a6af-86e171000001';
+        expect((await patch({ avatarMediaId })).status).toBe(200);
+        expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+          userId: internalUser.userId,
+          actorUserId: fixture.userId,
+          avatarMediaId,
+        });
+        expect((await patch({ avatarMediaId: '' })).status).toBe(200);
+        expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+          userId: internalUser.userId,
+          actorUserId: fixture.userId,
+          avatarMediaId: '',
+        });
+        expect((await patch({ avatarMediaId: 'invalid' })).status).toBe(400);
+
+        await cache.change(cache.roleKey(administrator.id), async () => {
+          administrator.permissions = [PERMISSION.USER_GET_BY_ID];
+        });
+        expect((await patch({ avatarMediaId })).status).toBe(403);
+      }
     },
   );
 

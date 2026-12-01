@@ -41,7 +41,11 @@ export class CustomerController {
     @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
     return {
-      user: await this.accounts.updateProfile(request, processId, 'customer'),
+      user: await this.accounts.updateProfile(
+        request,
+        { processId },
+        'customer',
+      ),
     };
   }
 

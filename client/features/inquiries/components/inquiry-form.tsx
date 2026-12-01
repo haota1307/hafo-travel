@@ -1,18 +1,8 @@
 "use client";
 
 import { useState, type ReactNode } from "react";
-import { format, parseISO } from "date-fns";
-import { enUS, vi } from "date-fns/locale";
-import { CalendarDays } from "lucide-react";
-import { Calendar } from "@/components/ui/calendar";
-import {
-  Popover,
-  PopoverTrigger,
-  PopoverContent,
-  PopoverTitle,
-} from "@/components/ui/popover";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { useLocale, useTranslations } from "next-intl";
+import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
+import { useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
@@ -98,10 +88,6 @@ type InquiryFormProps = {
 
 export function InquiryForm(props: InquiryFormProps) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
-  const locale = useLocale();
-  const { container } = useDashboardLayout();
-  const [calendarOpen, setCalendarOpen] = useState(false);
   const publicT = useTranslations("publicSite");
   const inquiry = props.mode === "edit" ? props.inquiry : undefined;
   const [initial] = useState(() => initialProcessing(inquiry));
@@ -333,59 +319,15 @@ export function InquiryForm(props: InquiryFormProps) {
         <Controller
           name="followUp"
           control={control}
-          render={({ field, fieldState }) => {
-            const selected = field.value ? parseISO(field.value) : undefined;
-
-            return (
-              <Popover open={calendarOpen} onOpenChange={setCalendarOpen}>
-                <PopoverTrigger
-                  render={
-                    <Button
-                      type="button"
-                      variant="outline"
-                      className="w-full min-w-0 justify-between border-input bg-transparent font-normal dark:bg-input/30"
-                      id="inquiry-follow-up"
-                      ref={field.ref}
-                      onBlur={field.onBlur}
-                      disabled={props.pending}
-                      aria-invalid={fieldState.invalid}
-                      aria-describedby={
-                        fieldState.invalid
-                          ? "inquiry-follow-up-error"
-                          : undefined
-                      }
-                    />
-                  }
-                >
-                  {selected
-                    ? format(selected, "dd/MM/yyyy")
-                    : common("pickADate")}
-                  <CalendarDays className="text-muted-foreground" />
-                </PopoverTrigger>
-                {container && (
-                  <PopoverContent
-                    portalContainer={container}
-                    align="start"
-                    className="w-auto p-0"
-                  >
-                    <PopoverTitle className="sr-only">
-                      {t("fields.followUp")}
-                    </PopoverTitle>
-                    <Calendar
-                      mode="single"
-                      locale={locale === "vi" ? vi : enUS}
-                      selected={selected}
-                      defaultMonth={selected}
-                      onSelect={(date) => {
-                        field.onChange(date ? format(date, "yyyy-MM-dd") : "");
-                        setCalendarOpen(false);
-                      }}
-                    />
-                  </PopoverContent>
-                )}
-              </Popover>
-            );
-          }}
+          render={({ field, fieldState }) => (
+            <FormDatePicker
+              {...field}
+              id="inquiry-follow-up"
+              label={t("fields.followUp")}
+              disabled={props.pending}
+              invalid={fieldState.invalid}
+            />
+          )}
         />
       </FormField>
       <FormField

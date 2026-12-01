@@ -67,6 +67,7 @@ message AuditUserUpdate {
   optional bool birth_date_changed = 3;
   optional bool phone_number_changed = 4;
   optional bool address_changed = 5;
+  optional bool avatar_changed = 6;
 }
 
 message AuditUserStatusChange {

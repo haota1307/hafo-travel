@@ -11,7 +11,6 @@ import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { accessibleDestinations } from "@/features/dashboard/sections";
 import { useGetRoles } from "@/features/roles/roles.queries";
 import { getRoleOptionLabel } from "@/features/roles/roles-ui";
-import { todayForBirthDate } from "../users.schema";
 
 const fieldOptions = {
   firstName: {
@@ -34,13 +33,6 @@ const fieldOptions = {
     maxLength: 254,
     error: "email",
     required: true,
-  },
-  birthDate: {
-    type: "date",
-    autoComplete: "bday",
-    error: "birthDate",
-    required: false,
-    maxLength: undefined,
   },
   phoneNumber: {
     type: "tel",
@@ -92,7 +84,6 @@ export function UserTextField({
         type={options.type}
         autoComplete={options.autoComplete}
         maxLength={options.maxLength}
-        max={name === "birthDate" ? todayForBirthDate() : undefined}
         disabled={disabled}
         required={required}
         aria-invalid={field.invalid}

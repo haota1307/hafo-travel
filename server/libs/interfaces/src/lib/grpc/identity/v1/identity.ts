@@ -40,6 +40,7 @@ export interface UserProfile {
   createdAt: string;
   updatedAt: string;
   phoneNumber?: string | undefined;
+  avatar?: MediaImage | undefined;
 }
 
 export interface ListInquiryOwnersRequest {
@@ -131,6 +132,7 @@ export interface InternalUser {
   birthDate?: string | undefined;
   phoneNumber?: string | undefined;
   address?: string | undefined;
+  avatar?: MediaImage | undefined;
 }
 
 export interface ListSortOptions {
@@ -165,6 +167,7 @@ export interface UpdateInternalUserRequest {
   birthDate?: string | undefined;
   phoneNumber?: string | undefined;
   address?: string | undefined;
+  avatarMediaId?: string | undefined;
 }
 
 export interface SetInternalUserRoleRequest {

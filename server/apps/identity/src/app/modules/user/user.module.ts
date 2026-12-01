@@ -1,4 +1,6 @@
 import { Module } from '@nestjs/common';
+import { ClientsModule } from '@nestjs/microservices';
+import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { AuthorizationCacheModule } from '@common/configuration/authorization-cache.config';
@@ -19,6 +21,7 @@ import { UserService } from '@identity/user/services/user.service';
   imports: [
     AuthorizationCacheModule,
     AuditOutboxModule,
+    ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.MEDIA_SERVICE)]),
     MongooseModule.forFeature([UserDestination, RoleDestination]),
     RoleModule,
   ],

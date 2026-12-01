@@ -203,6 +203,27 @@ describe('BFF media HTTP API', () => {
     expect(createUpload).not.toHaveBeenCalled();
   });
 
+  it('allows dashboard avatar uploads for raster images using the signed-in owner', async () => {
+    permissions.mockResolvedValue([PERMISSION.UI_DASHBOARD]);
+    expect(
+      (
+        await request('avatar/uploads', 'POST', {
+          ...file,
+          mimeType: 'image/svg+xml',
+        })
+      ).status,
+    ).toBe(400);
+
+    expect((await request('avatar/uploads', 'POST', file)).status).toBe(201);
+    expect(createUpload).toHaveBeenCalledWith(
+      expect.objectContaining({ actorUserId, ...file }),
+      expect.anything(),
+    );
+
+    permissions.mockResolvedValue([]);
+    expect((await request('avatar/uploads', 'POST', file)).status).toBe(403);
+  });
+
   it('enforces independent upload and read permissions', async () => {
     permissions.mockResolvedValue([PERMISSION.MEDIA_GET_BY_ID]);
 

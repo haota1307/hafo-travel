@@ -1,18 +1,21 @@
-'use client';
+"use client";
 
-import { type SVGProps } from 'react';
+import { type SVGProps } from "react";
 
-import { cn } from '@/lib/utils';
+import { cn } from "@/lib/utils";
 
-export function IconThemeSystem({ className, ...props }: SVGProps<SVGSVGElement>) {
+export function IconThemeSystem({
+  className,
+  ...props
+}: SVGProps<SVGSVGElement>) {
   return (
     <svg
       data-name="icon-theme-system"
       xmlns="http://www.w3.org/2000/svg"
       viewBox="0 0 79.86 51.14"
       className={cn(
-        'overflow-hidden rounded-[6px]',
-        'fill-primary stroke-primary group-data-[state=unchecked]:fill-muted-foreground group-data-[state=unchecked]:stroke-muted-foreground',
+        "overflow-hidden rounded-[6px]",
+        "fill-primary stroke-primary group-data-[state=unchecked]:fill-muted-foreground group-data-[state=unchecked]:stroke-muted-foreground",
         className,
       )}
       {...props}

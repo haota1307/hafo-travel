@@ -155,6 +155,7 @@ export function AccountScreen({
       ) : (
         recordId && (
           <UserDetailSheet
+            internal={destination === "users"}
             accounts={accounts}
             key={recordId}
             actorId={actorId}

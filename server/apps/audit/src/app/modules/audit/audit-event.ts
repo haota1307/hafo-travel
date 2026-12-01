@@ -256,6 +256,7 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
   }
 
   for (const field of [
+    'avatarChanged',
     'birthDateChanged',
     'phoneNumberChanged',
     'addressChanged',

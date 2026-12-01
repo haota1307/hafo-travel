@@ -1,3 +1,5 @@
+import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
+import { grpcCallContext } from '@common/utils/rpc.util';
 import { Controller } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 
@@ -52,10 +54,16 @@ export class InternalUserController {
     IDENTITY_SERVICE_METHODS.UPDATE_INTERNAL_USER,
   )
   async update(
-    @Payload() request: UpdateInternalUserRequest,
-    @ProcessId() processId: string,
+    request: UpdateInternalUserRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateInternalUserRequest, InternalUserResponse>,
   ): Promise<InternalUserResponse> {
-    return { user: await this.users.updateProfile(request, processId) };
+    return {
+      user: await this.users.updateProfile(
+        request,
+        grpcCallContext(metadata, call),
+      ),
+    };
   }
 
   @GrpcMethod(

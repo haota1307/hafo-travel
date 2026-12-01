@@ -18,6 +18,7 @@ import {
   IsNotEmpty,
   IsOptional,
   IsString,
+  IsUUID,
   Max,
   MaxLength,
   Min,
@@ -150,6 +151,18 @@ export class UpdateUserProfileRequestDto extends PartialType(
   @IsString()
   @MaxLength(500)
   address?: string;
+}
+
+export class UpdateInternalProfileRequestDto extends UpdateUserProfileRequestDto {
+  @ApiPropertyOptional({
+    oneOf: [
+      { type: 'string', format: 'uuid' },
+      { type: 'string', enum: [''] },
+    ],
+  })
+  @ValidateIf((_, value: unknown) => value !== undefined && value !== '')
+  @IsUUID('4')
+  avatarMediaId?: string;
 }
 
 export class InternalUserInvitationLocaleRequestDto {

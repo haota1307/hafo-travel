@@ -24,7 +24,7 @@ import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   InternalUserInvitationLocaleRequestDto,
-  UpdateUserProfileRequestDto,
+  UpdateInternalProfileRequestDto,
   InternalUserStatusRequestDto,
   InviteInternalUserRequestDto,
   ListInternalUsersQueryDto,
@@ -74,6 +74,34 @@ export class InternalUserController implements OnModuleInit {
     ).pipe(map((response) => response.users));
   }
 
+  @Get('me/profile')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read the current internal account profile' })
+  getOwnProfile(
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.getInternalUser,
+      { userId: actor.userId, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
+  @Patch('me/profile')
+  @ApiOperation({ summary: 'Update the current internal account profile' })
+  updateOwnProfile(
+    @UserData() actor: AuthenticatedActor,
+    @Body() body: UpdateInternalProfileRequestDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.updateInternalUser,
+      { ...body, userId: actor.userId, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
   @Get(':userId')
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.USER_GET_BY_ID])
@@ -111,7 +139,7 @@ export class InternalUserController implements OnModuleInit {
   @ApiOperation({ summary: 'Update the profile of an internal account' })
   update(
     @Param('userId') userId: string,
-    @Body() body: UpdateUserProfileRequestDto,
+    @Body() body: UpdateInternalProfileRequestDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {

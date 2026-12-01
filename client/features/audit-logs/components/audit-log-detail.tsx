@@ -231,7 +231,7 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
               },
             ]}
           />
-          {(["birthDate", "phoneNumber", "address"] as const).map(
+          {(["avatar", "birthDate", "phoneNumber", "address"] as const).map(
             (field) =>
               changes.userUpdated[`${field}Changed`] && (
                 <p key={field}>

@@ -1,5 +1,6 @@
 {
   "dashboard": {
+    "accountInformation": "Thông tin tài khoản",
     "bulkEntity": "{section, select, inquiries {yêu cầu} tours {hành trình} departures {chuyến} bookings {đơn đặt} payments {giao dịch} content {trang} users {tài khoản} roles {vai trò} other {mục}}",
     "assignOwner": "Phân công phụ trách",
     "changeRole": "Đổi vai trò",
@@ -386,6 +387,8 @@
     "empty": "Chưa có khách hàng đăng ký tài khoản."
   },
   "users": {
+    "removeAvatar": "Gỡ ảnh đại diện",
+    "changeAvatar": "Đổi ảnh đại diện",
     "account": "Tài khoản",
     "invite": "Mời tài khoản",
     "inviteDescription": "Người được mời sẽ xác nhận email và tự đặt mật khẩu.",
@@ -423,6 +426,7 @@
     "save": "Lưu",
     "retry": "Thử lại",
     "fields": {
+      "avatar": "Ảnh đại diện",
       "name": "Họ tên",
       "firstName": "Tên",
       "lastName": "Họ và tên đệm",

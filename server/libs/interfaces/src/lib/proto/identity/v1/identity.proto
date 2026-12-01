@@ -76,6 +76,7 @@ message UserProfile {
   string created_at = 7;
   string updated_at = 8;
   optional string phone_number = 9;
+  media.v1.MediaImage avatar = 10;
 }
 
 message ListInquiryOwnersRequest {
@@ -167,6 +168,7 @@ message InternalUser {
   optional string birth_date = 10;
   optional string phone_number = 11;
   optional string address = 12;
+  media.v1.MediaImage avatar = 13;
 }
 
 message ListSortOptions {
@@ -201,6 +203,7 @@ message UpdateInternalUserRequest {
   optional string birth_date = 5;
   optional string phone_number = 6;
   optional string address = 7;
+  optional string avatar_media_id = 8;
 }
 
 message SetInternalUserRoleRequest {

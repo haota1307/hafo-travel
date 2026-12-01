@@ -1,5 +1,7 @@
 import {
   Body,
+  ForbiddenException,
+  BadRequestException,
   Controller,
   Get,
   Header,
@@ -15,7 +17,10 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import {
+  DASHBOARD_PERMISSIONS,
+  PERMISSION,
+} from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
@@ -42,6 +47,30 @@ export class MediaController implements OnModuleInit {
   onModuleInit() {
     this.media =
       this.mediaClient.getService<MediaServiceClient>(MEDIA_SERVICE_NAME);
+  }
+
+  @Post('avatar/uploads')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Create an upload for the signed-in dashboard user avatar',
+  })
+  createAvatarUpload(
+    @Body() body: CreateMediaUploadRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    if (
+      !DASHBOARD_PERMISSIONS.some((permission) =>
+        actor.permissions.includes(permission),
+      )
+    ) {
+      throw new ForbiddenException();
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.mimeType)) {
+      throw new BadRequestException('Unsupported avatar format');
+    }
+
+    return this.createUpload(body, actor, processId);
   }
 
   @Post('uploads')

@@ -19,7 +19,7 @@ import type { AccountAudience } from '@identity/user/user-access';
 
 export type AccountProfile = Pick<
   User,
-  'firstName' | 'lastName' | 'birthDate' | 'phoneNumber' | 'address'
+  'firstName' | 'lastName' | 'birthDate' | 'phoneNumber' | 'address' | 'avatar'
 >;
 
 export type ManagedAccountRecord = AccountProfile &
@@ -60,11 +60,16 @@ export class ManagedAccountRepository {
   async updateProfile(
     userId: string,
     roleId: Types.ObjectId,
-    profile: Partial<AccountProfile>,
+    profile: Partial<Omit<AccountProfile, 'avatar'>> & {
+      avatar?: AccountProfile['avatar'] | null;
+    },
     session: ClientSession,
   ) {
-    const set: Partial<AccountProfile> = {};
-    const unset: Partial<Record<keyof AccountProfile, 1>> = {};
+    const set: Partial<AccountProfile> = profile.avatar
+      ? { avatar: profile.avatar }
+      : {};
+    const unset: Partial<Record<keyof AccountProfile, 1>> =
+      profile.avatar === null ? { avatar: 1 } : {};
 
     for (const field of [
       'firstName',
@@ -232,7 +237,12 @@ export class ManagedAccountRepository {
             userId: 1,
             firstName: { $ifNull: ['$firstName', ''] },
             lastName: { $ifNull: ['$lastName', ''] },
-            ...(userId && { birthDate: 1, phoneNumber: 1, address: 1 }),
+            ...(userId && {
+              birthDate: 1,
+              phoneNumber: 1,
+              address: 1,
+              avatar: 1,
+            }),
             email: 1,
             role: 1,
             createdAt: 1,

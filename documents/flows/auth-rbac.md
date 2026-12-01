@@ -9,6 +9,7 @@
 ## Quyền trang và quyền thao tác
 
 - **Trang dashboard.** Route truyền đích cụ thể vào `PageAccess`. Next lấy hồ sơ và quyền từ `GET /user/me`, dùng chung kết quả trong request hiện tại. Menu và điều hướng dựa trên các đích được phép. [PageAccess](../../client/features/auth/components/page-access.tsx) · [Đọc phiên](../../client/features/auth/auth.server.ts)
+- **Hồ sơ cá nhân trên dashboard.** Menu tài khoản đọc và lưu qua `GET/PATCH /user/internal/me/profile`. BFF lấy ID từ phiên đã xác thực. Identity dùng cùng quy trình kiểm tra, lưu và ghi nhật ký như khi chỉnh hồ sơ nội bộ.
 - **Endpoint.** BFF kiểm tra quyền thao tác khai báo tại controller. Một role có nhiều quyền, mỗi user được gán đúng một role. Khi endpoint yêu cầu nhiều quyền, người gọi phải có đủ. [PermissionGuard](../../server/libs/guards/src/lib/permissions.guard.ts) · [Controller mẫu](../../server/apps/bff/src/app/modules/role/controllers/role.controller.ts)
 - **Đổi quyền.** Khi ghi role hoặc đổi role của user, Identity cập nhật cache phân quyền để request sau dùng quyền mới. Khi thêm quyền, đối chiếu enum, endpoint, ma trận trên client và cách cấp quyền cho role hiện có. [Danh mục quyền](../../server/libs/constants/src/lib/enum/role.enum.ts) · [Cache phân quyền](../../server/libs/configuration/src/lib/authorization-cache.config.ts) · [Ma trận trên client](../../client/features/roles/role-permissions.ts)
 
