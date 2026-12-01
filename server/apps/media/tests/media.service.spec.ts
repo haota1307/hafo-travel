@@ -1,0 +1,235 @@
+import {
+  BadRequestException,
+  ConflictException,
+  NotFoundException,
+  ServiceUnavailableException,
+} from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Test, type TestingModule } from '@nestjs/testing';
+
+import { MEDIA_UPLOAD_MAX_BYTES } from '@common/constants/media.constants';
+
+import { CloudinaryProvider } from '@media/providers/cloudinary.provider';
+import { MediaRepository } from '@media/repositories/media.repository';
+import { MediaService } from '@media/services/media.service';
+
+const credentials = {
+  CLOUD_NAME: 'media-test',
+  API_KEY: 'test-key',
+  API_SECRET: 'test-secret',
+};
+
+const mediaId = 'a4a3832b-b348-477e-b54e-46e45a665442';
+const publicId = `media/${mediaId}`;
+const actorUserId = 'editor-1';
+const confirmRequest = { mediaId, actorUserId };
+const pending = {
+  mediaId,
+  publicId,
+  ownerUserId: actorUserId,
+  expectedFormat: 'png',
+  status: 'pending',
+};
+
+const publicImage = {
+  mediaId,
+  url: `https://res.cloudinary.com/media-test/image/upload/v1/${publicId}.png`,
+  format: 'png',
+  bytes: 4000,
+  width: 80,
+  height: 60,
+};
+
+const ready = {
+  ...pending,
+  status: 'ready',
+  image: {
+    ...publicImage,
+    assetId: 'provider-asset-id',
+  },
+};
+
+function cloudinaryImage(overrides: { format?: string; bytes?: number } = {}) {
+  return Response.json({
+    asset_id: ready.image.assetId,
+    public_id: publicId,
+    resource_type: 'image',
+    type: 'upload',
+    secure_url: publicImage.url,
+    bytes: publicImage.bytes,
+    format: publicImage.format,
+    width: publicImage.width,
+    height: publicImage.height,
+    ...overrides,
+  });
+}
+
+describe('MediaService', () => {
+  const repository = {
+    createPending: jest.fn(),
+    getById: jest.fn(),
+    markReady: jest.fn(),
+  };
+  let module: TestingModule;
+  let service: MediaService;
+  let fetchImage: jest.SpiedFunction<typeof fetch>;
+
+  beforeAll(async () => {
+    module = await Test.createTestingModule({
+      providers: [
+        CloudinaryProvider,
+        MediaService,
+        { provide: MediaRepository, useValue: repository },
+        {
+          provide: ConfigService,
+          useValue: new ConfigService({ CLOUDINARY_CONFIG: credentials }),
+        },
+      ],
+    }).compile();
+    service = module.get(MediaService);
+  });
+
+  beforeEach(() => {
+    jest.resetAllMocks();
+    fetchImage = jest
+      .spyOn(globalThis, 'fetch')
+      .mockRejectedValue(new Error('Unexpected Cloudinary request'));
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  afterAll(async () => {
+    await module.close();
+  });
+
+  it('stores the owner and expected format for a signed upload', async () => {
+    const upload = await service.createUpload({
+      actorUserId,
+      mimeType: 'image/png',
+      bytes: 4000,
+    });
+
+    expect(upload.uploadUrl).toBe(
+      'https://api.cloudinary.com/v1_1/media-test/image/upload',
+    );
+    expect(upload.fields).toMatchObject({
+      public_id: `media/${upload.mediaId}`,
+      api_key: credentials.API_KEY,
+      allowed_formats: 'png',
+      type: 'upload',
+      overwrite: 'false',
+      signature: expect.stringMatching(/^[0-9a-f]{40,64}$/),
+    });
+    expect(JSON.stringify(upload)).not.toContain(credentials.API_SECRET);
+    expect(
+      Date.parse(upload.expiresAt) / 1000 - Number(upload.fields.timestamp),
+    ).toBe(3600);
+    expect(repository.createPending).toHaveBeenCalledWith({
+      mediaId: upload.mediaId,
+      publicId: upload.fields.public_id,
+      ownerUserId: actorUserId,
+      expectedFormat: 'png',
+    });
+  });
+
+  it('keeps pending images out of lookups and prevents another user from confirming', async () => {
+    repository.getById.mockResolvedValue(pending);
+
+    await expect(service.getMediaById(mediaId)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    await expect(
+      service.confirmUpload(
+        { ...confirmRequest, actorUserId: 'another-editor' },
+        {},
+      ),
+    ).rejects.toBeInstanceOf(NotFoundException);
+    expect(fetchImage).not.toHaveBeenCalled();
+    expect(repository.markReady).not.toHaveBeenCalled();
+  });
+
+  it.each([{ format: 'jpg' }, { bytes: MEDIA_UPLOAD_MAX_BYTES + 1 }])(
+    'keeps the upload pending when Cloudinary reports invalid metadata %j',
+    async (overrides) => {
+      repository.getById.mockResolvedValue(pending);
+      fetchImage.mockResolvedValueOnce(cloudinaryImage(overrides));
+
+      await expect(
+        service.confirmUpload(confirmRequest, {}),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.markReady).not.toHaveBeenCalled();
+    },
+  );
+
+  it('allows retrying the same pending upload after missing or unavailable provider data', async () => {
+    repository.getById.mockResolvedValue(pending);
+    repository.markReady.mockResolvedValue(ready);
+    fetchImage
+      .mockResolvedValueOnce(new Response(null, { status: 404 }))
+      .mockResolvedValueOnce(new Response(null, { status: 429 }))
+      .mockResolvedValueOnce(cloudinaryImage());
+
+    await expect(
+      service.confirmUpload(confirmRequest, {}),
+    ).rejects.toBeInstanceOf(ConflictException);
+    await expect(
+      service.confirmUpload(confirmRequest, {}),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    expect(repository.markReady).not.toHaveBeenCalled();
+
+    await expect(service.confirmUpload(confirmRequest, {})).resolves.toEqual(
+      publicImage,
+    );
+    expect(repository.markReady).toHaveBeenCalledWith(
+      mediaId,
+      actorUserId,
+      expect.objectContaining({
+        assetId: ready.image.assetId,
+        bytes: publicImage.bytes,
+      }),
+    );
+    expect(fetchImage).toHaveBeenCalledWith(
+      `https://api.cloudinary.com/v1_1/media-test/resources/image/upload/${encodeURIComponent(publicId)}`,
+      expect.objectContaining({
+        headers: { Authorization: 'Basic dGVzdC1rZXk6dGVzdC1zZWNyZXQ=' },
+      }),
+    );
+  });
+
+  it('returns the saved image for concurrent confirmations and later retries', async () => {
+    repository.getById
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValue(ready);
+    repository.markReady
+      .mockResolvedValueOnce(ready)
+      .mockResolvedValueOnce(null);
+    fetchImage.mockImplementation(async () => cloudinaryImage());
+
+    await expect(
+      Promise.all([
+        service.confirmUpload(confirmRequest, {}),
+        service.confirmUpload(confirmRequest, {}),
+      ]),
+    ).resolves.toEqual([publicImage, publicImage]);
+    await expect(service.confirmUpload(confirmRequest, {})).resolves.toEqual(
+      publicImage,
+    );
+    await expect(service.getMediaById(mediaId)).resolves.toEqual(publicImage);
+    expect(fetchImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('reports unavailable when Cloudinary credentials are absent', () => {
+    const provider = new CloudinaryProvider(
+      new ConfigService({
+        CLOUDINARY_CONFIG: { CLOUD_NAME: '', API_KEY: '', API_SECRET: '' },
+      }),
+    );
+
+    expect(() => provider.createUpload(publicId, 'png')).toThrow(
+      ServiceUnavailableException,
+    );
+  });
+});

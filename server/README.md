@@ -11,6 +11,7 @@ Hướng dẫn cho AI và quy ước phát triển: [instructions](instructions/
 - Ba app gRPC `booking`, `payment` và `ai-agent` đã có khung module nghiệp vụ. [Sơ đồ và trách nhiệm từng module](instructions/services.md).
 - `apps/notification`: app gRPC gửi email qua Resend.
 - `apps/audit`: app gRPC ghi và tra cứu lịch sử quản trị trong MongoDB.
+- `apps/media`: app gRPC cấp chữ ký upload ảnh lên Cloudinary, xác nhận ảnh và tra cứu hồ sơ trong MongoDB.
 - `libs`: cấu hình, constants, decorators, entities, guards, interceptors, interfaces, middlewares, schemas và utils.
 - BaseEntity + TypeORM/PostgreSQL cho module mới; BaseSchema + MongoDB cho dữ liệu hiện tại.
 - Redis, Docker providers, seed vai trò, ESLint, Prettier và Jest.
@@ -28,11 +29,11 @@ Cấu hình ngoại lệ dependency trong `overrides` của `package.json` ghim 
 1. Chạy `npm ci`.
 2. Tạo `.env` từ `.env.example`, điền thông tin kết nối và [hai khóa riêng cho access JWT và refresh JWT](instructions/rbac.md#khóa-ký-jwt). Dùng database riêng để giữ dữ liệu độc lập; chỉ đưa `.env.example` vào Git.
 3. Chạy `docker compose -f docker-compose.provider.yaml up -d --wait` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6 và pgAdmin 9.19.0. MongoDB local khởi tạo replica set `rs0` có xác thực. Dữ liệu nằm trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Các cổng mặc định cần còn trống.
-4. Chạy `npm run dev-lite` để bật BFF, Identity, Notification và Audit.
+4. Chạy `npm run dev-lite` để bật BFF, Identity, Notification, Audit và Media.
 
-Từ thư mục `server`, dùng `npx nx serve booking` để xem riêng một app mới hoặc `npm run dev` để chạy cả bảy app. Booking, Payment và AI Agent chỉ cần Node và các dependency đã cài. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit cần MongoDB.
+Từ thư mục `server`, dùng `npx nx serve booking` để chạy riêng Booking hoặc `npm run dev` để chạy cả tám app. Booking, Payment và AI Agent chỉ cần Node và các dependency đã cài. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit và Media cần MongoDB.
 
-Các app dùng chung `server/.env`. Identity chọn database qua `IDENTITY_MONGODB_DB_NAME`, AI Agent qua `AI_AGENT_MONGODB_DB_NAME` và Audit qua `AUDIT_MONGODB_DB_NAME`. Từ thư mục `server` có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`. [Cấu hình theo service](instructions/services.md#cấu-hình-và-seed).
+Các app dùng chung `server/.env`. Identity, AI Agent, Audit và Media chọn database riêng qua `<APP>_MONGODB_DB_NAME`. Từ thư mục `server`, có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`. [Cấu hình theo service](instructions/services.md#cấu-hình-và-seed).
 
 `RedisProvider` tạo và đóng client `ioredis` cho cache phân quyền và giới hạn request. BFF dùng hai client theo tùy chọn kết nối của mỗi luồng. Identity có client cache trong tiến trình riêng. Cả hai app dùng cùng Redis server với host và port từ `REDIS_CONFIG`. [Cấu hình Redis](libs/configuration/src/lib/redis.config.ts)
 
@@ -51,6 +52,10 @@ Người xem cần quyền `UI:dashboard/audit-logs` trên trang và `audit.get_
 Nếu đang dùng MongoDB standalone từ Compose cũ, sao lưu dữ liệu trước khi khởi động Compose mới. Compose dùng lại mount `mongodb-9` và khởi tạo replica set sau khi xác thực. Thêm `replicaSet=rs0&directConnection=true` vào `MONGODB_URL` local theo `.env.example`, giữ tên database và thông tin xác thực đã dùng. Nếu volume đang dùng tài khoản quản trị MongoDB riêng, điền tên và mật khẩu đó vào `MONGO_INITDB_ROOT_USERNAME` và `MONGO_INITDB_ROOT_PASSWORD` để Compose kiểm tra trạng thái replica set. Với môi trường triển khai, chuẩn bị replica set theo cấu hình của môi trường, triển khai Audit trước rồi cập nhật BFF và Identity cùng đợt. [Chuyển MongoDB standalone sang replica set](https://www.mongodb.com/docs/manual/tutorial/convert-standalone-to-replica-set/)
 
 Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. Identity lưu mục chờ gửi trong `audit_outbox` và tự gửi lại nếu Audit tạm dừng. Có thể theo dõi mục còn chờ qua `nextAttemptAt` và `attempts`, mục bị Audit từ chối qua `failedAt` và mã sự kiện trong server log. Chỉ mở gRPC Audit cho service nội bộ tin cậy. [Luồng nhật ký](instructions/services.md#ghi-và-tra-cứu-lịch-sử-quản-trị)
+
+Media mặc định lắng nghe gRPC nội bộ ở cổng `5108` và dùng database `media`. Để bật upload, điền `MEDIA_CLOUDINARY_CLOUD_NAME`, `MEDIA_CLOUDINARY_API_KEY` và `MEDIA_CLOUDINARY_API_SECRET` trong `server/.env`. Khi thiếu credential, thao tác cần Cloudinary trả `503`. Có thể chạy riêng app bằng `npx nx serve media`. [Luồng upload ảnh](instructions/services.md#upload-ảnh-dùng-chung)
+
+Seed mới cấp `media.upload` và `media.get_by_id` cho `administrator`. Với DB Identity đang dùng, chạy `node tools/media-access.cjs migrate` từ `server` để bổ sung hai quyền vào role đó và xóa cache phân quyền của role trong Redis. Với role tùy chỉnh, cấp quyền qua API cập nhật role. [Quyền Media](instructions/rbac.md#cơ-chế-kiểm-tra)
 
 Đăng nhập Google tự liên kết theo email với tài khoản tự đăng ký đã xác minh. Quản trị viên bootstrap có thể đăng nhập bằng đúng Gmail đã dùng khi khởi tạo. Khi email mới, Identity tạo tài khoản với role `client`. Lần đăng nhập sau tìm lại hồ sơ theo Google subject.
 
@@ -86,10 +91,10 @@ Identity xử lý lần lượt các thao tác ghi liên quan đến cùng một
 
 App và library dùng TypeScript strict chung. ESLint kiểm tra dấu ngoặc và khoảng cách giữa các bước. Source và test của app dùng alias riêng, ví dụ `@identity/user/services/user.service`. Thư viện dùng chung dùng `@common/...`. Các alias nằm trong [tsconfig.base.json](tsconfig.base.json). Xem [quy ước triển khai](instructions/coding.md) để biết thứ tự import và cách thêm alias cho app mới.
 
-- `npm run build`: build cả bảy app.
+- `npm run build` build cả tám app.
 - `npm run typecheck`: dùng compiler TypeScript 7 để kiểm tra toàn bộ app/library/spec.
 - `npm run lint`: kiểm tra lint workspace.
-- `npm test` chạy các suite BFF, Identity, Audit, configuration và interceptors. Suite BFF dùng HTTP và gRPC trên localhost với repository MongoDB được mock.
+- `npm test` chạy các suite BFF, Identity, Audit, Media, configuration và interceptors. Suite BFF dùng HTTP và gRPC trên localhost với dependency được mock.
 - `npx nx run-many -t test`: chạy các test được bổ sung cho dự án mới.
 
 Nâng cấp toolchain đã chạy migration Nx; không chạy seed/migration database, không khởi động container và không xóa dữ liệu hiện có.

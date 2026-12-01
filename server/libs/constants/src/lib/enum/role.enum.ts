@@ -27,6 +27,8 @@ export enum PERMISSION {
   ROLE_UPDATE = 'role.update',
   ROLE_DELETE = 'role.delete',
   AUDIT_GET_ALL = 'audit.get_all',
+  MEDIA_UPLOAD = 'media.upload',
+  MEDIA_GET_BY_ID = 'media.get_by_id',
 }
 
 export const DASHBOARD_PERMISSIONS = Object.values(PERMISSION).filter(

@@ -6,13 +6,13 @@
     "prepare": "husky",
     "nx:reset": "nx reset",
     "nx:run-many": "nx run-many",
-    "dev": "npm run nx:reset && npm run nx:run-many -- -t serve --parallel=7",
-    "dev-lite": "npm run dev -- --projects=bff,identity,notification,audit",
-    "build": "nx run-many -t build --projects=bff,identity,booking,payment,notification,ai-agent,audit",
+    "dev": "npm run nx:reset && npm run nx:run-many -- -t serve --parallel=8",
+    "dev-lite": "npm run dev -- --projects=bff,identity,notification,audit,media",
+    "build": "nx run-many -t build --projects=bff,identity,booking,payment,notification,ai-agent,audit,media",
     "lint": "nx run-many -t lint",
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
-    "test": "nx run-many -t test --projects=bff,identity,audit,configuration,interceptors --runInBand"
+    "test": "nx run-many -t test --projects=bff,identity,audit,media,configuration,interceptors --runInBand"
   },
   "private": true,
   "dependencies": {
@@ -31,6 +31,7 @@
     "@nestjs/typeorm": "12.0.3",
     "class-transformer": "0.5.1",
     "class-validator": "0.15.1",
+    "cloudinary": "2.11.0",
     "express": "5.3.0",
     "google-auth-library": "11.3.4",
     "ioredis": "^6.0.0",

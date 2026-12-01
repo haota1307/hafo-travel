@@ -20,6 +20,8 @@
         "UI:dashboard/permissions",
         "UI:dashboard/audit-logs",
         "audit.get_all",
+        "media.upload",
+        "media.get_by_id",
         "user.create",
         "user.get_by_id",
         "user.get_all",

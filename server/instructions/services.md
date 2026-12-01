@@ -1,6 +1,6 @@
 # Bản đồ backend
 
-Backend có bảy app Nx. BFF phục vụ HTTP, Identity quản lý hồ sơ và vai trò, Notification gửi email qua Resend và Audit ghi, tra cứu lịch sử quản trị qua gRPC. Booking, Payment và AI Agent đã có entrypoint gRPC và các module Nest cho nghiệp vụ. Phần nghiệp vụ, Kafka, Saga và kết nối mô hình AI dưới đây là thiết kế để thảo luận.
+Backend có tám app Nx. BFF phục vụ HTTP, Identity quản lý hồ sơ và vai trò, Notification gửi email qua Resend, Audit ghi và tra cứu lịch sử quản trị, Media xử lý upload ảnh công khai. Booking, Payment và AI Agent đã có entrypoint gRPC và các module Nest cho nghiệp vụ. Phần nghiệp vụ, Kafka, Saga và kết nối mô hình AI dưới đây là thiết kế để thảo luận.
 
 Sơ đồ dưới đây thể hiện luồng đích. Mũi tên gRPC biểu thị một lời gọi cần kết quả ngay. Sự kiện Kafka cho phép bên nhận tiếp tục xử lý sau khi bên phát đã ghi nhận thay đổi.
 
@@ -9,6 +9,9 @@ flowchart LR
     Web[Web và admin] --> BFF
     BFF --> Identity
     BFF -->|Đọc nhật ký quản trị| Audit
+    BFF -->|Ký, xác nhận và tra ảnh| Media
+    Web -->|Upload ảnh| Cloudinary
+    Media -->|Đọc metadata ảnh| Cloudinary
     Identity -->|Gửi mục chờ đã lưu| Audit
     Identity -->|Email xác thực và đặt lại mật khẩu| Notification
     subgraph Booking
@@ -35,15 +38,16 @@ flowchart LR
 
 Booking, Payment và AI Agent đã đăng ký tất cả module trong bảng với `AppModule` của từng app. Mỗi module có file `<module>.module.ts` và bốn thư mục `controllers/`, `mappers/`, `repositories/`, `services/` theo mẫu Identity. Các module nghiệp vụ có controller, service và repository dạng khung. Thư mục chưa có mã dùng `.gitkeep` để xuất hiện trong Git. Ba app đang lắng nghe gRPC với proto chỉ khai báo tên package. Khi thêm RPC đầu tiên cho một app, sinh lại contract và bỏ tùy chọn `registerPackage: false` trong `src/main.ts` của app đó để Nest đăng ký package. BFF, Identity, Notification và Audit đã nối các luồng quản trị tài khoản, vai trò và nhật ký trong phạm vi bên dưới.
 
-| App và cổng mặc định       | Module                                                                                     | Trách nhiệm và dữ liệu sở hữu                                                                                                                                                                   |
-| -------------------------- | ------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `bff` · HTTP 3300          | `auth`, `user`, `role`, `audit`; tiếp theo là `catalog`, `booking`, `notification`, `chat` | Nhận request web/admin, kiểm tra quyền, chuyển danh tính caller và tổng hợp response. Ví dụ trang chi tiết lấy nội dung tour và ngày còn chỗ qua Booking.                                       |
-| `identity` · gRPC 5101     | `auth`, `user`, `role`, `audit-outbox`                                                     | Identity sở hữu thông tin đăng nhập, hồ sơ, vai trò, phiên và mục nhật ký chờ gửi trong MongoDB. Identity cấp JWT qua gRPC. BFF xác minh JWT và tra quyền theo role hiện tại qua Redis.         |
-| `booking` · gRPC 5103      | `catalog`, `departure`, `reservation`, `checkout`                                          | Catalog quản lý tour, điểm đến, lịch trình và chính sách. Departure quản lý chuyến, giá và sức chứa. Reservation lưu đơn và lượt giữ chỗ. Checkout điều phối Saga.                              |
-| `payment` · gRPC 5104      | `transaction`, `refund`, `provider`                                                        | Transaction theo dõi số tiền, tiền tệ, mã tham chiếu và trạng thái giao dịch. Refund theo dõi yêu cầu và kết quả hoàn. Provider tích hợp cổng thanh toán, xác minh chữ ký callback và đối soát. |
-| `notification` · gRPC 5105 | `notification`                                                                             | Nhận RPC `SendEmail`, gửi thư qua Resend và trả mã thư khi nhà cung cấp tiếp nhận. Hộp thư, trạng thái đã đọc và gửi lại theo sự kiện là các chức năng dự kiến.                                 |
-| `ai-agent` · gRPC 5106     | `conversation`, `agent`, `tools`                                                           | Conversation lưu hội thoại theo người dùng. Agent dựng ngữ cảnh, gọi mô hình và chọn công cụ được phép. Tools gọi Booking để tìm tour, tra giá/chỗ và tạo yêu cầu đã được khách xác nhận.       |
-| `audit` · gRPC 5107        | `audit`                                                                                    | Audit sở hữu lịch sử quản trị trong MongoDB. App nhận sự kiện theo `eventId` và tra cứu theo thời gian, hành động, người thực hiện hoặc đối tượng.                                              |
+| App và cổng mặc định       | Module                                                                                              | Trách nhiệm và dữ liệu sở hữu                                                                                                                                                                   |
+| -------------------------- | --------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `bff` · HTTP 3300          | `auth`, `user`, `role`, `audit`, `media`; tiếp theo là `catalog`, `booking`, `notification`, `chat` | Nhận request web/admin, kiểm tra quyền, chuyển danh tính caller và tổng hợp response. Ví dụ trang chi tiết lấy nội dung tour và ngày còn chỗ qua Booking.                                       |
+| `identity` · gRPC 5101     | `auth`, `user`, `role`, `audit-outbox`                                                              | Identity sở hữu thông tin đăng nhập, hồ sơ, vai trò, phiên và mục nhật ký chờ gửi trong MongoDB. Identity cấp JWT qua gRPC. BFF xác minh JWT và tra quyền theo role hiện tại qua Redis.         |
+| `booking` · gRPC 5103      | `catalog`, `departure`, `reservation`, `checkout`                                                   | Catalog quản lý tour, điểm đến, lịch trình và chính sách. Departure quản lý chuyến, giá và sức chứa. Reservation lưu đơn và lượt giữ chỗ. Checkout điều phối Saga.                              |
+| `payment` · gRPC 5104      | `transaction`, `refund`, `provider`                                                                 | Transaction theo dõi số tiền, tiền tệ, mã tham chiếu và trạng thái giao dịch. Refund theo dõi yêu cầu và kết quả hoàn. Provider tích hợp cổng thanh toán, xác minh chữ ký callback và đối soát. |
+| `notification` · gRPC 5105 | `notification`                                                                                      | Nhận RPC `SendEmail`, gửi thư qua Resend và trả mã thư khi nhà cung cấp tiếp nhận. Hộp thư, trạng thái đã đọc và gửi lại theo sự kiện là các chức năng dự kiến.                                 |
+| `ai-agent` · gRPC 5106     | `conversation`, `agent`, `tools`                                                                    | Conversation lưu hội thoại theo người dùng. Agent dựng ngữ cảnh, gọi mô hình và chọn công cụ được phép. Tools gọi Booking để tìm tour, tra giá/chỗ và tạo yêu cầu đã được khách xác nhận.       |
+| `audit` · gRPC 5107        | `audit`                                                                                             | Audit sở hữu lịch sử quản trị trong MongoDB. App nhận sự kiện theo `eventId` và tra cứu theo thời gian, hành động, người thực hiện hoặc đối tượng.                                              |
+| `media` · gRPC 5108        | `media`                                                                                             | Media cấp chữ ký và xác nhận ảnh Cloudinary. MongoDB lưu chủ phiên, trạng thái và metadata ảnh theo `mediaId`.                                                                                  |
 
 Ví dụ với một tour Hà Giang, module `catalog` của Booking sở hữu lịch trình ba ngày. Module `departure` sở hữu chuyến ngày cụ thể, giá của chuyến và hai chỗ khách muốn giữ. Payment sở hữu giao dịch tương ứng với số tiền của đơn. Khi tour đổi nội dung hoặc giá cho các chuyến sau, Booking vẫn đọc được giá đã chốt của đơn cũ.
 
@@ -61,6 +65,16 @@ Identity gửi qua `AppendAuditEvent` sau khi giao dịch hoàn tất. Nếu Aud
 BFF đọc `ListAuditEvents` qua `GET /api/audit/events`. Query nhận `from` và `to` dạng UTC với khoảng `[from, to)`, `search` theo tên người thực hiện hoặc đối tượng, `action` hoặc nhiều tham số `actions`, cùng `limit` từ 1 đến 100. Khi gửi `page` bắt đầu từ 1, response có `events`, `total` sau khi lọc và số lượng từng hành động theo các bộ lọc còn lại. Luồng dùng cursor trả `events` và `nextCursor` khi còn dữ liệu. Hai cách phân trang mặc định xếp bản ghi mới nhất trước. Gửi cursor với cùng bộ lọc. [Quyền truy cập](rbac.md#cơ-chế-kiểm-tra)
 
 Khi dùng `page`, gửi `sortBy` để sắp xếp theo `action`, `target`, `actor` hoặc `time`. `sortOrder` nhận `asc` hoặc `desc` và mặc định là `asc` khi có `sortBy`. `locale` nhận `vi` hoặc `en` và mặc định là `vi`. Audit sắp xếp theo nhãn hiển thị của ngôn ngữ đã chọn trước khi lấy các dòng của trang.
+
+## Upload ảnh dùng chung
+
+1. Gọi `POST /api/media/uploads` với `mimeType` và `bytes`. Media tạo hồ sơ `pending` theo người dùng đã đăng nhập. BFF trả HTTP `201` với `data` gồm `mediaId`, `uploadUrl`, `fields` và `expiresAt`.
+2. Tạo `FormData` từ các trường trong `fields` và file ở trường `file`, rồi gửi `POST` tới `uploadUrl`. Giữ bearer token của ứng dụng ở request BFF. Chữ ký Cloudinary có hiệu lực một giờ. [Upload từ trình duyệt](https://cloudinary.com/documentation/client_side_uploading) · [Chữ ký upload](https://cloudinary.com/documentation/authentication_signatures)
+3. Sau khi Cloudinary nhận file, chủ phiên gọi `POST /api/media/uploads/:mediaId/confirm`. Media đọc metadata từ Cloudinary bằng `public_id` đã lưu. Ảnh JPEG, PNG và WebP có giới hạn 10.000.000 byte, được kiểm tra qua kích thước khai báo khi cấp chữ ký và kích thước thực tế khi xác nhận. Kết quả xác nhận và `GET /api/media/:mediaId` trả `mediaId`, `url`, `format`, `bytes`, `width` và `height`.
+
+Khi Cloudinary chưa thấy ảnh, xác nhận trả `409` và có thể thử lại với cùng `mediaId`. Nếu ảnh đã được tải lên, có thể xác nhận sau khi chữ ký hết hạn. Phiên sai chủ hoặc ảnh chưa `ready` khi tra cứu trả `404`. Các chức năng có thể lưu `mediaId` trong hồ sơ nghiệp vụ và dùng URL ảnh công khai ở CDN sau khi lấy hồ sơ. [Contract Media v1](../libs/interfaces/src/lib/proto/media/v1/media.proto) · [Quyền API](rbac.md#cơ-chế-kiểm-tra)
+
+Dùng `status: pending` và `createdAt` trong collection `media_assets` của database `media` để rà các phiên bỏ dở. `publicId` nối phiên với ảnh tương ứng trong Cloudinary nếu file đã được tải lên.
 
 ## Luồng đặt tour qua AI và thanh toán dự kiến
 
@@ -87,8 +101,9 @@ Booking, Payment và AI Agent dùng cùng mẫu cấu hình với Identity. `src
 | Payment  | `TYPEORM_CONFIG` (PostgreSQL) | `PAYMENT_POSTGRES_DATABASE` | `payment`   |
 | AI Agent | `MONGO_CONFIG` (MongoDB)      | `AI_AGENT_MONGODB_DB_NAME`  | `ai_agent`  |
 | Audit    | `MONGO_CONFIG` (MongoDB)      | `AUDIT_MONGODB_DB_NAME`     | `audit`     |
+| Media    | `MONGO_CONFIG` (MongoDB)      | `MEDIA_MONGODB_DB_NAME`     | `media`     |
 
-Booking và Payment dùng chung `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME` và `TYPEORM_PASSWORD`. Identity, AI Agent và Audit cùng lấy địa chỉ MongoDB từ `MONGODB_URL`.
+Booking và Payment dùng chung `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME` và `TYPEORM_PASSWORD`. Identity, AI Agent, Audit và Media cùng lấy địa chỉ MongoDB từ `MONGODB_URL`.
 
 Trên volume mới, Docker Compose khởi tạo database PostgreSQL `backend_app`. Hiện Booking và Payment chỉ nạp cấu hình. Khi bật kết nối TypeORM cho từng app, cần tạo database theo tên đã cấu hình trước khi chạy migration.
 
@@ -96,4 +111,4 @@ Từ thư mục `server`, chạy `npx nx run identity:seed` hoặc `npx nx run a
 
 ## Chạy thử
 
-Từ `server` dùng `npx nx serve audit` để chạy riêng Audit. `npm run dev-lite` chạy BFF, Identity, Notification và Audit. `npm run dev` chạy cả bảy app. Có thể đổi cổng qua `<SERVICE>_SERVICE_PORT` trong [cấu hình mẫu](../.env.example).
+Từ `server` dùng `npx nx serve audit` hoặc `npx nx serve media` để chạy một app. `npm run dev-lite` chạy BFF, Identity, Notification, Audit và Media. `npm run dev` chạy cả tám app. Có thể đổi cổng qua `<SERVICE>_SERVICE_PORT` trong [cấu hình mẫu](../.env.example).

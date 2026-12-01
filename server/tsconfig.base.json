@@ -46,6 +46,10 @@
       "@identity/config": ["./apps/identity/src/configuration/index.ts"],
       "@identity/config/*": ["./apps/identity/src/configuration/*"],
       "@identity/*": ["./apps/identity/src/app/modules/*"],
+      "@media/app": ["./apps/media/src/app/app.module.ts"],
+      "@media/config": ["./apps/media/src/configuration/index.ts"],
+      "@media/config/*": ["./apps/media/src/configuration/*"],
+      "@media/*": ["./apps/media/src/app/modules/media/*"],
       "@notification/app": ["./apps/notification/src/app/app.module.ts"],
       "@notification/config": [
         "./apps/notification/src/configuration/index.ts"

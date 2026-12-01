@@ -18,6 +18,7 @@ import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 
 import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
+import { MediaModule } from '@bff/media/media.module';
 import { RoleModule } from '@bff/role/role.module';
 import { UserModule } from '@bff/user/user.module';
 import { CONFIGURATION, TConfiguration } from '@bff/config';
@@ -28,6 +29,7 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
     AccessTokenModule,
     AuditModule,
     AuthModule,
+    MediaModule,
     UserModule,
     RoleModule,
     ThrottlerProvider,

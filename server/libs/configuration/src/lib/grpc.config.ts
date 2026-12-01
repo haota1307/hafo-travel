@@ -26,6 +26,10 @@ import {
   protobufFileName as identityProtoFile,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import {
+  MEDIA_V1_PACKAGE_NAME,
+  protobufFileName as mediaProtoFile,
+} from '@common/interfaces/grpc/media/v1/media';
+import {
   NOTIFICATION_V1_PACKAGE_NAME,
   protobufFileName as notificationProtoFile,
 } from '@common/interfaces/grpc/notification/v1/notification';
@@ -42,6 +46,7 @@ export enum GRPC_SERVICES {
   NOTIFICATION_SERVICE = 'GRPC_NOTIFICATION_SERVICE',
   AI_AGENT_SERVICE = 'GRPC_AI_AGENT_SERVICE',
   AUDIT_SERVICE = 'GRPC_AUDIT_SERVICE',
+  MEDIA_SERVICE = 'GRPC_MEDIA_SERVICE',
 }
 
 const definitions = {
@@ -80,6 +85,12 @@ const definitions = {
     file: auditProtoFile,
     prefix: 'AUDIT_SERVICE',
     port: 5107,
+  },
+  [GRPC_SERVICES.MEDIA_SERVICE]: {
+    package: MEDIA_V1_PACKAGE_NAME,
+    file: mediaProtoFile,
+    prefix: 'MEDIA_SERVICE',
+    port: 5108,
   },
 };
 
@@ -164,6 +175,10 @@ export class GrpcConfiguration {
   @IsNotEmpty()
   @IsObject()
   GRPC_AUDIT_SERVICE = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE);
+
+  @IsNotEmpty()
+  @IsObject()
+  GRPC_MEDIA_SERVICE = grpcOptions(GRPC_SERVICES.MEDIA_SERVICE);
 }
 
 export function GrpcProvider(

@@ -1,0 +1,94 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  type OnModuleInit,
+  Param,
+  ParseUUIDPipe,
+  Post,
+} from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { PERMISSION } from '@common/constants/enum/role.enum';
+import { Authorization } from '@common/decorators/authorization.decorator';
+import { Permissions } from '@common/decorators/permission.decorator';
+import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
+import { CreateMediaUploadRequestDto } from '@common/interfaces/gateway/media/media-request.dto';
+import {
+  MEDIA_SERVICE_NAME,
+  type MediaServiceClient,
+} from '@common/interfaces/grpc/media/v1/media';
+import { requestGrpc } from '@common/utils/rpc.util';
+
+@ApiTags('Media')
+@Authorization({ secured: true })
+@Controller('media')
+export class MediaController implements OnModuleInit {
+  private media: MediaServiceClient;
+
+  constructor(
+    @Inject(GRPC_SERVICES.MEDIA_SERVICE)
+    private readonly mediaClient: ClientGrpc,
+  ) {}
+
+  onModuleInit() {
+    this.media =
+      this.mediaClient.getService<MediaServiceClient>(MEDIA_SERVICE_NAME);
+  }
+
+  @Post('uploads')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.MEDIA_UPLOAD])
+  @ApiOperation({ summary: 'Create a signed image upload' })
+  createUpload(
+    @Body() { mimeType, bytes }: CreateMediaUploadRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.media.createUpload,
+      { actorUserId: actor.userId, mimeType, bytes },
+      { processId },
+    );
+  }
+
+  @Post('uploads/:mediaId/confirm')
+  @HttpCode(HttpStatus.OK)
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.MEDIA_UPLOAD])
+  @ApiOperation({ summary: 'Confirm a signed image upload' })
+  confirmUpload(
+    @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.media.confirmUpload,
+      { mediaId: mediaId.toLowerCase(), actorUserId: actor.userId },
+      { processId },
+    );
+  }
+
+  @Get(':mediaId')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.MEDIA_GET_BY_ID])
+  @ApiOperation({ summary: 'Get a confirmed image' })
+  getById(
+    @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.media.getMediaById,
+      { mediaId: mediaId.toLowerCase() },
+      { processId },
+    );
+  }
+}

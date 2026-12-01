@@ -14,6 +14,8 @@ Quyền UI và quyền API dùng chung trường `permissions` của role. Trang
 
 Ô **Xem** của **Nhật ký quản trị** cấp hoặc thu hồi `UI:dashboard/audit-logs` và `audit.get_all`. Trang và BFF kiểm tra quyền tương ứng. Với database đang dùng, cập nhật riêng role `administrator` theo hướng dẫn nâng cấp. [Cấu hình và chạy](../README.md#cấu-hình-và-chạy)
 
+Media kiểm tra `media.upload` khi cấp chữ ký và xác nhận, `media.get_by_id` khi đọc hồ sơ. Chỉ chủ phiên đã đăng nhập được xác nhận upload. Seed cấp hai quyền cho `administrator` trên DB mới. Với DB đang dùng, cấp bổ sung cho role theo hướng dẫn nâng cấp. [Cấu hình và chạy](../README.md#cấu-hình-và-chạy)
+
 - `UserGuard` yêu cầu bearer token cho route bảo vệ. BFF xác minh chữ ký HS256, issuer, audience và thời hạn. Access JWT chứa `sub`, `profileId` và `roleId` tại thời điểm cấp. BFF tra role hiện tại theo `userId` và permissions theo `roleId`. Hai giá trị được cache riêng trong Redis để các user cùng role dùng chung danh sách quyền. Route public có khai báo permission vẫn yêu cầu xác thực.
 - Khi thiếu cache, BFF lấy dữ liệu từ Identity qua gRPC. Identity đánh dấu key trước khi ghi thay đổi role hoặc gán lại role cho user. Trong lúc ghi, request đọc trực tiếp từ Identity. Khi ghi xong, Identity xóa key liên quan. Request sau đó nhận quyền mới ngay cả khi dùng access token đã cấp. Kết quả đọc bắt đầu trước khi đổi quyền không thể ghi đè cache mới.
 - BFF và Identity phải dùng chung Redis trong cùng môi trường. TTL của cache phân quyền lấy từ `REDIS_TTL` (giây). Nếu Redis lỗi khi đọc quyền, guard tra Identity. Nếu Identity không thể đánh dấu key trên Redis trước khi ghi, thao tác thay đổi phân quyền trả 503.
@@ -29,19 +31,22 @@ Quyền UI và quyền API dùng chung trường `permissions` của role. Trang
 
 Các route dưới đây yêu cầu bearer hợp lệ và dùng prefix mẫu `/api`.
 
-| Method | Endpoint              | Quyền                               | Dữ liệu/kết quả                                                                                   |
-| ------ | --------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| GET    | `/user/me`            | Đăng nhập                           | `{ user, permissions }`; user có roles đầy đủ                                                     |
-| POST   | `/user`               | `user.create` + `user.assign_roles` | Tạo user với đúng một role; kết quả là chuỗi thông báo                                            |
-| PATCH  | `/user/:userId/roles` | `user.assign_roles`                 | `{ roles: [roleId] }` thay role hiện tại; trả hồ sơ mới                                           |
-| GET    | `/role/permissions`   | `role.get_all`                      | Danh sách permission hợp lệ                                                                       |
-| GET    | `/role`               | `role.get_all`                      | Danh sách role kèm `memberCount`, chưa phân trang                                                 |
-| GET    | `/role/:id`           | `role.get_by_id`                    | Chi tiết role kèm `memberCount`                                                                   |
-| POST   | `/role`               | `role.create`                       | Tạo role                                                                                          |
-| PUT    | `/role/:id`           | `role.update`                       | Thay mã, mô tả, quyền và tên hiển thị khi có gửi                                                  |
-| PATCH  | `/role/:id`           | `role.update`                       | Cập nhật trường được gửi, thêm hoặc gỡ quyền                                                      |
-| GET    | `/audit/events`       | `audit.get_all`                     | `{ events, total, actionCounts }` khi dùng `page`, hoặc `{ events, nextCursor? }` khi dùng cursor |
-| DELETE | `/role/:id`           | `role.delete`                       | Xóa role chưa được sử dụng; role đang được gán trả 409                                            |
+| Method | Endpoint                          | Quyền                               | Dữ liệu/kết quả                                                                                   |
+| ------ | --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET    | `/user/me`                        | Đăng nhập                           | `{ user, permissions }`; user có roles đầy đủ                                                     |
+| POST   | `/user`                           | `user.create` + `user.assign_roles` | Tạo user với đúng một role; kết quả là chuỗi thông báo                                            |
+| PATCH  | `/user/:userId/roles`             | `user.assign_roles`                 | `{ roles: [roleId] }` thay role hiện tại; trả hồ sơ mới                                           |
+| GET    | `/role/permissions`               | `role.get_all`                      | Danh sách permission hợp lệ                                                                       |
+| GET    | `/role`                           | `role.get_all`                      | Danh sách role kèm `memberCount`, chưa phân trang                                                 |
+| GET    | `/role/:id`                       | `role.get_by_id`                    | Chi tiết role kèm `memberCount`                                                                   |
+| POST   | `/role`                           | `role.create`                       | Tạo role                                                                                          |
+| PUT    | `/role/:id`                       | `role.update`                       | Thay mã, mô tả, quyền và tên hiển thị khi có gửi                                                  |
+| PATCH  | `/role/:id`                       | `role.update`                       | Cập nhật trường được gửi, thêm hoặc gỡ quyền                                                      |
+| GET    | `/audit/events`                   | `audit.get_all`                     | `{ events, total, actionCounts }` khi dùng `page`, hoặc `{ events, nextCursor? }` khi dùng cursor |
+| POST   | `/media/uploads`                  | `media.upload`                      | Tạo phiên upload ảnh và trả các trường form đã ký                                                 |
+| POST   | `/media/uploads/:mediaId/confirm` | `media.upload`                      | Chủ phiên xác nhận ảnh và nhận hồ sơ `ready`                                                      |
+| GET    | `/media/:mediaId`                 | `media.get_by_id`                   | Đọc hồ sơ ảnh `ready`                                                                             |
+| DELETE | `/role/:id`                       | `role.delete`                       | Xóa role chưa được sử dụng; role đang được gán trả 409                                            |
 
 `:userId` là trường `user.userId` của hồ sơ. `:id` và phần tử trong `roles` là ID MongoDB của role.
 
@@ -113,12 +118,12 @@ Khi chạy local, đặt hai giá trị khác nhau trong `server/.env`. Sinh đ�
 
 ### API đăng nhập và vòng đời phiên
 
-| HTTP tại BFF | Dữ liệu gửi | Kết quả trong `data` |
-| --- | --- | --- |
-| `POST /api/auth/login` | `{ email, password }` | `{ accessToken, refreshToken, accessExpiresIn, refreshExpiresIn }` |
-| `POST /api/auth/refresh` | `{ refreshToken }` | Cặp token mới và thời gian còn lại tính bằng giây |
-| `GET /api/user/me` | Header `Authorization: Bearer <accessToken>` | Hồ sơ và role hiện tại từ Identity, `permissions` cấp cao nhất là quyền hiệu lực của role hiện tại |
-| `POST /api/auth/logout` | `{ refreshToken }` | `{ loggedOut: true }`, có thể gọi lặp với cùng token |
+| HTTP tại BFF             | Dữ liệu gửi                                  | Kết quả trong `data`                                                                               |
+| ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
+| `POST /api/auth/login`   | `{ email, password }`                        | `{ accessToken, refreshToken, accessExpiresIn, refreshExpiresIn }`                                 |
+| `POST /api/auth/refresh` | `{ refreshToken }`                           | Cặp token mới và thời gian còn lại tính bằng giây                                                  |
+| `GET /api/user/me`       | Header `Authorization: Bearer <accessToken>` | Hồ sơ và role hiện tại từ Identity, `permissions` cấp cao nhất là quyền hiệu lực của role hiện tại |
+| `POST /api/auth/logout`  | `{ refreshToken }`                           | `{ loggedOut: true }`, có thể gọi lặp với cùng token                                               |
 
 Login ưu tiên email khớp chính xác của hồ sơ cũ. Tài khoản tự đăng ký dùng email chữ thường. Email chưa có tài khoản, hồ sơ chưa cấp mật khẩu và mật khẩu sai đều trả 401 với cùng mã. Redis giới hạn mặc định 100 request mỗi phút theo địa chỉ kết nối và endpoint, riêng login thêm 10 lần mỗi phút theo email. Sau reverse proxy, nhiều người có thể dùng chung hạn mức IP. BFF trả 429 khi vượt hạn mức.
 
@@ -132,13 +137,13 @@ Trình duyệt gọi Next `POST /api/auth/login`, `/api/auth/refresh`, `/api/aut
 
 ### Tự đăng ký và khôi phục tài khoản
 
-| POST tại BFF | Body | Kết quả |
-| --- | --- | --- |
-| `/api/auth/register` | `email, locale?` | Gửi liên kết xác thực cho email mới qua Notification. |
-| `/api/auth/verify-email` | `token, firstName, lastName, password` | Tạo tài khoản đã xác thực với đúng role `client`. |
-| `/api/auth/forgot-password` | `email, locale?` | Gửi liên kết cho tài khoản có mật khẩu. Response thành công giống nhau khi email không đủ điều kiện. |
-| `/api/auth/reset-password` | `token, password` | Đổi mật khẩu và phiên bản thông tin đăng nhập trong cùng thao tác MongoDB. |
-| `/api/auth/google` | `credential, emailToken?, locale?` | Xác minh ID token Google cho đúng client ID và cấp cặp token phiên hiện có. |
+| POST tại BFF                | Body                                   | Kết quả                                                                                              |
+| --------------------------- | -------------------------------------- | ---------------------------------------------------------------------------------------------------- |
+| `/api/auth/register`        | `email, locale?`                       | Gửi liên kết xác thực cho email mới qua Notification.                                                |
+| `/api/auth/verify-email`    | `token, firstName, lastName, password` | Tạo tài khoản đã xác thực với đúng role `client`.                                                    |
+| `/api/auth/forgot-password` | `email, locale?`                       | Gửi liên kết cho tài khoản có mật khẩu. Response thành công giống nhau khi email không đủ điều kiện. |
+| `/api/auth/reset-password`  | `token, password`                      | Đổi mật khẩu và phiên bản thông tin đăng nhập trong cùng thao tác MongoDB.                           |
+| `/api/auth/google`          | `credential, emailToken?, locale?`     | Xác minh ID token Google cho đúng client ID và cấp cặp token phiên hiện có.                          |
 
 Identity ký token liên kết 30 phút với audience riêng cho từng thao tác. Token nằm trong fragment của liên kết để Next chỉ nhận token qua POST khi người dùng gửi form. Đăng ký lưu email chữ thường, tạo hồ sơ khi người nhận chọn mật khẩu. Unique index email ngăn tạo lại tài khoản. Yêu cầu mới được gửi từ màn hình đăng ký hoặc quên mật khẩu. Sau khi đổi mật khẩu, các liên kết khôi phục và refresh token phiên bản cũ hết hiệu lực. Access token đã cấp còn hiệu lực tối đa 5 phút.
 
