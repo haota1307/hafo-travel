@@ -16,6 +16,10 @@ npm run dev
 
 Trang chủ ở `/vi` hoặc `/en`, dashboard ở `/vi/dashboard`, trang đăng nhập ở `/vi/auth/login` và demo ở `/vi/template`. Các route đều hỗ trợ hai locale.
 
+Trang `/vi/contacts` tiếp nhận yêu cầu tư vấn. Trang `/vi/dashboard/inquiries` quản lý yêu cầu đã lưu, người phụ trách và ngày hẹn. Chuẩn bị Booking và quyền quản trị theo [hướng dẫn backend](../server/README.md#yêu-cầu-tư-vấn).
+
+Next chạy bằng Node lấy IP từ kết nối HTTP để gửi sang BFF. Khi có reverse proxy đứng trước Next, đặt `TRUSTED_INGRESS_IPS` thành danh sách IP của các proxy, cách nhau bằng dấu phẩy. Mỗi proxy phải ghi đè hoặc nối IP của kết nối trực tiếp vào cuối `X-Forwarded-For`. Next đọc chuỗi từ phải sang trái đến địa chỉ đầu tiên ngoài danh sách. Để trống khi trình duyệt kết nối trực tiếp tới Next.
+
 ## Cấu hình xác thực
 
 Từ trang `/[locale]/auth/login`, chọn đăng ký hoặc quên mật khẩu. Mở email để hoàn tất thao tác. Đặt `AUTH_PUBLIC_ORIGIN` phía Identity trùng với origin public của Next. Với Google, cấu hình OAuth client loại Web application và thêm origin của Next vào Authorized JavaScript origins. Điền cùng Web client ID vào `NEXT_PUBLIC_GOOGLE_CLIENT_ID` phía client và `GOOGLE_CLIENT_ID` phía Identity trước khi build/chạy. [Cấu hình backend](../server/README.md) · [Hướng dẫn của Google](https://developers.google.com/identity/gsi/web/guides/get-google-api-clientid).

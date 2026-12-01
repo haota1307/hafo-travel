@@ -75,6 +75,18 @@ export class ManagedAccountService {
     return ordered.map((user) => internalUserProfileMapper(user, actorUserId));
   }
 
+  async listInquiryOwners(userId?: string) {
+    const users = await this.managedAccounts.list(userId);
+
+    return users
+      .filter((user) => user.status === 'active')
+      .map(({ userId, lastName, firstName }) => ({
+        userId,
+        name: [lastName, firstName].filter(Boolean).join(' '),
+      }))
+      .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+  }
+
   async get(
     { userId, actorUserId }: InternalUserTarget,
     audience: AccountAudience = 'internal',

@@ -15,6 +15,7 @@ service IdentityService {
   rpc ResendCustomerInvitation(ResendInternalUserInvitationRequest) returns (InternalUserInvitationResponse);
   rpc ListCustomers(ListCustomersRequest) returns (ListCustomersResponse);
   rpc ListInternalUsers(ListInternalUsersRequest) returns (ListInternalUsersResponse);
+  rpc ListInquiryOwners(ListInquiryOwnersRequest) returns (ListInquiryOwnersResponse);
   rpc GetInternalUser(InternalUserTarget) returns (InternalUserResponse);
   rpc UpdateInternalUser(UpdateInternalUserRequest) returns (InternalUserResponse);
   rpc SetInternalUserRole(SetInternalUserRoleRequest) returns (InternalUserResponse);
@@ -56,6 +57,7 @@ message CreateUserResponse {
 
 message GetUserByIdRequest {
   string user_id = 1;
+  optional bool include_phone_number = 2;
 }
 
 message GetUserByIdResponse {
@@ -73,6 +75,20 @@ message UserProfile {
   repeated RoleProfile roles = 6;
   string created_at = 7;
   string updated_at = 8;
+  optional string phone_number = 9;
+}
+
+message ListInquiryOwnersRequest {
+  optional string user_id = 1;
+}
+
+message InquiryOwner {
+  string user_id = 1;
+  string name = 2;
+}
+
+message ListInquiryOwnersResponse {
+  repeated InquiryOwner items = 1;
 }
 
 message RoleProfile {

@@ -43,8 +43,8 @@ export class ManagedAccountRepository {
     @InjectModel(RoleModelName) private readonly roles: RoleModel,
   ) {}
 
-  list() {
-    return this.find();
+  list(userId?: string) {
+    return this.find(userId);
   }
 
   async get(

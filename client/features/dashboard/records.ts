@@ -9,8 +9,6 @@ import {
   contentPages,
   departures,
   guests,
-  inquiries,
-  sampleDate,
   staff,
   tourSamples,
   transactions,
@@ -52,7 +50,6 @@ export type DashboardRecord = {
 export type DashboardData = Record<SampleSection, DashboardRecord[]>;
 
 export const listColumns: Record<SampleSection, Column[]> = {
-  inquiries: ["tour", "owner", "date"],
   tours: ["location", "duration", "language"],
   departures: ["date", "capacity", "price"],
   bookings: ["tour", "date", "guests", "amount"],
@@ -60,24 +57,7 @@ export const listColumns: Record<SampleSection, Column[]> = {
   content: ["path", "language", "owner"],
 };
 
-export type InquiryUpdate = {
-  owner: string;
-  status: string;
-  followUp: string;
-  note: string;
-};
-
-export type LocalInquiry = InquiryUpdate & {
-  id: string;
-  name: string;
-  email: string;
-  tour: string;
-  message: string;
-};
-
 export type SampleChanges = {
-  inquiries: Record<string, InquiryUpdate>;
-  added: LocalInquiry[];
   publication?: Record<string, string>;
 };
 
@@ -112,41 +92,8 @@ export function buildRecords(
   const bookingOf = (id: string) => bookings.find((item) => item.id === id)!;
   const total = (booking: (typeof bookings)[number]) =>
     money.format(departureOf(booking.departure).price * booking.seats);
-  const seeded = inquiries.map((item) => ({
-    ...item,
-    name: guests[item.guest][0],
-    email: guests[item.guest][1] + "@example.com",
-    tour: tourSamples[item.tour].slug,
-    message: t(`topics.${item.topic}`),
-    note: "",
-  }));
 
   return {
-    inquiries: [
-      ...changes.added.map((item) => ({ ...item, date: sampleDate })),
-      ...seeded,
-    ].map((item) => {
-      const current = { ...item, ...changes.inquiries[item.id] };
-      const date = item.date;
-
-      return {
-        id: item.id,
-        title: item.name,
-        subtitle: item.email,
-        status: current.status,
-        message: item.message,
-        note: current.note,
-        values: {
-          tour: nameOf(item.tour),
-          owner: owner(current.owner),
-          date: formatDate(date, locale),
-          followUp: current.followUp
-            ? formatDate(current.followUp, locale)
-            : "—",
-        },
-        links: { tour: tourLink(item.tour) },
-      };
-    }),
     tours: tourSamples.map((item) => {
       const entry = tour(item.slug);
 

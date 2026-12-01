@@ -14,8 +14,8 @@ const date = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
-export function formatRegistrationTime(value: string) {
-  const registeredAt = new Date(value);
+export function formatDateTime(value: string) {
+  const timestamp = new Date(value);
 
-  return `${time.format(registeredAt)} ${date.format(registeredAt)}`;
+  return `${time.format(timestamp)} ${date.format(timestamp)}`;
 }

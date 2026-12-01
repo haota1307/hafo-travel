@@ -1,3 +1,105 @@
 syntax = "proto3";
 
 package booking.v1;
+
+service InquiryService {
+  rpc CreatePublicInquiry(InquiryContact) returns (InquiryId);
+  rpc CreateManagedInquiry(CreateManagedInquiryRequest) returns (Inquiry);
+  rpc ListInquiries(ListInquiriesRequest) returns (ListInquiriesResponse);
+  rpc GetInquiry(InquiryId) returns (Inquiry);
+  rpc UpdateInquiry(UpdateInquiryRequest) returns (Inquiry);
+  rpc BulkUpdateInquiries(BulkUpdateInquiriesRequest) returns (BulkUpdateInquiriesResponse);
+  rpc GetInquiryOverview(GetInquiryOverviewRequest) returns (InquiryOverview);
+}
+
+message InquiryContact {
+  string name = 1;
+  optional string email = 2;
+  optional string phone_number = 3;
+  optional string message = 4;
+  optional string retreat_slug = 5;
+}
+
+message InquiryProcessing {
+  optional string status = 1;
+  optional string owner_user_id = 2;
+  optional string follow_up = 3;
+  optional string note = 4;
+}
+
+message InquiryId {
+  string id = 1;
+}
+
+message Inquiry {
+  string id = 1;
+  string name = 2;
+  optional string email = 3;
+  optional string phone_number = 4;
+  optional string message = 5;
+  optional string retreat_slug = 6;
+  string status = 7;
+  optional string owner_user_id = 8;
+  optional string owner_name = 9;
+  optional string follow_up = 10;
+  optional string note = 11;
+  string created_at = 12;
+}
+
+message CreateManagedInquiryRequest {
+  InquiryContact contact = 1;
+  InquiryProcessing processing = 2;
+}
+
+message ListInquiriesRequest {
+  optional uint32 page = 1;
+  optional uint32 limit = 2;
+  optional string search = 3;
+  repeated string status = 4;
+  repeated string owner = 5;
+  optional string queue = 6;
+  optional string sort_by = 7;
+  optional string sort_order = 8;
+}
+
+message ListInquiriesResponse {
+  repeated Inquiry items = 1;
+  uint32 total = 2;
+  repeated InquiryStatusCount status_counts = 3;
+  repeated InquiryOwnerCount owner_counts = 4;
+}
+
+message InquiryStatusCount {
+  string status = 1;
+  uint32 count = 2;
+}
+
+message InquiryOwnerCount {
+  string user_id = 1;
+  string name = 2;
+  uint32 count = 3;
+}
+
+message UpdateInquiryRequest {
+  string id = 1;
+  InquiryProcessing processing = 2;
+}
+
+message BulkUpdateInquiriesRequest {
+  repeated string ids = 1;
+  optional string status = 2;
+  optional string owner_user_id = 3;
+}
+
+message BulkUpdateInquiriesResponse {
+  uint32 updated = 1;
+}
+
+message GetInquiryOverviewRequest {}
+
+message InquiryOverview {
+  uint32 new_count = 1;
+  uint32 unassigned_count = 2;
+  uint32 follow_up_count = 3;
+  repeated Inquiry recent = 4;
+}

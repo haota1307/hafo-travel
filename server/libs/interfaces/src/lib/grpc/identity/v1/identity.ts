@@ -21,6 +21,7 @@ export interface CreateUserResponse {
 
 export interface GetUserByIdRequest {
   userId: string;
+  includePhoneNumber?: boolean | undefined;
 }
 
 export interface GetUserByIdResponse {
@@ -38,6 +39,20 @@ export interface UserProfile {
   roles: RoleProfile[];
   createdAt: string;
   updatedAt: string;
+  phoneNumber?: string | undefined;
+}
+
+export interface ListInquiryOwnersRequest {
+  userId?: string | undefined;
+}
+
+export interface InquiryOwner {
+  userId: string;
+  name: string;
+}
+
+export interface ListInquiryOwnersResponse {
+  items: InquiryOwner[];
 }
 
 export interface RoleProfile {
@@ -367,6 +382,10 @@ export interface IdentityServiceClient {
     request: ListInternalUsersRequest,
     metadata?: Metadata,
   ): Observable<ListInternalUsersResponse>;
+  listInquiryOwners(
+    request: ListInquiryOwnersRequest,
+    metadata?: Metadata,
+  ): Observable<ListInquiryOwnersResponse>;
   getInternalUser(
     request: InternalUserTarget,
     metadata?: Metadata,
@@ -529,6 +548,13 @@ export interface IdentityServiceController {
     | Promise<ListInternalUsersResponse>
     | Observable<ListInternalUsersResponse>
     | ListInternalUsersResponse;
+  listInquiryOwners(
+    request: ListInquiryOwnersRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListInquiryOwnersResponse>
+    | Observable<ListInquiryOwnersResponse>
+    | ListInquiryOwnersResponse;
   getInternalUser(
     request: InternalUserTarget,
     metadata?: Metadata,
@@ -678,6 +704,7 @@ export const IDENTITY_SERVICE_METHODS = {
   RESEND_CUSTOMER_INVITATION: 'ResendCustomerInvitation',
   LIST_CUSTOMERS: 'ListCustomers',
   LIST_INTERNAL_USERS: 'ListInternalUsers',
+  LIST_INQUIRY_OWNERS: 'ListInquiryOwners',
   GET_INTERNAL_USER: 'GetInternalUser',
   UPDATE_INTERNAL_USER: 'UpdateInternalUser',
   SET_INTERNAL_USER_ROLE: 'SetInternalUserRole',

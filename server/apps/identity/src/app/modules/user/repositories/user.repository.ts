@@ -160,11 +160,14 @@ export class UserRepository {
     return this.userModel.findById(id).exec();
   }
 
-  getByUserId(userId: string) {
-    return this.userModel
-      .findOne({ userId })
-      .populate<{ roles: Role[] }>('roles')
-      .exec();
+  getByUserId(userId: string, includePhoneNumber = false) {
+    const query = this.userModel.findOne({ userId });
+
+    if (includePhoneNumber) {
+      query.select('+phoneNumber');
+    }
+
+    return query.populate<{ roles: Role[] }>('roles').exec();
   }
 
   getByEmail(email: string) {

@@ -45,7 +45,11 @@ export function RetreatSummary({ retreat }: { retreat: RetreatDetails }) {
         </CardContent>
         <Separator />
         <RetreatNavigation className="mobile-hidden" />
-        <PublicButton href="/contacts">{t("getInTouch")}</PublicButton>
+        <PublicButton
+          href={{ pathname: "/contacts", query: { retreat: retreat.slug } }}
+        >
+          {t("getInTouch")}
+        </PublicButton>
       </Card>
     </aside>
   );

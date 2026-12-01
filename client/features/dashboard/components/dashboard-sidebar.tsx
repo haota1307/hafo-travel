@@ -91,7 +91,7 @@ function AccountsMenu({
                       aria-current={pathname === href ? "page" : undefined}
                       className="aria-[current=page]:bg-accent"
                     >
-                      {t(page === "users" ? "internal" : page)}
+                      {t(page === "users" ? "internal" : "customerMenu")}
                     </DropdownMenuItem>
                   );
                 })}
@@ -120,7 +120,9 @@ function AccountsMenu({
                     aria-current={href === pathname ? "page" : undefined}
                     onClick={() => setOpenMobile(false)}
                   >
-                    <span>{t(page === "users" ? "internal" : page)}</span>
+                    <span>
+                      {t(page === "users" ? "internal" : "customerMenu")}
+                    </span>
                   </SidebarMenuSubButton>
                 </SidebarMenuSubItem>
               );

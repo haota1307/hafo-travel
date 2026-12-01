@@ -4,11 +4,6 @@ import { getRoleName } from "@/features/roles/roles-ui";
 
 import type { AuditEvent } from "./audit-logs.schema";
 
-export const auditDateFormat = {
-  dateStyle: "medium",
-  timeStyle: "short",
-} as const;
-
 export function getAuditTargetName(
   event: AuditEvent,
   t: ReturnType<typeof useTranslations<"roles">>,

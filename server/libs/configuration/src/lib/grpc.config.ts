@@ -128,7 +128,10 @@ export function grpcOptions(
         enums: String,
         defaults: !isAudit,
         arrays: isAudit,
-        oneofs: service !== GRPC_SERVICES.IDENTITY_SERVICE && !isAudit,
+        oneofs:
+          service !== GRPC_SERVICES.IDENTITY_SERVICE &&
+          service !== GRPC_SERVICES.BOOKING_SERVICE &&
+          !isAudit,
         includeDirs: [protoRoot],
       },
       channelOptions: { 'grpc.enable_retries': 0 },

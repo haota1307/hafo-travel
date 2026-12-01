@@ -20,6 +20,16 @@
     "occupied": "{reserved}/{total} chỗ",
     "unassigned": "Chưa phân công",
     "addInquiry": "Thêm yêu cầu",
+    "inquiry": {
+      "noRetreat": "Chưa chọn hành trình",
+      "created": "Đã thêm yêu cầu tư vấn.",
+      "saved": "Đã lưu yêu cầu tư vấn.",
+      "saveFailed": "Không lưu được yêu cầu tư vấn. Vui lòng thử lại.",
+      "bulkSaved": "Đã cập nhật {count} yêu cầu tư vấn.",
+      "bulkLimit": "Chọn tối đa {count} yêu cầu cho mỗi lần cập nhật.",
+      "ownersFailed": "Không tải được người phụ trách.",
+      "overviewFailed": "Không tải được yêu cầu tư vấn gần đây."
+    },
     "status": "Trạng thái",
     "view": "Hiển thị",
     "filterSearch": "Tìm trong danh sách…",
@@ -51,6 +61,7 @@
       "site-settings": "Cài đặt website",
       "accounts": "Tài khoản",
       "internal": "Nội bộ",
+      "customerMenu": "Khách hàng",
       "users": "Tài khoản nội bộ",
       "customers": "Tài khoản khách hàng",
       "roles": "Vai trò",
@@ -72,7 +83,7 @@
       "audit-logs": "Xem lịch sử thay đổi vai trò, phân quyền và tài khoản nội bộ."
     },
     "primary": {
-      "inquiries": "Khách liên hệ",
+      "inquiries": "Họ tên",
       "tours": "Tên hành trình",
       "departures": "Chuyến khởi hành",
       "bookings": "Mã đơn / Khách đặt",
@@ -100,12 +111,13 @@
       "members": "Số tài khoản",
       "guest": "Khách hàng",
       "email": "Email",
-      "followUp": "Hẹn liên hệ lại"
+      "followUp": "Hẹn liên hệ lại",
+      "phoneNumber": "Số điện thoại"
     },
     "statuses": {
-      "new": "Mới",
+      "new": "Chưa tư vấn",
       "working": "Đang tư vấn",
-      "closed": "Đã kết thúc",
+      "closed": "Đã tư vấn",
       "published": "Đã đăng",
       "review": "Chờ duyệt",
       "draft": "Bản nháp",
@@ -118,13 +130,6 @@
       "refunded": "Đã hoàn tiền",
       "active": "Hoạt động",
       "invited": "Đã mời"
-    },
-    "topics": {
-      "family": "Gia đình mình có trẻ nhỏ. Nhờ tư vấn lịch trình phù hợp và thời gian di chuyển mỗi ngày.",
-      "private": "Mình muốn đi đoàn riêng. Bên bạn có thể tư vấn phương án cho nhóm được không?",
-      "price": "Cho mình xin báo giá theo số lượng khách và thông tin các dịch vụ đã bao gồm.",
-      "schedule": "Mình muốn biết ngày khởi hành gần nhất và lịch trình chi tiết từng ngày.",
-      "transport": "Nhờ tư vấn thêm về điểm đón và phương tiện di chuyển trong chuyến đi."
     },
     "methods": {
       "transfer": "Chuyển khoản",
@@ -271,6 +276,9 @@
     "permissionNames": {
       "dashboard": "Tổng quan",
       "dashboard_inquiries": "Yêu cầu tư vấn",
+      "inquiry_get_all": "Xem yêu cầu tư vấn",
+      "inquiry_create": "Thêm yêu cầu tư vấn",
+      "inquiry_update": "Cập nhật yêu cầu tư vấn",
       "dashboard_tours": "Hành trình",
       "dashboard_departures": "Lịch khởi hành",
       "dashboard_bookings": "Đơn đặt tour",
@@ -1091,7 +1099,13 @@
     "submit": "Gửi lời nhắn",
     "nameRequired": "Vui lòng nhập họ tên.",
     "emailInvalid": "Vui lòng nhập email hợp lệ.",
-    "contactUnavailable": "Biểu mẫu chưa hỗ trợ gửi lời nhắn. Bạn có thể xem thông tin liên hệ ở cuối trang.",
+    "phoneNumber": "Số điện thoại",
+    "phoneInvalid": "Vui lòng nhập số điện thoại hợp lệ, gồm 7 đến 15 chữ số.",
+    "contactChannelRequired": "Vui lòng nhập email hoặc số điện thoại.",
+    "inquiryRetreat": "Hành trình bạn quan tâm: {name}",
+    "contactSending": "Đang gửi…",
+    "contactSent": "Chúng tôi đã nhận được yêu cầu tư vấn của bạn.",
+    "contactFailed": "Chưa gửi được yêu cầu. Vui lòng thử lại.",
     "retreatPhotos": "Ảnh gợi cảm hứng hành trình",
     "retreatPhoto": "Ảnh hành trình {number}",
     "choosePhoto": "Chọn ảnh",

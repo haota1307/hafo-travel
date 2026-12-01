@@ -16,18 +16,15 @@ import type { Column, DashboardRecord } from "../records";
 import { useDashboardLayout } from "./dashboard-layout-context";
 import { useDashboardSampleData } from "./dashboard-sample-data";
 import { DashboardSheet } from "./dashboard-sheet";
-import { InquiryForm } from "./inquiry-form";
 import { DashboardStatusBadge } from "./dashboard-status-badge";
 
 export function RecordSheet({
   section,
   row,
-  create = false,
   onClose,
 }: {
   section: SampleSection;
   row?: DashboardRecord;
-  create?: boolean;
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard");
@@ -44,7 +41,7 @@ export function RecordSheet({
       ? data.payments.filter((item) => item.values.booking === row?.id)
       : [];
 
-  if (!row && !create) {
+  if (!row) {
     return null;
   }
 
@@ -52,9 +49,7 @@ export function RecordSheet({
     <DashboardSheet onClose={onClose}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetDescription>{t(`nav.${section}`)}</SheetDescription>
-        <SheetTitle className="text-xl font-semibold">
-          {row?.title ?? t("addInquiry")}
-        </SheetTitle>
+        <SheetTitle className="text-xl font-semibold">{row.title}</SheetTitle>
         {row?.subtitle && (
           <p className="text-sm text-muted-foreground">{row.subtitle}</p>
         )}
@@ -106,9 +101,7 @@ export function RecordSheet({
             </dl>
             {row.message && (
               <div>
-                <h3 className="mb-1 font-medium">
-                  {section === "inquiries" ? t("message") : t("theme")}
-                </h3>
+                <h3 className="mb-1 font-medium">{t("theme")}</h3>
                 <p className="whitespace-pre-line text-muted-foreground">
                   {row.message}
                 </p>
@@ -134,9 +127,6 @@ export function RecordSheet({
               </Link>
             ))}
           </>
-        )}
-        {section === "inquiries" && (
-          <InquiryForm key={row?.id ?? "new"} row={row} onDone={onClose} />
         )}
         {row && (section === "content" || section === "tours") && (
           <form

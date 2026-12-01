@@ -1,0 +1,233 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { PageError } from "@/components/shared/page-error";
+import { Button } from "@/components/ui/button";
+import {
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
+import { formatDateTime } from "@/lib/format-date-time";
+import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
+import { Link } from "@/i18n/navigation";
+import { HttpError } from "@/lib/http";
+import {
+  useCreateInquiry,
+  useGetInquiry,
+  useGetInquiryOwners,
+  useUpdateInquiry,
+  type InquiryReader,
+} from "../inquiries.queries";
+import { InquiryForm } from "./inquiry-form";
+
+type InquirySheetProps = {
+  reader: InquiryReader;
+  retreatLabels: ReadonlyMap<string, string>;
+  onClose: () => void;
+};
+
+function OwnersLoadError({ onRetry }: { onRetry: () => void }) {
+  const t = useTranslations("dashboard");
+  const errors = useTranslations("errorScreens");
+
+  return (
+    <div className="flex items-center justify-between gap-2 text-sm text-muted-foreground">
+      <span role="status">{t("inquiry.ownersFailed")}</span>
+      <Button size="sm" variant="outline" onClick={onRetry}>
+        {errors("retry")}
+      </Button>
+    </div>
+  );
+}
+
+export function CreateInquirySheet({
+  reader,
+  retreatLabels,
+  onClose,
+}: InquirySheetProps) {
+  const t = useTranslations("dashboard");
+  const owners = useGetInquiryOwners(reader);
+  const create = useCreateInquiry(reader);
+
+  return (
+    <DashboardSheet onClose={onClose} pending={create.isPending}>
+      <SheetHeader className="gap-1 border-b p-5 pe-12">
+        <SheetDescription>{t("nav.inquiries")}</SheetDescription>
+        <SheetTitle className="text-xl font-semibold">
+          {t("addInquiry")}
+        </SheetTitle>
+      </SheetHeader>
+      <div className="grid gap-4 px-5 pb-6">
+        {owners.isError && <OwnersLoadError onRetry={() => owners.refetch()} />}
+        <InquiryForm
+          mode="create"
+          retreatOptions={[...retreatLabels].map(([value, label]) => ({
+            value,
+            label,
+          }))}
+          ownerOptions={(owners.data ?? []).map(({ userId, name }) => ({
+            value: userId,
+            label: name,
+          }))}
+          ownersLoading={owners.isPending}
+          pending={create.isPending}
+          onClose={onClose}
+          onSubmit={(values) =>
+            create.mutate(values, {
+              onSuccess: () => {
+                toast.add({ type: "success", title: t("inquiry.created") });
+                onClose();
+              },
+              onError: () =>
+                toast.add({ type: "error", title: t("inquiry.saveFailed") }),
+            })
+          }
+        />
+      </div>
+    </DashboardSheet>
+  );
+}
+
+export function InquiryDetailSheet({
+  id,
+  reader,
+  canEdit,
+  retreatLabels,
+  onClose,
+}: InquirySheetProps & {
+  id: string;
+  canEdit: boolean;
+}) {
+  const t = useTranslations("dashboard");
+  const common = useTranslations("template");
+  const detail = useGetInquiry(reader, id);
+  const owners = useGetInquiryOwners(reader);
+  const update = useUpdateInquiry(reader, id);
+  const inquiry = detail.isSuccess ? detail.data : undefined;
+  const retreat = retreatLabels.get(inquiry?.retreatSlug ?? "");
+
+  return (
+    <DashboardSheet onClose={onClose} pending={update.isPending}>
+      <SheetHeader className="gap-1 border-b p-5 pe-12">
+        <SheetDescription>{t("nav.inquiries")}</SheetDescription>
+        <SheetTitle className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <span>{inquiry?.name ?? t("detail")}</span>
+          {inquiry && <DashboardStatusBadge status={inquiry.status} />}
+        </SheetTitle>
+      </SheetHeader>
+      <div className="grid gap-5 px-5 pb-6">
+        {detail.isPending && <p role="status">{common("loading")}</p>}
+        {detail.isError && (
+          <PageError
+            className="min-h-64"
+            status={
+              detail.error instanceof HttpError
+                ? detail.error.status
+                : undefined
+            }
+            onRetry={() => detail.refetch()}
+            retrying={detail.isFetching}
+          />
+        )}
+        {inquiry && (
+          <>
+            <dl className="divide-y rounded-lg border px-3">
+              {[
+                { label: t("fields.email"), value: inquiry.email },
+                { label: t("fields.phoneNumber"), value: inquiry.phoneNumber },
+                {
+                  label: t("fields.tour"),
+                  value:
+                    retreat && inquiry.retreatSlug ? (
+                      <Link
+                        className="text-primary underline-offset-2 hover:underline"
+                        href={`/${inquiry.retreatSlug}`}
+                      >
+                        {retreat}
+                      </Link>
+                    ) : (
+                      inquiry.retreatSlug
+                    ),
+                },
+                {
+                  label: t("fields.owner"),
+                  value:
+                    inquiry.ownerName ||
+                    (inquiry.ownerUserId ? "—" : t("unassigned")),
+                },
+                {
+                  label: t("fields.date"),
+                  value: formatDateTime(inquiry.createdAt),
+                },
+                { label: t("fields.followUp"), value: inquiry.followUp },
+                {
+                  label: t("message"),
+                  value: (
+                    <span className="whitespace-pre-wrap">
+                      {inquiry.message || "—"}
+                    </span>
+                  ),
+                },
+              ].map(({ label, value }) => (
+                <div
+                  className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
+                  key={label}
+                >
+                  <dt className="text-muted-foreground">{label}</dt>
+                  <dd className="text-end font-medium wrap-break-word">
+                    {value || "—"}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            {!canEdit && inquiry.note && (
+              <div>
+                <h3 className="mb-1 font-medium">{t("internalNote")}</h3>
+                <p className="wrap-break-word whitespace-pre-line text-muted-foreground">
+                  {inquiry.note}
+                </p>
+              </div>
+            )}
+            {canEdit && (
+              <>
+                {owners.isError && (
+                  <OwnersLoadError onRetry={() => owners.refetch()} />
+                )}
+                <InquiryForm
+                  mode="edit"
+                  inquiry={inquiry}
+                  ownerOptions={(owners.data ?? []).map(({ userId, name }) => ({
+                    value: userId,
+                    label: name,
+                  }))}
+                  ownersLoading={owners.isPending}
+                  pending={update.isPending}
+                  onClose={onClose}
+                  onSubmit={(values) =>
+                    update.mutate(values, {
+                      onSuccess: () => {
+                        toast.add({
+                          type: "success",
+                          title: t("inquiry.saved"),
+                        });
+                        onClose();
+                      },
+                      onError: () =>
+                        toast.add({
+                          type: "error",
+                          title: t("inquiry.saveFailed"),
+                        }),
+                    })
+                  }
+                />
+              </>
+            )}
+          </>
+        )}
+      </div>
+    </DashboardSheet>
+  );
+}

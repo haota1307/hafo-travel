@@ -35,7 +35,7 @@ function Calendar({
     <DayPicker
       showOutsideDays={showOutsideDays}
       className={cn(
-        "group/calendar bg-background p-2 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
+        "group/calendar bg-background p-2.5 [--cell-radius:var(--radius-md)] [--cell-size:--spacing(7)] in-data-[slot=card-content]:bg-transparent in-data-[slot=popover-content]:bg-transparent",
         String.raw`rtl:**:[.rdp-button\_next>svg]:rotate-180`,
         String.raw`rtl:**:[.rdp-button\_previous>svg]:rotate-180`,
         className,
@@ -43,6 +43,12 @@ function Calendar({
       captionLayout={captionLayout}
       locale={locale}
       formatters={{
+        formatCaption: (month) =>
+          `${month.toLocaleDateString(locale?.code, { month: "long" })} ${month.getFullYear()}`,
+        ...(locale?.code === "vi" && {
+          formatWeekdayName: (day: Date) =>
+            day.toLocaleDateString(locale.code, { weekday: "narrow" }),
+        }),
         formatMonthDropdown: (date) =>
           date.toLocaleString(locale?.code, { month: "short" }),
         ...formatters,

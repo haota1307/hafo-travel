@@ -9,9 +9,10 @@ Dùng Node.js theo `engines` trong [package.json](package.json) và npm đi kèm
 1. Chạy `npm ci`.
 2. Tạo `server/.env` từ [.env.example](.env.example). Điền thông tin kết nối và hai khóa JWT theo phần [khởi tạo tài khoản](#khởi-tạo-tài-khoản).
 3. Chạy `docker compose -f docker-compose.provider.yaml up -d --wait` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6 và pgAdmin 9.19.0. MongoDB local khởi tạo replica set `rs0` có xác thực. Dữ liệu nằm trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Các cổng mặc định cần còn trống.
-4. Với database mới, khởi tạo tài khoản theo hướng dẫn bên dưới. Chạy `npm run dev-lite` để bật BFF, Identity, Notification, Audit và Media.
+4. Chạy `npm run booking:migrate` để chuẩn bị PostgreSQL cho Booking. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
+5. Chạy `npm run dev-lite` để bật BFF, Identity, Booking, Notification, Audit và Media.
 
-Từ thư mục `server`, dùng `npx nx serve booking` để chạy riêng Booking hoặc `npm run dev` để chạy cả tám app. Booking, Payment và AI Agent chỉ cần Node và các dependency đã cài. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit và Media cần MongoDB.
+Từ thư mục `server`, dùng `npx nx serve booking` để chạy riêng Booking hoặc `npm run dev` để chạy cả tám app. Booking kết nối PostgreSQL bằng `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME`, `TYPEORM_PASSWORD` và `BOOKING_POSTGRES_DATABASE`. Migration có thể chạy lại. Nếu database chưa tồn tại, tài khoản chạy migration cần quyền tạo database. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit và Media cần MongoDB.
 
 Các app dùng chung `server/.env`. Identity, AI Agent, Audit và Media chọn database riêng qua `<APP>_MONGODB_DB_NAME`. Từ thư mục `server`, có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`.
 
@@ -35,6 +36,16 @@ Chạy công cụ từ `server` bằng Node trong phiên bản dự án. Hai bi�
 4. Để cấp mật khẩu lần đầu cho hồ sơ có sẵn, đặt `AUTH_PROFILE_ID` bằng MongoDB `_id` và `AUTH_PROFILE_PASSWORD`, chạy `node tools/provision-credentials.cjs profile`. Công cụ giữ nguyên role và mật khẩu đã cấp. Hồ sơ cần có email hợp lệ, `userId` và đúng một role tồn tại. Mật khẩu mới cho cả quản trị viên và người dùng cần ít nhất 8 ký tự và tối đa 1.024 byte UTF-8.
 
 ## Dịch vụ và cấu hình tùy chọn
+
+### Yêu cầu tư vấn
+
+BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT_PROXY_IPS` liệt kê các IP nguồn của Next mà BFF cho phép chuyển tiếp một IP qua `X-Forwarded-For`. Mặc định là `127.0.0.1,::1` cho hai app chạy cùng máy. Khi triển khai tách máy, đặt danh sách theo IP nội bộ thực tế của Next. Với các kết nối khác, BFF đếm theo IP của kết nối trực tiếp.
+
+`POST /api/inquiries` nhận họ tên, ít nhất một trong hai kênh email/SĐT, lời nhắn và slug hành trình tùy chọn. Booking trả mã yêu cầu sau khi ghi thành công. Yêu cầu mới từ khách có trạng thái `new` và chưa phân công. Các route quản trị dưới `/api/inquiries` cung cấp danh sách, chi tiết, thống kê, tạo tay và cập nhật xử lý. Ngày hẹn là ngày theo giờ Việt Nam. [Contract Booking v1](libs/interfaces/src/lib/proto/booking/v1/booking.proto)
+
+Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn và làm mới cache Redis. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
+
+### Các dịch vụ khác
 
 Để gửi email, điền `RESEND_API_KEY` có quyền gửi và `RESEND_FROM_EMAIL` là địa chỉ gửi trên domain đã xác minh với Resend vào `server/.env`. Chạy riêng app bằng `npx nx serve notification`. App lắng nghe gRPC ở cổng `5105`. Khi chưa cấu hình Resend, app vẫn khởi động và trả `UNAVAILABLE` cho yêu cầu gửi.
 

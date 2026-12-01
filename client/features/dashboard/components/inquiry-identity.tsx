@@ -1,33 +1,24 @@
-import Image from "next/image";
-import type { DashboardRecord } from "../records";
+import type { Inquiry } from "@/features/inquiries/inquiries.schema";
 
-export function InquiryIdentity({ row }: { row: DashboardRecord }) {
-  const initials = row.title
+export function InquiryIdentity({ row }: { row: Inquiry }) {
+  const initials = row.name
     .split(" ")
     .filter(Boolean)
     .slice(-2)
     .map((part) => part[0])
     .join("");
+  const contact = [row.phoneNumber, row.email].filter(Boolean).join(" · ");
 
   return (
     <span className="flex items-center gap-3 text-start">
-      {row.image && (
-        <Image
-          src={row.image}
-          width={64}
-          height={48}
-          alt=""
-          className="h-10 w-14 shrink-0 rounded-md object-cover"
-        />
-      )}
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
         {initials}
       </span>
       <span>
-        <span className="block font-medium">{row.title}</span>
-        {row.subtitle && (
-          <span className="block text-xs leading-5 text-muted-foreground">
-            {row.subtitle}
+        <span className="block font-medium">{row.name}</span>
+        {contact && (
+          <span className="block wrap-break-word text-xs leading-5 text-muted-foreground">
+            {contact}
           </span>
         )}
       </span>

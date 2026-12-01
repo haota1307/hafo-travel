@@ -101,8 +101,8 @@ export class UserService {
     );
   }
 
-  getUserByUserId(userId: string) {
-    return this.userRepository.getByUserId(userId);
+  getUserByUserId(userId: string, includePhoneNumber = false) {
+    return this.userRepository.getByUserId(userId, includePhoneNumber);
   }
 
   getAuthProfileByEmail(email: string) {

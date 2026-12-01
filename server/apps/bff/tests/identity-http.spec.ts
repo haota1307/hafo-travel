@@ -253,10 +253,11 @@ describe('BFF HTTP over real gRPC services', () => {
     listCustomers: jest.fn().mockResolvedValue({ customers: [], total: 0 }),
     exists: jest.fn().mockResolvedValue(false),
     create: jest.fn().mockResolvedValue(fixture),
-    getByUserId: jest.fn(async (id: string) =>
+    getByUserId: jest.fn(async (id: string, includePhoneNumber = false) =>
       id === fixture.userId
         ? {
             ...fixture,
+            ...(includePhoneNumber && { phoneNumber: '+84 901 234 567' }),
             roles: fixture.roles.filter((role) => storedRoles.has(role.id)),
           }
         : null,
@@ -886,6 +887,7 @@ describe('BFF HTTP over real gRPC services', () => {
         firstName: fixture.firstName,
         lastName: fixture.lastName,
         email: fixture.email,
+        phoneNumber: '+84 901 234 567',
         roles: [{ id: role.id, name: role.name }],
       },
       permissions: [],
@@ -1071,7 +1073,7 @@ describe('BFF HTTP over real gRPC services', () => {
     });
 
     expect((await getProtected('user/me', token)).status).toBe(401);
-    expect(repository.getByUserId).toHaveBeenCalledWith(fixture.userId);
+    expect(repository.getByUserId).toHaveBeenCalledWith(fixture.userId, false);
   });
 
   it('rejects access claims with the expected audience signed using the refresh key', async () => {
@@ -1447,6 +1449,7 @@ describe('BFF HTTP over real gRPC services', () => {
         firstName: fixture.firstName,
         lastName: fixture.lastName,
         email: fixture.email,
+        phoneNumber: '+84 901 234 567',
         roles: [{ id: administrator.id, name: administrator.name }],
       },
       permissions: administrator.permissions,

@@ -10,6 +10,9 @@
       "permissions": [
         "UI:dashboard",
         "UI:dashboard/inquiries",
+        "inquiry.get_all",
+        "inquiry.create",
+        "inquiry.update",
         "UI:dashboard/tours",
         "UI:dashboard/departures",
         "UI:dashboard/bookings",

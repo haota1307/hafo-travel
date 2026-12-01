@@ -1,5 +1,3 @@
-export const sampleDate = "2026-11-25";
-
 export const staff = [
   {
     id: "NV-001",
@@ -67,89 +65,6 @@ export const tourSamples = [
   { slug: "hanh-trinh-ha-long", place: "Hạ Long", days: 2, status: "review" },
   { slug: "nghi-duong-phu-quoc", place: "Phú Quốc", days: 4, status: "draft" },
 ] as const;
-
-export const inquiries = [
-  {
-    id: "TV-108",
-    guest: 0,
-    tour: 0,
-    status: "new",
-    owner: "",
-    date: "2026-11-25",
-    followUp: "",
-    topic: "family",
-  },
-  {
-    id: "TV-107",
-    guest: 1,
-    tour: 2,
-    status: "working",
-    owner: "NV-002",
-    date: "2026-11-25",
-    followUp: "2026-11-25",
-    topic: "private",
-  },
-  {
-    id: "TV-106",
-    guest: 2,
-    tour: 1,
-    status: "new",
-    owner: "",
-    date: "2026-11-24",
-    followUp: "",
-    topic: "price",
-  },
-  {
-    id: "TV-105",
-    guest: 3,
-    tour: 3,
-    status: "working",
-    owner: "NV-003",
-    date: "2026-11-24",
-    followUp: "2026-11-26",
-    topic: "schedule",
-  },
-  {
-    id: "TV-104",
-    guest: 4,
-    tour: 0,
-    status: "closed",
-    owner: "NV-002",
-    date: "2026-11-23",
-    followUp: "",
-    topic: "transport",
-  },
-  {
-    id: "TV-103",
-    guest: 5,
-    tour: 3,
-    status: "new",
-    owner: "",
-    date: "2026-11-23",
-    followUp: "",
-    topic: "family",
-  },
-  {
-    id: "TV-102",
-    guest: 6,
-    tour: 2,
-    status: "working",
-    owner: "NV-002",
-    date: "2026-11-22",
-    followUp: "2026-11-25",
-    topic: "schedule",
-  },
-  {
-    id: "TV-101",
-    guest: 7,
-    tour: 1,
-    status: "closed",
-    owner: "NV-003",
-    date: "2026-11-21",
-    followUp: "",
-    topic: "price",
-  },
-];
 
 export const departures = [
   { id: "KH-201", tour: 0, date: "2026-11-28", capacity: 12, price: 4250000 },

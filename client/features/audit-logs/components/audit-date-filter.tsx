@@ -102,15 +102,6 @@ export function AuditDateFilter({
             resetOnSelect
             numberOfMonths={isMobile ? 1 : 2}
             locale={locale === "vi" ? vi : enUS}
-            className="p-2.5"
-            formatters={{
-              formatCaption: (month) =>
-                `${month.toLocaleDateString(locale, { month: "long" })} ${month.getFullYear()}`,
-              ...(locale === "vi" && {
-                formatWeekdayName: (day: Date) =>
-                  day.toLocaleDateString(locale, { weekday: "narrow" }),
-              }),
-            }}
             labels={{
               labelPrevious: () => table("previousMonth"),
               labelNext: () => table("nextMonth"),

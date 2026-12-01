@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import { routing } from "@/i18n/routing";
+import { isPhoneNumber } from "@/lib/phone-number";
 
 import { RoleIdSchema, RoleSummarySchema } from "@/features/roles/roles.schema";
 
@@ -52,13 +53,7 @@ export function getProfileFormSchema(hasLastName: boolean) {
       .date()
       .refine((date) => date <= todayForBirthDate())
       .or(z.literal("")),
-    phoneNumber: z
-      .string()
-      .trim()
-      .max(32)
-      .regex(/^\+?[\d ().-]+$/)
-      .refine((phone) => /^\d{7,15}$/.test(phone.replace(/\D/g, "")))
-      .or(z.literal("")),
+    phoneNumber: z.string().trim().refine(isPhoneNumber).or(z.literal("")),
     address: z.string().trim().max(500),
   });
 }

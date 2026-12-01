@@ -11,13 +11,9 @@ import {
   buildRecords,
   type DashboardData,
   type SampleChanges,
-  type InquiryUpdate,
-  type LocalInquiry,
 } from "../records";
-import { inquiries } from "../fixtures";
 
 const storageKey = "dashboard-preview-inquiries-v1";
-const empty: SampleChanges = { inquiries: {}, added: [] };
 let fallback = "";
 let usingMemory = false;
 
@@ -39,17 +35,17 @@ function readChanges(raw: string): SampleChanges {
 
     if (
       value &&
-      Array.isArray(value.added) &&
-      value.inquiries &&
-      typeof value.inquiries === "object"
+      value.publication &&
+      typeof value.publication === "object" &&
+      !Array.isArray(value.publication)
     ) {
-      return value;
+      return { publication: value.publication };
     }
   } catch {
-    return empty;
+    return {};
   }
 
-  return empty;
+  return {};
 }
 
 function subscribe(notify: () => void) {
@@ -72,9 +68,6 @@ function updateChanges(transform: (previous: SampleChanges) => SampleChanges) {
 
 type DashboardSampleData = {
   data: DashboardData;
-  inquiryState: (id: string) => InquiryUpdate | undefined;
-  addInquiry: (item: LocalInquiry) => void;
-  editInquiries: (updates: Record<string, InquiryUpdate>) => void;
   changePublication: (ids: string[], value: string) => void;
 };
 
@@ -97,37 +90,6 @@ export function DashboardSampleDataProvider({
     [t, publicT, locale, changes],
   );
 
-  function inquiryState(id: string) {
-    if (Object.hasOwn(changes.inquiries, id)) {
-      return changes.inquiries[id];
-    }
-
-    const initial =
-      changes.added.find((item) => item.id === id) ??
-      inquiries.find((item) => item.id === id);
-
-    if (initial) {
-      return {
-        ...initial,
-        note: "note" in initial ? String(initial.note) : "",
-      };
-    }
-  }
-
-  function addInquiry(item: LocalInquiry) {
-    updateChanges((previous) => ({
-      ...previous,
-      added: [item, ...previous.added],
-    }));
-  }
-
-  function editInquiries(updates: Record<string, InquiryUpdate>) {
-    updateChanges((previous) => ({
-      ...previous,
-      inquiries: { ...previous.inquiries, ...updates },
-    }));
-  }
-
   function changePublication(ids: string[], value: string) {
     updateChanges((previous) => ({
       ...previous,
@@ -142,9 +104,6 @@ export function DashboardSampleDataProvider({
     <DashboardSampleDataContext.Provider
       value={{
         data,
-        inquiryState,
-        addInquiry,
-        editInquiries,
         changePublication,
       }}
     >

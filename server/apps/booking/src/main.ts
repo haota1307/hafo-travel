@@ -11,9 +11,7 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import { AppModule } from '@booking/app';
 
 async function bootstrap() {
-  const options = grpcServerOptions(GRPC_SERVICES.BOOKING_SERVICE, {
-    registerPackage: false,
-  });
+  const options = grpcServerOptions(GRPC_SERVICES.BOOKING_SERVICE);
   const app = await NestFactory.createMicroservice<GrpcOptions>(
     AppModule,
     options,

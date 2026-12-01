@@ -11,6 +11,7 @@ type PermissionAction = (typeof permissionActions)[number];
 type PagePermissions = Partial<Record<PermissionAction, string[]>>;
 
 const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
+  inquiries: { create: ["inquiry.create"], edit: ["inquiry.update"] },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
     view: ["user.get_all", "user.get_by_id"],
@@ -28,6 +29,7 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
 };
 
 const requiredPermissions = new Map([
+  [dashboardPermission("inquiries"), ["inquiry.get_all"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
   [dashboardPermission("permissions"), ["role.get_all"]],
   [dashboardPermission("customers"), ["customer.get_all"]],

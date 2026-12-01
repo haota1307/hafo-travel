@@ -32,7 +32,10 @@ export class UserController {
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_USER_BY_ID)
   async getUserById(params: GetUserByIdRequest): Promise<GetUserByIdResponse> {
-    const user = await this.userService.getUserByUserId(params.userId);
+    const user = await this.userService.getUserByUserId(
+      params.userId,
+      params.includePhoneNumber,
+    );
 
     if (!user) {
       return {};

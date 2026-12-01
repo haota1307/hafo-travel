@@ -4,14 +4,15 @@ BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu ng
 
 ## Ranh giới service
 
-| App                        | Phần sở hữu                                                                                                                                   |
-| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
-| BFF                        | Endpoint HTTP, guards, Swagger và chuyển yêu cầu tới service                                                                                  |
-| Identity                   | Hồ sơ, phiên, vai trò, cài đặt website và outbox cho thay đổi quản trị                                                                        |
-| Audit                      | Nhận sự kiện từ outbox và cung cấp lịch sử quản trị. Identity ghi thay đổi và mục chờ trong cùng giao dịch, rồi gửi lại cùng event ID nếu cần |
-| Media                      | Chữ ký upload, xác nhận ảnh tại Cloudinary và hồ sơ media                                                                                     |
-| Notification               | Gửi email qua Resend theo yêu cầu gRPC                                                                                                        |
-| Booking, Payment, AI Agent | Khung module cho đặt tour, thanh toán và hội thoại. Xem luồng dự kiến trong [tổng quan](README.md)                                            |
+| App               | Phần sở hữu                                                                                                                                   |
+| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------- |
+| BFF               | Endpoint HTTP, guards, Swagger và chuyển yêu cầu tới service                                                                                  |
+| Identity          | Hồ sơ, phiên, vai trò, cài đặt website và outbox cho thay đổi quản trị                                                                        |
+| Audit             | Nhận sự kiện từ outbox và cung cấp lịch sử quản trị. Identity ghi thay đổi và mục chờ trong cùng giao dịch, rồi gửi lại cùng event ID nếu cần |
+| Media             | Chữ ký upload, xác nhận ảnh tại Cloudinary và hồ sơ media                                                                                     |
+| Notification      | Gửi email qua Resend theo yêu cầu gRPC                                                                                                        |
+| Booking           | Tiếp nhận, phân công và theo dõi yêu cầu tư vấn trong PostgreSQL. Các module tour, lịch khởi hành và đặt chỗ hiện có khung triển khai.        |
+| Payment, AI Agent | Khung module cho thanh toán và hội thoại. Xem luồng dự kiến trong [tổng quan](README.md)                                                      |
 
 ## Theo một request
 

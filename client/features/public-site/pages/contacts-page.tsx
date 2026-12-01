@@ -3,9 +3,13 @@ import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
 import { ContactForm } from "@/features/public-site/components/contact-form";
+import { getRetreats } from "../data/retreats";
 
-export function ContactsPage() {
+export function ContactsPage({ retreatSlug }: { retreatSlug?: string }) {
   const t = useTranslations("publicSite");
+  const retreat = retreatSlug
+    ? getRetreats(t).find((item) => item.slug === retreatSlug)
+    : undefined;
 
   return (
     <>
@@ -47,7 +51,11 @@ export function ContactsPage() {
                     </div>
                   </div>
                 </div>
-                <ContactForm />
+                <ContactForm
+                  key={retreat?.slug ?? "general"}
+                  retreatSlug={retreat?.slug}
+                  retreatName={retreat?.title.join(" ")}
+                />
               </div>
             </div>
             <div className="contact-us__dec contact-us__dec--2"></div>

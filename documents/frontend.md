@@ -21,5 +21,6 @@ Ví dụ, khi mở danh sách Vai trò, screen truyền cách sắp xếp vào h
 
 - Dùng primitive trong `components/ui/` và thành phần tổng hợp trong `components/shared/`. Bảng dùng toolbar, bộ lọc và phân trang chung. Code nghiệp vụ lấy dữ liệu từ feature. Demo và mock nằm riêng ở `template/`. [Bảng dùng chung](../client/components/shared/data-table/)
 - Form dashboard dùng control và kích thước mặc định của bộ UI. Đánh dấu trường bắt buộc sát nhãn và đồng bộ với validation. Trường chọn có tìm kiếm dùng combobox hiện có. [FormCombobox](../client/features/dashboard/components/form-combobox.tsx)
+- Trường chọn ngày trong dashboard dùng Calendar và Popover của bộ UI, gắn popup vào container của dashboard. Với dữ liệu chỉ có ngày, lưu theo định dạng `yyyy-MM-dd`. [Calendar](../client/components/ui/calendar.tsx)
 - Màu, font và bo góc tập trung ở `app/globals.css`. Chọn đúng vùng `.public-site` hoặc `.template-scope` trước khi đổi style và gắn popup vào container của layout tương ứng. [Theme](../client/app/globals.css)
 - Route giữ locale trong URL. Dùng navigation của dự án cho link và redirect nội bộ. Khi thêm nội dung, bổ sung cùng key cho `vi` và `en`. [Navigation](../client/i18n/navigation.ts) · [Bản dịch](../client/messages/)

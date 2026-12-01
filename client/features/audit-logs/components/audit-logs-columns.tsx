@@ -1,13 +1,14 @@
 "use client";
 
 import { useMemo } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 
-import { auditDateFormat, getAuditTargetName } from "../audit-logs-ui";
+import { formatDateTime } from "@/lib/format-date-time";
+import { getAuditTargetName } from "../audit-logs-ui";
 import type { AuditEvent } from "../audit-logs.schema";
 
 export function useAuditLogsColumns(
@@ -17,7 +18,6 @@ export function useAuditLogsColumns(
   const t = useTranslations("auditLogs");
   const dashboard = useTranslations("dashboard");
   const roles = useTranslations("roles");
-  const format = useFormatter();
   const locale = useLocale();
 
   return useMemo<ColumnDef<AuditEvent>[]>(
@@ -88,10 +88,7 @@ export function useAuditLogsColumns(
         ),
         cell: ({ row }) => (
           <time dateTime={row.original.occurredAt}>
-            {format.dateTime(
-              new Date(row.original.occurredAt),
-              auditDateFormat,
-            )}
+            {formatDateTime(row.original.occurredAt)}
           </time>
         ),
       },
@@ -113,6 +110,6 @@ export function useAuditLogsColumns(
         ),
       },
     ],
-    [container, dashboard, format, locale, onSelect, roles, t],
+    [container, dashboard, locale, onSelect, roles, t],
   );
 }

@@ -194,7 +194,7 @@ export class UserController implements OnModuleInit {
   me(@UserData() actor: AuthenticatedActor, @ProcessId() processId: string) {
     return requestGrpc(
       this.users.getUserById,
-      { userId: actor.userId },
+      { userId: actor.userId, includePhoneNumber: true },
       { processId },
     ).pipe(
       map(({ user }) => {
@@ -213,6 +213,7 @@ export class UserController implements OnModuleInit {
             firstName: user.firstName,
             lastName: user.lastName,
             email: user.email,
+            phoneNumber: user.phoneNumber,
             roles: user.roles.map(({ id, name }) => ({ id, name })),
           },
           permissions: actor.permissions,

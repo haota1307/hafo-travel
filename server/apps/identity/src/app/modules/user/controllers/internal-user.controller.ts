@@ -9,6 +9,8 @@ import {
   type InternalUserTarget,
   type ListInternalUsersRequest,
   type ListInternalUsersResponse,
+  type ListInquiryOwnersRequest,
+  type ListInquiryOwnersResponse,
   type SetInternalUserRoleRequest,
   type SetInternalUserStatusRequest,
   type UpdateInternalUserRequest,
@@ -19,6 +21,16 @@ import { ManagedAccountService } from '@identity/user/services/managed-account.s
 @Controller()
 export class InternalUserController {
   constructor(private readonly users: ManagedAccountService) {}
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.LIST_INQUIRY_OWNERS,
+  )
+  async listInquiryOwners({
+    userId,
+  }: ListInquiryOwnersRequest): Promise<ListInquiryOwnersResponse> {
+    return { items: await this.users.listInquiryOwners(userId) };
+  }
 
   @GrpcMethod(
     IDENTITY_SERVICE_NAME,

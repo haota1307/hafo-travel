@@ -21,6 +21,7 @@ import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
+import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
 import { PageError } from "@/components/shared/page-error";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
@@ -31,8 +32,7 @@ import { HttpError } from "@/lib/http";
 import { useGetCustomers } from "../customers.queries";
 import type { CustomerAccount } from "../customers.schema";
 
-import { formatRegistrationTime } from "../registration-time";
-import { useCustomerSelection } from "../use-customer-selection";
+import { formatDateTime } from "@/lib/format-date-time";
 import { CustomerBulkActions } from "./customer-bulk-actions";
 
 const emptyRows: CustomerAccount[] = [];
@@ -86,8 +86,9 @@ export function CustomersTable({
   );
   const loading = searching || query.isPending;
   const data = loading ? emptyRows : (query.data?.customers ?? emptyRows);
-  const selection = useCustomerSelection(
+  const selection = usePagedRowSelection(
     data,
+    (row) => row.userId,
     JSON.stringify([search.trim(), statuses.toSorted()]),
   );
   const columns = useMemo<ColumnDef<CustomerAccount>[]>(
@@ -147,7 +148,7 @@ export function CustomersTable({
             title={t("registeredAt")}
           />
         ),
-        cell: ({ row }) => formatRegistrationTime(row.original.createdAt),
+        cell: ({ row }) => formatDateTime(row.original.createdAt),
       },
       {
         id: "actions",

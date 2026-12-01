@@ -34,6 +34,16 @@ test("dashboard and guest pages follow the current role across locales", async (
     ],
   };
   const bff = createServer(async (request, response) => {
+    if (request.method === "POST" && request.url === "/inquiries") {
+      request.resume();
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({ address: request.headers["x-forwarded-for"] }),
+      );
+
+      return;
+    }
+
     if (request.method === "POST" && request.url === "/auth/google") {
       request.resume();
       response.writeHead(403, { "Content-Type": "application/json" });
@@ -133,6 +143,7 @@ test("dashboard and guest pages follow the current role across locales", async (
   }
 
   process.env.API_URL = await listen(bff);
+  process.env.TRUSTED_INGRESS_IPS = "127.0.0.1";
   const server = createServer();
   const origin = await listen(server);
   process.env.NEXT_PUBLIC_SITE_URL = origin;
@@ -145,6 +156,22 @@ test("dashboard and guest pages follow the current role across locales", async (
   await app.prepare();
   server.on("request", app.getRequestHandler());
   const signedIn = "__Host-session_access=test.access.token";
+
+  const ingressAddresses = ["192.0.2.10", "192.0.2.11"];
+  const observed = await Promise.all(
+    ingressAddresses.map(async (ip) => {
+      const result = await requestPage(
+        new URL("/api/backend/inquiries", origin),
+        {
+          method: "POST",
+          headers: { Origin: origin, "X-Forwarded-For": `192.0.2.99, ${ip}` },
+        },
+      );
+
+      return (await result.json()).address;
+    }),
+  );
+  assert.deepEqual(observed, ingressAddresses);
 
   async function open(path, cookie = "") {
     return requestPage(new URL(path, origin), {
@@ -267,15 +294,29 @@ test("dashboard and guest pages follow the current role across locales", async (
   assert.equal(overview.status, 200);
   assert.doesNotMatch(await overview.text(), /href="\/vi\/dashboard\//);
 
-  permissions = ["UI:dashboard/inquiries"];
-  const inquiries = await open(
-    "/en/dashboard/inquiries?queue=unassigned",
-    signedIn,
-  );
+  const inquiriesUiPermission = "UI:dashboard/inquiries";
+  const inquiriesReadPermission = "inquiry.get_all";
+  const inquiriesPath = "/en/dashboard/inquiries?queue=unassigned";
+  permissions = [inquiriesReadPermission];
+  await expectRedirect(inquiriesPath, signedIn, "/en");
+
+  permissions = [inquiriesUiPermission];
+  const deniedInquiries = await open(inquiriesPath, signedIn);
+  assert.equal(deniedInquiries.status, 200);
+  assert.match(await deniedInquiries.text(), /Access denied<\/h2>/);
+
+  permissions = [inquiriesUiPermission, inquiriesReadPermission];
+  const inquiries = await open(inquiriesPath, signedIn);
   assert.equal(inquiries.status, 200);
   const inquiriesHtml = await inquiries.text();
   assert.match(inquiriesHtml, /Inquiries<\/h1>/);
   assert.match(inquiriesHtml, />Unassigned</);
+  assert.doesNotMatch(inquiriesHtml, /Add inquiry<\/button>/);
+
+  permissions.push("inquiry.create");
+  const inquiryManager = await open(inquiriesPath, signedIn);
+  assert.equal(inquiryManager.status, 200);
+  assert.match(await inquiryManager.text(), /Add inquiry<\/button>/);
 
   const missingSection = await open("/en/dashboard/unknown-section", signedIn);
   assert.equal(missingSection.status, 404);

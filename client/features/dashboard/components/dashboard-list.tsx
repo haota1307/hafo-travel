@@ -1,17 +1,14 @@
 "use client";
-import { useCallback, useMemo, useState } from "react";
+import { useCallback } from "react";
 import { useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import type { ColumnFiltersState } from "@tanstack/react-table";
-import { Plus, X } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { PageHeading } from "@/components/shared/page-heading";
 import { useRouter } from "@/i18n/navigation";
-import { sampleDate } from "../fixtures";
 import type { Column } from "../records";
 import {
   dashboardPath,
@@ -25,7 +22,6 @@ import { DashboardBulkActions } from "./dashboard-bulk-actions";
 import { useDashboardColumns } from "./dashboard-columns";
 
 const facetFields: Partial<Record<SampleSection, Column>> = {
-  inquiries: "owner",
   bookings: "tour",
   payments: "method",
   content: "owner",
@@ -34,36 +30,16 @@ const facetFields: Partial<Record<SampleSection, Column>> = {
 export function DashboardList({
   section,
   recordId,
-  queue,
 }: {
   section: SampleSection;
   recordId?: string;
-  queue?: string;
 }) {
   const t = useTranslations("dashboard");
   const router = useRouter();
   const params = useSearchParams();
   const { container } = useDashboardLayout();
-  const { data, inquiryState } = useDashboardSampleData();
-  const [create, setCreate] = useState(false);
+  const { data } = useDashboardSampleData();
   const rows = data[section];
-  const scoped = useMemo(
-    () =>
-      rows.filter((row) => {
-        if (section === "inquiries" && queue === "follow-up") {
-          return (
-            inquiryState(row.id)?.followUp === sampleDate &&
-            row.status !== "closed"
-          );
-        }
-        if (section === "inquiries" && queue === "unassigned") {
-          return !inquiryState(row.id)?.owner;
-        }
-
-        return true;
-      }),
-    [rows, section, queue, inquiryState],
-  );
 
   const navigate = useCallback(
     (changes: Record<string, string | undefined>) => {
@@ -95,7 +71,7 @@ export function DashboardList({
     .filter((id) => params.has(id))
     .map((id) => ({ id, value: params.getAll(id) }));
   const table = useDataTable({
-    data: scoped,
+    data: rows,
     columns,
     getRowId: (row) => row.id,
     globalFilterFn: (row, _id, query) =>
@@ -157,14 +133,6 @@ export function DashboardList({
       <PageHeading
         title={t(`nav.${section}`)}
         description={t(`descriptions.${section}`)}
-        action={
-          section === "inquiries" && (
-            <Button onClick={() => setCreate(true)}>
-              <Plus />
-              {t("addInquiry")}
-            </Button>
-          )
-        }
       />
       <div className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16">
         <DataTableToolbar
@@ -173,21 +141,7 @@ export function DashboardList({
           label={(id) => (id === "status" ? t("status") : t(`fields.${id}`))}
           filters={filters}
           searchPlaceholder={t("filterSearch")}
-        >
-          {queue && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={() => {
-                table.setPageIndex(0);
-                navigate({ queue: undefined });
-              }}
-            >
-              {queue === "follow-up" ? t("followUps") : t("unassigned")}
-              <X />
-            </Button>
-          )}
-        </DataTableToolbar>
+        />
         <DataTableGrid table={table} empty={t("noResults")} />
         <DataTablePagination table={table} container={container} />
         <DashboardBulkActions section={section} table={table} />
@@ -195,10 +149,7 @@ export function DashboardList({
       <RecordSheet
         section={section}
         row={rows.find((row) => row.id === recordId)}
-        create={create}
         onClose={() => {
-          setCreate(false);
-
           if (recordId) {
             navigate({ record: undefined });
           }

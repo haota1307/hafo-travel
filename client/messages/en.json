@@ -20,6 +20,16 @@
     "occupied": "{reserved}/{total} seats",
     "unassigned": "Unassigned",
     "addInquiry": "Add inquiry",
+    "inquiry": {
+      "noRetreat": "No itinerary selected",
+      "created": "Inquiry added.",
+      "saved": "Inquiry saved.",
+      "saveFailed": "Could not save the inquiry. Please try again.",
+      "bulkSaved": "{count, plural, one {Updated # inquiry.} other {Updated # inquiries.}}",
+      "bulkLimit": "Select up to {count} inquiries per update.",
+      "ownersFailed": "Could not load advisors.",
+      "overviewFailed": "Could not load recent inquiries."
+    },
     "status": "Status",
     "view": "View",
     "filterSearch": "Search this list…",
@@ -53,6 +63,7 @@
       "internal": "Internal",
       "users": "Internal accounts",
       "customers": "Customer accounts",
+      "customerMenu": "Customers",
       "roles": "Roles",
       "permissions": "Permissions",
       "audit-logs": "Audit log"
@@ -72,7 +83,7 @@
       "audit-logs": "Review changes to roles, permissions and staff accounts."
     },
     "primary": {
-      "inquiries": "Guest",
+      "inquiries": "Full name",
       "tours": "Tour name",
       "departures": "Departure",
       "bookings": "Booking / Guest",
@@ -100,12 +111,13 @@
       "members": "Accounts",
       "guest": "Guest",
       "email": "Email",
-      "followUp": "Follow-up date"
+      "followUp": "Follow-up date",
+      "phoneNumber": "Phone number"
     },
     "statuses": {
-      "new": "New",
+      "new": "Awaiting consultation",
       "working": "In progress",
-      "closed": "Closed",
+      "closed": "Consultation completed",
       "published": "Published",
       "review": "In review",
       "draft": "Draft",
@@ -118,13 +130,6 @@
       "refunded": "Refunded",
       "active": "Active",
       "invited": "Invited"
-    },
-    "topics": {
-      "family": "We are travelling with children. Could you suggest an itinerary and share the daily travel times?",
-      "private": "We would like a private tour. Could you advise us on the options for our group?",
-      "price": "Could you send a quote for our group and list the services included?",
-      "schedule": "Please share the next departure date and day-by-day itinerary.",
-      "transport": "Could you share the pickup location and transport arrangements?"
     },
     "methods": {
       "transfer": "Bank transfer",
@@ -281,6 +286,9 @@
       "customer_create": "Add and invite customers",
       "customer_update": "Edit and lock customer accounts",
       "customer_get_all": "View customer accounts",
+      "inquiry_get_all": "View inquiries",
+      "inquiry_create": "Create inquiries",
+      "inquiry_update": "Update inquiries",
       "dashboard_roles": "Roles",
       "dashboard_permissions": "Permissions",
       "dashboard_audit-logs": "Audit log",
@@ -1091,7 +1099,13 @@
     "submit": "Send a message",
     "nameRequired": "Please enter your name.",
     "emailInvalid": "Please enter a valid email address.",
-    "contactUnavailable": "The form cannot send messages yet. See the contact details at the bottom of the page.",
+    "phoneNumber": "Phone number",
+    "phoneInvalid": "Enter a valid phone number with 7 to 15 digits.",
+    "contactChannelRequired": "Enter an email address or phone number.",
+    "inquiryRetreat": "Your selected journey: {name}",
+    "contactSending": "Sending…",
+    "contactSent": "We’ve received your inquiry.",
+    "contactFailed": "Your inquiry could not be sent. Please try again.",
     "retreatPhotos": "Journey inspiration gallery",
     "retreatPhoto": "Journey photo {number}",
     "choosePhoto": "Choose a photo",

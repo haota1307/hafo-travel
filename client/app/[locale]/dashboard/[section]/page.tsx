@@ -9,7 +9,7 @@ export default async function DashboardSectionPage({
   searchParams,
 }: {
   params: Promise<{ section: string }>;
-  searchParams: Promise<{ record?: string; queue?: string }>;
+  searchParams: Promise<{ record?: string }>;
 }) {
   const { section } = await params;
 
@@ -17,17 +17,12 @@ export default async function DashboardSectionPage({
     notFound();
   }
 
-  const { record, queue } = await searchParams;
+  const { record } = await searchParams;
 
   return (
     <PageAccess scope="dashboard" destination={section}>
       <DashboardSampleDataProvider>
-        <DashboardList
-          key={section}
-          section={section}
-          recordId={record}
-          queue={queue}
-        />
+        <DashboardList key={section} section={section} recordId={record} />
       </DashboardSampleDataProvider>
     </PageAccess>
   );

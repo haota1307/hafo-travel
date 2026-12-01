@@ -6,6 +6,7 @@ import {
   siteSettingsPath,
 } from "@/features/site-settings/site-settings.api";
 import { getApiBaseUrl } from "@/lib/api-url";
+import { clientAddressHeaders } from "@/lib/request-address";
 import {
   accessCookie,
   jwtPattern,
@@ -51,7 +52,7 @@ async function proxyRequest(request: NextRequest, context: Context) {
   }
 
   const url = `${baseUrl}${path.length ? `/${path.map(encodeURIComponent).join("/")}` : ""}${request.nextUrl.search}`;
-  const headers = new Headers();
+  const headers = new Headers(clientAddressHeaders());
   const token = request.cookies.get(accessCookie)?.value;
 
   if (token && jwtPattern.test(token)) {

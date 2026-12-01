@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import {
   SheetDescription,
@@ -12,7 +12,8 @@ import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet"
 import { getPermissionLabel, getRoleName } from "@/features/roles/roles-ui";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 
-import { auditDateFormat, getAuditTargetName } from "../audit-logs-ui";
+import { formatDateTime } from "@/lib/format-date-time";
+import { getAuditTargetName } from "../audit-logs-ui";
 import type { AuditEvent } from "../audit-logs.schema";
 
 type TextChange = { before?: string; after?: string };
@@ -262,11 +263,10 @@ export function AuditLogDetail({
   const t = useTranslations("auditLogs");
   const roles = useTranslations("roles");
   const locale = useLocale();
-  const format = useFormatter();
   const fields = [
     {
       label: t("fields.time"),
-      value: format.dateTime(new Date(event.occurredAt), auditDateFormat),
+      value: formatDateTime(event.occurredAt),
     },
     {
       label: t("fields.actor"),

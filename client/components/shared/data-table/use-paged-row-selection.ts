@@ -3,27 +3,26 @@
 import { useState } from "react";
 import type { RowSelectionState, Updater } from "@tanstack/react-table";
 
-import type { CustomerAccount } from "./customers.schema";
-
-export function useCustomerSelection(
-  page: CustomerAccount[],
+export function usePagedRowSelection<T>(
+  page: T[],
+  getId: (row: T) => string,
   filterKey: string,
 ) {
   const [selection, setSelection] = useState(() => ({
     filterKey,
-    rows: new Map<string, CustomerAccount>(),
+    rows: new Map<string, T>(),
   }));
 
   if (selection.filterKey !== filterKey) {
     setSelection({ filterKey, rows: new Map() });
   }
 
-  const pageById = new Map(page.map((row) => [row.userId, row]));
+  const pageById = new Map(page.map((row) => [getId(row), row]));
   const selected = [...selection.rows.values()].map(
-    (row) => pageById.get(row.userId) ?? row,
+    (row) => pageById.get(getId(row)) ?? row,
   );
   const state: RowSelectionState = Object.fromEntries(
-    selected.map((row) => [row.userId, true]),
+    selected.map((row) => [getId(row), true]),
   );
 
   function onChange(update: Updater<RowSelectionState>) {
@@ -32,13 +31,13 @@ export function useCustomerSelection(
         [...previous.rows.keys()].map((id) => [id, true]),
       );
       const next = typeof update === "function" ? update(current) : update;
-      const rows = new Map<string, CustomerAccount>();
+      const rows = new Map<string, T>();
 
       for (const [id, checked] of Object.entries(next)) {
-        const account = pageById.get(id) ?? previous.rows.get(id);
+        const row = pageById.get(id) ?? previous.rows.get(id);
 
-        if (checked && account) {
-          rows.set(id, account);
+        if (checked && row !== undefined) {
+          rows.set(id, row);
         }
       }
 

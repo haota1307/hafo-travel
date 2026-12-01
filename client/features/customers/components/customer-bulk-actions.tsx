@@ -24,7 +24,7 @@ import { getUserErrorKey, getUserName } from "@/features/users/users-ui";
 import { downloadCsv } from "@/lib/download-csv";
 
 import type { CustomerAccount } from "../customers.schema";
-import { formatRegistrationTime } from "../registration-time";
+import { formatDateTime } from "@/lib/format-date-time";
 
 export function CustomerBulkActions({
   table,
@@ -76,7 +76,7 @@ export function CustomerBulkActions({
       {
         id: "createdAt",
         label: t("registeredAt"),
-        value: (row: CustomerAccount) => formatRegistrationTime(row.createdAt),
+        value: (row: CustomerAccount) => formatDateTime(row.createdAt),
       },
     ].filter((field) => table.getColumn(field.id)?.getIsVisible());
 

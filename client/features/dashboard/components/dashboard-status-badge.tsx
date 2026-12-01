@@ -4,8 +4,8 @@ import { useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/shared/status-badge";
 
 const tones: Record<string, string> = {
-  new: "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
-  working:
+  info: "border-sky-500/30 bg-sky-500/10 text-sky-800 dark:text-sky-300",
+  warning:
     "border-amber-500/30 bg-amber-500/10 text-amber-800 dark:text-amber-300",
   published:
     "border-emerald-500/30 bg-emerald-500/10 text-emerald-800 dark:text-emerald-300",
@@ -18,12 +18,15 @@ const statusTones: Record<string, string> = {
   confirmed: "published",
   paid: "published",
   open: "published",
-  review: "working",
-  pending: "working",
-  invited: "new",
+  review: "warning",
+  pending: "warning",
+  working: "info",
+  closed: "published",
+  new: "cancelled",
+  invited: "info",
   locked: "cancelled",
-  refunded: "new",
-  full: "working",
+  refunded: "info",
+  full: "warning",
 };
 
 export function DashboardStatusBadge({ status }: { status: string }) {

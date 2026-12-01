@@ -7,6 +7,7 @@ flowchart LR
     Web[Trình duyệt] --> Next[Next.js]
     Next -->|HTTP| BFF
     BFF -->|Hồ sơ, vai trò, cài đặt| Identity
+    BFF -->|Tiếp nhận và quản lý yêu cầu tư vấn| Booking
     BFF -->|Tra nhật ký| Audit
     BFF -->|Cấp và xác nhận upload| Media
     Identity -->|Gửi sự kiện quản trị từ outbox| Audit
@@ -26,4 +27,4 @@ flowchart LR
 | Giao diện, nội dung và ảnh của cụm public | [Tài liệu public site](../client/documents/public-site/README.md)           |
 | Cấu hình, chạy và kiểm tra local          | [README client](../client/README.md) · [README server](../server/README.md) |
 
-**Thiết kế dự kiến.** Booking, Payment và AI Agent hiện có khung module. Theo thiết kế, AI Agent tra tour và chỗ từ Booking. Khi khách xác nhận, Booking giữ chỗ và yêu cầu Payment thu tiền. Payment phát kết quả qua Kafka để Booking xác nhận đơn và Notification gửi thông báo. Luồng này chưa được nối trong ứng dụng.
+Booking lưu yêu cầu từ trang Liên hệ và dashboard trong PostgreSQL. Quy trình đặt tour và thanh toán vẫn ở giai đoạn thiết kế. Theo thiết kế này, AI Agent tra tour và chỗ từ Booking. Khi khách xác nhận, Booking giữ chỗ và yêu cầu Payment thu tiền. Payment phát kết quả qua Kafka để Booking xác nhận đơn và Notification gửi thông báo.

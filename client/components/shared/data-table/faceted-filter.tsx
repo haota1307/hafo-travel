@@ -29,6 +29,7 @@ export type DataTableFacetedFilterProps<TData extends object, TValue> = {
   column?: Column<TData, TValue>;
   title?: string;
   counts?: ReadonlyMap<string, number>;
+  maxSelections?: number;
   options: {
     label: string;
     value: string;
@@ -41,6 +42,7 @@ export function DataTableFacetedFilter<TData extends object, TValue>({
   column,
   title,
   counts,
+  maxSelections,
   options,
 }: DataTableFacetedFilterProps<TData, TValue>) {
   const t = useTranslations("template");
@@ -111,6 +113,11 @@ export function DataTableFacetedFilter<TData extends object, TValue>({
                   return (
                     <CommandItem
                       value={option.value}
+                      disabled={
+                        !isSelected &&
+                        maxSelections !== undefined &&
+                        selectedValues.size >= maxSelections
+                      }
                       keywords={[option.label]}
                       className="[&>svg:last-child]:hidden"
                       key={option.value}

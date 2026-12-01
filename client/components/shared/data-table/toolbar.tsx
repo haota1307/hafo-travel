@@ -22,6 +22,7 @@ export type DataTableToolbarProps<TData extends object> = {
     columnId: string;
     title: string;
     counts?: ReadonlyMap<string, number>;
+    maxSelections?: number;
     options: {
       label: string;
       value: string;
@@ -85,6 +86,7 @@ export function DataTableToolbar<TData extends object>({
                 column={column}
                 title={filter.title}
                 counts={filter.counts}
+                maxSelections={filter.maxSelections}
                 options={filter.options}
               />
             );

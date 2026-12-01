@@ -14,7 +14,6 @@ import {
 } from "lucide-react";
 
 const sampleSections = [
-  "inquiries",
   "tours",
   "departures",
   "bookings",
@@ -26,6 +25,7 @@ export type SampleSection = (typeof sampleSections)[number];
 
 export type Destination =
   | SampleSection
+  | "inquiries"
   | "customers"
   | "users"
   | "roles"

@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
+import { createServer } from "node:http";
 import { posix } from "node:path";
 import { test } from "node:test";
 import ts from "typescript";
@@ -49,6 +50,68 @@ const {
 } = await import(moduleUrl("http"));
 const { getApiValidationErrors, getApiErrorMessage, getApiErrorCode } =
   await import(moduleUrl("api-error"));
+
+test("direct connections use the socket address for backend calls", async () => {
+  const { registerRequestAddress, clientAddressHeaders } = await import(
+    moduleUrl("lib/request-address")
+  );
+  const previous = process.env.TRUSTED_INGRESS_IPS;
+  process.env.TRUSTED_INGRESS_IPS = "";
+
+  try {
+    registerRequestAddress();
+  } finally {
+    if (previous === undefined) {
+      delete process.env.TRUSTED_INGRESS_IPS;
+    } else {
+      process.env.TRUSTED_INGRESS_IPS = previous;
+    }
+  }
+
+  const server = createServer((_request, response) => {
+    response.end(clientAddressHeaders()["X-Forwarded-For"]);
+  });
+
+  try {
+    await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const response = await fetch(`http://127.0.0.1:${server.address().port}`, {
+      headers: { "X-Forwarded-For": "192.0.2.11" },
+    });
+    assert.equal(await response.text(), "127.0.0.1");
+  } finally {
+    await new Promise((resolve) => server.close(resolve));
+  }
+});
+
+test("an inquiry accepts either contact channel and checks every supplied value", async () => {
+  const { getInquiryContactSchema } = await import(
+    moduleUrl("features/inquiries/inquiry-contact.schema")
+  );
+  const schema = getInquiryContactSchema((key) => key);
+  const contact = { name: "  Minh  ", email: "", phoneNumber: "", message: "" };
+  assert.equal(schema.safeParse(contact).success, false);
+  assert.equal(
+    schema.parse({ ...contact, phoneNumber: "+84 901 234 567" }).name,
+    "Minh",
+  );
+  assert.equal(
+    schema.safeParse({ ...contact, email: "minh@example.com" }).success,
+    true,
+  );
+  assert.equal(
+    schema.safeParse({
+      ...contact,
+      email: "minh@example.com",
+      phoneNumber: "123",
+    }).success,
+    false,
+  );
+  assert.equal(
+    schema.safeParse({ ...contact, email: "minh", phoneNumber: "0901234567" })
+      .success,
+    false,
+  );
+});
 
 test("role labels follow the current locale and support older roles", async () => {
   const { getRoleName, getRoleOptionLabel } = await import(

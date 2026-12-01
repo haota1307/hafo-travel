@@ -18,6 +18,16 @@ export async function generateMetadata({
   });
 }
 
-export default function Page() {
-  return <ContactsPage />;
+export default async function Page({
+  searchParams,
+}: {
+  searchParams: Promise<{ retreat?: string | string[] }>;
+}) {
+  const { retreat } = await searchParams;
+
+  return (
+    <ContactsPage
+      retreatSlug={typeof retreat === "string" ? retreat : undefined}
+    />
+  );
 }

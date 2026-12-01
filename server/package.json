@@ -7,11 +7,12 @@
     "nx:reset": "nx reset",
     "nx:run-many": "nx run-many",
     "dev": "npm run nx:reset && npm run nx:run-many -- -t serve --parallel=8",
-    "dev-lite": "npm run dev -- --projects=bff,identity,notification,audit,media",
+    "dev-lite": "npm run dev -- --projects=bff,identity,booking,notification,audit,media",
     "build": "nx run-many -t build --projects=bff,identity,booking,payment,notification,ai-agent,audit,media",
     "lint": "nx run-many -t lint",
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
+    "booking:migrate": "node tools/booking-db.cjs",
     "test": "nx run-many -t test --projects=bff,identity,audit,media,configuration,interceptors --runInBand"
   },
   "private": true,

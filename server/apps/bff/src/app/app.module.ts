@@ -18,6 +18,7 @@ import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 
 import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
+import { InquiryModule } from '@bff/inquiry/inquiry.module';
 import { MediaModule } from '@bff/media/media.module';
 import { RoleModule } from '@bff/role/role.module';
 import { SiteSettingsModule } from '@bff/site-settings/site-settings.module';
@@ -30,6 +31,7 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
     AccessTokenModule,
     AuditModule,
     AuthModule,
+    InquiryModule,
     MediaModule,
     SiteSettingsModule,
     UserModule,

@@ -68,6 +68,7 @@ export const SessionSchema = z
       email: z.string(),
       firstName: z.string(),
       lastName: z.string(),
+      phoneNumber: z.string().optional(),
       roles: z.array(z.object({ id: z.string(), name: z.string() })).length(1),
     }),
     permissions: z.array(z.string()),

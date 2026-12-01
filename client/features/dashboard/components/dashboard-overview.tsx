@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import type { ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useTranslations } from "next-intl";
 import {
   ArrowRight,
   CalendarDays,
@@ -12,7 +12,7 @@ import {
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { PageHeading } from "@/components/shared/page-heading";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import {
   Table,
   TableHeader,
@@ -25,9 +25,12 @@ import { useDashboardLayout } from "./dashboard-layout-context";
 import { useDashboardSampleData } from "./dashboard-sample-data";
 import { DashboardStatusBadge } from "./dashboard-status-badge";
 import { InquiryIdentity } from "./inquiry-identity";
-import { sampleDate } from "../fixtures";
+import {
+  useGetInquiryOverview,
+  type InquiryReader,
+} from "@/features/inquiries/inquiries.queries";
+import { getRetreats } from "@/features/public-site/data/retreats";
 import { dashboardPath } from "../sections";
-import { formatDate } from "../records";
 
 function OverviewLink({
   href,
@@ -54,41 +57,53 @@ function OverviewLink({
   return actionOnly ? null : <div className={className}>{children}</div>;
 }
 
-export function DashboardOverview() {
-  const locale = useLocale();
+export function DashboardOverview({
+  inquiryReader,
+  today,
+}: {
+  inquiryReader: InquiryReader | null;
+  today: string;
+}) {
+  const format = useFormatter();
   const t = useTranslations("dashboard");
-  const { data, inquiryState } = useDashboardSampleData();
-  const cards = [
+  const publicT = useTranslations("publicSite");
+  const common = useTranslations("template");
+  const errors = useTranslations("errorScreens");
+  const { data } = useDashboardSampleData();
+  const inquiries = useGetInquiryOverview(inquiryReader);
+  const overview = inquiries.isSuccess ? inquiries.data : undefined;
+  const retreatLabels = new Map(
+    getRetreats(publicT).map(({ slug, title }) => [slug, title.join(" ")]),
+  );
+  const inquiryCards = [
     {
       label: "newInquiries",
-      value: data.inquiries.filter((item) => item.status === "new").length,
+      value: overview?.newCount,
       icon: Inbox,
       href: "/dashboard/inquiries?status=new",
     },
     {
       label: "unassigned",
-      value: data.inquiries.filter((item) => !inquiryState(item.id)?.owner)
-        .length,
+      value: overview?.unassignedCount,
       icon: UserRoundSearch,
       href: "/dashboard/inquiries?queue=unassigned",
     },
     {
       label: "followUps",
-      value: data.inquiries.filter(
-        (item) =>
-          item.status !== "closed" &&
-          inquiryState(item.id)?.followUp === sampleDate,
-      ).length,
+      value: overview?.followUpCount,
       icon: CalendarClock,
       href: "/dashboard/inquiries?queue=follow-up",
     },
+  ] as const;
+  const cards = [
+    ...(inquiryReader ? inquiryCards : []),
     {
       label: "nav.departures",
       value: data.departures.length,
       icon: CalendarDays,
       href: "/dashboard/departures",
     },
-  ];
+  ] as const;
   const [next, ...upcoming] = data.departures;
 
   return (
@@ -99,7 +114,10 @@ export function DashboardOverview() {
         action={
           <span className="inline-flex items-center gap-2 text-sm text-muted-foreground">
             <CalendarDays className="size-4" />
-            {formatDate(sampleDate, locale)}
+            {format.dateTime(new Date(today), {
+              dateStyle: "short",
+              timeZone: "Asia/Ho_Chi_Minh",
+            })}
           </span>
         }
       />
@@ -115,7 +133,7 @@ export function DashboardOverview() {
                 {t(label)}
               </p>
               <p className="mt-2 text-3xl font-semibold tracking-tight tabular-nums">
-                {value}
+                {value ?? "—"}
               </p>
             </div>
             <span className="rounded-lg bg-accent p-2 text-accent-foreground">
@@ -124,51 +142,91 @@ export function DashboardOverview() {
           </OverviewLink>
         ))}
       </div>
-      <div className="grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]">
-        <section className="min-w-0 overflow-hidden rounded-xl border">
-          <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5">
-            <h2 className="text-lg font-semibold tracking-tight">
-              {t("recentInquiries")}
-            </h2>
-            <OverviewLink
-              actionOnly
-              href="/dashboard/inquiries"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              {t("viewAll")}
-              <ArrowRight />
-            </OverviewLink>
-          </div>
-          <Table>
-            <TableHeader>
-              <TableRow className="border-t bg-muted/40">
-                <TableHead className="ps-5">{t("fields.guest")}</TableHead>
-                <TableHead>{t("fields.tour")}</TableHead>
-                <TableHead className="pe-5">{t("status")}</TableHead>
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {data.inquiries.slice(0, 6).map((row) => (
-                <TableRow key={row.id}>
-                  <TableCell className="py-3 ps-5">
-                    <OverviewLink
-                      href={dashboardPath("inquiries", row.id)}
-                      className="hover:underline"
-                    >
-                      <InquiryIdentity row={row} />
-                    </OverviewLink>
-                  </TableCell>
-                  <TableCell className="max-w-52 whitespace-normal">
-                    {row.values.tour}
-                  </TableCell>
-                  <TableCell className="pe-5">
-                    <DashboardStatusBadge status={row.status!} />
-                  </TableCell>
+      <div
+        className={
+          inquiryReader
+            ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]"
+            : "grid items-start gap-4"
+        }
+      >
+        {inquiryReader && (
+          <section className="min-w-0 overflow-hidden rounded-xl border">
+            <div className="flex flex-wrap items-center justify-between gap-2 p-4 sm:p-5">
+              <h2 className="text-lg font-semibold tracking-tight">
+                {t("recentInquiries")}
+              </h2>
+              <OverviewLink
+                actionOnly
+                href="/dashboard/inquiries"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
+              >
+                {t("viewAll")}
+                <ArrowRight />
+              </OverviewLink>
+            </div>
+            <Table>
+              <TableHeader>
+                <TableRow className="border-t bg-muted/40">
+                  <TableHead className="ps-5">{t("fields.guest")}</TableHead>
+                  <TableHead>{t("fields.tour")}</TableHead>
+                  <TableHead className="pe-5">{t("status")}</TableHead>
                 </TableRow>
-              ))}
-            </TableBody>
-          </Table>
-        </section>
+              </TableHeader>
+              <TableBody>
+                {inquiries.isPending && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="px-5">
+                      <span role="status">{common("loading")}</span>
+                    </TableCell>
+                  </TableRow>
+                )}
+                {inquiries.isError && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="px-5">
+                      <div className="flex items-center justify-between gap-2">
+                        <span role="status">{t("inquiry.overviewFailed")}</span>
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled={inquiries.isFetching}
+                          onClick={() => inquiries.refetch()}
+                        >
+                          {errors("retry")}
+                        </Button>
+                      </div>
+                    </TableCell>
+                  </TableRow>
+                )}
+                {overview && !overview.recent.length && (
+                  <TableRow>
+                    <TableCell colSpan={3} className="px-5">
+                      {t("noResults")}
+                    </TableCell>
+                  </TableRow>
+                )}
+                {overview?.recent.map((row) => (
+                  <TableRow key={row.id}>
+                    <TableCell className="py-3 ps-5">
+                      <OverviewLink
+                        href={dashboardPath("inquiries", row.id)}
+                        className="hover:underline"
+                      >
+                        <InquiryIdentity row={row} />
+                      </OverviewLink>
+                    </TableCell>
+                    <TableCell className="max-w-52 whitespace-normal">
+                      {retreatLabels.get(row.retreatSlug ?? "") ??
+                        (row.retreatSlug || "—")}
+                    </TableCell>
+                    <TableCell className="pe-5">
+                      <DashboardStatusBadge status={row.status} />
+                    </TableCell>
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          </section>
+        )}
         <section className="min-w-0 overflow-hidden rounded-xl border">
           <div className="flex items-center justify-between gap-2 p-4 sm:p-5">
             <h2 className="text-lg font-semibold tracking-tight">

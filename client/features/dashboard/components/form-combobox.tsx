@@ -84,7 +84,7 @@ export function FormCombobox({
             <Button
               variant="outline"
               type="button"
-              className="w-full min-w-0 justify-between font-normal"
+              className="w-full min-w-0 justify-between border-input bg-transparent font-normal dark:bg-input/30"
             />
           }
         >

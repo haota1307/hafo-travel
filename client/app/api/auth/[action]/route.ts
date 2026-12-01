@@ -9,6 +9,7 @@ import {
   LoginSchema,
 } from "@/features/auth/auth.schema";
 import { getApiBaseUrl } from "@/lib/api-url";
+import { clientAddressHeaders } from "@/lib/request-address";
 import {
   accessCookie,
   jwtPattern,
@@ -79,7 +80,10 @@ export async function POST(
     if (action !== "logout" || refreshToken) {
       const upstream = await fetch(`${getApiBaseUrl()}/auth/${action}`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: {
+          "Content-Type": "application/json",
+          ...clientAddressHeaders(),
+        },
         body: JSON.stringify(body),
         cache: "no-store",
         redirect: "error",

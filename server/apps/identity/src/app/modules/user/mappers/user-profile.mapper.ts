@@ -18,6 +18,7 @@ export function userProfileMapper(user: UserWithRoles): UserProfile {
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
+    phoneNumber: user.phoneNumber,
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),
     roles: user.roles.map((role) => roleProfileMapper(role)),
