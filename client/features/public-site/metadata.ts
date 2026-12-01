@@ -1,29 +1,71 @@
 import type { Metadata } from "next";
+import { getTranslations } from "next-intl/server";
+import { mediaImageMimeType } from "@/features/media/media-file";
+import type { SiteSettings } from "@/features/site-settings/site-settings.schema";
+import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 import { publicSiteConfig } from "./site.config";
 
 type PublicMetadataOptions = {
   locale: string;
-  title: string;
-  description: string;
+  title?: string;
+  description?: string;
   path?: string;
 };
 
-export function createPublicMetadata({
+export function createSiteIcons(
+  favicon: SiteSettings["favicon"],
+): Metadata["icons"] {
+  const { brand } = publicSiteConfig;
+
+  return {
+    icon: favicon
+      ? {
+          url: favicon.url,
+          type: mediaImageMimeType[favicon.format],
+        }
+      : [
+          { url: brand.favicon, type: "image/svg+xml" },
+          { url: "/public-site/brand/favicon.ico" },
+        ],
+    apple: brand.appleIcon,
+  };
+}
+
+export async function createPublicMetadata({
   locale,
   title,
   description,
   path = "",
-}: PublicMetadataOptions): Metadata {
+}: PublicMetadataOptions): Promise<Metadata> {
   const origin = process.env.NEXT_PUBLIC_SITE_URL;
-  const socialTitle =
-    title === publicSiteConfig.title
-      ? title
-      : `${title} | ${publicSiteConfig.title}`;
+  const { values, favicon, sharingImage } = await getPublicSiteSettings();
+  const { brand } = publicSiteConfig;
+  const siteTitle =
+    (locale === "en" ? values.titleEn : values.titleVi) || values.name;
+  const configuredDescription =
+    locale === "en" ? values.descriptionEn : values.descriptionVi;
+  const pageTitle =
+    title && title !== siteTitle ? `${title} | ${siteTitle}` : siteTitle;
+  let pageDescription = description || configuredDescription;
+
+  if (!pageDescription) {
+    const t = await getTranslations({ locale, namespace: "publicSite" });
+    pageDescription = t(publicSiteConfig.descriptionKey);
+  }
+
+  const image = sharingImage
+    ? {
+        url: sharingImage.url,
+        width: sharingImage.width,
+        height: sharingImage.height,
+        alt: values.name,
+      }
+    : { url: brand.openGraph, alt: values.name };
 
   return {
     metadataBase: new URL(origin || "http://localhost:3000"),
-    title,
-    description,
+    title: pageTitle,
+    description: pageDescription,
     ...(origin
       ? {
           alternates: {
@@ -33,16 +75,19 @@ export function createPublicMetadata({
         }
       : {}),
     openGraph: {
-      title: socialTitle,
-      description,
-      siteName: publicSiteConfig.name,
+      title: pageTitle,
+      description: pageDescription,
+      siteName: values.name,
       locale: locale === "vi" ? "vi_VN" : "en_US",
       type: "website",
+      images: [image],
     },
     twitter: {
       card: "summary_large_image",
-      title: socialTitle,
-      description,
+      title: pageTitle,
+      description: pageDescription,
+      images: [image],
     },
+    icons: createSiteIcons(favicon),
   };
 }

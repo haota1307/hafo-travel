@@ -6,6 +6,7 @@ import { MongoProvider } from '@common/configuration/mongo.config';
 import { AuthModule } from '@identity/auth/auth.module';
 import { CONFIGURATION, TConfiguration } from '@identity/config';
 import { RoleModule } from '@identity/role/role.module';
+import { SiteSettingsModule } from '@identity/site-settings/site-settings.module';
 import { UserModule } from '@identity/user/user.module';
 
 @Module({
@@ -14,6 +15,7 @@ import { UserModule } from '@identity/user/user.module';
     MongoProvider,
     AuthModule,
     RoleModule,
+    SiteSettingsModule,
     UserModule,
   ],
   controllers: [],

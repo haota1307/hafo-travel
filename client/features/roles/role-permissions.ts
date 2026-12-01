@@ -21,6 +21,9 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
     edit: ["role.update"],
     delete: ["role.delete"],
   },
+  "site-settings": {
+    edit: ["site-settings.update", "media.upload"],
+  },
 };
 
 const requiredPermissions = new Map([
@@ -30,8 +33,6 @@ const requiredPermissions = new Map([
   ["role.update", ["role.get_by_id"]],
   ["user.assign_roles", ["role.get_all"]],
 ]);
-
-const supportingPermissions = new Set([...requiredPermissions.values()].flat());
 
 export function getPermissionRows(catalog?: ReadonlySet<string>) {
   return permissionDestinations.flatMap((page) => {
@@ -52,20 +53,6 @@ export function getPermissionRows(catalog?: ReadonlySet<string>) {
 
     return actions.size > 0 ? [{ page, actions }] : [];
   });
-}
-
-export function getOtherPermissions(
-  permissions: readonly string[],
-  rows: ReturnType<typeof getPermissionRows>,
-) {
-  const covered = new Set(
-    rows.flatMap(({ actions }) => [...actions.values()].flat()),
-  );
-
-  return [...new Set(permissions)].filter(
-    (permission) =>
-      !covered.has(permission) && !supportingPermissions.has(permission),
-  );
 }
 
 export function getPermissionSelection(

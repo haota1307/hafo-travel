@@ -23,6 +23,7 @@ import type {
   VerifyEmailRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { UserWithRoles } from '@common/schemas/user.schema';
+import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 import {
   hashPassword,
   isProvisioningPasswordValid,
@@ -40,15 +41,6 @@ import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { RoleService } from '@identity/role/services/role.service';
 import { InternalUserService } from '@identity/user/services/internal-user.service';
 import { UserService } from '@identity/user/services/user.service';
-
-function duplicateKey(error: unknown) {
-  return (
-    typeof error === 'object' &&
-    error !== null &&
-    'code' in error &&
-    error.code === 11000
-  );
-}
 
 @Injectable()
 export class AccountService {
@@ -158,7 +150,7 @@ export class AccountService {
         passwordHash: await hashPassword(password),
       });
     } catch (error) {
-      if (duplicateKey(error)) {
+      if (isMongoDuplicateKeyError(error)) {
         throw new BadRequestException('Invalid or used link');
       }
 
@@ -304,7 +296,7 @@ export class AccountService {
         });
       }
     } catch (error) {
-      if (!duplicateKey(error)) {
+      if (!isMongoDuplicateKeyError(error)) {
         throw error;
       }
     }
@@ -314,7 +306,7 @@ export class AccountService {
     try {
       user = await this.accounts.linkRegisteredAccount(email, profile.sub);
     } catch (error) {
-      if (!duplicateKey(error)) {
+      if (!isMongoDuplicateKeyError(error)) {
         throw error;
       }
     }

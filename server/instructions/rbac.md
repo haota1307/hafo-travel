@@ -4,21 +4,23 @@
 
 Identity lưu hồ sơ, role và permission trong MongoDB. Hồ sơ mới có `userId` dạng UUID do Identity cấp.
 
-Một user có đúng một role; một role có nhiều permission. Quyền hiệu lực lấy từ role đó. Contract giữ trường `roles` dạng mảng nhưng bắt buộc đúng một phần tử khi tạo user hoặc thay role; kiểm tra tại HTTP DTO, service gRPC và schema MongoDB. Tên `administrator` không tự bỏ qua kiểm tra quyền; seed cấp danh sách permission cụ thể cho role này.
+Mỗi user có đúng một role. Quyền hiệu lực lấy từ danh sách quyền đã lưu của role đó. Seed cấp danh sách quyền cụ thể cho `administrator`. Contract giữ trường `roles` dạng mảng đúng một phần tử khi tạo user hoặc thay role. HTTP DTO, service gRPC và schema MongoDB cùng kiểm tra ràng buộc này.
 
 Mã role (`name`) là duy nhất, bắt đầu bằng chữ thường, dùng chữ thường, số, gạch dưới hoặc gạch ngang và dài tối đa 64 ký tự. Vai trò tùy chỉnh có tên tiếng Việt (`displayNameVi`) và tiếng Anh (`displayNameEn`). API tiếp nhận từng tên khi có gửi, cắt khoảng trắng hai đầu và kiểm tra độ dài từ 1 đến 100 ký tự. Trường `displayName` lưu tên chung của dữ liệu cũ. Permission phải thuộc enum `PERMISSION`. Thêm nghiệp vụ mới cần bổ sung permission và gắn vào endpoint tương ứng. Mã `user.delete` được giữ để tương thích với vai trò đã lưu và được ẩn trên giao diện phân quyền.
 
 ## Cơ chế kiểm tra
 
-Quyền UI và quyền API dùng chung trường `permissions` của role. Trang Tài khoản dùng `UI:dashboard/users` và trang Tổng quan dùng `UI:dashboard`. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`. BFF trả các mã đã cấp qua `GET /user/me` và kiểm tra quyền nghiệp vụ riêng cho từng API. Seed cấp đầy đủ quyền trang dashboard cho role administrator trên DB mới. Với dữ liệu cũ, Next cho administrator đã có quyền Vai trò truy cập thêm trang Phân quyền. Người có `role.update` dùng `PATCH /role/:id` để sửa từng phần của role tùy chỉnh. API làm mới cache quyền khi ghi.
+Danh mục `PERMISSION` gồm quyền UI và quyền API. Trang Tài khoản dùng `UI:dashboard/users` và trang Tổng quan dùng `UI:dashboard`. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`. BFF kiểm tra quyền nghiệp vụ cho từng API và trả quyền hiệu lực qua `GET /user/me`. Với bản ghi cũ, Next cho `administrator` đã có quyền Vai trò truy cập thêm trang Phân quyền. Người có `role.update` dùng `PATCH /role/:id` để sửa từng phần của role tùy chỉnh. API làm mới cache quyền khi ghi.
 
 Ô **Xem** của **Nhật ký quản trị** cấp hoặc thu hồi `UI:dashboard/audit-logs` và `audit.get_all`. Trang và BFF kiểm tra quyền tương ứng. Với database đang dùng, cập nhật riêng role `administrator` theo hướng dẫn nâng cấp. [Cấu hình và chạy](../README.md#cấu-hình-và-chạy)
 
 Media kiểm tra `media.upload` khi cấp chữ ký và xác nhận, `media.get_by_id` khi đọc hồ sơ. Chỉ chủ phiên đã đăng nhập được xác nhận upload. Seed cấp hai quyền cho `administrator` trên DB mới. Với DB đang dùng, cấp bổ sung cho role theo hướng dẫn nâng cấp. [Cấu hình và chạy](../README.md#cấu-hình-và-chạy)
 
-- `UserGuard` yêu cầu bearer token cho route bảo vệ. BFF xác minh chữ ký HS256, issuer, audience và thời hạn. Access JWT chứa `sub`, `profileId` và `roleId` tại thời điểm cấp. BFF tra role hiện tại theo `userId` và permissions theo `roleId`. Hai giá trị được cache riêng trong Redis để các user cùng role dùng chung danh sách quyền. Route public có khai báo permission vẫn yêu cầu xác thực.
+Ở hàng **Cài đặt website**, ô **Xem** cấp `UI:dashboard/site-settings`, ô **Sửa** cấp `site-settings.update` và `media.upload`. BFF yêu cầu quyền vào trang và quyền cập nhật cùng lúc khi lưu. `GET /api/site-settings` công khai để Next đọc nhận diện, liên hệ và SEO khi render. [Luồng lưu và đọc cài đặt](services.md#cài-đặt-website)
+
+- `UserGuard` yêu cầu bearer token cho route bảo vệ. BFF xác minh chữ ký HS256, issuer, audience và thời hạn. Access JWT chứa `sub`, `profileId` và `roleId` tại thời điểm cấp. BFF tra role hiện tại theo `userId` và quyền đã lưu theo `roleId`. Hai giá trị được cache riêng trong Redis để các user cùng role dùng chung danh sách quyền. Route public có khai báo permission vẫn yêu cầu xác thực.
 - Khi thiếu cache, BFF lấy dữ liệu từ Identity qua gRPC. Identity đánh dấu key trước khi ghi thay đổi role hoặc gán lại role cho user. Trong lúc ghi, request đọc trực tiếp từ Identity. Khi ghi xong, Identity xóa key liên quan. Request sau đó nhận quyền mới ngay cả khi dùng access token đã cấp. Kết quả đọc bắt đầu trước khi đổi quyền không thể ghi đè cache mới.
-- BFF và Identity phải dùng chung Redis trong cùng môi trường. TTL của cache phân quyền lấy từ `REDIS_TTL` (giây). Nếu Redis lỗi khi đọc quyền, guard tra Identity. Nếu Identity không thể đánh dấu key trên Redis trước khi ghi, thao tác thay đổi phân quyền trả 503.
+- BFF và Identity dùng chung Redis và cùng phiên bản ứng dụng để đồng bộ cache phân quyền. TTL lấy từ `REDIS_TTL` (giây). Nếu Redis lỗi khi đọc quyền, guard tra Identity. Nếu Identity không thể đánh dấu key trên Redis trước khi ghi, thao tác thay đổi phân quyền trả 503.
 - Nếu Redis lỗi khi dọn dấu đang ghi, Identity ghi cảnh báo và giữ kết quả gốc của thao tác MongoDB. Dấu còn lại khiến BFF đọc trực tiếp từ Identity cho đến khi dấu được dọn hoặc hết TTL.
 - `PermissionGuard` yêu cầu đủ tất cả permission khai báo, trả 401 khi thiếu xác thực và 403 khi thiếu quyền.
 - Role ID phải hợp lệ và tồn tại trước khi gán. Tạo user kiểm tra role trước khi lưu hồ sơ. Mảng role rỗng hoặc nhiều hơn một phần tử trả 400.
@@ -31,22 +33,23 @@ Media kiểm tra `media.upload` khi cấp chữ ký và xác nhận, `media.get_
 
 Các route dưới đây yêu cầu bearer hợp lệ và dùng prefix mẫu `/api`.
 
-| Method | Endpoint                          | Quyền                               | Dữ liệu/kết quả                                                                                   |
-| ------ | --------------------------------- | ----------------------------------- | ------------------------------------------------------------------------------------------------- |
-| GET    | `/user/me`                        | Đăng nhập                           | `{ user, permissions }`; user có roles đầy đủ                                                     |
-| POST   | `/user`                           | `user.create` + `user.assign_roles` | Tạo user với đúng một role; kết quả là chuỗi thông báo                                            |
-| PATCH  | `/user/:userId/roles`             | `user.assign_roles`                 | `{ roles: [roleId] }` thay role hiện tại; trả hồ sơ mới                                           |
-| GET    | `/role/permissions`               | `role.get_all`                      | Danh sách permission hợp lệ                                                                       |
-| GET    | `/role`                           | `role.get_all`                      | Danh sách role kèm `memberCount`, chưa phân trang                                                 |
-| GET    | `/role/:id`                       | `role.get_by_id`                    | Chi tiết role kèm `memberCount`                                                                   |
-| POST   | `/role`                           | `role.create`                       | Tạo role                                                                                          |
-| PUT    | `/role/:id`                       | `role.update`                       | Thay mã, mô tả, quyền và tên hiển thị khi có gửi                                                  |
-| PATCH  | `/role/:id`                       | `role.update`                       | Cập nhật trường được gửi, thêm hoặc gỡ quyền                                                      |
-| GET    | `/audit/events`                   | `audit.get_all`                     | `{ events, total, actionCounts }` khi dùng `page`, hoặc `{ events, nextCursor? }` khi dùng cursor |
-| POST   | `/media/uploads`                  | `media.upload`                      | Tạo phiên upload ảnh và trả các trường form đã ký                                                 |
-| POST   | `/media/uploads/:mediaId/confirm` | `media.upload`                      | Chủ phiên xác nhận ảnh và nhận hồ sơ `ready`                                                      |
-| GET    | `/media/:mediaId`                 | `media.get_by_id`                   | Đọc hồ sơ ảnh `ready`                                                                             |
-| DELETE | `/role/:id`                       | `role.delete`                       | Xóa role chưa được sử dụng; role đang được gán trả 409                                            |
+| Method | Endpoint                          | Quyền                                                 | Dữ liệu/kết quả                                                                                   |
+| ------ | --------------------------------- | ----------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| GET    | `/user/me`                        | Đăng nhập                                             | `{ user, permissions }` theo [hợp đồng phiên](#api-đăng-nhập-và-vòng-đời-phiên)                    |
+| POST   | `/user`                           | `user.create` + `user.assign_roles`                   | Tạo user với đúng một role; kết quả là chuỗi thông báo                                            |
+| PATCH  | `/user/:userId/roles`             | `user.assign_roles`                                   | `{ roles: [roleId] }` thay role hiện tại; trả hồ sơ mới                                           |
+| GET    | `/role/permissions`               | `role.get_all`                                        | Danh sách permission hợp lệ                                                                       |
+| GET    | `/role`                           | `role.get_all`                                        | Danh sách role kèm `memberCount`, chưa phân trang                                                 |
+| GET    | `/role/:id`                       | `role.get_by_id`                                      | Chi tiết role kèm `memberCount`                                                                   |
+| POST   | `/role`                           | `role.create`                                         | Tạo role                                                                                          |
+| PUT    | `/role/:id`                       | `role.update`                                         | Thay mã, mô tả, quyền và tên hiển thị khi có gửi                                                  |
+| PATCH  | `/role/:id`                       | `role.update`                                         | Cập nhật trường được gửi, thêm hoặc gỡ quyền                                                      |
+| GET    | `/audit/events`                   | `audit.get_all`                                       | `{ events, total, actionCounts }` khi dùng `page`, hoặc `{ events, nextCursor? }` khi dùng cursor |
+| POST   | `/media/uploads`                  | `media.upload`                                        | Tạo phiên upload ảnh và trả các trường form đã ký                                                 |
+| POST   | `/media/uploads/:mediaId/confirm` | `media.upload`                                        | Chủ phiên xác nhận ảnh và nhận hồ sơ `ready`                                                      |
+| GET    | `/media/:mediaId`                 | `media.get_by_id`                                     | Đọc hồ sơ ảnh `ready`                                                                             |
+| PUT    | `/site-settings`                  | `UI:dashboard/site-settings` + `site-settings.update` | Lưu cấu hình website và trả dữ liệu đã lưu                                                        |
+| DELETE | `/role/:id`                       | `role.delete`                                         | Xóa role chưa được sử dụng; role đang được gán trả 409                                            |
 
 `:userId` là trường `user.userId` của hồ sơ. `:id` và phần tử trong `roles` là ID MongoDB của role.
 
@@ -90,6 +93,8 @@ Identity đưa tài khoản có đúng một vai trò và ít nhất một quy�
 
 ### Sắp xếp danh sách
 
+Identity dùng [`normalizeListSort`](../libs/utils/src/lib/list-sort.util.ts) để kiểm tra và chuẩn hóa tùy chọn sắp xếp cho danh sách vai trò và tài khoản nội bộ.
+
 `GET /role` và `GET /user/internal` nhận `sortBy`, `sortOrder` và `locale` qua query string. `sortOrder` mặc định là `asc` và nhận `asc` hoặc `desc`. `locale` mặc định là `vi` và nhận `vi` hoặc `en`. Khi gửi `sortBy`, Identity sắp xếp toàn bộ kết quả theo cột tương ứng rồi trả mảng. Các giá trị bằng nhau được xếp theo ID tăng dần.
 
 | Endpoint         | Cột được hỗ trợ                                                                     |
@@ -122,8 +127,10 @@ Khi chạy local, đặt hai giá trị khác nhau trong `server/.env`. Sinh đ�
 | ------------------------ | -------------------------------------------- | -------------------------------------------------------------------------------------------------- |
 | `POST /api/auth/login`   | `{ email, password }`                        | `{ accessToken, refreshToken, accessExpiresIn, refreshExpiresIn }`                                 |
 | `POST /api/auth/refresh` | `{ refreshToken }`                           | Cặp token mới và thời gian còn lại tính bằng giây                                                  |
-| `GET /api/user/me`       | Header `Authorization: Bearer <accessToken>` | Hồ sơ và role hiện tại từ Identity, `permissions` cấp cao nhất là quyền hiệu lực của role hiện tại |
+| `GET /api/user/me`       | Header `Authorization: Bearer <accessToken>` | `{ user: { userId, firstName, lastName, email, roles: [{ id, name }] }, permissions }`              |
 | `POST /api/auth/logout`  | `{ refreshToken }`                           | `{ loggedOut: true }`, có thể gọi lặp với cùng token                                               |
+
+`GET /api/user/me` trả đúng một vai trò hiện tại trong `data.user.roles`. BFF trả danh sách quyền hiệu lực từ `UserGuard` tại `data.permissions`.
 
 Login ưu tiên email khớp chính xác của hồ sơ cũ. Tài khoản tự đăng ký dùng email chữ thường. Email chưa có tài khoản, hồ sơ chưa cấp mật khẩu và mật khẩu sai đều trả 401 với cùng mã. Redis giới hạn mặc định 100 request mỗi phút theo địa chỉ kết nối và endpoint, riêng login thêm 10 lần mỗi phút theo email. Sau reverse proxy, nhiều người có thể dùng chung hạn mức IP. BFF trả 429 khi vượt hạn mức.
 

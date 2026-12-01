@@ -28,7 +28,7 @@ npm run dev
 - Locale mặc định vi; URL cũ /template điều hướng theo ngôn ngữ đã chọn.
 - Theme, font và layout của demo áp dụng cho cả hai locale. Popup nằm trong phạm vi của template đang mount để giữ style và tương tác khi đổi ngôn ngữ.
 - Chỉnh màu, font và bo góc của public và demo tại một chỗ. [app/globals.css](app/globals.css)
-- `/api/backend/*` proxy tới BFF `/api/*`. Các API hồ sơ và vai trò dùng phiên do Identity cấp. Xem [RBAC](../server/instructions/rbac.md).
+- `/api/backend/*` proxy tới BFF `/api/*`. `/api/backend/user/me` trả hồ sơ cơ bản, vai trò hiện tại và quyền hiệu lực của phiên. Xem [hợp đồng phiên](../server/instructions/rbac.md#api-đăng-nhập-và-vòng-đời-phiên).
 - Tài khoản và Vai trò gửi cột, chiều sắp xếp và locale lên API. Hai bảng dùng danh sách đã sắp xếp để lọc và chia trang trong trình duyệt. [Tham số sắp xếp](../server/instructions/rbac.md#sắp-xếp-danh-sách)
 - HTTP wrapper nhận envelope `{ statusCode, message, data, processId, duration }` và unwrap thành `{ status, payload: data }`. Validation backend trả `message: string[]` không có field/path. Nhật ký quản trị lấy số trang và số kết quả từ API để dùng thanh phân trang của dashboard.
 
@@ -65,9 +65,11 @@ Tại trang **Tài khoản**, dùng menu `…` ở cuối dòng để xem chi ti
 
 Tại trang **Vai trò**, người được cấp quyền có thể tạo, sửa và xóa vai trò nghiệp vụ. Nhập tên tiếng Việt và tiếng Anh để ứng dụng hiển thị theo ngôn ngữ đang chọn. Số tài khoản tính mọi hồ sơ được gán, gồm tài khoản đang chờ kích hoạt và bị khóa. Liên kết trong chi tiết mở trang Tài khoản nội bộ đã lọc theo vai trò khi có quyền tra cứu. [Quyền và contract vai trò](../server/instructions/rbac.md#http-api).
 
-Tại trang **Phân quyền**, thay đổi được gửi qua `PATCH /api/role/:id` khi bật hoặc tắt ô. Ô ở đầu cột áp dụng cho tất cả chức năng hỗ trợ thao tác đó. Quyền **Sửa** ở hàng Tài khoản bao gồm đổi vai trò. Hai vai trò hệ thống `administrator` và `client` chỉ xem. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`.
+Tại trang **Phân quyền**, mỗi hàng là một trang quản trị với các thao tác **Xem**, **Tạo**, **Sửa**, **Xóa** áp dụng cho trang đó. Thay đổi được gửi qua `PATCH /api/role/:id` khi bật hoặc tắt ô. Ô ở đầu cột áp dụng cho tất cả trang hỗ trợ thao tác đó. Quyền **Sửa** ở hàng Tài khoản bao gồm đổi vai trò. Ma trận hiển thị quyền đã cấp và khóa các ô của vai trò hệ thống. Trang Vai trò dùng `UI:dashboard/roles` và trang Phân quyền dùng `UI:dashboard/permissions`.
 
 Tại trang **Nhật ký quản trị** (`/[locale]/dashboard/audit-logs`), lọc theo hành động và khoảng ngày trên lịch. Bấm tiêu đề cột để sắp xếp. Mở **Xem chi tiết** từ menu của dòng để xem các giá trị **Trước** và **Sau**. Trang cần `UI:dashboard/audit-logs` và `audit.get_all`. Khi chạy local, bật Audit cùng BFF và Identity để ghi và tra cứu hoạt động mới. [Cấu hình backend](../server/README.md)
+
+Tại trang **Cài đặt website** (`/[locale]/dashboard/site-settings`), chỉnh nhận diện, liên hệ và SEO. Tải logo, favicon và ảnh chia sẻ lên Media rồi chọn **Lưu thay đổi** để áp dụng vào các trang công khai. Logo và favicon có thể dùng SVG. Favicon cũng hỗ trợ file `.ico`. Hàng **Cài đặt website** trong ma trận phân quyền có ô **Xem** để vào trang và ô **Sửa** để lưu cấu hình và tải ảnh. [Cấu hình backend và quyền cho DB đang dùng](../server/README.md#cấu-hình-và-chạy)
 
 Đặt `API_URL` cho Next server. Đặt `NEXT_PUBLIC_SITE_URL` theo origin của frontend, ví dụ `http://localhost:3000` khi chạy local. Next.js dùng giá trị này cho metadata và kiểm tra origin của yêu cầu ghi. Khi triển khai, đặt origin HTTPS chính thức cho cả lúc build và lúc chạy. Cookie production dùng HttpOnly, Secure và SameSite=Lax. Xem [cách cấp tài khoản và quyền](../server/instructions/rbac.md).
 

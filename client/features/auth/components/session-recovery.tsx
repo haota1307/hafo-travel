@@ -4,6 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { PageError } from "@/components/shared/page-error";
 import { getPathname } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { authApiRequest } from "../auth.api";
 
 export function SessionRecovery({
@@ -81,5 +82,15 @@ export function SessionRecovery({
     );
   }
 
-  return <p role="status">{t("loading")}</p>;
+  return (
+    <p
+      role="status"
+      className={cn(
+        "grid place-items-center px-4 text-center",
+        className ?? "min-h-svh",
+      )}
+    >
+      {t("loading")}
+    </p>
+  );
 }

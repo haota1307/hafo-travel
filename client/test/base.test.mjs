@@ -262,6 +262,46 @@ test("Audit view grants and revokes the page and API permissions together", asyn
   }
 });
 
+test("The permission matrix maps website content and settings to page actions", async () => {
+  const { accessibleDestinations } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+  const { applyPermissionChanges, getPermissionRows } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const contentView = "UI:dashboard/content";
+  const settingsView = "UI:dashboard/site-settings";
+  const settingsEdit = ["site-settings.update", "media.upload"];
+  const mediaView = "media.get_by_id";
+  const permissions = [contentView, settingsView, ...settingsEdit, mediaView];
+  const rows = getPermissionRows(new Set(permissions));
+
+  assert.deepEqual(accessibleDestinations([contentView]), ["content"]);
+  assert.deepEqual(accessibleDestinations([settingsView]), ["site-settings"]);
+  assert.deepEqual(
+    rows.map(({ page }) => page),
+    ["content", "site-settings"],
+  );
+  assert.deepEqual(
+    rows.find(({ page }) => page === "content")?.actions,
+    new Map([["view", [contentView]]]),
+  );
+  assert.deepEqual(
+    rows.find(({ page }) => page === "site-settings")?.actions,
+    new Map([
+      ["view", [settingsView]],
+      ["edit", settingsEdit],
+    ]),
+  );
+  assert.deepEqual(
+    applyPermissionChanges(
+      permissions,
+      new Map(settingsEdit.map((permission) => [permission, false])),
+    ),
+    [contentView, settingsView, mediaView],
+  );
+});
+
 test("Template preferences remain readable across locale-prefixed routes and reset", async (t) => {
   const originalDocument = globalThis.document;
   t.after(() => {

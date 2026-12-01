@@ -18,20 +18,10 @@ import {
 } from "@/features/dashboard/sections";
 import { Link } from "@/i18n/navigation";
 
-import {
-  getOtherPermissions,
-  getPermissionRows,
-  getPermissionSelection,
-} from "../role-permissions";
+import { getPermissionRows, getPermissionSelection } from "../role-permissions";
 import { useCreateRole, useGetRole, useUpdateRole } from "../roles.queries";
 import type { Role } from "../roles.schema";
-import {
-  getPermissionLabel,
-  getRoleErrorKey,
-  getRoleName,
-  isSystemRole,
-  isVisiblePermission,
-} from "../roles-ui";
+import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
 import { CreateRoleForm, RoleInfoForm } from "./role-form";
 
 function RoleSheet({
@@ -166,9 +156,6 @@ function RoleDetail({
         .filter(({ checked, partial }) => checked || partial),
     }))
     .filter(({ actions }) => actions.length > 0);
-  const otherPermissions = getOtherPermissions(role.permissions, rows).filter(
-    isVisiblePermission,
-  );
   const accountsLink =
     canViewAccounts && accessibleDestinations(role.permissions).length > 0
       ? dashboardPath("users") + "?" + new URLSearchParams({ role: role.id })
@@ -208,53 +195,39 @@ function RoleDetail({
           </div>
         ))}
       </dl>
-      {(grantedPermissions.length > 0 || otherPermissions.length === 0) && (
-        <section className="grid gap-1.5">
-          <h3 className="font-medium">{t("permissionSummary")}</h3>
-          {grantedPermissions.length > 0 ? (
-            <ul className="divide-y rounded-lg border px-3">
-              {grantedPermissions.map(({ page, actions }) => (
-                <li
-                  key={page}
-                  className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2"
-                >
-                  <span>{dashboard(`nav.${page}`)}</span>
-                  <div className="flex flex-wrap gap-1">
-                    {actions.map(({ action, partial }) => {
-                      const label = t(`permissionControls.${action}`);
-
-                      return (
-                        <Badge
-                          key={action}
-                          variant={partial ? "outline" : "secondary"}
-                        >
-                          {partial
-                            ? t("partialPermission", { action: label })
-                            : label}
-                        </Badge>
-                      );
-                    })}
-                  </div>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-muted-foreground">{t("noPermissions")}</p>
-          )}
-        </section>
-      )}
-      {otherPermissions.length > 0 && (
-        <section className="grid gap-1.5">
-          <h3 className="font-medium">{t("permissionControls.other")}</h3>
+      <section className="grid gap-1.5">
+        <h3 className="font-medium">{t("permissionSummary")}</h3>
+        {grantedPermissions.length > 0 ? (
           <ul className="divide-y rounded-lg border px-3">
-            {otherPermissions.map((permission) => (
-              <li key={permission} className="py-2 wrap-break-word">
-                {getPermissionLabel(permission, t)}
+            {grantedPermissions.map(({ page, actions }) => (
+              <li
+                key={page}
+                className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2"
+              >
+                <span>{dashboard(`nav.${page}`)}</span>
+                <div className="flex flex-wrap gap-1">
+                  {actions.map(({ action, partial }) => {
+                    const label = t(`permissionControls.${action}`);
+
+                    return (
+                      <Badge
+                        key={action}
+                        variant={partial ? "outline" : "secondary"}
+                      >
+                        {partial
+                          ? t("partialPermission", { action: label })
+                          : label}
+                      </Badge>
+                    );
+                  })}
+                </div>
               </li>
             ))}
           </ul>
-        </section>
-      )}
+        ) : (
+          <p className="text-muted-foreground">{t("noPermissions")}</p>
+        )}
+      </section>
       {accountsLink && (
         <Link
           href={accountsLink}

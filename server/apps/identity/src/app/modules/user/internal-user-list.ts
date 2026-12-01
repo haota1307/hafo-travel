@@ -2,8 +2,8 @@ import type {
   INTERNAL_USER_LIST_SORT_FIELDS,
   ListSortLocale,
 } from '@common/constants/identity-list-sort.constants';
+import type { ListOrder } from '@common/utils/list-sort.util';
 
-import type { ListOrder } from '@identity/list-sort';
 import { getLocalizedRoleName } from '@identity/role/role-list';
 import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
 

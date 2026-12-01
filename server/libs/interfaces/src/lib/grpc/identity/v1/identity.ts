@@ -1,6 +1,8 @@
 import type { Metadata } from '@grpc/grpc-js';
 import { Observable } from 'rxjs';
 
+import { MediaImage } from '../../media/v1/media';
+
 export const protobufPackage = 'identity.v1';
 
 export const protobufFileName = 'identity/v1/identity.proto';
@@ -242,6 +244,44 @@ export interface LogoutRequest {
 
 export type LogoutResponse = Record<string, never>;
 
+export type GetSiteSettingsRequest = Record<string, never>;
+
+export interface GetSiteSettingsResponse {
+  settings?: SiteSettings | undefined;
+}
+
+export interface SiteSettingsValues {
+  name: string;
+  taglineVi: string;
+  taglineEn: string;
+  phone: string;
+  email: string;
+  address: string;
+  mapUrl: string;
+  zaloUrl: string;
+  facebookUrl: string;
+  titleVi: string;
+  titleEn: string;
+  descriptionVi: string;
+  descriptionEn: string;
+}
+
+export interface SiteSettings {
+  version: number;
+  values?: SiteSettingsValues | undefined;
+  logo?: MediaImage | undefined;
+  favicon?: MediaImage | undefined;
+  sharingImage?: MediaImage | undefined;
+}
+
+export interface UpdateSiteSettingsRequest {
+  version: number;
+  values?: SiteSettingsValues | undefined;
+  logoMediaId: string;
+  faviconMediaId: string;
+  sharingImageMediaId: string;
+}
+
 export const IDENTITY_V1_PACKAGE_NAME = 'identity.v1';
 
 export interface IdentityServiceClient {
@@ -342,6 +382,14 @@ export interface IdentityServiceClient {
     request: LogoutRequest,
     metadata?: Metadata,
   ): Observable<LogoutResponse>;
+  getSiteSettings(
+    request: GetSiteSettingsRequest,
+    metadata?: Metadata,
+  ): Observable<GetSiteSettingsResponse>;
+  updateSiteSettings(
+    request: UpdateSiteSettingsRequest,
+    metadata?: Metadata,
+  ): Observable<SiteSettings>;
 }
 
 export interface IdentityServiceController {
@@ -496,6 +544,17 @@ export interface IdentityServiceController {
     request: LogoutRequest,
     metadata?: Metadata,
   ): Promise<LogoutResponse> | Observable<LogoutResponse> | LogoutResponse;
+  getSiteSettings(
+    request: GetSiteSettingsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<GetSiteSettingsResponse>
+    | Observable<GetSiteSettingsResponse>
+    | GetSiteSettingsResponse;
+  updateSiteSettings(
+    request: UpdateSiteSettingsRequest,
+    metadata?: Metadata,
+  ): Promise<SiteSettings> | Observable<SiteSettings> | SiteSettings;
 }
 
 export const IDENTITY_SERVICE_NAME = 'IdentityService';
@@ -526,4 +585,6 @@ export const IDENTITY_SERVICE_METHODS = {
   LOGIN: 'Login',
   REFRESH_SESSION: 'RefreshSession',
   LOGOUT: 'Logout',
+  GET_SITE_SETTINGS: 'GetSiteSettings',
+  UPDATE_SITE_SETTINGS: 'UpdateSiteSettings',
 } as const;

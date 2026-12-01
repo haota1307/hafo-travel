@@ -856,15 +856,17 @@ describe('BFF HTTP over real gRPC services', () => {
     const me = await getProtected('user/me');
 
     expect(me.status).toBe(200);
-    expect(await me.json()).toMatchObject({
-      data: {
-        user: {
-          id: fixture.id,
-          userId: fixture.userId,
-          roles: [{ id: role.id, permissions: [] }],
-        },
-        permissions: [],
+    expect(me.headers.get('cache-control')).toBe('no-store');
+    const { data } = (await me.json()) as ResponseDto<unknown>;
+    expect(data).toEqual({
+      user: {
+        userId: fixture.userId,
+        firstName: fixture.firstName,
+        lastName: fixture.lastName,
+        email: fixture.email,
+        roles: [{ id: role.id, name: role.name }],
       },
+      permissions: [],
     });
     expect(repository.getByUserId).toHaveBeenCalledTimes(2);
   });
@@ -1331,10 +1333,19 @@ describe('BFF HTTP over real gRPC services', () => {
     );
 
     const me = await getProtected('user/me');
-    const { data: profile } = (await me.json()) as {
-      data: { user: { roles: object[] } };
-    };
-    expect(profile.user.roles[0]).not.toHaveProperty('memberCount');
+
+    expect(me.status).toBe(200);
+    const { data: profile } = (await me.json()) as ResponseDto<unknown>;
+    expect(profile).toEqual({
+      user: {
+        userId: fixture.userId,
+        firstName: fixture.firstName,
+        lastName: fixture.lastName,
+        email: fixture.email,
+        roles: [{ id: administrator.id, name: administrator.name }],
+      },
+      permissions: administrator.permissions,
+    });
     expect(roleRepository.getMemberCounts).not.toHaveBeenCalled();
 
     const list = await getProtected('role');

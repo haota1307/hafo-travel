@@ -23,7 +23,7 @@ Biểu tượng H được vẽ riêng bằng SVG: hai nét đứng, một đư�
 - `favicon.svg`, `favicon.ico`, `apple-touch-icon.png`: icon trình duyệt/thiết bị.
 - `og-image.jpg`: ảnh nhận diện 1200 × 630 từ ảnh thật Phú Quốc và logo Hafo Travel.
 
-Header/footer dùng cùng hình học qua `SiteMark`, cùng tên và font trong config. Giữ tỷ lệ biểu tượng; không kéo giãn hoặc thêm bóng. Ưu tiên kích thước từ 24 px cho icon giao diện.
+Header và footer hiển thị tên website cạnh logo tải lên hoặc biểu tượng mặc định `SiteMark`. Giữ tỷ lệ biểu tượng và ưu tiên kích thước từ 24 px cho icon giao diện.
 
 ## Typography và motion
 

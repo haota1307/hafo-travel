@@ -32,6 +32,10 @@ function record(value: unknown): Record<string, unknown> {
     : {};
 }
 
+export function isMongoDuplicateKeyError(error: unknown): boolean {
+  return record(error)['code'] === 11000;
+}
+
 function isMessage(value: unknown): value is string | string[] {
   return (
     typeof value === 'string' ||

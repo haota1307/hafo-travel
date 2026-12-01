@@ -58,13 +58,7 @@ export const navigation: { label: string; pages: Destination[] }[] = [
   },
 ];
 
-const sharedPagePermissions: Partial<Record<Destination, Destination>> = {
-  "site-settings": "content",
-};
-
-export const permissionDestinations = navigation.flatMap(({ pages }) =>
-  pages.filter((page) => !sharedPagePermissions[page]),
-);
+export const permissionDestinations = navigation.flatMap(({ pages }) => pages);
 
 export const sectionIcons = {
   overview: LayoutDashboard,
@@ -88,9 +82,7 @@ export function dashboardPath(section: Destination, id?: string) {
 }
 
 export function dashboardPermission(destination: Destination) {
-  const page = sharedPagePermissions[destination] ?? destination;
-
-  return `UI:${dashboardPath(page).slice(1)}`;
+  return `UI:${dashboardPath(destination).slice(1)}`;
 }
 
 export function withSystemDashboardPermissions(

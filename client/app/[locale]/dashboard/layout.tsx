@@ -12,13 +12,18 @@ import "@fontsource/inter/vietnamese-700.css";
 import { readPageSession } from "@/features/auth/auth.server";
 import { DashboardShell } from "@/features/dashboard/components/dashboard-shell";
 import { accessibleDestinations } from "@/features/dashboard/sections";
-import { publicSiteConfig } from "@/features/public-site/site.config";
+import { createSiteIcons } from "@/features/public-site/metadata";
+import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 
 export async function generateMetadata(): Promise<Metadata> {
-  const t = await getTranslations("dashboard");
+  const [t, { values, favicon }] = await Promise.all([
+    getTranslations("dashboard"),
+    getPublicSiteSettings(),
+  ]);
 
   return {
-    title: `${t("workspace")} · ${publicSiteConfig.name}`,
+    title: `${t("workspace")} · ${values.name}`,
+    icons: createSiteIcons(favicon),
     robots: { index: false, follow: false },
   };
 }
@@ -43,9 +48,13 @@ export default async function DashboardLayout({
     return children;
   }
 
+  const { values, logo } = await getPublicSiteSettings();
+
   return (
     <DashboardShell
       destinations={destinations}
+      siteName={values.name}
+      logo={logo}
       initialDark={preferences.get("dashboard-theme")?.value === "dark"}
       sidebarOpen={preferences.get("sidebar_state")?.value !== "false"}
     >

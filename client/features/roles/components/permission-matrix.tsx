@@ -15,17 +15,11 @@ import { cn } from "@/lib/utils";
 
 import {
   applyPermissionChanges,
-  getOtherPermissions,
   getPermissionRows,
   getPermissionSelection,
   permissionActions,
 } from "../role-permissions";
-import {
-  getPermissionLabel,
-  getRoleName,
-  isSystemRole,
-  isVisiblePermission,
-} from "../roles-ui";
+import { getRoleName, isSystemRole } from "../roles-ui";
 import type { Role, RolePermissionChanges } from "../roles.schema";
 
 const featureColumn =
@@ -79,10 +73,6 @@ export function PermissionMatrix({
   const dashboard = useTranslations("dashboard");
   const locale = useLocale();
   const rows = getPermissionRows(catalog);
-  const otherPermissions = getOtherPermissions(
-    [...catalog, ...roles.flatMap(({ permissions }) => permissions)],
-    rows,
-  ).filter(isVisiblePermission);
   const actions = permissionActions.flatMap((action) => {
     const permissions = rows.flatMap((row) => row.actions.get(action) ?? []);
 
@@ -107,13 +97,11 @@ export function PermissionMatrix({
     };
   });
 
-  function renderRow(
-    key: string,
-    name: string,
-    cells: { label: string; permissions?: string[] }[],
-  ) {
+  function renderRow({ page, actions: rowActions }: (typeof rows)[number]) {
+    const name = dashboard(`nav.${page}`);
+
     return (
-      <TableRow key={key} className="group/row">
+      <TableRow key={page} className="group/row">
         <TableHead
           scope="row"
           className={cn(
@@ -125,44 +113,40 @@ export function PermissionMatrix({
         </TableHead>
         {columns.flatMap(
           ({ role, name: roleName, system, selected, changes }) =>
-            cells.map(({ label, permissions }, index) => (
-              <TableCell
-                key={`${role.id}-${index}`}
-                colSpan={cells.length === 1 ? columnCount : 1}
-                className={cn(
-                  "border-b text-center [&:has([role=checkbox])]:pr-2",
-                  index === 0 && "border-s",
-                  permissions?.some((permission) => changes?.has(permission)) &&
-                    "bg-primary/10",
-                )}
-              >
-                {permissions ? (
-                  <div className="flex justify-center">
-                    <PermissionCheckbox
-                      label={t("matrix.checkbox", {
-                        role: roleName,
-                        feature: name,
-                        action: label,
-                      })}
-                      permissions={permissions}
-                      selected={selected}
-                      disabled={
-                        !editable ||
-                        system ||
-                        permissions.some(
-                          (permission) =>
-                            !catalog.has(permission) &&
-                            !role.permissions.includes(permission),
-                        )
-                      }
-                      onChange={(value) => onChange(role, permissions, value)}
-                    />
-                  </div>
-                ) : (
-                  <span className="text-muted-foreground">—</span>
-                )}
-              </TableCell>
-            )),
+            actions.map(({ action, label }, index) => {
+              const permissions = rowActions.get(action);
+
+              return (
+                <TableCell
+                  key={`${role.id}-${action}`}
+                  className={cn(
+                    "border-b text-center [&:has([role=checkbox])]:pr-2",
+                    index === 0 && "border-s",
+                    permissions?.some((permission) =>
+                      changes?.has(permission),
+                    ) && "bg-primary/10",
+                  )}
+                >
+                  {permissions ? (
+                    <div className="flex justify-center">
+                      <PermissionCheckbox
+                        label={t("matrix.checkbox", {
+                          role: roleName,
+                          feature: name,
+                          action: label,
+                        })}
+                        permissions={permissions}
+                        selected={selected}
+                        disabled={!editable || system}
+                        onChange={(value) => onChange(role, permissions, value)}
+                      />
+                    </div>
+                  ) : (
+                    <span className="text-muted-foreground">—</span>
+                  )}
+                </TableCell>
+              );
+            }),
         )}
       </TableRow>
     );
@@ -235,37 +219,7 @@ export function PermissionMatrix({
             </TableRow>
           )}
         </TableHeader>
-        <TableBody>
-          {rows.map(({ page, actions: rowActions }) =>
-            renderRow(
-              page,
-              dashboard(`nav.${page}`),
-              actions.map(({ action, label }) => ({
-                label,
-                permissions: rowActions.get(action),
-              })),
-            ),
-          )}
-          {otherPermissions.length > 0 && (
-            <TableRow className="bg-muted/50">
-              <TableHead
-                scope="row"
-                className={cn(featureColumn, "border-b bg-muted")}
-              >
-                {t("permissionControls.other")}
-              </TableHead>
-              <TableCell
-                colSpan={columnCount * columns.length}
-                className="border-b"
-              />
-            </TableRow>
-          )}
-          {otherPermissions.map((permission) =>
-            renderRow(permission, getPermissionLabel(permission, t), [
-              { label: t("matrix.allow"), permissions: [permission] },
-            ]),
-          )}
-        </TableBody>
+        <TableBody>{rows.map(renderRow)}</TableBody>
       </Table>
     </div>
   );

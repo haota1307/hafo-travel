@@ -221,7 +221,7 @@ describe('BFF media HTTP API', () => {
 
   it('rejects unsupported upload input and invalid UUID versions before forwarding', async () => {
     expect(
-      (await request('uploads', 'POST', { ...file, mimeType: 'image/svg+xml' }))
+      (await request('uploads', 'POST', { ...file, mimeType: 'image/gif' }))
         .status,
     ).toBe(400);
     expect(
@@ -243,26 +243,30 @@ describe('BFF media HTTP API', () => {
     expect(getMediaById).not.toHaveBeenCalled();
   });
 
-  it('issues signed fields for the authenticated actor and forwards correlation metadata', async () => {
-    const response = await request('uploads', 'POST', {
-      ...file,
-      actorUserId: 'different-user',
-      publicId: 'arbitrary/path',
-    });
+  it.each([file.mimeType, 'image/svg+xml'])(
+    'issues signed fields for %s using the authenticated actor and correlation metadata',
+    async (mimeType) => {
+      const response = await request('uploads', 'POST', {
+        ...file,
+        mimeType,
+        actorUserId: 'different-user',
+        publicId: 'arbitrary/path',
+      });
 
-    expect(response.status).toBe(201);
-    expect(response.headers.get('cache-control')).toBe('no-store');
-    const body = (await response.json()) as { processId?: string };
-    expect(body).toMatchObject({
-      code: HTTP_MESSAGE.SUCCESS,
-      data: upload,
-      processId: expect.any(String),
-    });
-    expect(createUpload).toHaveBeenCalledWith(
-      { ...file, actorUserId },
-      body.processId,
-    );
-  });
+      expect(response.status).toBe(201);
+      expect(response.headers.get('cache-control')).toBe('no-store');
+      const body = (await response.json()) as { processId?: string };
+      expect(body).toMatchObject({
+        code: HTTP_MESSAGE.SUCCESS,
+        data: upload,
+        processId: expect.any(String),
+      });
+      expect(createUpload).toHaveBeenCalledWith(
+        { ...file, mimeType, actorUserId },
+        body.processId,
+      );
+    },
+  );
 
   it('confirms as the authenticated actor and reads an image by ID', async () => {
     const confirmed = await request(

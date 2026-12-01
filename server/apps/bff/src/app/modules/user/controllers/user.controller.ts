@@ -84,7 +84,16 @@ export class UserController implements OnModuleInit {
           throw new UnauthorizedException('Authentication is required');
         }
 
-        return { user, permissions: actor.permissions };
+        return {
+          user: {
+            userId: user.userId,
+            firstName: user.firstName,
+            lastName: user.lastName,
+            email: user.email,
+            roles: user.roles.map(({ id, name }) => ({ id, name })),
+          },
+          permissions: actor.permissions,
+        };
       }),
     );
   }

@@ -64,7 +64,7 @@
       "content": "Manage website pages and their translations.",
       "users": "Browse staff accounts and their assigned roles.",
       "roles": "Manage roles and review the accounts assigned to them.",
-      "permissions": "Review and grant permissions to roles by feature.",
+      "permissions": "Review and grant permissions to roles by page.",
       "audit-logs": "Review changes to roles, permissions and staff accounts."
     },
     "primary": {
@@ -140,7 +140,7 @@
     "sections": {
       "branding": {
         "title": "Branding",
-        "description": "The name and tagline displayed on the website."
+        "description": "The logo appears next to the site name on the public site and dashboard. The favicon appears in browser tabs."
       },
       "contact": {
         "title": "Contact",
@@ -148,7 +148,7 @@
       },
       "seo": {
         "title": "SEO defaults",
-        "description": "The default title and description for search results."
+        "description": "The default title, description and image for shared links."
       }
     },
     "fields": {
@@ -167,19 +167,40 @@
       "descriptionEn": "English description"
     },
     "images": {
-      "logo": "Current logo",
+      "logo": "Logo",
       "favicon": "Favicon",
-      "sharing": "Existing sharing image"
+      "sharingImage": "Sharing image",
+      "upload": "Upload image",
+      "select": "Upload an image for {image}",
+      "uploading": "Uploading image…",
+      "restoreDefault": "Use default image",
+      "retryConfirmation": "Confirm image again",
+      "requirements": "JPEG, PNG and WebP up to 10 MB per image.",
+      "brandRequirements": "Logo and favicon support JPEG, PNG, WebP and SVG. Favicon also accepts ICO. Up to 10 MB per image.",
+      "noPermission": "You need upload permission to replace images.",
+      "invalidType": "Choose a JPEG, PNG or WebP image.",
+      "invalidBrandType": "Choose a JPEG, PNG, WebP or SVG image.",
+      "invalidFaviconType": "Choose an ICO, JPEG, PNG, WebP or SVG favicon.",
+      "invalidSize": "Choose an image between 1 byte and 10 MB.",
+      "uploadFailed": "Could not upload the image. Try again.",
+      "confirmFailed": "The image was uploaded. Select Confirm image again to continue."
     },
-    "saveDraft": "Save draft",
+    "loading": "Loading website settings…",
+    "loadFailed": "Could not load website settings.",
+    "save": "Save changes",
+    "saving": "Saving…",
     "discard": "Discard changes",
-    "draftHint": "The draft is saved in this browser tab.",
-    "draftSaved": "Draft saved.",
-    "draftFailed": "Could not save the draft in this tab.",
+    "readOnly": "You have view access to website settings.",
+    "saved": "Website settings saved.",
+    "saveFailed": "Could not save website settings. Try again.",
+    "imageNotReady": "An image is unavailable. Upload it again, then save.",
+    "changed": "The settings were updated elsewhere. Load the latest settings to continue editing.",
+    "reload": "Load latest settings",
     "errors": {
       "required": "Enter a website name.",
       "email": "Enter a valid email address.",
-      "url": "Enter a link that starts with https:// or http://."
+      "url": "Enter a link that starts with https:// or http://.",
+      "length": "This value exceeds the maximum length."
     }
   },
   "roles": {
@@ -196,7 +217,7 @@
     "loadingPermissions": "Loading available permissions…",
     "empty": "There are no roles yet.",
     "noAccess": "You do not have permission to view the role list.",
-    "noPermissions": "No permissions.",
+    "noPermissions": "No page permissions.",
     "scopeSummary": "{pages, plural, one {# dashboard page} other {# dashboard pages}} · {api, plural, one {# API permission} other {# API permissions}}",
     "viewAccounts": "View accounts with this role",
     "systemRole": "System roles are read-only.",
@@ -231,15 +252,13 @@
       "view": "View",
       "create": "Create",
       "edit": "Edit",
-      "delete": "Delete",
-      "other": "Other permissions"
+      "delete": "Delete"
     },
     "matrix": {
-      "feature": "Feature",
+      "feature": "Page",
       "systemRole": "System",
-      "allow": "Allow",
       "checkbox": "{role} · {feature} · {action}",
-      "columnCheckbox": "{role} · {action} for all applicable features",
+      "columnCheckbox": "{role} · {action} for all applicable pages",
       "noAccess": "You do not have access to the permissions matrix.",
       "readOnly": "The permissions matrix is read-only for your account.",
       "saving": "Saving…",
@@ -257,7 +276,11 @@
       "dashboard_roles": "Roles",
       "dashboard_permissions": "Permissions",
       "dashboard_audit-logs": "Audit log",
+      "dashboard_site-settings": "Website settings",
       "audit_get_all": "View the audit log",
+      "site-settings_update": "Edit website settings",
+      "media_upload": "Upload images",
+      "media_get_by_id": "View uploaded image details",
       "user_create": "Create accounts",
       "user_get_by_id": "View account details",
       "user_get_all": "View account list",
@@ -1043,7 +1066,7 @@
     "submit": "Send a message",
     "nameRequired": "Please enter your name.",
     "emailInvalid": "Please enter a valid email address.",
-    "contactUnavailable": "This form cannot send messages yet. Please call 0947055644 or email haodev1307@gmail.com to discuss your journey.",
+    "contactUnavailable": "The form cannot send messages yet. See the contact details at the bottom of the page.",
     "retreatPhotos": "Journey inspiration gallery",
     "retreatPhoto": "Journey photo {number}",
     "choosePhoto": "Choose a photo",
@@ -1177,12 +1200,15 @@
       "contacts": "<emphasis>+</emphasis> Contact",
       "copyright": "© {year} {name}. All rights reserved.",
       "tagline": "A slower pace. A deeper connection.",
-      "experiences": "<emphasis>+</emphasis> Experiences"
+      "experiences": "<emphasis>+</emphasis> Experiences",
+      "map": "View map",
+      "zalo": "Zalo",
+      "facebook": "Facebook"
     },
     "metadata": {
       "description": "Hafo Travel — thoughtful escapes and travel inspiration across Vietnam, from Ha Giang and Ninh Binh to Hoi An, Da Lat and Phu Quoc.",
       "experiencesDescription": "Explore 12 perspectives on Vietnam with Hafo Travel: nature, culture, old towns and coastal escapes.",
-      "contactsDescription": "Contact Hafo Travel at 0947055644 or haodev1307@gmail.com to discuss your Vietnam travel ideas.",
+      "contactsDescription": "Find contact details and get in touch to discuss your Vietnam travel ideas.",
       "privacyDescription": "Information about the form, browser preferences and contact channels on the Hafo Travel website.",
       "termsDescription": "Information about using the Hafo Travel website and its travel inspiration content."
     },
@@ -1222,7 +1248,7 @@
         {
           "title": "Questions and updates",
           "paragraphs": [
-            "For questions about information you have shared directly, contact haodev1307@gmail.com or 0947055644. This page will be updated when the website adds services or changes how information is handled."
+            "For questions about information you have shared directly, use the contact details provided on the website. This page will be updated when the website adds services or changes how information is handled."
           ]
         }
       ]
@@ -1252,7 +1278,7 @@
         {
           "title": "Contact channels",
           "paragraphs": [
-            "You can call 0947055644 or email haodev1307@gmail.com. The website form cannot send messages yet, and online booking and payment are not available."
+            "Use the contact details provided on the website. The website form cannot send messages yet, and online booking and payment are not available."
           ]
         },
         {

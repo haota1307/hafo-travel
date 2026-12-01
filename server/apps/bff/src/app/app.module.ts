@@ -20,6 +20,7 @@ import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
 import { MediaModule } from '@bff/media/media.module';
 import { RoleModule } from '@bff/role/role.module';
+import { SiteSettingsModule } from '@bff/site-settings/site-settings.module';
 import { UserModule } from '@bff/user/user.module';
 import { CONFIGURATION, TConfiguration } from '@bff/config';
 
@@ -30,6 +31,7 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
     AuditModule,
     AuthModule,
     MediaModule,
+    SiteSettingsModule,
     UserModule,
     RoleModule,
     ThrottlerProvider,

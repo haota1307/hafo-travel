@@ -8,8 +8,7 @@ import type {
   ROLE_LIST_SORT_FIELDS,
 } from '@common/constants/identity-list-sort.constants';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
-
-import type { ListOrder } from '@identity/list-sort';
+import type { ListOrder } from '@common/utils/list-sort.util';
 
 const systemRoleNames = {
   [ROLE.ADMINISTRATOR]: { vi: 'Quản trị viên', en: 'Administrator' },

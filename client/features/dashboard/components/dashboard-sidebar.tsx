@@ -13,12 +13,20 @@ import {
   SidebarMenuItem,
   useSidebar,
 } from "@/components/ui/sidebar";
+import type { MediaImage } from "@/features/media/media.schema";
 import { publicSiteConfig } from "@/features/public-site/site.config";
 import { Link, usePathname } from "@/i18n/navigation";
+import { cn } from "@/lib/utils";
 import { dashboardPath, sectionIcons } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
-export function DashboardSidebar() {
+export function DashboardSidebar({
+  siteName,
+  logo,
+}: {
+  siteName: string;
+  logo: MediaImage | null;
+}) {
   const t = useTranslations("dashboard");
   const auth = useTranslations("auth");
   const pathname = usePathname();
@@ -32,19 +40,23 @@ export function DashboardSidebar() {
           href={dashboardPath(destinations[0])}
           onClick={() => setOpenMobile(false)}
           className="flex h-14 items-center gap-2.5 rounded-lg px-2 group-data-[collapsible=icon]:px-0"
-          aria-label={publicSiteConfig.name}
+          aria-label={siteName}
         >
           <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent">
             <Image
-              src={publicSiteConfig.brand.icon}
+              src={logo?.url ?? publicSiteConfig.brand.icon}
               alt=""
-              width={28}
-              height={28}
-              className="size-7 dark:brightness-0 dark:invert"
+              width={logo?.width ?? 28}
+              height={logo?.height ?? 28}
+              unoptimized={Boolean(logo)}
+              className={cn(
+                "size-7 object-contain",
+                !logo && "dark:brightness-0 dark:invert",
+              )}
             />
           </span>
           <span className="min-w-0 group-data-[collapsible=icon]:hidden">
-            <strong className="block text-sm">{publicSiteConfig.name}</strong>
+            <strong className="block truncate text-sm">{siteName}</strong>
             <span className="text-xs text-muted-foreground">
               {t("workspace")}
             </span>

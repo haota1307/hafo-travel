@@ -4,8 +4,8 @@ import { PublicExperience } from "@/features/public-site/components/public-exper
 import { SiteHeader } from "@/features/public-site/components/site-header";
 import { SiteFooter } from "@/features/public-site/components/site-footer";
 import { CookieNotice } from "@/features/public-site/components/cookie-notice";
-import { publicSiteConfig } from "@/features/public-site/site.config";
 import { createPublicMetadata } from "@/features/public-site/metadata";
+import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 import "@/features/public-site/styles/public-site.css";
 
 export async function generateMetadata({
@@ -14,27 +14,8 @@ export async function generateMetadata({
   params: Promise<{ locale: string }>;
 }): Promise<Metadata> {
   const { locale } = await params;
-  const t = await getTranslations({ locale, namespace: "publicSite" });
 
-  return {
-    ...createPublicMetadata({
-      locale,
-      title: publicSiteConfig.title,
-      description: t(publicSiteConfig.descriptionKey),
-    }),
-    title: {
-      default: publicSiteConfig.title,
-      template: `%s | ${publicSiteConfig.title}`,
-    },
-    description: t(publicSiteConfig.descriptionKey),
-    icons: {
-      icon: [
-        { url: publicSiteConfig.brand.favicon, type: "image/svg+xml" },
-        { url: "/public-site/brand/favicon.ico" },
-      ],
-      apple: publicSiteConfig.brand.appleIcon,
-    },
-  };
+  return createPublicMetadata({ locale });
 }
 
 export default async function PublicLayout({
@@ -47,19 +28,22 @@ export default async function PublicLayout({
   const { locale } = await params;
   setRequestLocale(locale);
 
-  const t = await getTranslations("publicSite");
+  const [t, settings] = await Promise.all([
+    getTranslations("publicSite"),
+    getPublicSiteSettings(),
+  ]);
 
   return (
     <PublicExperience>
       <a href="#public-main" className="skip-link">
         {t("skipToContent")}
       </a>
-      <SiteHeader />
+      <SiteHeader name={settings.values.name} logo={settings.logo} />
       <div className="page-wrapper">
         <main id="public-main" className="main-wrapper" tabIndex={-1}>
           {children}
         </main>
-        <SiteFooter />
+        <SiteFooter settings={settings} />
       </div>
       <CookieNotice />
     </PublicExperience>

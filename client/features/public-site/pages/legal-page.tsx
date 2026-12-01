@@ -1,10 +1,18 @@
-import { useTranslations } from "next-intl";
-import { publicSiteConfig } from "../site.config";
+import { getTranslations } from "next-intl/server";
+import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 
 type LegalSection = { title: string; paragraphs: string[] };
 
-export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
-  const t = useTranslations("publicSite");
+export async function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
+  const [
+    t,
+    {
+      values: { phone, email },
+    },
+  ] = await Promise.all([
+    getTranslations("publicSite"),
+    getPublicSiteSettings(),
+  ]);
   const sections = t.raw(`${kind}.sections`) as LegalSection[];
 
   return (
@@ -51,15 +59,24 @@ export function LegalPage({ kind }: { kind: "privacy" | "terms" }) {
                   ))}
                 </section>
               ))}
-              <div className="legal-content__section">
-                <h2 className="h4">{t("legal.contact")}</h2>
-                <a className="link" href={`mailto:${publicSiteConfig.email}`}>
-                  {publicSiteConfig.email}
-                </a>
-                <a className="link" href={`tel:${publicSiteConfig.phone}`}>
-                  {publicSiteConfig.phone}
-                </a>
-              </div>
+              {(email || phone) && (
+                <div className="legal-content__section">
+                  <h2 className="h4">{t("legal.contact")}</h2>
+                  {email && (
+                    <a className="link" href={`mailto:${email}`}>
+                      {email}
+                    </a>
+                  )}
+                  {phone && (
+                    <a
+                      className="link"
+                      href={`tel:${phone.replace(/\s/g, "")}`}
+                    >
+                      {phone}
+                    </a>
+                  )}
+                </div>
+              )}
             </div>
             <aside className="legal-content__sidebar">
               <nav className="legal-nav" aria-label={t("legal.contents")}>

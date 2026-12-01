@@ -64,7 +64,7 @@
       "content": "Quản lý các trang và bản dịch trên website.",
       "users": "Tra cứu tài khoản nội bộ và vai trò được cấp.",
       "roles": "Quản lý vai trò và xem các tài khoản được gán.",
-      "permissions": "Xem và cấp quyền cho từng vai trò theo chức năng.",
+      "permissions": "Xem và cấp quyền cho từng vai trò theo trang.",
       "audit-logs": "Xem lịch sử thay đổi vai trò, phân quyền và tài khoản nội bộ."
     },
     "primary": {
@@ -140,7 +140,7 @@
     "sections": {
       "branding": {
         "title": "Nhận diện",
-        "description": "Tên và khẩu hiệu hiển thị trên website."
+        "description": "Logo hiển thị cạnh tên website trên trang công khai và trang quản trị. Favicon là biểu tượng trên tab trình duyệt."
       },
       "contact": {
         "title": "Liên hệ",
@@ -148,7 +148,7 @@
       },
       "seo": {
         "title": "SEO mặc định",
-        "description": "Tiêu đề và mô tả mặc định dùng cho kết quả tìm kiếm."
+        "description": "Tiêu đề, mô tả mặc định và ảnh khi chia sẻ liên kết."
       }
     },
     "fields": {
@@ -167,19 +167,40 @@
       "descriptionEn": "Mô tả tiếng Anh"
     },
     "images": {
-      "logo": "Logo hiện tại",
+      "logo": "Logo",
       "favicon": "Favicon",
-      "sharing": "Ảnh chia sẻ có sẵn"
+      "sharingImage": "Ảnh chia sẻ",
+      "upload": "Tải ảnh lên",
+      "select": "Tải ảnh lên cho mục {image}",
+      "uploading": "Đang tải ảnh…",
+      "restoreDefault": "Dùng ảnh mặc định",
+      "retryConfirmation": "Xác nhận lại ảnh",
+      "requirements": "Hỗ trợ JPEG, PNG và WebP, tối đa 10 MB mỗi ảnh.",
+      "brandRequirements": "Logo và favicon hỗ trợ JPEG, PNG, WebP và SVG. Favicon nhận thêm ICO. Tối đa 10 MB mỗi ảnh.",
+      "noPermission": "Bạn cần quyền tải ảnh để thay ảnh.",
+      "invalidType": "Chọn ảnh JPEG, PNG hoặc WebP.",
+      "invalidBrandType": "Chọn ảnh JPEG, PNG, WebP hoặc SVG.",
+      "invalidFaviconType": "Chọn favicon định dạng ICO, JPEG, PNG, WebP hoặc SVG.",
+      "invalidSize": "Chọn ảnh có dung lượng từ 1 byte đến 10 MB.",
+      "uploadFailed": "Không tải được ảnh. Hãy thử lại.",
+      "confirmFailed": "Ảnh đã được tải lên. Chọn Xác nhận lại ảnh để tiếp tục."
     },
-    "saveDraft": "Lưu bản nháp",
+    "loading": "Đang tải cài đặt website…",
+    "loadFailed": "Không tải được cài đặt website.",
+    "save": "Lưu thay đổi",
+    "saving": "Đang lưu…",
     "discard": "Bỏ thay đổi",
-    "draftHint": "Bản nháp được lưu trong tab trình duyệt này.",
-    "draftSaved": "Đã lưu bản nháp.",
-    "draftFailed": "Không thể lưu bản nháp trong tab này.",
+    "readOnly": "Bạn có quyền xem cài đặt website.",
+    "saved": "Đã lưu cài đặt website.",
+    "saveFailed": "Không lưu được cài đặt website. Hãy thử lại.",
+    "imageNotReady": "Có ảnh chưa sẵn sàng. Hãy tải lại ảnh rồi lưu.",
+    "changed": "Cài đặt đã được cập nhật ở nơi khác. Tải cấu hình mới để tiếp tục chỉnh sửa.",
+    "reload": "Tải cấu hình mới",
     "errors": {
       "required": "Nhập tên website.",
       "email": "Nhập địa chỉ email hợp lệ.",
-      "url": "Nhập liên kết bắt đầu bằng https:// hoặc http://."
+      "url": "Nhập liên kết bắt đầu bằng https:// hoặc http://.",
+      "length": "Nội dung vượt quá độ dài cho phép."
     }
   },
   "roles": {
@@ -196,7 +217,7 @@
     "loadingPermissions": "Đang tải danh mục quyền…",
     "empty": "Chưa có vai trò.",
     "noAccess": "Bạn chưa có quyền xem danh sách vai trò.",
-    "noPermissions": "Chưa có quyền nào.",
+    "noPermissions": "Chưa có quyền theo trang.",
     "scopeSummary": "{pages, number} trang quản trị · {api, number} quyền API",
     "viewAccounts": "Xem tài khoản thuộc vai trò",
     "systemRole": "Vai trò hệ thống chỉ cho phép xem.",
@@ -231,15 +252,13 @@
       "view": "Xem",
       "create": "Tạo",
       "edit": "Sửa",
-      "delete": "Xóa",
-      "other": "Quyền khác"
+      "delete": "Xóa"
     },
     "matrix": {
-      "feature": "Chức năng",
+      "feature": "Trang",
       "systemRole": "Hệ thống",
-      "allow": "Cho phép",
       "checkbox": "{role} · {feature} · {action}",
-      "columnCheckbox": "{role} · {action} cho tất cả chức năng áp dụng",
+      "columnCheckbox": "{role} · {action} cho tất cả trang áp dụng",
       "noAccess": "Bạn chưa có quyền xem ma trận phân quyền.",
       "readOnly": "Bạn đang xem ma trận ở chế độ chỉ đọc.",
       "saving": "Đang lưu…",
@@ -257,7 +276,11 @@
       "dashboard_roles": "Vai trò",
       "dashboard_permissions": "Phân quyền",
       "dashboard_audit-logs": "Nhật ký quản trị",
+      "dashboard_site-settings": "Cài đặt website",
       "audit_get_all": "Xem nhật ký quản trị",
+      "site-settings_update": "Sửa cài đặt website",
+      "media_upload": "Tải ảnh lên",
+      "media_get_by_id": "Xem thông tin ảnh đã tải lên",
       "user_create": "Tạo tài khoản",
       "user_get_by_id": "Xem chi tiết tài khoản",
       "user_get_all": "Xem danh sách tài khoản",
@@ -1043,7 +1066,7 @@
     "submit": "Gửi lời nhắn",
     "nameRequired": "Vui lòng nhập họ tên.",
     "emailInvalid": "Vui lòng nhập email hợp lệ.",
-    "contactUnavailable": "Biểu mẫu chưa hỗ trợ gửi lời nhắn. Bạn vui lòng gọi 0947055644 hoặc gửi email tới haodev1307@gmail.com để trao đổi hành trình.",
+    "contactUnavailable": "Biểu mẫu chưa hỗ trợ gửi lời nhắn. Bạn có thể xem thông tin liên hệ ở cuối trang.",
     "retreatPhotos": "Ảnh gợi cảm hứng hành trình",
     "retreatPhoto": "Ảnh hành trình {number}",
     "choosePhoto": "Chọn ảnh",
@@ -1177,12 +1200,15 @@
       "contacts": "<emphasis>+</emphasis> Liên hệ",
       "copyright": "© {year} {name}. Bảo lưu mọi quyền.",
       "tagline": "Đi chậm lại. Cảm nhận nhiều hơn.",
-      "experiences": "<emphasis>+</emphasis> Trải nghiệm"
+      "experiences": "<emphasis>+</emphasis> Trải nghiệm",
+      "map": "Xem bản đồ",
+      "zalo": "Zalo",
+      "facebook": "Facebook"
     },
     "metadata": {
       "description": "Hafo Travel — cảm hứng nghỉ dưỡng và khám phá Việt Nam. Từ Hà Giang, Ninh Bình đến Hội An, Đà Lạt và Phú Quốc.",
       "experiencesDescription": "Khám phá 12 góc nhìn Việt Nam cùng Hafo Travel: thiên nhiên, văn hóa, phố cổ và những khoảng nghỉ bên biển.",
-      "contactsDescription": "Liên hệ Hafo Travel qua 0947055644 hoặc haodev1307@gmail.com để trao đổi ý tưởng hành trình Việt Nam.",
+      "contactsDescription": "Xem thông tin liên hệ để trao đổi về ý tưởng hành trình Việt Nam.",
       "privacyDescription": "Thông tin về biểu mẫu, lựa chọn lưu trên thiết bị và kênh liên hệ của website Hafo Travel.",
       "termsDescription": "Thông tin sử dụng website và nội dung gợi ý hành trình của Hafo Travel."
     },
@@ -1222,7 +1248,7 @@
         {
           "title": "Trao đổi và cập nhật",
           "paragraphs": [
-            "Để trao đổi về thông tin đã cung cấp trực tiếp, liên hệ haodev1307@gmail.com hoặc 0947055644. Nội dung trang này sẽ được cập nhật khi website bổ sung dịch vụ hoặc thay đổi cách xử lý thông tin."
+            "Để trao đổi về thông tin đã cung cấp trực tiếp, dùng thông tin liên hệ được công bố trên website. Nội dung trang này sẽ được cập nhật khi website bổ sung dịch vụ hoặc thay đổi cách xử lý thông tin."
           ]
         }
       ]
@@ -1252,7 +1278,7 @@
         {
           "title": "Kênh liên hệ",
           "paragraphs": [
-            "Bạn có thể gọi 0947055644 hoặc gửi email tới haodev1307@gmail.com. Biểu mẫu trên website hiện chưa hỗ trợ gửi lời nhắn; website chưa có chức năng đặt chỗ hoặc thanh toán trực tuyến."
+            "Bạn có thể dùng thông tin liên hệ được công bố trên website. Biểu mẫu trên website hiện chưa hỗ trợ gửi lời nhắn. Website chưa có chức năng đặt chỗ hoặc thanh toán trực tuyến."
           ]
         },
         {

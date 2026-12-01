@@ -9,7 +9,7 @@ Nền tảng hiện tại là Node 26 LTS, NestJS 12, Nx 24 và TypeORM 1. Ứng
 | Thư mục                                 | Trách nhiệm                                                                      |
 | --------------------------------------- | -------------------------------------------------------------------------------- |
 | `apps/bff`                              | HTTP gateway, Swagger, validation, guards; chuyển yêu cầu sang gRPC              |
-| `apps/identity`                         | Logic người dùng/vai trò và repository MongoDB                                   |
+| `apps/identity`                         | Logic người dùng, vai trò và cài đặt website, lưu trong MongoDB                  |
 | `apps/audit`                            | Ghi và tra cứu lịch sử quản trị qua gRPC, lưu MongoDB                            |
 | `apps/media`                            | Cấp chữ ký Cloudinary cho ảnh công khai, xác nhận ảnh và lưu hồ sơ trong MongoDB |
 | `libs/configuration`                    | Config, validation config, provider kết nối                                      |

@@ -36,6 +36,7 @@ export class CloudinaryProvider {
       type: 'upload',
       overwrite: 'false',
       allowed_formats: format,
+      ...(format === 'svg' ? { transformation: 'fl_sanitize' } : {}),
     };
     const signature = cloudinary.utils.api_sign_request(fields, apiSecret);
     const expiresAt = new Date(

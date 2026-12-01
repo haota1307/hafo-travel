@@ -535,7 +535,11 @@
   flex-shrink: 0;
   min-width: 190px;
 }
+.public-site .header-logo {
+  min-width: 0;
+}
 .public-site .header-logo__icon {
+  flex-shrink: 0;
   width: 32px;
   height: 32px;
 }
@@ -544,6 +548,17 @@
   font-weight: 500;
   letter-spacing: -0.055em;
   white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: clamp(7rem, 17vw, 14rem);
+}
+.public-site .header-logo__image {
+  flex-shrink: 0;
+  width: auto;
+  height: 36px;
+  max-width: min(40%, 9rem);
+  object-fit: contain;
+  object-position: left center;
 }
 .public-site .header__l .header-logo__icon path {
   fill: none;
@@ -733,6 +748,15 @@
 .public-site .footer-logo__title {
   font-weight: 500;
   letter-spacing: -0.05em;
+  overflow-wrap: anywhere;
+}
+.public-site .footer-logo__image {
+  flex-shrink: 0;
+  width: auto;
+  height: 44px;
+  max-width: min(40%, 14rem);
+  object-fit: contain;
+  object-position: left center;
 }
 .public-site .footer-logo__icon {
   width: 42px;
@@ -745,8 +769,9 @@
   background-image: none;
   padding: 0;
 }
-.public-site .footer-top__contact a {
+.public-site .footer-top__contact {
   overflow-wrap: anywhere;
+  white-space: pre-line;
 }
 .public-site .contact-us__illustration {
   width: 100%;

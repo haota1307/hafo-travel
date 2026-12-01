@@ -21,6 +21,8 @@ import type {
   SetInternalUserStatusRequest,
   UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { isMongoDuplicateKeyError } from '@common/utils/error.util';
+import { normalizeListSort } from '@common/utils/list-sort.util';
 
 import {
   auditUserCreated,
@@ -33,7 +35,6 @@ import {
   type AuditMutation,
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
-import { normalizeListSort } from '@identity/list-sort';
 import { RoleService } from '@identity/role/services/role.service';
 import { sortInternalUsers } from '@identity/user/internal-user-list';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
@@ -124,12 +125,7 @@ export class InternalUserService {
 
       return { user, invitationVersion };
     } catch (error) {
-      if (
-        typeof error === 'object' &&
-        error !== null &&
-        'code' in error &&
-        error.code === 11000
-      ) {
+      if (isMongoDuplicateKeyError(error)) {
         throw new ConflictException(CODE_ERROR.USER_ALREADY_EXISTS);
       }
 

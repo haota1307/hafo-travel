@@ -18,6 +18,8 @@ import type {
   PatchRoleRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
+import { isMongoDuplicateKeyError } from '@common/utils/error.util';
+import { normalizeListSort } from '@common/utils/list-sort.util';
 
 import {
   auditRoleCreated,
@@ -28,7 +30,6 @@ import {
   type AuditContext,
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
-import { normalizeListSort } from '@identity/list-sort';
 import { roleProfileMapper } from '@identity/role/mappers/role-profile.mapper';
 import {
   type RoleInput,
@@ -403,12 +404,7 @@ export class RoleService {
   }
 
   private rethrowWriteError(error: unknown): never {
-    if (
-      typeof error === 'object' &&
-      error !== null &&
-      'code' in error &&
-      error.code === 11000
-    ) {
+    if (isMongoDuplicateKeyError(error)) {
       throw new ConflictException('Role name already exists');
     }
 

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Test, type TestingModule } from '@nestjs/testing';
+import { v2 as cloudinary } from 'cloudinary';
 
 import { MEDIA_UPLOAD_MAX_BYTES } from '@common/constants/media.constants';
 
@@ -104,35 +105,51 @@ describe('MediaService', () => {
     await module.close();
   });
 
-  it('stores the owner and expected format for a signed upload', async () => {
-    const upload = await service.createUpload({
-      actorUserId,
-      mimeType: 'image/png',
-      bytes: 4000,
-    });
+  it.each([
+    { mimeType: 'image/png', format: 'png', transformation: undefined },
+    {
+      mimeType: 'image/vnd.microsoft.icon',
+      format: 'ico',
+      transformation: undefined,
+    },
+    { mimeType: 'image/x-icon', format: 'ico', transformation: undefined },
+    { mimeType: 'image/svg+xml', format: 'svg', transformation: 'fl_sanitize' },
+  ])(
+    'stores the owner and signs the allowed format and upload options for $mimeType',
+    async ({ mimeType, format, transformation }) => {
+      const upload = await service.createUpload({
+        actorUserId,
+        mimeType,
+        bytes: 4000,
+      });
+      const { api_key: apiKey, signature, ...signedFields } = upload.fields;
 
-    expect(upload.uploadUrl).toBe(
-      'https://api.cloudinary.com/v1_1/media-test/image/upload',
-    );
-    expect(upload.fields).toMatchObject({
-      public_id: `media/${upload.mediaId}`,
-      api_key: credentials.API_KEY,
-      allowed_formats: 'png',
-      type: 'upload',
-      overwrite: 'false',
-      signature: expect.stringMatching(/^[0-9a-f]{40,64}$/),
-    });
-    expect(JSON.stringify(upload)).not.toContain(credentials.API_SECRET);
-    expect(
-      Date.parse(upload.expiresAt) / 1000 - Number(upload.fields.timestamp),
-    ).toBe(3600);
-    expect(repository.createPending).toHaveBeenCalledWith({
-      mediaId: upload.mediaId,
-      publicId: upload.fields.public_id,
-      ownerUserId: actorUserId,
-      expectedFormat: 'png',
-    });
-  });
+      expect(upload.uploadUrl).toBe(
+        'https://api.cloudinary.com/v1_1/media-test/image/upload',
+      );
+      expect(apiKey).toBe(credentials.API_KEY);
+      expect(signedFields).toMatchObject({
+        public_id: `media/${upload.mediaId}`,
+        allowed_formats: format,
+        type: 'upload',
+        overwrite: 'false',
+      });
+      expect(signedFields.transformation).toBe(transformation);
+      expect(signature).toBe(
+        cloudinary.utils.api_sign_request(signedFields, credentials.API_SECRET),
+      );
+      expect(JSON.stringify(upload)).not.toContain(credentials.API_SECRET);
+      expect(
+        Date.parse(upload.expiresAt) / 1000 - Number(signedFields.timestamp),
+      ).toBe(3600);
+      expect(repository.createPending).toHaveBeenCalledWith({
+        mediaId: upload.mediaId,
+        publicId: signedFields.public_id,
+        ownerUserId: actorUserId,
+        expectedFormat: format,
+      });
+    },
+  );
 
   it('keeps pending images out of lookups and prevents another user from confirming', async () => {
     repository.getById.mockResolvedValue(pending);

@@ -6,7 +6,7 @@ Hafo Travel dùng Next.js App Router hiện có, với nội dung gợi ý hành
 
 Chạy `npm run dev` trong `client`, mở `/vi` hoặc `/en`. Locale mặc định là `vi`; nút VI/EN giữ pathname, query và hash.
 
-Thông tin liên hệ hiện được chủ dự án cung cấp: `haodev1307@gmail.com`, `0947055644`. Sửa tập trung trong `features/public-site/site.config.ts`.
+Quản trị viên chỉnh tên, khẩu hiệu, thông tin liên hệ, logo, favicon và SEO tại `/[locale]/dashboard/site-settings`. Website lấy cấu hình qua BFF và dùng các giá trị trong `site.config.ts` cùng bản dịch khi chưa có bản lưu hoặc khi dịch vụ tạm gián đoạn. Hotline, email, địa chỉ và liên kết có thể để trống. Các trang có tiêu đề và mô tả riêng giữ nội dung SEO của từng trang, cùng hậu tố tiêu đề và ảnh chia sẻ từ cấu hình chung.
 
 Đặt `NEXT_PUBLIC_SITE_URL` thành origin HTTPS chính thức khi triển khai. Khi chưa có, metadata dùng `http://localhost:3000` cho phát triển và chưa xuất canonical/hreflang tuyệt đối. Không suy ra domain từ tên thương hiệu hoặc email.
 

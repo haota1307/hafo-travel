@@ -1,5 +1,10 @@
+import { revalidateTag } from "next/cache";
 import { NextRequest, NextResponse } from "next/server";
 
+import {
+  siteSettingsCacheTag,
+  siteSettingsPath,
+} from "@/features/site-settings/site-settings.api";
 import { getApiBaseUrl } from "@/lib/api-url";
 import {
   accessCookie,
@@ -73,6 +78,15 @@ async function proxyRequest(request: NextRequest, context: Context) {
       redirect: "manual",
       signal: request.signal,
     });
+
+    if (
+      response.ok &&
+      request.method === "PUT" &&
+      `/${path.join("/")}` === siteSettingsPath
+    ) {
+      revalidateTag(siteSettingsCacheTag, { expire: 0 });
+    }
+
     const responseHeaders = new Headers({ "Cache-Control": "no-store" });
 
     for (const name of [

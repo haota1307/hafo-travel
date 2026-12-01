@@ -53,9 +53,11 @@ Nếu đang dùng MongoDB standalone từ Compose cũ, sao lưu dữ liệu trư
 
 Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. Identity lưu mục chờ gửi trong `audit_outbox` và tự gửi lại nếu Audit tạm dừng. Có thể theo dõi mục còn chờ qua `nextAttemptAt` và `attempts`, mục bị Audit từ chối qua `failedAt` và mã sự kiện trong server log. Chỉ mở gRPC Audit cho service nội bộ tin cậy. [Luồng nhật ký](instructions/services.md#ghi-và-tra-cứu-lịch-sử-quản-trị)
 
-Media mặc định lắng nghe gRPC nội bộ ở cổng `5108` và dùng database `media`. Để bật upload, điền `MEDIA_CLOUDINARY_CLOUD_NAME`, `MEDIA_CLOUDINARY_API_KEY` và `MEDIA_CLOUDINARY_API_SECRET` trong `server/.env`. Khi thiếu credential, thao tác cần Cloudinary trả `503`. Có thể chạy riêng app bằng `npx nx serve media`. [Luồng upload ảnh](instructions/services.md#upload-ảnh-dùng-chung)
+Media mặc định lắng nghe gRPC nội bộ ở cổng `5108` và dùng database `media`. Media hỗ trợ JPEG, PNG, WebP, SVG và ICO. Cài đặt website cho phép dùng ICO ở trường favicon. Để bật upload, điền `MEDIA_CLOUDINARY_CLOUD_NAME`, `MEDIA_CLOUDINARY_API_KEY` và `MEDIA_CLOUDINARY_API_SECRET` trong `server/.env`. Khi thiếu credential, thao tác cần Cloudinary trả `503`. Có thể chạy riêng app bằng `npx nx serve media`. [Luồng upload ảnh](instructions/services.md#upload-ảnh-dùng-chung)
 
 Seed mới cấp `media.upload` và `media.get_by_id` cho `administrator`. Với DB Identity đang dùng, chạy `node tools/media-access.cjs migrate` từ `server` để bổ sung hai quyền vào role đó và xóa cache phân quyền của role trong Redis. Với role tùy chỉnh, cấp quyền qua API cập nhật role. [Quyền Media](instructions/rbac.md#cơ-chế-kiểm-tra)
+
+Trang **Cài đặt website** lưu nhận diện, liên hệ và SEO trong collection `site_settings` của Identity. `npm run dev-lite` đã chạy các app cần thiết. Seed mới cấp quyền xem và sửa cho `administrator`. Với DB Identity đang dùng, chạy `node tools/site-settings-access.cjs migrate` từ `server` để cấp `UI:dashboard/site-settings`, `site-settings.update` và `media.upload` cho `administrator` rồi làm mới cache quyền. Với vai trò tùy chỉnh, cấp **Xem** và **Sửa** ở hàng **Cài đặt website** theo nhu cầu. [Contract cài đặt website](instructions/services.md#cài-đặt-website)
 
 Đăng nhập Google tự liên kết theo email với tài khoản tự đăng ký đã xác minh. Quản trị viên bootstrap có thể đăng nhập bằng đúng Gmail đã dùng khi khởi tạo. Khi email mới, Identity tạo tài khoản với role `client`. Lần đăng nhập sau tìm lại hồ sơ theo Google subject.
 
@@ -103,7 +105,7 @@ Source ứng dụng giữ CommonJS, dùng `module`/`moduleResolution: nodenext` 
 
 ## Tích hợp frontend
 
-Next đọc quyền từ `GET /api/user/me` để kiểm tra từng trang độc lập. Ví dụ, `UI:dashboard` mở trang tổng quan, `UI:dashboard/users` mở trang Người dùng. Với database đang sử dụng, cấp các mã tương ứng cho role tùy chỉnh qua API theo [hướng dẫn RBAC](instructions/rbac.md#cơ-chế-kiểm-tra).
+Next đọc `data.permissions` từ `GET /api/user/me` để kiểm tra từng trang độc lập. `data.user` chứa hồ sơ cơ bản và vai trò hiện tại dưới dạng `roles: [{ id, name }]`. Ví dụ, `UI:dashboard` mở trang tổng quan, `UI:dashboard/users` mở trang Người dùng. Với database đang sử dụng, cấp các mã tương ứng cho role tùy chỉnh qua API theo [hướng dẫn RBAC](instructions/rbac.md#cơ-chế-kiểm-tra).
 
 Client ở [../client](../client/README.md), cấu hình mẫu `API_URL=http://localhost:3300/api` theo `PORT=3300`, `GLOBAL_PREFIX=api` của `.env.example`. Nếu đổi cấu hình backend, cập nhật URL phía client tương ứng.
 

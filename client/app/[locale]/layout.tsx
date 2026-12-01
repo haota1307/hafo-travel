@@ -31,7 +31,11 @@ export async function generateMetadata({
 
   const t = await getTranslations({ locale, namespace: "home" });
 
-  return { title: t("title"), description: t("description") };
+  return {
+    title: t("title"),
+    description: t("description"),
+    icons: { icon: "/favicon.ico" },
+  };
 }
 
 export default async function RootLayout({

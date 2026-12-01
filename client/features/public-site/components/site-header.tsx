@@ -2,9 +2,11 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Menu, X } from "lucide-react";
+import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useGetSession } from "@/features/auth/auth.queries";
+import type { MediaImage } from "@/features/media/media.schema";
 import {
   Sheet,
   SheetClose,
@@ -19,9 +21,14 @@ import { PublicButton } from "./public-button";
 import { LanguageSwitcher } from "./language-switcher";
 import { usePublicPortalContainer } from "./public-experience";
 import { SiteMark } from "./site-mark";
-import { publicSiteConfig } from "../site.config";
 
-export function SiteHeader() {
+export function SiteHeader({
+  name,
+  logo,
+}: {
+  name: string;
+  logo: MediaImage | null;
+}) {
   const t = useTranslations("publicSite");
   const { data: session, isPending } = useGetSession();
   const pathname = usePathname();
@@ -94,10 +101,21 @@ export function SiteHeader() {
       className={pathname === "/" ? "header header--on-hero" : "header"}
     >
       <div className="header__in">
-        <Link href="/" className="header__l" aria-label={publicSiteConfig.name}>
+        <Link href="/" className="header__l" aria-label={name}>
           <div className="header-logo">
-            <SiteMark className="header-logo__icon" />
-            <span className="header-logo__title">{publicSiteConfig.name}</span>
+            {logo ? (
+              <Image
+                src={logo.url}
+                alt=""
+                width={logo.width}
+                height={logo.height}
+                unoptimized
+                className="header-logo__image"
+              />
+            ) : (
+              <SiteMark className="header-logo__icon" />
+            )}
+            <span className="header-logo__title">{name}</span>
           </div>
           <div className="header__dec header__dec--2" />
         </Link>
@@ -143,7 +161,7 @@ export function SiteHeader() {
                   showCloseButton={false}
                 >
                   <SheetHeader>
-                    <SheetTitle>{publicSiteConfig.name}</SheetTitle>
+                    <SheetTitle>{name}</SheetTitle>
                     <SheetDescription className="sr-only">
                       {t("mobileNavigation")}
                     </SheetDescription>

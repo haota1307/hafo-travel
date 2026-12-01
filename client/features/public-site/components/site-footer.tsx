@@ -1,12 +1,35 @@
 import { publicImages } from "../data/image-assets";
-import { useTranslations } from "next-intl";
+import Image from "next/image";
+import { useLocale, useTranslations } from "next-intl";
 import { SiteMark } from "./site-mark";
 import { Link } from "@/i18n/navigation";
 import { PublicImage } from "@/features/public-site/components/public-image";
-import { publicSiteConfig } from "@/features/public-site/site.config";
+import type { SiteSettings } from "@/features/site-settings/site-settings.schema";
 
-export function SiteFooter() {
+export function SiteFooter({
+  settings: { values, logo },
+}: {
+  settings: SiteSettings;
+}) {
   const t = useTranslations("publicSite");
+  const locale = useLocale();
+  const { name, phone, email, address, mapUrl, zaloUrl, facebookUrl } = values;
+  const tagline = locale === "en" ? values.taglineEn : values.taglineVi;
+  const contacts = [
+    { key: "phone", label: phone, href: `tel:${phone.replace(/\s/g, "")}` },
+    { key: "email", label: email, href: `mailto:${email}` },
+    {
+      key: "address",
+      label: address || (mapUrl && t("footer.map")),
+      href: mapUrl,
+    },
+    { key: "zalo", label: zaloUrl && t("footer.zalo"), href: zaloUrl },
+    {
+      key: "facebook",
+      label: facebookUrl && t("footer.facebook"),
+      href: facebookUrl,
+    },
+  ];
 
   return (
     <>
@@ -25,13 +48,22 @@ export function SiteFooter() {
             <div className="footer-top">
               <div className="row mobile-column mobile-gap-56">
                 <div className="column column-4">
-                  <Link href="/" className="footer-logo">
-                    <div>
-                      <SiteMark className="footer-logo__icon" />
-                    </div>
-                    <div className="footer-logo__title">
-                      {publicSiteConfig.name}
-                    </div>
+                  <Link href="/" className="footer-logo" aria-label={name}>
+                    {logo ? (
+                      <Image
+                        src={logo.url}
+                        alt=""
+                        width={logo.width}
+                        height={logo.height}
+                        unoptimized
+                        className="footer-logo__image"
+                      />
+                    ) : (
+                      <div>
+                        <SiteMark className="footer-logo__icon" />
+                      </div>
+                    )}
+                    <div className="footer-logo__title">{name}</div>
                   </Link>
                 </div>
                 <div className="column column-8">
@@ -60,22 +92,23 @@ export function SiteFooter() {
                     </div>
                     <div className="column column-6">
                       <div className="footer-top__contacts">
-                        <div className="footer-top__contact">
-                          <a
-                            href={`tel:${publicSiteConfig.phone.replaceAll(" ", "")}`}
-                            className="body-lg color-white"
-                          >
-                            {publicSiteConfig.phone}
-                          </a>
-                        </div>
-                        <div className="footer-top__contact">
-                          <a
-                            href={`mailto:${publicSiteConfig.email}`}
-                            className="body-lg color-white"
-                          >
-                            {publicSiteConfig.email}
-                          </a>
-                        </div>
+                        {contacts.map(
+                          ({ key, label, href }) =>
+                            label && (
+                              <div key={key} className="footer-top__contact">
+                                {href ? (
+                                  <a
+                                    href={href}
+                                    className="body-lg color-white"
+                                  >
+                                    {label}
+                                  </a>
+                                ) : (
+                                  <p className="body-lg color-white">{label}</p>
+                                )}
+                              </div>
+                            ),
+                        )}
                       </div>
                     </div>
                   </div>
@@ -90,15 +123,17 @@ export function SiteFooter() {
               <div className="footer__copy">
                 <div className="button-sm color-white-60">
                   {t("footer.copyright", {
-                    name: publicSiteConfig.title,
+                    name,
                     year: 2026,
                   })}
                 </div>
                 <div className="footer__copy-dec"></div>
               </div>
-              <p className="footer-made-by mobile-hidden body-sm color-white-60">
-                {t("footer.tagline")}
-              </p>
+              {tagline && (
+                <p className="footer-made-by mobile-hidden body-sm color-white-60">
+                  {tagline}
+                </p>
+              )}
             </div>
             <div className="footer-bottom__links">
               <div className="footer-bottom__link">
@@ -118,9 +153,11 @@ export function SiteFooter() {
                 </Link>
               </div>
             </div>
-            <p className="footer-made-by mobile-visible body-sm color-white-60">
-              {t("footer.tagline")}
-            </p>
+            {tagline && (
+              <p className="footer-made-by mobile-visible body-sm color-white-60">
+                {tagline}
+              </p>
+            )}
           </div>
           <div className="footer-bottom__dec"></div>
         </div>

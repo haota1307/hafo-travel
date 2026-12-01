@@ -16,7 +16,11 @@ export function AccountScreen() {
   const logout = useLogout();
 
   if (session.isPending) {
-    return <p role="status">{t("loading")}</p>;
+    return (
+      <p role="status" className="grid min-h-72 place-items-center text-center">
+        {t("loading")}
+      </p>
+    );
   }
   if (session.isError) {
     return (

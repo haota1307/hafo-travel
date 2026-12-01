@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package identity.v1;
 
+import "media/v1/media.proto";
+
 service IdentityService {
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
   rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);
@@ -28,6 +30,8 @@ service IdentityService {
   rpc Login(LoginRequest) returns (AuthTokenPair);
   rpc RefreshSession(RefreshSessionRequest) returns (AuthTokenPair);
   rpc Logout(LogoutRequest) returns (LogoutResponse);
+  rpc GetSiteSettings(GetSiteSettingsRequest) returns (GetSiteSettingsResponse);
+  rpc UpdateSiteSettings(UpdateSiteSettingsRequest) returns (SiteSettings);
 }
 
 message CreateUserRequest {
@@ -268,3 +272,41 @@ message LogoutRequest {
 }
 
 message LogoutResponse {}
+
+message GetSiteSettingsRequest {}
+
+message GetSiteSettingsResponse {
+  SiteSettings settings = 1;
+}
+
+message SiteSettingsValues {
+  string name = 1;
+  string tagline_vi = 2;
+  string tagline_en = 3;
+  string phone = 4;
+  string email = 5;
+  string address = 6;
+  string map_url = 7;
+  string zalo_url = 8;
+  string facebook_url = 9;
+  string title_vi = 10;
+  string title_en = 11;
+  string description_vi = 12;
+  string description_en = 13;
+}
+
+message SiteSettings {
+  uint32 version = 1;
+  SiteSettingsValues values = 2;
+  media.v1.MediaImage logo = 3;
+  media.v1.MediaImage favicon = 4;
+  media.v1.MediaImage sharing_image = 5;
+}
+
+message UpdateSiteSettingsRequest {
+  uint32 version = 1;
+  SiteSettingsValues values = 2;
+  string logo_media_id = 3;
+  string favicon_media_id = 4;
+  string sharing_image_media_id = 5;
+}
