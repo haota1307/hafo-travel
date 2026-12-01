@@ -69,6 +69,7 @@ function initialProcessing(inquiry?: Inquiry): ProcessingValues {
 }
 
 type InquiryFormProps = {
+  footerStart?: ReactNode;
   ownerOptions: Choice[];
   ownersLoading: boolean;
   pending: boolean;
@@ -346,6 +347,7 @@ export function InquiryForm(props: InquiryFormProps) {
         />
       </FormField>
       <div className="flex justify-end gap-2 border-t pt-4">
+        {props.footerStart}
         <Button
           type="button"
           variant="outline"

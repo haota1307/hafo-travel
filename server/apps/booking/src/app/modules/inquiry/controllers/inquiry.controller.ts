@@ -8,6 +8,7 @@ import {
   type BulkUpdateInquiriesRequest,
   type BulkUpdateInquiriesResponse,
   type CreateManagedInquiryRequest,
+  type DeleteInquiryRequest,
   type Inquiry,
   type InquiryContact,
   type InquiryId,
@@ -53,6 +54,11 @@ export class InquiryController {
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.GET_INQUIRY)
   getInquiry({ id }: InquiryId) {
     return this.inquiries.get(id);
+  }
+
+  @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.DELETE_INQUIRY)
+  deleteInquiry({ id, actorUserId }: DeleteInquiryRequest) {
+    return this.inquiries.delete(id, actorUserId);
   }
 
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.UPDATE_INQUIRY)

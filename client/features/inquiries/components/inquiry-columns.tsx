@@ -1,12 +1,12 @@
 "use client";
 
 import { useMemo } from "react";
-import { Ellipsis } from "lucide-react";
+import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import { useTranslations } from "next-intl";
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
-import { Button } from "@/components/ui/button";
+
 import { formatDateTime } from "@/lib/format-date-time";
 import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
 import type { Inquiry } from "../inquiries.schema";
@@ -14,10 +14,16 @@ import type { Inquiry } from "../inquiries.schema";
 export function useInquiryColumns({
   container,
   openRecord,
+  canEdit,
+  canDelete,
+  onDelete,
   retreatLabels,
 }: {
   container: HTMLElement | null;
-  openRecord: (id: string) => void;
+  canEdit: boolean;
+  canDelete: boolean;
+  onDelete: (rows: Inquiry[]) => void;
+  openRecord: (id: string, mode?: "view" | "edit") => void;
   retreatLabels: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("dashboard");
@@ -116,18 +122,44 @@ export function useInquiryColumns({
       meta: { className: "w-10 text-end" },
       header: () => <span className="sr-only">{t("detail")}</span>,
       cell: ({ row }) => (
-        <Button
-          variant="ghost"
-          size="icon"
-          className="size-8"
-          aria-label={t("viewRecord", { name: row.original.name })}
-          onClick={() => openRecord(row.original.id)}
-        >
-          <Ellipsis />
-        </Button>
+        <DataTableRowActionsMenu<"view" | "edit" | "delete">
+          container={container}
+          label={t("viewRecord", { name: row.original.name })}
+          actions={[
+            { id: "view", label: t("inquiry.view") },
+            ...(canEdit
+              ? [{ id: "edit" as const, label: t("inquiry.edit") }]
+              : []),
+            ...(canDelete
+              ? [
+                  {
+                    id: "delete" as const,
+                    label: t("inquiry.delete"),
+                    destructive: true,
+                  },
+                ]
+              : []),
+          ]}
+          onAction={(action) => {
+            if (action === "delete") {
+              onDelete([row.original]);
+            } else {
+              openRecord(row.original.id, action);
+            }
+          }}
+        />
       ),
     });
 
     return columns;
-  }, [common, t, container, openRecord, retreatLabels]);
+  }, [
+    common,
+    t,
+    container,
+    openRecord,
+    canEdit,
+    canDelete,
+    onDelete,
+    retreatLabels,
+  ]);
 }

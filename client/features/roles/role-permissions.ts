@@ -11,7 +11,11 @@ type PermissionAction = (typeof permissionActions)[number];
 type PagePermissions = Partial<Record<PermissionAction, string[]>>;
 
 const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
-  inquiries: { create: ["inquiry.create"], edit: ["inquiry.update"] },
+  inquiries: {
+    create: ["inquiry.create"],
+    edit: ["inquiry.update"],
+    delete: ["inquiry.delete"],
+  },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
     view: ["user.get_all", "user.get_by_id"],

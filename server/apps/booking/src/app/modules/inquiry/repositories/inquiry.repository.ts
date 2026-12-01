@@ -1,6 +1,6 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, type Repository } from 'typeorm';
+import { Brackets, In, IsNull, type Repository } from 'typeorm';
 
 import {
   INQUIRY_UNASSIGNED_OWNER,
@@ -49,7 +49,7 @@ export class InquiryRepository {
     private readonly inquiries: Repository<InquiryEntity>,
   ) {}
 
-  create(values: Omit<InquiryEntity, 'createdAt'>) {
+  create(values: Omit<InquiryEntity, 'createdAt' | 'deletedAt' | 'deletedBy'>) {
     return this.inquiries.save(this.inquiries.create(values));
   }
 
@@ -151,10 +151,26 @@ export class InquiryRepository {
     );
   }
 
+  async softDelete(id: string, deletedBy: string) {
+    const result = await this.inquiries.update(
+      { id, deletedAt: IsNull() },
+      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+    );
+
+    if (result.affected !== 1) {
+      throw new NotFoundException('Inquiry not found');
+    }
+
+    return { id };
+  }
+
   async update(id: string, changes: InquiryChanges) {
     return this.inquiries.manager.transaction(async (manager) => {
       const inquiries = manager.getRepository(InquiryEntity);
-      const result = await inquiries.update({ id }, changes);
+      const result = await inquiries.update(
+        { id, deletedAt: IsNull() },
+        changes,
+      );
 
       if (result.affected !== 1) {
         throw new NotFoundException('Inquiry not found');
@@ -168,7 +184,7 @@ export class InquiryRepository {
     return this.inquiries.manager.transaction(async (manager) => {
       const result = await manager
         .getRepository(InquiryEntity)
-        .update(ids, changes);
+        .update({ id: In(ids), deletedAt: IsNull() }, changes);
 
       if (result.affected !== ids.length) {
         throw new NotFoundException('One or more inquiries were not found');

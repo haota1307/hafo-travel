@@ -8,6 +8,10 @@ const {
   CreateInquiries1796083200000,
 } = require('../apps/booking/migrations/1796083200000-create-inquiries.cjs');
 
+const {
+  SoftDeleteInquiries1796169600000,
+} = require('../apps/booking/migrations/1796169600000-soft-delete-inquiries.cjs');
+
 async function connect(options) {
   const client = new Client({ ...options, connectionTimeoutMillis: 5000 });
 
@@ -91,7 +95,10 @@ async function migrate() {
     username,
     password,
     database,
-    migrations: [CreateInquiries1796083200000],
+    migrations: [
+      CreateInquiries1796083200000,
+      SoftDeleteInquiries1796169600000,
+    ],
     migrationsTableName: 'booking_migrations',
   });
 

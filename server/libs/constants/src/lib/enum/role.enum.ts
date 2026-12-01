@@ -23,6 +23,7 @@ export enum PERMISSION {
   INQUIRY_GET_ALL = 'inquiry.get_all',
   INQUIRY_CREATE = 'inquiry.create',
   INQUIRY_UPDATE = 'inquiry.update',
+  INQUIRY_DELETE = 'inquiry.delete',
   USER_CREATE = 'user.create',
   USER_GET_BY_ID = 'user.get_by_id',
   USER_GET_ALL = 'user.get_all',

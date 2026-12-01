@@ -43,7 +43,7 @@ BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT
 
 `POST /api/inquiries` nhận họ tên, ít nhất một trong hai kênh email/SĐT, lời nhắn và slug hành trình tùy chọn. Booking trả mã yêu cầu sau khi ghi thành công. Yêu cầu mới từ khách có trạng thái `new` và chưa phân công. Các route quản trị dưới `/api/inquiries` cung cấp danh sách, chi tiết, thống kê, tạo tay và cập nhật xử lý. Ngày hẹn là ngày theo giờ Việt Nam. [Contract Booking v1](libs/interfaces/src/lib/proto/booking/v1/booking.proto)
 
-Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn và làm mới cache Redis. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
+Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn và làm mới cache Redis. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa**, **Xóa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
 
 ### Các dịch vụ khác
 

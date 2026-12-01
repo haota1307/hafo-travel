@@ -1,6 +1,13 @@
 "use client";
 
-import { CircleArrowUp, Download, UserRoundCheck } from "lucide-react";
+import {
+  CircleArrowUp,
+  Eye,
+  Pencil,
+  Trash2,
+  Download,
+  UserRoundCheck,
+} from "lucide-react";
 import { useTranslations } from "next-intl";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
@@ -25,6 +32,9 @@ export function InquiryBulkActions({
   selected,
   reader,
   canEdit,
+  canDelete,
+  onDelete,
+  openRecord,
   ownerOptions,
   retreatLabels,
 }: {
@@ -32,6 +42,9 @@ export function InquiryBulkActions({
   selected: Inquiry[];
   reader: InquiryReader;
   canEdit: boolean;
+  canDelete: boolean;
+  onDelete: (rows: Inquiry[]) => void;
+  openRecord: (id: string, mode?: "edit" | "view") => void;
   ownerOptions: { value: string; label: string }[];
   retreatLabels: ReadonlyMap<string, string>;
 }) {
@@ -114,6 +127,49 @@ export function InquiryBulkActions({
       entity={t("bulkEntity", { section: "inquiries", count: selected.length })}
       onClear={() => table.resetRowSelection()}
     >
+      {selected.length === 1 && (
+        <LabeledTooltip label={t("inquiry.view")} portalContainer={container}>
+          <Button
+            aria-label={t("inquiry.view")}
+            variant="outline"
+            size="icon"
+            className="size-8"
+            onClick={() => openRecord(ids[0])}
+          >
+            <Eye />
+          </Button>
+        </LabeledTooltip>
+      )}
+      {canEdit && selected.length === 1 && (
+        <LabeledTooltip label={t("inquiry.edit")} portalContainer={container}>
+          <Button
+            aria-label={t("inquiry.edit")}
+            variant="outline"
+            size="icon"
+            className="size-8"
+            onClick={() => openRecord(ids[0], "edit")}
+          >
+            <Pencil />
+          </Button>
+        </LabeledTooltip>
+      )}
+      {canDelete && (
+        <LabeledTooltip
+          label={exceedsUpdateLimit ? updateLimit : t("inquiry.delete")}
+          portalContainer={container}
+        >
+          <Button
+            aria-label={t("inquiry.delete")}
+            variant="destructive"
+            size="icon"
+            className="size-8"
+            disabled={update.isPending || exceedsUpdateLimit}
+            onClick={() => onDelete(selected)}
+          >
+            <Trash2 />
+          </Button>
+        </LabeledTooltip>
+      )}
       {canEdit && (
         <>
           <BulkChoiceMenu

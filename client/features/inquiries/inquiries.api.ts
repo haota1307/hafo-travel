@@ -89,6 +89,12 @@ export const inquiriesApiRequest = {
     return InquirySchema.parse(payload);
   },
 
+  async remove(id: string) {
+    const { payload } = await http.delete(detailPath(id));
+
+    return InquiryIdResultSchema.parse(payload);
+  },
+
   async update(id: string, input: InquiryProcessingInput) {
     const { payload } = await http.patch(detailPath(id), input);
 

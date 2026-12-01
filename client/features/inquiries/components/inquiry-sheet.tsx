@@ -95,11 +95,21 @@ export function InquiryDetailSheet({
   id,
   reader,
   canEdit,
+  canDelete,
+  editing,
+  onEdit,
+  onDelete,
+  deleting,
   retreatLabels,
   onClose,
 }: InquirySheetProps & {
   id: string;
   canEdit: boolean;
+  canDelete: boolean;
+  editing: boolean;
+  deleting: boolean;
+  onEdit: () => void;
+  onDelete: (name: string) => void;
 }) {
   const t = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -107,10 +117,21 @@ export function InquiryDetailSheet({
   const owners = useGetInquiryOwners(reader);
   const update = useUpdateInquiry(reader, id);
   const inquiry = detail.isSuccess ? detail.data : undefined;
+  const deleteButton = inquiry && canDelete && (
+    <Button
+      type="button"
+      className="me-auto"
+      variant="destructive"
+      disabled={update.isPending || deleting}
+      onClick={() => onDelete(inquiry.name)}
+    >
+      {t("inquiry.delete")}
+    </Button>
+  );
   const retreat = retreatLabels.get(inquiry?.retreatSlug ?? "");
 
   return (
-    <DashboardSheet onClose={onClose} pending={update.isPending}>
+    <DashboardSheet onClose={onClose} pending={update.isPending || deleting}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetDescription>{t("nav.inquiries")}</SheetDescription>
         <SheetTitle className="flex flex-wrap items-center gap-2 text-xl font-semibold">
@@ -183,7 +204,7 @@ export function InquiryDetailSheet({
                 </div>
               ))}
             </dl>
-            {!canEdit && inquiry.note && (
+            {!editing && inquiry.note && (
               <div>
                 <h3 className="mb-1 font-medium">{t("internalNote")}</h3>
                 <p className="wrap-break-word whitespace-pre-line text-muted-foreground">
@@ -191,13 +212,25 @@ export function InquiryDetailSheet({
                 </p>
               </div>
             )}
-            {canEdit && (
+            {!editing && (
+              <div className="flex justify-end gap-2 border-t pt-4">
+                {deleteButton}
+                <Button variant="outline" onClick={onClose}>
+                  {t("cancel")}
+                </Button>
+                {canEdit && (
+                  <Button onClick={onEdit}>{t("inquiry.edit")}</Button>
+                )}
+              </div>
+            )}
+            {editing && canEdit && (
               <>
                 {owners.isError && (
                   <OwnersLoadError onRetry={() => owners.refetch()} />
                 )}
                 <InquiryForm
                   mode="edit"
+                  footerStart={deleteButton}
                   inquiry={inquiry}
                   ownerOptions={(owners.data ?? []).map(({ userId, name }) => ({
                     value: userId,

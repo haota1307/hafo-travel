@@ -14,6 +14,7 @@ async function migrate() {
     'inquiry.get_all',
     'inquiry.create',
     'inquiry.update',
+    'inquiry.delete',
   ]);
   process.stdout.write('The administrator can manage inquiries.\n');
 }

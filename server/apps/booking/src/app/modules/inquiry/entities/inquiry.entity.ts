@@ -1,4 +1,10 @@
-import { Column, CreateDateColumn, Entity, PrimaryColumn } from 'typeorm';
+import {
+  Column,
+  CreateDateColumn,
+  DeleteDateColumn,
+  Entity,
+  PrimaryColumn,
+} from 'typeorm';
 
 import type { InquiryStatus } from '@common/constants/inquiry.constants';
 
@@ -46,6 +52,12 @@ export class InquiryEntity {
 
   @Column({ type: 'text', nullable: true })
   note: string | null;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
+  deletedAt: Date | null;
+
+  @Column({ name: 'deleted_by', type: 'varchar', length: 128, nullable: true })
+  deletedBy: string | null;
 
   @CreateDateColumn({ name: 'created_at', type: 'timestamptz' })
   createdAt: Date;

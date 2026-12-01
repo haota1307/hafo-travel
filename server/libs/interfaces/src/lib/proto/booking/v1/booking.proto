@@ -6,6 +6,7 @@ service InquiryService {
   rpc CreatePublicInquiry(InquiryContact) returns (InquiryId);
   rpc CreateManagedInquiry(CreateManagedInquiryRequest) returns (Inquiry);
   rpc ListInquiries(ListInquiriesRequest) returns (ListInquiriesResponse);
+  rpc DeleteInquiry(DeleteInquiryRequest) returns (InquiryId);
   rpc GetInquiry(InquiryId) returns (Inquiry);
   rpc UpdateInquiry(UpdateInquiryRequest) returns (Inquiry);
   rpc BulkUpdateInquiries(BulkUpdateInquiriesRequest) returns (BulkUpdateInquiriesResponse);
@@ -25,6 +26,11 @@ message InquiryProcessing {
   optional string owner_user_id = 2;
   optional string follow_up = 3;
   optional string note = 4;
+}
+
+message DeleteInquiryRequest {
+  string id = 1;
+  string actor_user_id = 2;
 }
 
 message InquiryId {

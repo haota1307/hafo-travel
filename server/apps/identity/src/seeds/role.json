@@ -13,6 +13,7 @@
         "inquiry.get_all",
         "inquiry.create",
         "inquiry.update",
+        "inquiry.delete",
         "UI:dashboard/tours",
         "UI:dashboard/departures",
         "UI:dashboard/bookings",

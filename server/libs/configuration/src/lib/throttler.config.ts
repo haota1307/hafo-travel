@@ -13,7 +13,7 @@ import { MetadataKeys } from '@common/constants/common.constants';
 import { RedisModule, RedisProvider } from './redis.config';
 
 export function clientIpTracker(
-  configured: string,
+  configured = process.env['TRUSTED_NEXT_PROXY_IPS'] ?? '127.0.0.1,::1',
 ): ThrottlerGetTrackerFunction {
   const proxies = new BlockList();
 
@@ -50,9 +50,7 @@ export const ThrottlerProvider = ThrottlerModule.forRootAsync({
       {
         ttl: 60000,
         limit: 100,
-        getTracker: clientIpTracker(
-          process.env['TRUSTED_NEXT_PROXY_IPS'] ?? '127.0.0.1,::1',
-        ),
+        getTracker: clientIpTracker(),
       },
       {
         name: 'account',

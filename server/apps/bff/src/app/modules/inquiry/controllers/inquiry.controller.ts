@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   Inject,
@@ -9,6 +10,7 @@ import {
   Patch,
   Post,
   Query,
+  UseGuards,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -16,6 +18,8 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
@@ -35,6 +39,7 @@ import {
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { requestGrpc } from '@common/utils/rpc.util';
+import { InquiryCooldownGuard } from '@bff/inquiry/guards/inquiry-cooldown.guard';
 
 @ApiTags('Inquiries')
 @Authorization({ secured: true })
@@ -59,6 +64,7 @@ export class InquiryController implements OnModuleInit {
   }
 
   @Post()
+  @UseGuards(InquiryCooldownGuard)
   @Authorization({ secured: false })
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a public consultation inquiry' })
@@ -174,6 +180,21 @@ export class InquiryController implements OnModuleInit {
     return requestGrpc(
       this.inquiries.bulkUpdateInquiries,
       { ids, status, ownerUserId },
+      { processId },
+    );
+  }
+
+  @Delete(':id')
+  @Permissions([PERMISSION.UI_DASHBOARD_INQUIRIES, PERMISSION.INQUIRY_DELETE])
+  @ApiOperation({ summary: 'Soft delete a consultation inquiry' })
+  delete(
+    @Param() { id }: InquiryIdDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.inquiries.deleteInquiry,
+      { id, actorUserId: actor.userId },
       { processId },
     );
   }

@@ -20,6 +20,11 @@ export interface InquiryProcessing {
   note?: string | undefined;
 }
 
+export interface DeleteInquiryRequest {
+  id: string;
+  actorUserId: string;
+}
+
 export interface InquiryId {
   id: string;
 }
@@ -112,6 +117,10 @@ export interface InquiryServiceClient {
     request: ListInquiriesRequest,
     metadata?: Metadata,
   ): Observable<ListInquiriesResponse>;
+  deleteInquiry(
+    request: DeleteInquiryRequest,
+    metadata?: Metadata,
+  ): Observable<InquiryId>;
   getInquiry(request: InquiryId, metadata?: Metadata): Observable<Inquiry>;
   updateInquiry(
     request: UpdateInquiryRequest,
@@ -143,6 +152,10 @@ export interface InquiryServiceController {
     | Promise<ListInquiriesResponse>
     | Observable<ListInquiriesResponse>
     | ListInquiriesResponse;
+  deleteInquiry(
+    request: DeleteInquiryRequest,
+    metadata?: Metadata,
+  ): Promise<InquiryId> | Observable<InquiryId> | InquiryId;
   getInquiry(
     request: InquiryId,
     metadata?: Metadata,
@@ -170,6 +183,7 @@ export const INQUIRY_SERVICE_METHODS = {
   CREATE_PUBLIC_INQUIRY: 'CreatePublicInquiry',
   CREATE_MANAGED_INQUIRY: 'CreateManagedInquiry',
   LIST_INQUIRIES: 'ListInquiries',
+  DELETE_INQUIRY: 'DeleteInquiry',
   GET_INQUIRY: 'GetInquiry',
   UPDATE_INQUIRY: 'UpdateInquiry',
   BULK_UPDATE_INQUIRIES: 'BulkUpdateInquiries',

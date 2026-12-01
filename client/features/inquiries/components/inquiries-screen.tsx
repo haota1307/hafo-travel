@@ -14,6 +14,8 @@ import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { toast } from "@/components/ui/toast";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
@@ -22,6 +24,7 @@ import { getRetreats } from "@/features/public-site/data/retreats";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { HttpError } from "@/lib/http";
 import {
+  useDeleteInquiries,
   useGetInquiries,
   useGetInquiryOwners,
   type InquiryReader,
@@ -72,6 +75,7 @@ export function InquiriesScreen({
           reader={reader}
           canCreate={permissions.includes("inquiry.create")}
           canEdit={permissions.includes("inquiry.update")}
+          canDelete={permissions.includes("inquiry.delete")}
         />
       )}
     </>
@@ -82,10 +86,12 @@ function InquiriesWorkspace({
   reader,
   canCreate,
   canEdit,
+  canDelete,
 }: {
   reader: InquiryReader;
   canCreate: boolean;
   canEdit: boolean;
+  canDelete: boolean;
 }) {
   const t = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -102,6 +108,8 @@ function InquiriesWorkspace({
     { id: "createdAt", desc: true },
   ]);
   const [columnSort] = sorting;
+  const [deletion, setDeletion] = useState<Pick<Inquiry, "id" | "name">[]>([]);
+  const remove = useDeleteInquiries(reader);
   const recordId = params.get("record") || "";
   const queueParam = params.get("queue");
   const queue =
@@ -149,15 +157,28 @@ function InquiriesWorkspace({
       label: name,
     })) ?? [];
 
-  const openRecord = useCallback((id: string) => {
-    const url = new URL(window.location.href);
-    url.searchParams.set("record", id);
-    window.history.replaceState(null, "", url);
-  }, []);
+  const openRecord = useCallback(
+    (id: string, mode: "view" | "edit" = "view") => {
+      const url = new URL(window.location.href);
+      url.searchParams.set("record", id);
+
+      if (mode === "edit") {
+        url.searchParams.set("mode", "edit");
+      } else {
+        url.searchParams.delete("mode");
+      }
+
+      window.history.replaceState(null, "", url);
+    },
+    [],
+  );
 
   const columns = useInquiryColumns({
     container,
     openRecord,
+    canEdit,
+    canDelete,
+    onDelete: setDeletion,
     retreatLabels,
   });
   const columnFilters: ColumnFiltersState = [
@@ -207,6 +228,7 @@ function InquiriesWorkspace({
   function closeDetail() {
     const url = new URL(window.location.href);
     url.searchParams.delete("record");
+    url.searchParams.delete("mode");
     window.history.replaceState(null, "", url);
   }
 
@@ -336,6 +358,9 @@ function InquiriesWorkspace({
           <InquiryBulkActions
             table={table}
             selected={selection.selected}
+            canDelete={canDelete}
+            onDelete={setDeletion}
+            openRecord={openRecord}
             reader={reader}
             canEdit={canEdit}
             ownerOptions={ownerOptions}
@@ -350,7 +375,69 @@ function InquiriesWorkspace({
           reader={reader}
           canEdit={canEdit}
           retreatLabels={retreatLabels}
+          canDelete={canDelete}
+          editing={canEdit && params.get("mode") === "edit"}
+          onEdit={() => openRecord(recordId, "edit")}
+          deleting={remove.isPending}
+          onDelete={(name) => setDeletion([{ id: recordId, name }])}
           onClose={closeDetail}
+        />
+      )}
+      {canDelete && deletion.length > 0 && (
+        <ConfirmDialog
+          portalContainer={container}
+          title={t("inquiry.delete")}
+          description={t("inquiry.deleteDescription", {
+            count: deletion.length,
+          })}
+          cancelLabel={common("cancel")}
+          confirmLabel={t("inquiry.delete")}
+          confirmVariant="destructive"
+          pending={remove.isPending}
+          onCancel={() => setDeletion([])}
+          onConfirm={() =>
+            remove.mutate(
+              deletion.map((row) => row.id),
+              {
+                onSuccess: (removed) => {
+                  selection.rowSelection.onChange((current) =>
+                    Object.fromEntries(
+                      Object.entries(current).filter(
+                        ([id]) => !removed.has(id),
+                      ),
+                    ),
+                  );
+
+                  if (removed.has(recordId)) {
+                    closeDetail();
+                  }
+                  if (
+                    rows.length &&
+                    rows.every((row) => removed.has(row.id)) &&
+                    pagination.pageIndex > 0
+                  ) {
+                    table.setPageIndex(0);
+                  }
+
+                  const remaining = deletion.filter(
+                    (row) => !removed.has(row.id),
+                  );
+                  setDeletion(remaining);
+
+                  if (remaining.length) {
+                    toast.add({
+                      type: "error",
+                      title: t("inquiry.deleteRemaining", {
+                        count: remaining.length,
+                      }),
+                    });
+                  } else {
+                    toast.add({ type: "success", title: t("inquiry.deleted") });
+                  }
+                },
+              },
+            )
+          }
         />
       )}
       {create && canCreate && (

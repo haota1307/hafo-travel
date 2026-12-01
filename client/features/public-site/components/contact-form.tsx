@@ -18,6 +18,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { HttpError } from "@/lib/http";
 import { PublicButton } from "./public-button";
 
 export function ContactForm({
@@ -85,8 +86,15 @@ export function ContactForm({
 
               toast.add({ type: "success", title: t("contactSent") });
             },
-            onError: () =>
-              toast.add({ type: "error", title: t("contactFailed") }),
+            onError: (error) =>
+              toast.add({
+                type: "error",
+                title: t(
+                  error instanceof HttpError && error.status === 429
+                    ? "contactRateLimited"
+                    : "contactFailed",
+                ),
+              }),
           },
         );
       })}

@@ -130,6 +130,14 @@ export class InquiryService implements OnModuleInit {
     return mapInquiry(inquiry);
   }
 
+  delete(id: string, actorUserId: string) {
+    if (!isUUID(id, '4') || !actorUserId?.trim() || actorUserId.length > 128) {
+      throw new BadRequestException('Invalid inquiry deletion');
+    }
+
+    return this.inquiries.softDelete(id, actorUserId);
+  }
+
   async update(
     { id, processing }: UpdateInquiryRequest,
     context: GrpcCallContext,
