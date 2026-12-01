@@ -7,11 +7,12 @@ import { UserDestination } from '@common/schemas/user.schema';
 
 import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { RoleModule } from '@identity/role/role.module';
+import { CustomerController } from '@identity/user/controllers/customer.controller';
 import { InternalUserController } from '@identity/user/controllers/internal-user.controller';
 import { UserController } from '@identity/user/controllers/user.controller';
-import { InternalUserRepository } from '@identity/user/repositories/internal-user.repository';
+import { ManagedAccountRepository } from '@identity/user/repositories/managed-account.repository';
 import { UserRepository } from '@identity/user/repositories/user.repository';
-import { InternalUserService } from '@identity/user/services/internal-user.service';
+import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
 
 @Module({
@@ -21,13 +22,13 @@ import { UserService } from '@identity/user/services/user.service';
     MongooseModule.forFeature([UserDestination, RoleDestination]),
     RoleModule,
   ],
-  controllers: [UserController, InternalUserController],
+  controllers: [UserController, InternalUserController, CustomerController],
   providers: [
     UserRepository,
     UserService,
-    InternalUserRepository,
-    InternalUserService,
+    ManagedAccountRepository,
+    ManagedAccountService,
   ],
-  exports: [UserService, InternalUserService],
+  exports: [UserService, ManagedAccountService],
 })
 export class UserModule {}

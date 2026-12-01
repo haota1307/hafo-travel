@@ -1,6 +1,20 @@
 import Image from "next/image";
 import { useTranslations } from "next-intl";
-import { UserRound } from "lucide-react";
+import { ChevronRight, UserRound, UsersRound } from "lucide-react";
+import {
+  Collapsible,
+  CollapsibleContent,
+  CollapsibleTrigger,
+} from "@/components/ui/collapsible";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuGroup,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import {
   Sidebar,
   SidebarContent,
@@ -11,6 +25,9 @@ import {
   SidebarMenu,
   SidebarMenuButton,
   SidebarMenuItem,
+  SidebarMenuSub,
+  SidebarMenuSubItem,
+  SidebarMenuSubButton,
   useSidebar,
 } from "@/components/ui/sidebar";
 import type { MediaImage } from "@/features/media/media.schema";
@@ -19,6 +36,101 @@ import { Link, usePathname } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
 import { dashboardPath, sectionIcons } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
+
+type AccountPage = "users" | "customers";
+
+function isAccountPage(page: string): page is AccountPage {
+  return page === "users" || page === "customers";
+}
+
+function AccountsMenu({
+  pages,
+  pathname,
+}: {
+  pages: AccountPage[];
+  pathname: string;
+}) {
+  const t = useTranslations("dashboard.nav");
+  const { state, isMobile, setOpenMobile } = useSidebar();
+  const { container } = useDashboardLayout();
+  const active = pages.some((page) => dashboardPath(page) === pathname);
+  const label = t("accounts");
+  const button = (
+    <SidebarMenuButton
+      isActive={active}
+      aria-label={label}
+      className="group/accounts"
+    >
+      <UsersRound />
+      <span>{label}</span>
+      <ChevronRight className="ms-auto transition-transform group-aria-expanded/accounts:rotate-90" />
+    </SidebarMenuButton>
+  );
+
+  if (state === "collapsed" && !isMobile) {
+    return (
+      <SidebarMenuItem>
+        <DropdownMenu>
+          <DropdownMenuTrigger render={button} />
+          {container && (
+            <DropdownMenuContent
+              portalContainer={container}
+              side="right"
+              align="start"
+            >
+              <DropdownMenuGroup>
+                <DropdownMenuLabel>{label}</DropdownMenuLabel>
+                <DropdownMenuSeparator />
+                {pages.map((page) => {
+                  const href = dashboardPath(page);
+
+                  return (
+                    <DropdownMenuItem
+                      key={page}
+                      render={<Link href={href} />}
+                      aria-current={pathname === href ? "page" : undefined}
+                      className="aria-[current=page]:bg-accent"
+                    >
+                      {t(page === "users" ? "internal" : page)}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuGroup>
+            </DropdownMenuContent>
+          )}
+        </DropdownMenu>
+      </SidebarMenuItem>
+    );
+  }
+
+  return (
+    <SidebarMenuItem>
+      <Collapsible key={pathname} defaultOpen={active}>
+        <CollapsibleTrigger render={button} />
+        <CollapsibleContent>
+          <SidebarMenuSub>
+            {pages.map((page) => {
+              const href = dashboardPath(page);
+
+              return (
+                <SidebarMenuSubItem key={page}>
+                  <SidebarMenuSubButton
+                    render={<Link href={href} />}
+                    isActive={href === pathname}
+                    aria-current={href === pathname ? "page" : undefined}
+                    onClick={() => setOpenMobile(false)}
+                  >
+                    <span>{t(page === "users" ? "internal" : page)}</span>
+                  </SidebarMenuSubButton>
+                </SidebarMenuSubItem>
+              );
+            })}
+          </SidebarMenuSub>
+        </CollapsibleContent>
+      </Collapsible>
+    </SidebarMenuItem>
+  );
+}
 
 export function DashboardSidebar({
   siteName,
@@ -69,6 +181,18 @@ export function DashboardSidebar({
             <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
             <SidebarMenu className="gap-1">
               {group.pages.map((section) => {
+                if (isAccountPage(section)) {
+                  const pages = group.pages.filter(isAccountPage);
+
+                  return section === pages[0] ? (
+                    <AccountsMenu
+                      key="accounts"
+                      pages={pages}
+                      pathname={pathname}
+                    />
+                  ) : null;
+                }
+
                 const Icon = sectionIcons[section];
                 const href = dashboardPath(section);
                 const active = href === pathname;

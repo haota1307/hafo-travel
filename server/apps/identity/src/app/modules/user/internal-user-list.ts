@@ -5,14 +5,14 @@ import type {
 import type { ListOrder } from '@common/utils/list-sort.util';
 
 import { getLocalizedRoleName } from '@identity/role/role-list';
-import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
+import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
 
 const statusLabels = {
   vi: { pending: 'Chờ kích hoạt', active: 'Hoạt động', locked: 'Đã khóa' },
   en: { pending: 'Pending activation', active: 'Active', locked: 'Locked' },
 };
 
-function getUserName(user: InternalUserRecord, locale: ListSortLocale) {
+function getUserName(user: ManagedAccountRecord, locale: ListSortLocale) {
   const names =
     locale === 'vi'
       ? [user.lastName, user.firstName]
@@ -22,7 +22,7 @@ function getUserName(user: InternalUserRecord, locale: ListSortLocale) {
 }
 
 export function sortInternalUsers(
-  users: InternalUserRecord[],
+  users: ManagedAccountRecord[],
   {
     field,
     locale,
@@ -33,12 +33,13 @@ export function sortInternalUsers(
     locale,
     field === 'email' ? { numeric: true, sensitivity: 'base' } : undefined,
   );
-  const getValue: Record<typeof field, (user: InternalUserRecord) => string> = {
-    name: (user) => getUserName(user, locale),
-    email: (user) => user.email,
-    role: (user) => getLocalizedRoleName(user.role, locale),
-    status: (user) => statusLabels[locale][user.status],
-  };
+  const getValue: Record<typeof field, (user: ManagedAccountRecord) => string> =
+    {
+      name: (user) => getUserName(user, locale),
+      email: (user) => user.email,
+      role: (user) => getLocalizedRoleName(user.role, locale),
+      status: (user) => statusLabels[locale][user.status],
+    };
 
   return users.toSorted(
     (left, right) =>

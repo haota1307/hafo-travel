@@ -237,8 +237,8 @@ function normalizeRoleUpdate(update?: RoleUpdate): RoleUpdate {
 }
 
 function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
-  if (!update || !(update.firstName || update.lastName)) {
-    throw new BadRequestException('Expected a changed account name');
+  if (!update) {
+    throw new BadRequestException('Expected a changed account field');
   }
 
   const normalized: UserUpdate = {};
@@ -253,6 +253,20 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
 
       normalized[field] = normalizeTextChange(change);
     }
+  }
+
+  for (const field of [
+    'birthDateChanged',
+    'phoneNumberChanged',
+    'addressChanged',
+  ] as const) {
+    if (update[field] === true) {
+      normalized[field] = true;
+    }
+  }
+
+  if (!Object.keys(normalized).length) {
+    throw new BadRequestException('Expected a changed account field');
   }
 
   return normalized;

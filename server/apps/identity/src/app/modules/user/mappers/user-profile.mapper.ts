@@ -8,7 +8,7 @@ import {
   roleDisplayNamesMapper,
   roleProfileMapper,
 } from '@identity/role/mappers/role-profile.mapper';
-import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
+import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
 import { isAccessProtected } from '@identity/user/user-access';
 
 export function userProfileMapper(user: UserWithRoles): UserProfile {
@@ -25,7 +25,7 @@ export function userProfileMapper(user: UserWithRoles): UserProfile {
 }
 
 export function internalUserProfileMapper(
-  user: InternalUserRecord,
+  user: ManagedAccountRecord,
   actorUserId: string,
 ): InternalUser {
   return {
@@ -33,6 +33,9 @@ export function internalUserProfileMapper(
     firstName: user.firstName,
     lastName: user.lastName,
     email: user.email,
+    birthDate: user.birthDate,
+    phoneNumber: user.phoneNumber,
+    address: user.address,
     role: {
       id: user.role._id.toHexString(),
       name: user.role.name,

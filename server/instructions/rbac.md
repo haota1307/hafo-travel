@@ -81,10 +81,11 @@ Identity đưa tài khoản có đúng một vai trò và ít nhất một quy�
 | GET    | `/user/internal/:userId`            | `user.get_by_id`                    | Hồ sơ nội bộ                                                   |
 | POST   | `/user/internal`                    | `user.create` + `user.assign_roles` | Họ tên, email, `roles: [roleId]`, `locale`; tạo và gửi lời mời |
 | POST   | `/user/internal/:userId/invitation` | `user.create` + `user.assign_roles` | `{ locale }`; gửi lời mời cho hồ sơ chờ kích hoạt              |
-| PATCH  | `/user/internal/:userId`            | `user.update`                       | `{ firstName, lastName }`; trả hồ sơ đã cập nhật               |
+| PATCH  | `/user/internal/:userId`            | `user.update`                       | Các trường hồ sơ cần sửa. Trả hồ sơ đã cập nhật               |
 | PATCH  | `/user/internal/:userId/roles`      | `user.assign_roles`                 | `{ roles: [roleId] }`; trả hồ sơ đã cập nhật                   |
 | PATCH  | `/user/internal/:userId/status`     | `user.update`                       | `{ locked: boolean }`; trả hồ sơ đã cập nhật                   |
 
+- PATCH hồ sơ nội bộ và khách hàng nhận các trường cần sửa trong `firstName`, `lastName`, `birthDate` (YYYY-MM-DD), `phoneNumber` và `address`. Ba trường mới là tùy chọn, có trong hồ sơ chi tiết khi đã lưu. Bỏ qua trường để giữ giá trị, gửi chuỗi rỗng để xóa ngày sinh, số điện thoại hoặc địa chỉ.
 - Hồ sơ gồm `userId`, `firstName`, `lastName`, `email`, `role: { id, name, displayName?, displayNameVi?, displayNameEn? }`, `status`, `accessProtected`, `createdAt` và `updatedAt`. Trạng thái là `pending` khi chưa có phương thức đăng nhập, `active` khi đã có phương thức đăng nhập, và `locked` khi bị khóa.
 - Khi tạo hoặc đổi vai trò nội bộ, vai trò được gán phải có quyền dashboard. Endpoint trạng thái nội bộ cũng bảo vệ tài khoản đang đăng nhập và admin bootstrap.
 - Tạo lời mời trả 409 nếu email trùng với hồ sơ đã có. Tạo và gửi lại trả `{ user, invitationDelivery }`. `sent` nghĩa là Notification đã xác nhận nhà cung cấp tiếp nhận. Với `unconfirmed`, quản trị viên có thể gửi lại từ hồ sơ chờ kích hoạt.
@@ -103,6 +104,24 @@ Identity dùng [`normalizeListSort`](../libs/utils/src/lib/list-sort.util.ts) đ
 | `/user/internal` | `name` (họ tên), `email`, `role` (tên vai trò hiển thị), `status` (nhãn trạng thái) |
 
 Tên hiển thị và trạng thái dùng quy tắc của locale được chọn. Phạm vi quyền được xếp theo số trang quản trị rồi theo số quyền API. Ví dụ `GET /role?sortBy=name&sortOrder=desc&locale=vi` trả vai trò theo tên hiển thị tiếng Việt giảm dần.
+
+## Tài khoản khách hàng
+
+`GET /api/user/customers` yêu cầu `customer.get_all`. Trang dashboard dùng `UI:dashboard/customers`; cấp quyền **Xem** ở hàng **Khách hàng** sẽ cấp cả hai mã. Vai trò hệ thống `administrator` đã có cả `UI:dashboard/users` và `user.get_all` nhận hai quyền xem khách hàng khi Identity trả quyền hiệu lực.
+
+Danh sách nhận `page` từ 1, `limit` từ 1 đến 50, `search` tối đa 100 ký tự, bộ lọc `status` lặp lại được và các tham số `sortBy` (name, email, status, createdAt), `sortOrder`, `locale`. Identity giới hạn theo role `client`, sắp xếp trước khi phân trang, mặc định ngày tạo giảm dần. Response có `customers`, `total` và `statusCounts` cho toàn bộ kết quả tìm kiếm.
+
+| HTTP | Đường dẫn dưới `/api/user/customers` | Quyền | Thao tác |
+| --- | --- | --- | --- |
+| GET | `/:userId` | `customer.get_all` | Xem chi tiết |
+| POST | `/` | `customer.create` | Tạo tài khoản chờ, gửi lời mời xác minh email và đặt mật khẩu |
+| POST | `/:userId/invitation` | `customer.create` | Gửi lại lời mời chờ kích hoạt |
+| PATCH | `/:userId` | `customer.update` | Sửa thông tin hồ sơ |
+| PATCH | `/:userId/status` | `customer.update` | Khóa hoặc mở khóa |
+
+Identity gán vai trò khách hàng khi tạo, kiểm tra lại vai trò đích khi ghi và dùng chung cơ chế nhật ký, kích hoạt và thu hồi phiên với tài khoản nội bộ. Hai ô **Tạo**, **Sửa** trên ma trận cấp quyền độc lập. Với quản trị viên hệ thống cũ đã có quyền tra cứu nội bộ, Identity ánh xạ thêm quyền tạo và sửa khách tương ứng từ `user.create` và `user.update`.
+
+Trong Identity, `CustomerController` của module user nhận RPC danh sách, chi tiết, cập nhật và khóa khách. Module auth xử lý lời mời và kích hoạt. Các thao tác cập nhật trên cùng một khách được xếp lần lượt theo `userId` trong mỗi instance Identity. Lệnh ghi kiểm tra vai trò đích trong MongoDB. Danh sách và chi tiết dùng chung quy tắc trạng thái, với thông tin đăng nhập trống được tính như chưa có phương thức đăng nhập.
 
 ## Dữ liệu và seed role
 

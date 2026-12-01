@@ -13,14 +13,17 @@ import {
   type UserAccess,
   type UserAction,
 } from "../users-ui";
-import { useUpdateUserStatus } from "../users.queries";
-import type { InternalUser } from "../users.schema";
+import {
+  useUpdateAccountStatus,
+  type AccountQueries,
+} from "../account-queries";
+import type { AccountRow } from "../users.schema";
 
 export type UserActionProps = {
   actorId: string;
   access: UserAccess;
   resendingInvitation: boolean;
-  onAction: (action: UserAction, user: InternalUser) => void;
+  onAction: (action: UserAction, user: AccountRow) => void;
 };
 
 export function UserActionsMenu({
@@ -29,7 +32,7 @@ export function UserActionsMenu({
   access,
   resendingInvitation,
   onAction,
-}: UserActionProps & { user: InternalUser }) {
+}: UserActionProps & { user: AccountRow }) {
   const t = useTranslations("users");
   const locale = useLocale();
   const { container } = useDashboardLayout();
@@ -37,7 +40,7 @@ export function UserActionsMenu({
   const actions: UserAction[] = ["viewDetails"];
 
   if (access.edit) {
-    actions.push("editName");
+    actions.push("editProfile");
   }
   if (access.assign && !protectedAccess) {
     actions.push("changeRole");
@@ -65,20 +68,22 @@ export function UserActionsMenu({
 }
 
 export function UserStatusDialog({
+  accounts,
   actorId,
   user,
   action,
   onClose,
 }: {
   actorId: string;
-  user: InternalUser;
+  user: AccountRow;
+  accounts: AccountQueries;
   action: "lock" | "unlock";
   onClose: () => void;
 }) {
   const t = useTranslations("users");
   const locale = useLocale();
   const { container } = useDashboardLayout();
-  const mutation = useUpdateUserStatus(actorId, user.userId);
+  const mutation = useUpdateAccountStatus(actorId, user.userId, accounts);
   const locking = action === "lock";
 
   function confirm() {

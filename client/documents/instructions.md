@@ -128,6 +128,12 @@ Quyền từng thao tác lấy từ session để điều khiển giao diện. B
 
 Khi áp dụng cho feature khác, đặt mã triển khai tại `client/features/<domain>/` và đối chiếu endpoint, DTO cùng response của feature đó trước khi chọn schema, hook và tham số của query key. Ví dụ, danh sách có bộ lọc gửi lên server cần đưa bộ lọc vào key. Màn hình chỉ đọc dùng query, màn hình có thao tác ghi dùng thêm mutation và xác định dữ liệu cần làm mới.
 
+### Menu Tài khoản
+
+Menu **Tài khoản** trong sidebar nhóm hai trang **Nội bộ** (`/dashboard/users`) và **Tài khoản khách hàng** (`/dashboard/customers`). Sidebar và tìm kiếm chỉ hiển thị trang người dùng có quyền xem. Danh sách khách dùng `GET /user/customers` để tìm theo họ tên hoặc email, chia trang trên server và hiển thị ngày đăng ký mới nhất trước. Bảng gửi bộ lọc trạng thái và sắp xếp trước khi phân trang. **Thêm khách hàng** và gửi lại lời mời dùng `customer.create`, sửa thông tin (họ tên, ngày sinh, số điện thoại, địa chỉ) và khóa/mở khóa dùng `customer.update`. Ô **Xem** ở hàng **Tài khoản khách hàng** cấp `UI:dashboard/customers` cùng `customer.get_all`.
+
+Màn hình, API và query key của khách hàng nằm trong `features/customers/`. Hai trang dùng chung thành phần quản lý tài khoản và truyền API cùng query key của từng trang để đọc chi tiết, lưu hồ sơ và làm mới dữ liệu.
+
 ### Module Nhật ký quản trị
 
 Trang `/[locale]/dashboard/audit-logs` yêu cầu `UI:dashboard/audit-logs` qua `PageAccess` và tải `GET /audit/events` với `audit.get_all`. Cột **Xem** ở trang Phân quyền quản lý cả hai mã. Frontend đọc `{ events, total, actionCounts }` qua `http.getAuthenticated` và dùng `useQuery` với query key chứa ID người xem, vai trò, bộ lọc, sắp xếp và phân trang.

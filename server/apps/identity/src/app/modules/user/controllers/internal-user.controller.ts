@@ -14,11 +14,11 @@ import {
   type UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
-import { InternalUserService } from '@identity/user/services/internal-user.service';
+import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 
 @Controller()
 export class InternalUserController {
-  constructor(private readonly users: InternalUserService) {}
+  constructor(private readonly users: ManagedAccountService) {}
 
   @GrpcMethod(
     IDENTITY_SERVICE_NAME,
@@ -43,7 +43,7 @@ export class InternalUserController {
     @Payload() request: UpdateInternalUserRequest,
     @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
-    return { user: await this.users.updateName(request, processId) };
+    return { user: await this.users.updateProfile(request, processId) };
   }
 
   @GrpcMethod(

@@ -24,7 +24,7 @@ import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   InternalUserInvitationLocaleRequestDto,
-  InternalUserNameRequestDto,
+  UpdateUserProfileRequestDto,
   InternalUserStatusRequestDto,
   InviteInternalUserRequestDto,
   ListInternalUsersQueryDto,
@@ -108,10 +108,10 @@ export class InternalUserController implements OnModuleInit {
 
   @Patch(':userId')
   @Permissions([PERMISSION.USER_UPDATE])
-  @ApiOperation({ summary: 'Update the name of an internal account' })
+  @ApiOperation({ summary: 'Update the profile of an internal account' })
   update(
     @Param('userId') userId: string,
-    @Body() body: InternalUserNameRequestDto,
+    @Body() body: UpdateUserProfileRequestDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {

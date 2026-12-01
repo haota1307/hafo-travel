@@ -29,7 +29,7 @@ npm run dev
 - Theme, font và layout của demo áp dụng cho cả hai locale. Popup nằm trong phạm vi của template đang mount để giữ style và tương tác khi đổi ngôn ngữ.
 - Chỉnh màu, font và bo góc của public và demo tại một chỗ. [app/globals.css](app/globals.css)
 - `/api/backend/*` proxy tới BFF `/api/*`. `/api/backend/user/me` trả hồ sơ cơ bản, vai trò hiện tại và quyền hiệu lực của phiên. Xem [hợp đồng phiên](../server/instructions/rbac.md#api-đăng-nhập-và-vòng-đời-phiên).
-- Tài khoản và Vai trò gửi cột, chiều sắp xếp và locale lên API. Hai bảng dùng danh sách đã sắp xếp để lọc và chia trang trong trình duyệt. [Tham số sắp xếp](../server/instructions/rbac.md#sắp-xếp-danh-sách)
+- Tài khoản nội bộ và Vai trò gửi cột, chiều sắp xếp và locale lên API. Hai bảng dùng danh sách đã sắp xếp để lọc và chia trang trong trình duyệt. [Tham số sắp xếp](../server/instructions/rbac.md#sắp-xếp-danh-sách)
 - HTTP wrapper nhận envelope `{ statusCode, message, data, processId, duration }` và unwrap thành `{ status, payload: data }`. Validation backend trả `message: string[]` không có field/path. Nhật ký quản trị lấy số trang và số kết quả từ API để dùng thanh phân trang của dashboard.
 
 ```powershell
@@ -61,7 +61,9 @@ Ba plugin ESLint mới nhất chưa khai báo peer ESLint 10; mục `overrides` 
 
 Mở `/[locale]/auth/login` để đăng nhập và `/[locale]/account` để xem hồ sơ hoặc đăng xuất. Mỗi trang dashboard có quyền độc lập khớp với đường dẫn sau locale. Ví dụ, `UI:dashboard` mở trang tổng quan và `UI:dashboard/users` mở trang Người dùng. Mở trực tiếp một trang thiếu quyền sẽ chuyển về trang chủ cùng ngôn ngữ. Sau đăng nhập, ứng dụng ưu tiên đường dẫn đã yêu cầu nếu được phép, sau đó đến trang đầu tiên được cấp quyền theo thứ tự menu. Nếu role chưa có quyền UI nào trong dashboard, ứng dụng chuyển về trang chủ.
 
-Tại trang **Tài khoản**, dùng menu `…` ở cuối dòng để xem chi tiết, sửa họ tên, đổi vai trò, khóa và mở khóa theo quyền được cấp. Các form chọn vai trò dùng thêm quyền `role.get_all`. Người nhận lời mời mở liên kết `/[locale]/auth/accept-invitation` trong 30 phút và tự đặt mật khẩu. Nếu trang báo chưa xác nhận gửi email, chọn **Gửi lại lời mời** trong menu của tài khoản. [Quyền và contract tài khoản nội bộ](../server/instructions/rbac.md#tài-khoản-nội-bộ).
+Trong **Tài khoản → Tài khoản khách hàng**, tra cứu tài khoản khách đã đăng ký theo họ tên hoặc email. Bấm tiêu đề cột để sắp xếp hoặc lọc theo trạng thái. **Thêm khách hàng** gửi lời mời cho khách tự đặt mật khẩu. Menu từng dòng cho phép xem chi tiết, sửa thông tin (họ tên, ngày sinh, số điện thoại, địa chỉ), khóa, mở khóa hoặc gửi lại lời mời đang chờ theo quyền được cấp. Chọn nhiều dòng để xuất CSV, khóa hoặc mở khóa tài khoản. Lựa chọn được giữ khi chuyển trang và xóa khi đổi điều kiện tìm kiếm hoặc lọc. [Module khách hàng](features/customers/components/customers-screen.tsx)
+
+Tại trang **Tài khoản → Nội bộ**, dùng menu `…` ở cuối dòng để xem chi tiết, sửa thông tin (họ tên, ngày sinh, số điện thoại, địa chỉ), đổi vai trò, khóa và mở khóa theo quyền được cấp. Các form chọn vai trò dùng thêm quyền `role.get_all`. Người nhận lời mời mở liên kết `/[locale]/auth/accept-invitation` trong 30 phút và tự đặt mật khẩu. Nếu trang báo chưa xác nhận gửi email, chọn **Gửi lại lời mời** trong menu của tài khoản. [Quyền và contract tài khoản nội bộ](../server/instructions/rbac.md#tài-khoản-nội-bộ).
 
 Tại trang **Vai trò**, người được cấp quyền có thể tạo, sửa và xóa vai trò nghiệp vụ. Nhập tên tiếng Việt và tiếng Anh để ứng dụng hiển thị theo ngôn ngữ đang chọn. Số tài khoản tính mọi hồ sơ được gán, gồm tài khoản đang chờ kích hoạt và bị khóa. Liên kết trong chi tiết mở trang Tài khoản nội bộ đã lọc theo vai trò khi có quyền tra cứu. [Quyền và contract vai trò](../server/instructions/rbac.md#http-api).
 

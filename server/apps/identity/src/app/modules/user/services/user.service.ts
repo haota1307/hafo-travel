@@ -8,8 +8,16 @@ import {
 import type { Types } from 'mongoose';
 
 import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
+import {
+  ACCOUNT_STATUSES,
+  CUSTOMER_LIST_SORT_FIELDS,
+} from '@common/constants/identity-list-sort.constants';
+import { normalizeListSort } from '@common/utils/list-sort.util';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
-import type { CreateUserRequest } from '@common/interfaces/grpc/identity/v1/identity';
+import type {
+  CreateUserRequest,
+  ListCustomersRequest,
+} from '@common/interfaces/grpc/identity/v1/identity';
 
 import {
   auditUserCreated,
@@ -59,6 +67,38 @@ export class UserService {
         },
       );
     });
+  }
+
+  listCustomers({
+    page,
+    limit,
+    search = '',
+    statuses = [],
+    sort,
+  }: ListCustomersRequest) {
+    if (
+      !Number.isInteger(page) ||
+      page < 1 ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > 50 ||
+      search.length > 100 ||
+      statuses.some(
+        (status) => !ACCOUNT_STATUSES.some((value) => value === status),
+      )
+    ) {
+      throw new BadRequestException('Invalid customer list query');
+    }
+
+    const order = normalizeListSort(sort, CUSTOMER_LIST_SORT_FIELDS);
+
+    return this.userRepository.listCustomers(
+      page,
+      limit,
+      search.trim(),
+      statuses,
+      order,
+    );
   }
 
   getUserByUserId(userId: string) {

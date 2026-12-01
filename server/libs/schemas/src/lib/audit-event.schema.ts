@@ -57,6 +57,9 @@ type UserRoleChange = {
 export type UserUpdate = {
   firstName?: TextChange;
   lastName?: TextChange;
+  birthDateChanged?: boolean;
+  phoneNumberChanged?: boolean;
+  addressChanged?: boolean;
 };
 
 export type UserStatusChange = {

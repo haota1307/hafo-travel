@@ -62,6 +62,9 @@ export interface AuditUserRoleChange {
 export interface AuditUserUpdate {
   firstName?: AuditTextChange | undefined;
   lastName?: AuditTextChange | undefined;
+  birthDateChanged?: boolean | undefined;
+  phoneNumberChanged?: boolean | undefined;
+  addressChanged?: boolean | undefined;
 }
 
 export interface AuditUserStatusChange {

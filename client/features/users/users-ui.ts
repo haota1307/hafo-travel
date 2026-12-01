@@ -23,12 +23,15 @@ export function getUserAccess(permissions: string[]) {
 
 export type UserAccess = ReturnType<typeof getUserAccess>;
 
-export type UserEditAction = "editName" | "changeRole";
+export type UserEditAction = "editProfile" | "changeRole";
 
 export type UserAction =
   "viewDetails" | UserEditAction | "lock" | "unlock" | "resendInvitation";
 
-export function getUserName(user: InternalUser, locale: string) {
+export function getUserName(
+  user: Pick<InternalUser, "firstName" | "lastName" | "email">,
+  locale: string,
+) {
   const names =
     locale === "vi"
       ? [user.lastName, user.firstName]

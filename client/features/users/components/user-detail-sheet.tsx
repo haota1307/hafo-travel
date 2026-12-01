@@ -12,7 +12,8 @@ import { toast } from "@/components/ui/toast";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { getRoleName } from "@/features/roles/roles-ui";
 
-import { useGetUser, useUpdateUsersRole } from "../users.queries";
+import { useGetAccount, type AccountQueries } from "../account-queries";
+import { useUpdateUsersRole } from "../users.queries";
 import type { InternalUser } from "../users.schema";
 import {
   getUserErrorKey,
@@ -20,10 +21,11 @@ import {
   type UserAccess,
   type UserEditAction,
 } from "../users-ui";
-import { EditUserNameForm, UserRoleForm } from "./user-forms";
+import { EditUserProfileForm, UserRoleForm } from "./user-forms";
 import { UserStatusBadge } from "./user-status-badge";
 
 export function UserDetailSheet({
+  accounts,
   actorId,
   recordId,
   access,
@@ -32,6 +34,7 @@ export function UserDetailSheet({
   onClose,
 }: {
   actorId: string;
+  accounts: AccountQueries;
   recordId: string;
   access: UserAccess;
   editAction?: UserEditAction;
@@ -40,13 +43,19 @@ export function UserDetailSheet({
 }) {
   const t = useTranslations("users");
   const locale = useLocale();
-  const detail = useGetUser(actorId, recordId);
+  const detail = useGetAccount(actorId, recordId, accounts);
   const user = detail.isSuccess ? detail.data : undefined;
 
   return (
     <DashboardSheet onClose={onClose}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>{t("detail")}</SheetDescription>
+        <SheetDescription>
+          {t(
+            editAction === "editProfile" && access.edit
+              ? "editProfile"
+              : "detail",
+          )}
+        </SheetDescription>
         <SheetTitle className="text-xl font-semibold">
           {user ? getUserName(user, locale) : t("account")}
         </SheetTitle>
@@ -67,6 +76,7 @@ export function UserDetailSheet({
         )}
         {user && (
           <UserDetail
+            accounts={accounts}
             user={user}
             actorId={actorId}
             access={access}
@@ -80,12 +90,14 @@ export function UserDetailSheet({
 }
 
 function UserDetail({
+  accounts,
   user,
   actorId,
   access,
   editAction,
   onEditDone,
 }: {
+  accounts: AccountQueries;
   user: InternalUser;
   actorId: string;
   access: UserAccess;
@@ -98,12 +110,25 @@ function UserDetail({
   const format = useFormatter();
   const role = useUpdateUsersRole(actorId);
   const protectedAccess = user.accessProtected || user.userId === actorId;
-  const editingName = editAction === "editName" && access.edit;
+  const editingProfile = editAction === "editProfile" && access.edit;
   const editingRole =
     editAction === "changeRole" && access.assign && !protectedAccess;
   const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.email"), value: user.email },
+    {
+      label: t("fields.birthDate"),
+      value: user.birthDate
+        ? format.dateTime(new Date(user.birthDate + "T00:00:00Z"), {
+            year: "numeric",
+            month: "2-digit",
+            day: "2-digit",
+            timeZone: "UTC",
+          })
+        : "—",
+    },
+    { label: t("fields.phoneNumber"), value: user.phoneNumber || "—" },
+    { label: t("fields.address"), value: user.address || "—" },
     {
       label: t("fields.role"),
       value: getRoleName(user.role, roleLabels, locale),
@@ -139,6 +164,18 @@ function UserDetail({
     );
   }
 
+  if (editingProfile) {
+    return (
+      <EditUserProfileForm
+        key={user.userId}
+        accounts={accounts}
+        actorId={actorId}
+        user={user}
+        onDone={onEditDone}
+      />
+    );
+  }
+
   return (
     <>
       <div>
@@ -155,9 +192,6 @@ function UserDetail({
           </div>
         ))}
       </dl>
-      {editingName && (
-        <EditUserNameForm actorId={actorId} user={user} onDone={onEditDone} />
-      )}
       {editingRole && (
         <UserRoleForm
           actorId={actorId}

@@ -6,8 +6,10 @@ import {
   Post,
   Get,
   Header,
+  HttpCode,
   Patch,
   Param,
+  Query,
   UnauthorizedException,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
@@ -23,12 +25,21 @@ import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import { CreateUserRequestDto } from '@common/interfaces/gateway/user';
-import { SetUserRolesRequestDto } from '@common/interfaces/gateway/user/user-request.dto';
+import {
+  ListCustomersQueryDto,
+  InternalUserInvitationLocaleRequestDto,
+  UpdateUserProfileRequestDto,
+  InternalUserStatusRequestDto,
+  InviteCustomerRequestDto,
+  SetUserRolesRequestDto,
+} from '@common/interfaces/gateway/user/user-request.dto';
 import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { requestGrpc } from '@common/utils/rpc.util';
+
+const invitationTimeoutMs = 15_000;
 
 @ApiTags('User')
 @Authorization({ secured: true })
@@ -61,6 +72,118 @@ export class UserController implements OnModuleInit {
       { ...body, actorUserId: actor.userId },
       { processId },
     ).pipe(map((response) => response.message));
+  }
+
+  @Get('customers')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.CUSTOMER_GET_ALL])
+  @ApiOperation({ summary: 'List registered customer accounts' })
+  listCustomers(
+    @Query()
+    {
+      page,
+      limit,
+      search,
+      status,
+      sortBy,
+      sortOrder,
+      locale,
+    }: ListCustomersQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.listCustomers,
+      {
+        page,
+        limit,
+        search,
+        statuses: status ?? [],
+        sort: sortBy ? { sortBy, sortOrder, locale } : undefined,
+      },
+      { processId },
+    );
+  }
+
+  @Get('customers/:userId')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.CUSTOMER_GET_ALL])
+  @ApiOperation({ summary: 'Read a customer account' })
+  get(
+    @Param('userId') userId: string,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.getCustomer,
+      { userId, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
+  @Post('customers')
+  @Permissions([PERMISSION.CUSTOMER_CREATE])
+  @ApiOperation({ summary: 'Create and invite a customer account' })
+  invite(
+    @Body() body: InviteCustomerRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.inviteCustomer,
+      { ...body, actorUserId: actor.userId, locale: body.locale || 'vi' },
+      { processId },
+      invitationTimeoutMs,
+    );
+  }
+
+  @Patch('customers/:userId')
+  @Permissions([PERMISSION.CUSTOMER_UPDATE])
+  @ApiOperation({ summary: 'Update the profile of a customer account' })
+  update(
+    @Param('userId') userId: string,
+    @Body() body: UpdateUserProfileRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.updateCustomer,
+      { ...body, userId, actorUserId: actor.userId },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
+  @Patch('customers/:userId/status')
+  @Permissions([PERMISSION.CUSTOMER_UPDATE])
+  @ApiOperation({ summary: 'Lock or unlock a customer account' })
+  setStatus(
+    @Param('userId') userId: string,
+    @Body() body: InternalUserStatusRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.setCustomerStatus,
+      { userId, actorUserId: actor.userId, locked: body.locked },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
+  @Post('customers/:userId/invitation')
+  @HttpCode(200)
+  @Permissions([PERMISSION.CUSTOMER_CREATE])
+  @ApiOperation({ summary: 'Resend a customer account invitation' })
+  resendInvitation(
+    @Param('userId') userId: string,
+    @Body() body: InternalUserInvitationLocaleRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.resendCustomerInvitation,
+      { userId, actorUserId: actor.userId, locale: body.locale || 'vi' },
+      { processId },
+      invitationTimeoutMs,
+    );
   }
 
   @Get('me')

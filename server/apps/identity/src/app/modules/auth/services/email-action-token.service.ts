@@ -29,7 +29,7 @@ export class EmailActionTokenService {
   issue(
     action: EmailAction,
     subject: string,
-    claims: { version?: string; email?: string } = {},
+    claims: { version?: string; email?: string; customer?: boolean } = {},
   ) {
     return this.jwt.signAsync(
       { ...claims, version: claims.version ?? '', jti: randomUUID() },
@@ -45,7 +45,12 @@ export class EmailActionTokenService {
 
   async read(action: EmailAction, token: string) {
     const claims = await this.jwt
-      .verifyAsync<{ sub: string; version: string; email?: string }>(token, {
+      .verifyAsync<{
+        sub: string;
+        version: string;
+        email?: string;
+        customer?: boolean;
+      }>(token, {
         secret: this.key,
         algorithms: ['HS256'],
         audience: action,

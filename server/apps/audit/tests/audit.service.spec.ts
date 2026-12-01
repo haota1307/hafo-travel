@@ -126,6 +126,16 @@ describe('AuditService', () => {
       changes: { userUpdated: { firstName: { before: '', after: 'An' } } },
     },
     {
+      action: 'user.update',
+      changes: {
+        userUpdated: {
+          phoneNumberChanged: true,
+          addressChanged: true,
+          birthDateChanged: true,
+        },
+      },
+    },
+    {
       action: 'user.assign_roles',
       changes: {
         userRolesAssigned: {

@@ -1,4 +1,4 @@
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 
 const requiredPermissions = new Map<PERMISSION, PERMISSION[]>([
   [
@@ -6,10 +6,38 @@ const requiredPermissions = new Map<PERMISSION, PERMISSION[]>([
     [PERMISSION.ROLE_GET_ALL, PERMISSION.ROLE_GET_BY_ID],
   ],
   [PERMISSION.UI_DASHBOARD_PERMISSIONS, [PERMISSION.ROLE_GET_ALL]],
+  [PERMISSION.UI_DASHBOARD_CUSTOMERS, [PERMISSION.CUSTOMER_GET_ALL]],
   [PERMISSION.UI_DASHBOARD_AUDIT_LOGS, [PERMISSION.AUDIT_GET_ALL]],
   [PERMISSION.ROLE_UPDATE, [PERMISSION.ROLE_GET_BY_ID]],
   [PERMISSION.USER_ASSIGN_ROLES, [PERMISSION.ROLE_GET_ALL]],
 ]);
+
+export function effectiveAccountPermissions(
+  name: string,
+  permissions: PERMISSION[],
+) {
+  if (
+    name === ROLE.ADMINISTRATOR &&
+    permissions.includes(PERMISSION.UI_DASHBOARD_USERS) &&
+    permissions.includes(PERMISSION.USER_GET_ALL)
+  ) {
+    return [
+      ...new Set([
+        ...permissions,
+        PERMISSION.UI_DASHBOARD_CUSTOMERS,
+        PERMISSION.CUSTOMER_GET_ALL,
+        ...(permissions.includes(PERMISSION.USER_CREATE)
+          ? [PERMISSION.CUSTOMER_CREATE]
+          : []),
+        ...(permissions.includes(PERMISSION.USER_UPDATE)
+          ? [PERMISSION.CUSTOMER_UPDATE]
+          : []),
+      ]),
+    ];
+  }
+
+  return permissions;
+}
 
 export function applyPermissionChanges(
   permissions: PERMISSION[],

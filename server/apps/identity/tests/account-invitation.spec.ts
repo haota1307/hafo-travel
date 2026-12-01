@@ -11,7 +11,7 @@ import { AccountService } from '@identity/auth/services/account.service';
 import type { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { RoleService } from '@identity/role/services/role.service';
-import type { InternalUserService } from '@identity/user/services/internal-user.service';
+import type { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import type { UserService } from '@identity/user/services/user.service';
 
 describe('internal account invitations', () => {
@@ -46,7 +46,7 @@ describe('internal account invitations', () => {
   const users = {} as UserService;
   const sessions = {} as AuthService;
   const roles = {} as RoleService;
-  const internalUsers = {
+  const managedAccounts = {
     createInvitation: jest.fn().mockResolvedValue({ user, invitationVersion }),
     prepareInvitation: jest.fn().mockResolvedValue({ user, invitationVersion }),
     acceptInvitation: jest.fn<Promise<boolean>, [string, string, string]>(),
@@ -62,7 +62,7 @@ describe('internal account invitations', () => {
   const service = new AccountService(
     accounts,
     users,
-    internalUsers as unknown as InternalUserService,
+    managedAccounts as unknown as ManagedAccountService,
     sessions,
     mail,
     new EmailActionTokenService(new JwtService(), configuration),
@@ -93,21 +93,26 @@ describe('internal account invitations', () => {
   it('returns the saved profile when email delivery is unconfirmed and supports resend', async () => {
     send.mockRejectedValueOnce(new Error('Test notification timeout'));
 
-    await expect(service.inviteInternalUser(create, context)).resolves.toEqual({
+    await expect(
+      service.inviteAccount({ audience: 'internal', request: create }, context),
+    ).resolves.toEqual({
       user,
       invitationDelivery: 'unconfirmed',
     });
-    expect(internalUsers.createInvitation).toHaveBeenCalledWith(
-      create,
+    expect(managedAccounts.createInvitation).toHaveBeenCalledWith(
+      { audience: 'internal', request: create },
       context.processId,
     );
     await expect(
-      service.resendInternalUserInvitation(target, context),
+      service.resendAccountInvitation(target, context),
     ).resolves.toEqual({
       user,
       invitationDelivery: 'sent',
     });
-    expect(internalUsers.prepareInvitation).toHaveBeenCalledWith(target);
+    expect(managedAccounts.prepareInvitation).toHaveBeenCalledWith(
+      target,
+      'internal',
+    );
     expect(send).toHaveBeenLastCalledWith(
       'accept-invitation',
       user.email,
@@ -117,11 +122,44 @@ describe('internal account invitations', () => {
     );
   });
 
+  it('binds the customer activation link to the customer role', async () => {
+    managedAccounts.createInvitation.mockResolvedValueOnce({
+      user: { ...user, role: { ...user.role, name: 'client' } },
+      invitationVersion,
+    });
+    managedAccounts.acceptInvitation.mockResolvedValueOnce(true);
+    await service.inviteAccount(
+      {
+        audience: 'customer',
+        request: {
+          firstName: create.firstName,
+          lastName: create.lastName,
+          email: create.email,
+          actorUserId: create.actorUserId,
+          locale: create.locale,
+        },
+      },
+      context,
+    );
+
+    await service.acceptInvitation({ token: sentToken(), password });
+
+    expect(managedAccounts.acceptInvitation).toHaveBeenCalledWith(
+      user.userId,
+      invitationVersion,
+      expect.any(String),
+      'customer',
+    );
+  });
+
   it('accepts a purpose-bound invitation once, sends a password hash, and rejects an expired link', async () => {
-    internalUsers.acceptInvitation
+    managedAccounts.acceptInvitation
       .mockResolvedValueOnce(true)
       .mockResolvedValue(false);
-    await service.inviteInternalUser(create, context);
+    await service.inviteAccount(
+      { audience: 'internal', request: create },
+      context,
+    );
     const token = sentToken();
 
     await expect(
@@ -130,7 +168,7 @@ describe('internal account invitations', () => {
     await expect(
       service.acceptInvitation({ token, password }),
     ).resolves.toEqual({});
-    const [id, version, hash] = internalUsers.acceptInvitation.mock.calls[0];
+    const [id, version, hash] = managedAccounts.acceptInvitation.mock.calls[0];
 
     expect(id).toBe(user.userId);
     expect(version).toBe(invitationVersion);
@@ -142,6 +180,6 @@ describe('internal account invitations', () => {
     await expect(
       service.acceptInvitation({ token, password }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(internalUsers.acceptInvitation).toHaveBeenCalledTimes(2);
+    expect(managedAccounts.acceptInvitation).toHaveBeenCalledTimes(2);
   });
 });

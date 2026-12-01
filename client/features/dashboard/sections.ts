@@ -26,6 +26,7 @@ export type SampleSection = (typeof sampleSections)[number];
 
 export type Destination =
   | SampleSection
+  | "customers"
   | "users"
   | "roles"
   | "overview"
@@ -50,6 +51,7 @@ export const navigation: { label: string; pages: Destination[] }[] = [
     pages: [
       "content",
       "users",
+      "customers",
       "roles",
       "permissions",
       "audit-logs",
@@ -70,6 +72,7 @@ export const sectionIcons = {
   content: FileText,
   "site-settings": Settings,
   users: UsersRound,
+  customers: UsersRound,
   roles: UserRoundShield,
   permissions: UserRoundKey,
   "audit-logs": ScrollText,

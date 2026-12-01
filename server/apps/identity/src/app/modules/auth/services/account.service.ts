@@ -13,11 +13,11 @@ import { ConfigService } from '@nestjs/config';
 import { isEmail } from 'class-validator';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
+import { ROLE } from '@common/constants/enum/role.enum';
 import type {
   EmailActionRequest,
   GoogleLoginRequest,
   InternalUser,
-  InviteInternalUserRequest,
   ResendInternalUserInvitationRequest,
   ResetPasswordRequest,
   VerifyEmailRequest,
@@ -39,8 +39,12 @@ import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { RoleService } from '@identity/role/services/role.service';
-import { InternalUserService } from '@identity/user/services/internal-user.service';
+import {
+  type AccountInvitation,
+  ManagedAccountService,
+} from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
+import type { AccountAudience } from '@identity/user/user-access';
 
 @Injectable()
 export class AccountService {
@@ -51,7 +55,7 @@ export class AccountService {
   constructor(
     private readonly accounts: AccountRepository,
     private readonly users: UserService,
-    private readonly internalUsers: InternalUserService,
+    private readonly managedAccounts: ManagedAccountService,
     private readonly sessions: AuthService,
     private readonly mail: AccountEmailService,
     private readonly tokens: EmailActionTokenService,
@@ -80,38 +84,48 @@ export class AccountService {
     return {};
   }
 
-  async inviteInternalUser(
-    input: InviteInternalUserRequest,
-    context: GrpcCallContext,
-  ) {
+  async inviteAccount(invitation: AccountInvitation, context: GrpcCallContext) {
     const { user, invitationVersion } =
-      await this.internalUsers.createInvitation(input, context.processId);
+      await this.managedAccounts.createInvitation(
+        invitation,
+        context.processId,
+      );
 
-    return this.sendInvitation(user, invitationVersion, input.locale, context);
+    return this.sendInvitation(
+      user,
+      invitationVersion,
+      invitation.request.locale,
+      context,
+    );
   }
 
-  async resendInternalUserInvitation(
+  async resendAccountInvitation(
     input: ResendInternalUserInvitationRequest,
     context: GrpcCallContext,
+    audience: AccountAudience = 'internal',
   ) {
     const { user, invitationVersion } =
-      await this.internalUsers.prepareInvitation(input);
+      await this.managedAccounts.prepareInvitation(input, audience);
 
     return this.sendInvitation(user, invitationVersion, input.locale, context);
   }
 
   async acceptInvitation({ token, password }: ResetPasswordRequest) {
-    const { sub, version } = await this.tokens.read('accept-invitation', token);
+    const { sub, version, customer } = await this.tokens.read(
+      'accept-invitation',
+      token,
+    );
 
     if (!version || !isProvisioningPasswordValid(password)) {
       throw new BadRequestException('Invalid account details');
     }
 
     const passwordHash = await hashPassword(password);
-    const accepted = await this.internalUsers.acceptInvitation(
+    const accepted = await this.managedAccounts.acceptInvitation(
       sub,
       version,
       passwordHash,
+      customer ? 'customer' : 'internal',
     );
 
     if (!accepted) {
@@ -331,6 +345,7 @@ export class AccountService {
     try {
       const token = await this.tokens.issue('accept-invitation', user.userId, {
         version: invitationVersion,
+        ...(user.role?.name === ROLE.CLIENT && { customer: true }),
       });
       await this.mail.send(
         'accept-invitation',
@@ -342,9 +357,7 @@ export class AccountService {
 
       return { user, invitationDelivery: 'sent' };
     } catch {
-      this.logger.warn(
-        'Could not confirm internal account invitation delivery',
-      );
+      this.logger.warn('Could not confirm account invitation delivery');
 
       return { user, invitationDelivery: 'unconfirmed' };
     }

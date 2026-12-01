@@ -11,8 +11,52 @@ import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { accessibleDestinations } from "@/features/dashboard/sections";
 import { useGetRoles } from "@/features/roles/roles.queries";
 import { getRoleOptionLabel } from "@/features/roles/roles-ui";
+import { todayForBirthDate } from "../users.schema";
 
-type UserFormField = "firstName" | "lastName" | "email";
+const fieldOptions = {
+  firstName: {
+    type: "text",
+    autoComplete: "given-name",
+    maxLength: 100,
+    error: "name",
+    required: true,
+  },
+  lastName: {
+    type: "text",
+    autoComplete: "family-name",
+    maxLength: 100,
+    error: "name",
+    required: true,
+  },
+  email: {
+    type: "email",
+    autoComplete: "email",
+    maxLength: 254,
+    error: "email",
+    required: true,
+  },
+  birthDate: {
+    type: "date",
+    autoComplete: "bday",
+    error: "birthDate",
+    required: false,
+    maxLength: undefined,
+  },
+  phoneNumber: {
+    type: "tel",
+    autoComplete: "tel",
+    maxLength: 32,
+    error: "phoneNumber",
+    required: false,
+  },
+  address: {
+    type: "text",
+    autoComplete: "street-address",
+    maxLength: 500,
+    error: "address",
+    required: false,
+  },
+} as const;
 
 type TextField = { registration: UseFormRegisterReturn; invalid: boolean };
 
@@ -20,44 +64,44 @@ export function UserTextField({
   name,
   disabled,
   field,
+  required = fieldOptions[name].required,
 }: {
-  name: UserFormField;
+  name: keyof typeof fieldOptions;
+  required?: boolean;
   disabled: boolean;
   field: TextField;
 }) {
   const t = useTranslations("users");
   const id = useId();
-  const email = name === "email";
-  const autoComplete = email
-    ? "email"
-    : name === "firstName"
-      ? "given-name"
-      : "family-name";
+  const options = fieldOptions[name];
 
   return (
     <Field data-invalid={field.invalid || undefined}>
       <FieldLabel htmlFor={id}>
         <span>
           {t(`fields.${name}`)}
-          <span aria-hidden="true" className="ms-1 text-destructive">
-            *
-          </span>
+          {required && (
+            <span aria-hidden="true" className="ms-1 text-destructive">
+              *
+            </span>
+          )}
         </span>
       </FieldLabel>
       <Input
         id={id}
-        type={email ? "email" : "text"}
-        autoComplete={autoComplete}
-        maxLength={email ? 254 : 100}
+        type={options.type}
+        autoComplete={options.autoComplete}
+        maxLength={options.maxLength}
+        max={name === "birthDate" ? todayForBirthDate() : undefined}
         disabled={disabled}
-        required
+        required={required}
         aria-invalid={field.invalid}
         aria-describedby={field.invalid ? id + "-error" : undefined}
         {...field.registration}
       />
       {field.invalid && (
         <FieldError id={id + "-error"}>
-          {t(email ? "errors.email" : "errors.name")}
+          {t(`errors.${options.error}`)}
         </FieldError>
       )}
     </Field>
@@ -67,10 +111,12 @@ export function UserTextField({
 export function UserNameFields({
   firstName,
   lastName,
+  lastNameRequired = true,
   disabled,
 }: {
   firstName: TextField;
   lastName: TextField;
+  lastNameRequired?: boolean;
   disabled: boolean;
 }) {
   const locale = useLocale();
@@ -84,6 +130,7 @@ export function UserNameFields({
       key={name}
       name={name}
       field={name === "firstName" ? firstName : lastName}
+      required={name === "firstName" || lastNameRequired}
       disabled={disabled}
     />
   ));

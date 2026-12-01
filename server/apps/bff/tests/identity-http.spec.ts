@@ -59,6 +59,7 @@ import {
   type InviteInternalUserRequest,
   type ListInternalUsersRequest,
   type LoginRequest,
+  type UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 import type { UserWithRoles } from '@common/schemas/user.schema';
@@ -75,8 +76,10 @@ import { AuthService } from '@identity/auth/services/auth.service';
 import { RoleController as RpcRoleController } from '@identity/role/controllers/role.controller';
 import { RoleRepository } from '@identity/role/repositories/role.repository';
 import { RoleService } from '@identity/role/services/role.service';
+import { CustomerController } from '@identity/user/controllers/customer.controller';
 import { UserController as RpcUserController } from '@identity/user/controllers/user.controller';
 import { UserRepository } from '@identity/user/repositories/user.repository';
+import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
 
 async function freePort(): Promise<number> {
@@ -151,6 +154,11 @@ const listInternalUsers = jest.fn((request: ListInternalUsersRequest) => ({
   users: request.actorUserId ? [internalUser] : [],
 }));
 
+const updateAccountProfile = jest.fn((request: UpdateInternalUserRequest) => ({
+  ...internalUser,
+  ...request,
+}));
+
 @Controller()
 class InternalUserRpcFixture {
   @GrpcMethod(
@@ -159,6 +167,14 @@ class InternalUserRpcFixture {
   )
   list(request: ListInternalUsersRequest) {
     return listInternalUsers(request);
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.UPDATE_INTERNAL_USER,
+  )
+  updateInternal(request: UpdateInternalUserRequest) {
+    return { user: updateAccountProfile(request) };
   }
 
   @GrpcMethod(
@@ -234,6 +250,7 @@ describe('BFF HTTP over real gRPC services', () => {
     ],
   };
   const repository = {
+    listCustomers: jest.fn().mockResolvedValue({ customers: [], total: 0 }),
     exists: jest.fn().mockResolvedValue(false),
     create: jest.fn().mockResolvedValue(fixture),
     getByUserId: jest.fn(async (id: string) =>
@@ -491,6 +508,7 @@ describe('BFF HTTP over real gRPC services', () => {
     const userModule = await Test.createTestingModule({
       controllers: [
         RpcUserController,
+        CustomerController,
         RpcRoleController,
         RpcAuthController,
         InternalUserRpcFixture,
@@ -498,6 +516,10 @@ describe('BFF HTTP over real gRPC services', () => {
       ],
       providers: [
         UserService,
+        {
+          provide: ManagedAccountService,
+          useValue: { updateProfile: updateAccountProfile },
+        },
         RoleService,
         { provide: AuthorizationCache, useValue: cache },
         { provide: RoleRepository, useValue: roleRepository },
@@ -910,6 +932,89 @@ describe('BFF HTTP over real gRPC services', () => {
     });
     expect((await invite(body)).status).toBe(403);
     expect((await getProtected('user/internal')).status).toBe(200);
+  });
+
+  it.each(['internal', 'customers'])(
+    'preserves omitted and cleared profile fields over HTTP and gRPC for %s',
+    async (group) => {
+      const patch = (body: object) =>
+        fetch(`${baseUrl}/api/user/${group}/${internalUser.userId}`, {
+          method: 'PATCH',
+          headers: {
+            Authorization: `Bearer ${tokenPair.accessToken}`,
+            'Content-Type': 'application/json',
+            Connection: 'close',
+          },
+          body: JSON.stringify(body),
+        });
+      const fields = {
+        birthDate: '2000-02-29',
+        phoneNumber: '+84 901 234 567',
+        address: 'Cần Thơ',
+      };
+      const response = await patch(fields);
+
+      expect(response.status).toBe(200);
+      await expect(response.json()).resolves.toMatchObject({ data: fields });
+      expect((await patch({ phoneNumber: '' })).status).toBe(200);
+      expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+        userId: internalUser.userId,
+        actorUserId: fixture.userId,
+        phoneNumber: '',
+      });
+      expect((await patch({ firstName: 'An' })).status).toBe(200);
+      expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+        userId: internalUser.userId,
+        actorUserId: fixture.userId,
+        firstName: 'An',
+      });
+      expect((await patch({ birthDate: null })).status).toBe(400);
+    },
+  );
+
+  it('requires independent customer read access and forwards the paginated search', async () => {
+    administrator.permissions = [PERMISSION.USER_GET_ALL];
+    expect((await getProtected('user/customers')).status).toBe(403);
+
+    await cache.change(cache.roleKey(administrator.id), async () => {
+      administrator.permissions = [PERMISSION.CUSTOMER_GET_ALL];
+    });
+
+    expect((await getProtected('user/internal')).status).toBe(403);
+    expect((await getProtected('user/customers?limit=51')).status).toBe(400);
+    expect(repository.listCustomers).not.toHaveBeenCalled();
+
+    const response = await getProtected(
+      'user/customers?page=2&limit=20&search=An',
+    );
+    expect(response.status).toBe(200);
+    expect(await response.json()).toMatchObject({
+      data: { customers: [], total: 0 },
+    });
+    expect(repository.listCustomers).toHaveBeenCalledWith(
+      2,
+      20,
+      'An',
+      [],
+      undefined,
+    );
+    expect(
+      (
+        await getProtected(
+          'user/customers?status=locked&sortBy=name&sortOrder=desc&locale=vi',
+        )
+      ).status,
+    ).toBe(200);
+    expect(repository.listCustomers).toHaveBeenCalledWith(
+      1,
+      10,
+      '',
+      ['locked'],
+      { field: 'name', direction: -1, locale: 'vi' },
+    );
+    expect((await getProtected('user/customers?status=staff')).status).toBe(
+      400,
+    );
   });
 
   it('validates and forwards internal account sorting options', async () => {

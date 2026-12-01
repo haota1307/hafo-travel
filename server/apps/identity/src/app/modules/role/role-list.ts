@@ -10,6 +10,8 @@ import type {
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 import type { ListOrder } from '@common/utils/list-sort.util';
 
+import { effectiveAccountPermissions } from '@identity/role/role-permissions';
+
 const systemRoleNames = {
   [ROLE.ADMINISTRATOR]: { vi: 'Quản trị viên', en: 'Administrator' },
   [ROLE.CLIENT]: { vi: 'Khách hàng', en: 'Customer' },
@@ -35,7 +37,7 @@ export function getLocalizedRoleName(
 }
 
 function getRoleScope({ name, permissions }: Role) {
-  const granted = new Set(permissions);
+  const granted = new Set(effectiveAccountPermissions(name, permissions));
 
   if (
     name === ROLE.ADMINISTRATOR &&
@@ -47,7 +49,7 @@ function getRoleScope({ name, permissions }: Role) {
   const pages = DASHBOARD_PERMISSIONS.filter((permission) =>
     granted.has(permission),
   ).length;
-  const api = permissions.filter(
+  const api = [...granted].filter(
     (permission) =>
       !permission.startsWith('UI:') && permission !== PERMISSION.USER_DELETE,
   ).length;

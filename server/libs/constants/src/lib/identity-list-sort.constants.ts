@@ -5,6 +5,15 @@ export const ROLE_LIST_SORT_FIELDS = [
   'members',
 ] as const;
 
+export const CUSTOMER_LIST_SORT_FIELDS = [
+  'name',
+  'email',
+  'status',
+  'createdAt',
+] as const;
+
+export const ACCOUNT_STATUSES = ['pending', 'active', 'locked'] as const;
+
 export const INTERNAL_USER_LIST_SORT_FIELDS = [
   'name',
   'email',

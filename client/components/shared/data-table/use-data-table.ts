@@ -34,6 +34,7 @@ type DataTableOptions<TData extends object> = Pick<
   globalFilter?: ControlledState<string>;
   pagination?: ControlledState<PaginationState>;
   sorting?: ControlledState<SortingState>;
+  rowSelection?: ControlledState<RowSelectionState>;
 };
 
 export function useDataTable<TData extends object>({
@@ -41,13 +42,14 @@ export function useDataTable<TData extends object>({
   globalFilter: controlledSearch,
   pagination: controlledPagination,
   sorting: controlledSorting,
+  rowSelection: controlledSelection,
   ...options
 }: DataTableOptions<TData>) {
   const [localSearch, setLocalSearch] = useState("");
   const [localSorting, setLocalSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] =
     useState<ColumnVisibilityState>({});
-  const [rowSelection, setRowSelection] = useState<RowSelectionState>({});
+  const [localSelection, setLocalSelection] = useState<RowSelectionState>({});
   const [localPagination, setLocalPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -71,13 +73,13 @@ export function useDataTable<TData extends object>({
       globalFilter,
       sorting: controlledSorting?.state ?? localSorting,
       columnVisibility,
-      rowSelection,
+      rowSelection: controlledSelection?.state ?? localSelection,
       pagination,
       ...(columnFilters && { columnFilters: columnFilters.state }),
     },
     onSortingChange: controlledSorting?.onChange ?? setLocalSorting,
     onColumnVisibilityChange: setColumnVisibility,
-    onRowSelectionChange: setRowSelection,
+    onRowSelectionChange: controlledSelection?.onChange ?? setLocalSelection,
     onPaginationChange: setPagination,
     onGlobalFilterChange: (update) => {
       setGlobalFilter(update);

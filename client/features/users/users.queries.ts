@@ -8,22 +8,21 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 
-import { HttpError } from "@/lib/http";
+import {
+  createAccountQueryKeys,
+  useRefreshAccounts,
+  updateSelectedAccounts,
+} from "./account-queries";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
 
 import { usersApiRequest } from "./users.api";
-import type {
-  InternalUser,
-  InviteUserForm,
-  UserListSort,
-  UserName,
-} from "./users.schema";
+import type { InviteUserForm, UserListSort } from "./users.schema";
 
-export const usersQueryKeys = {
-  list: (actorId: string) => ["users", actorId, "list"] as const,
-  details: (actorId: string) => ["users", actorId, "detail"] as const,
-  detail: (actorId: string, userId: string | undefined) =>
-    [...usersQueryKeys.details(actorId), userId] as const,
+export const usersQueryKeys = createAccountQueryKeys("users");
+
+export const internalAccountQueries = {
+  api: usersApiRequest,
+  keys: usersQueryKeys,
 };
 
 export function useGetUsers(
@@ -43,16 +42,6 @@ export function useGetUsers(
   });
 }
 
-export function useGetUser(actorId: string, userId?: string) {
-  return useQuery({
-    queryKey: usersQueryKeys.detail(actorId, userId),
-    queryFn: userId
-      ? ({ signal }) => usersApiRequest.detail(userId, signal)
-      : skipToken,
-    staleTime: 0,
-  });
-}
-
 function useRefreshRoleCounts(actorId: string) {
   const client = useQueryClient();
 
@@ -63,27 +52,8 @@ function useRefreshRoleCounts(actorId: string) {
     ]);
 }
 
-function useRefreshUsers(actorId: string) {
-  const client = useQueryClient();
-
-  return async (users: InternalUser[]) => {
-    for (const user of users) {
-      client.setQueryData(usersQueryKeys.detail(actorId, user.userId), user);
-    }
-
-    await Promise.all([
-      client.invalidateQueries({ queryKey: usersQueryKeys.list(actorId) }),
-      ...users.map((user) =>
-        client.invalidateQueries({
-          queryKey: usersQueryKeys.detail(actorId, user.userId),
-        }),
-      ),
-    ]);
-  };
-}
-
 export function useInviteUser(actorId: string) {
-  const refresh = useRefreshUsers(actorId);
+  const refresh = useRefreshAccounts(actorId, internalAccountQueries);
   const refreshRoleCounts = useRefreshRoleCounts(actorId);
 
   return useMutation({
@@ -95,69 +65,21 @@ export function useInviteUser(actorId: string) {
   });
 }
 
-export function useResendUserInvitation(actorId: string) {
-  const refresh = useRefreshUsers(actorId);
-
-  return useMutation({
-    mutationFn: ({ userId, locale }: { userId: string; locale: string }) =>
-      usersApiRequest.resend(userId, locale),
-    onSuccess: ({ user }) => refresh([user]),
-  });
-}
-
-export function useUpdateUserName(actorId: string, userId: string) {
-  const refresh = useRefreshUsers(actorId);
-
-  return useMutation({
-    mutationFn: (data: UserName) => usersApiRequest.updateName(userId, data),
-    onSuccess: (user) => refresh([user]),
-  });
-}
-
-export function useUpdateUserStatus(actorId: string, userId: string) {
-  const refresh = useRefreshUsers(actorId);
-
-  return useMutation({
-    mutationFn: (locked: boolean) =>
-      usersApiRequest.updateStatus(userId, locked),
-    onSuccess: (user) => refresh([user]),
-  });
-}
-
 export function useUpdateUsersRole(actorId: string) {
-  const refresh = useRefreshUsers(actorId);
+  const refresh = useRefreshAccounts(actorId, internalAccountQueries);
   const refreshRoleCounts = useRefreshRoleCounts(actorId);
 
   return useMutation({
-    mutationFn: async ({
+    mutationFn: ({
       userIds,
       roleId,
     }: {
       userIds: string[];
       roleId: string;
     }) => {
-      const updated: InternalUser[] = [];
-      const failures = new Map<string, unknown>();
-      let stopped: HttpError | undefined;
-
-      for (const userId of userIds) {
-        if (stopped) {
-          failures.set(userId, stopped);
-          continue;
-        }
-
-        try {
-          updated.push(await usersApiRequest.updateRole(userId, roleId));
-        } catch (error) {
-          failures.set(userId, error);
-
-          if (error instanceof HttpError && [401, 429].includes(error.status)) {
-            stopped = error;
-          }
-        }
-      }
-
-      return { updated, failures };
+      return updateSelectedAccounts(userIds, (userId) =>
+        usersApiRequest.updateRole(userId, roleId),
+      );
     },
     onSuccess: async ({ updated }) => {
       await Promise.all([

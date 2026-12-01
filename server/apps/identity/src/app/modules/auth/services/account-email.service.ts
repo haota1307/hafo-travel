@@ -22,7 +22,7 @@ import type { AuthConfiguration } from '@identity/config/auth.configuration';
 const messages = {
   vi: {
     'accept-invitation': [
-      'Lời mời sử dụng tài khoản nội bộ',
+      'Lời mời kích hoạt tài khoản',
       'Mở liên kết trong vòng 30 phút để xác nhận email và đặt mật khẩu.',
     ],
     'verify-google': [
@@ -40,7 +40,7 @@ const messages = {
   },
   en: {
     'accept-invitation': [
-      'Your internal account invitation',
+      'Your account invitation',
       'Open this link within 30 minutes to verify your email and set a password.',
     ],
     'verify-google': [

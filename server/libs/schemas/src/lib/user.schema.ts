@@ -20,6 +20,15 @@ export class User extends BaseSchema {
   })
   lastName: string;
 
+  @Prop({ type: String, select: false })
+  birthDate?: string;
+
+  @Prop({ type: String, select: false })
+  phoneNumber?: string;
+
+  @Prop({ type: String, select: false })
+  address?: string;
+
   @Prop({ type: String, required: true, unique: true })
   email: string;
 

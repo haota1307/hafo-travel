@@ -1,7 +1,7 @@
 import { Types } from 'mongoose';
 
 import { sortInternalUsers } from '@identity/user/internal-user-list';
-import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
+import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
 
 const role = { _id: new Types.ObjectId(), name: 'administrator' };
 const account = {
@@ -14,9 +14,9 @@ const account = {
   initialAdministrator: false,
   createdAt: new Date('2026-01-01T00:00:00Z'),
   updatedAt: new Date('2026-01-01T00:00:00Z'),
-} satisfies InternalUserRecord;
+} satisfies ManagedAccountRecord;
 
-const users: InternalUserRecord[] = [
+const users: ManagedAccountRecord[] = [
   {
     ...account,
     userId: 'account-b',

@@ -59,6 +59,42 @@ export interface SetUserRolesRequest {
   actorUserId?: string | undefined;
 }
 
+export interface ListCustomersRequest {
+  page: number;
+  limit: number;
+  search?: string | undefined;
+  statuses: string[];
+  sort?: ListSortOptions | undefined;
+}
+
+export interface InviteCustomerRequest {
+  firstName: string;
+  lastName: string;
+  email: string;
+  locale: string;
+  actorUserId: string;
+}
+
+export interface CustomerStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface CustomerAccount {
+  userId: string;
+  firstName: string;
+  lastName: string;
+  email: string;
+  status: string;
+  createdAt: string;
+}
+
+export interface ListCustomersResponse {
+  customers: CustomerAccount[];
+  total: number;
+  statusCounts: CustomerStatusCount[];
+}
+
 export interface InternalUserRole {
   id: string;
   name: string;
@@ -77,6 +113,9 @@ export interface InternalUser {
   accessProtected: boolean;
   createdAt: string;
   updatedAt: string;
+  birthDate?: string | undefined;
+  phoneNumber?: string | undefined;
+  address?: string | undefined;
 }
 
 export interface ListSortOptions {
@@ -106,8 +145,11 @@ export interface InternalUserResponse {
 export interface UpdateInternalUserRequest {
   userId: string;
   actorUserId: string;
-  firstName: string;
-  lastName: string;
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  birthDate?: string | undefined;
+  phoneNumber?: string | undefined;
+  address?: string | undefined;
 }
 
 export interface SetInternalUserRoleRequest {
@@ -297,6 +339,30 @@ export interface IdentityServiceClient {
     request: SetUserRolesRequest,
     metadata?: Metadata,
   ): Observable<GetUserByIdResponse>;
+  getCustomer(
+    request: InternalUserTarget,
+    metadata?: Metadata,
+  ): Observable<InternalUserResponse>;
+  updateCustomer(
+    request: UpdateInternalUserRequest,
+    metadata?: Metadata,
+  ): Observable<InternalUserResponse>;
+  setCustomerStatus(
+    request: SetInternalUserStatusRequest,
+    metadata?: Metadata,
+  ): Observable<InternalUserResponse>;
+  inviteCustomer(
+    request: InviteCustomerRequest,
+    metadata?: Metadata,
+  ): Observable<InternalUserInvitationResponse>;
+  resendCustomerInvitation(
+    request: ResendInternalUserInvitationRequest,
+    metadata?: Metadata,
+  ): Observable<InternalUserInvitationResponse>;
+  listCustomers(
+    request: ListCustomersRequest,
+    metadata?: Metadata,
+  ): Observable<ListCustomersResponse>;
   listInternalUsers(
     request: ListInternalUsersRequest,
     metadata?: Metadata,
@@ -414,6 +480,48 @@ export interface IdentityServiceController {
     | Promise<GetUserByIdResponse>
     | Observable<GetUserByIdResponse>
     | GetUserByIdResponse;
+  getCustomer(
+    request: InternalUserTarget,
+    metadata?: Metadata,
+  ):
+    | Promise<InternalUserResponse>
+    | Observable<InternalUserResponse>
+    | InternalUserResponse;
+  updateCustomer(
+    request: UpdateInternalUserRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<InternalUserResponse>
+    | Observable<InternalUserResponse>
+    | InternalUserResponse;
+  setCustomerStatus(
+    request: SetInternalUserStatusRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<InternalUserResponse>
+    | Observable<InternalUserResponse>
+    | InternalUserResponse;
+  inviteCustomer(
+    request: InviteCustomerRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<InternalUserInvitationResponse>
+    | Observable<InternalUserInvitationResponse>
+    | InternalUserInvitationResponse;
+  resendCustomerInvitation(
+    request: ResendInternalUserInvitationRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<InternalUserInvitationResponse>
+    | Observable<InternalUserInvitationResponse>
+    | InternalUserInvitationResponse;
+  listCustomers(
+    request: ListCustomersRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListCustomersResponse>
+    | Observable<ListCustomersResponse>
+    | ListCustomersResponse;
   listInternalUsers(
     request: ListInternalUsersRequest,
     metadata?: Metadata,
@@ -563,6 +671,12 @@ export const IDENTITY_SERVICE_METHODS = {
   CREATE_USER: 'CreateUser',
   GET_USER_BY_ID: 'GetUserById',
   SET_USER_ROLES: 'SetUserRoles',
+  GET_CUSTOMER: 'GetCustomer',
+  UPDATE_CUSTOMER: 'UpdateCustomer',
+  SET_CUSTOMER_STATUS: 'SetCustomerStatus',
+  INVITE_CUSTOMER: 'InviteCustomer',
+  RESEND_CUSTOMER_INVITATION: 'ResendCustomerInvitation',
+  LIST_CUSTOMERS: 'ListCustomers',
   LIST_INTERNAL_USERS: 'ListInternalUsers',
   GET_INTERNAL_USER: 'GetInternalUser',
   UPDATE_INTERNAL_USER: 'UpdateInternalUser',

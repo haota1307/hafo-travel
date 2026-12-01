@@ -61,6 +61,15 @@ test("dashboard and guest pages follow the current role across locales", async (
       return;
     }
 
+    if (request.method === "GET" && request.url === "/site-settings") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(
+        JSON.stringify({ statusCode: 200, message: "OK", data: null }),
+      );
+
+      return;
+    }
+
     assert.equal(request.headers.authorization, "Bearer test.access.token");
     response.setHeader("Content-Type", "application/json");
 
@@ -272,7 +281,31 @@ test("dashboard and guest pages follow the current role across locales", async (
   assert.equal(missingSection.status, 404);
   await missingSection.text();
 
+  permissions = ["UI:dashboard/customers", "customer.get_all"];
+  const customers = await open("/vi/dashboard/customers", signedIn);
+  assert.equal(customers.status, 200);
+  const customersHtml = await customers.text();
+  assert.match(customersHtml, /Tài khoản khách hàng<\/h1>/);
+  assert.match(customersHtml, />Tài khoản<\/span>/);
+  assert.match(customersHtml, /Thời gian đăng ký<\/span>/);
+  assert.doesNotMatch(customersHtml, /Thêm khách hàng<\/button>/);
+  permissions.push("customer.create");
+  const managerHtml = await (
+    await open("/vi/dashboard/customers", signedIn)
+  ).text();
+  assert.match(managerHtml, /Thêm khách hàng<\/button>/);
+  assert.match(managerHtml, /Trạng thái<\/span>/);
+  const englishCustomers = await (
+    await open("/en/dashboard/customers", signedIn)
+  ).text();
+  assert.match(englishCustomers, /Customer accounts<\/h1>/);
+  assert.match(englishCustomers, /Registration time<\/span>/);
+  assert.match(englishCustomers, /Add customer<\/button>/);
+  assert.doesNotMatch(customersHtml, /href="\/vi\/dashboard\/users"/);
+  await expectRedirect("/vi/dashboard/users", signedIn, "/vi");
+
   permissions = ["UI:dashboard/users"];
+  await expectRedirect("/vi/dashboard/customers", signedIn, "/vi");
   const users = await open("/vi/dashboard/users?record=staff", signedIn);
   assert.equal(users.status, 200);
   const usersHtml = await users.text();
@@ -321,8 +354,8 @@ test("dashboard and guest pages follow the current role across locales", async (
   }
 
   for (const [locale, title] of [
-    ["vi", "Kích hoạt tài khoản nội bộ"],
-    ["en", "Activate your staff account"],
+    ["vi", "Kích hoạt tài khoản"],
+    ["en", "Activate your account"],
   ]) {
     const invitePage = await open(`/${locale}/auth/accept-invitation`);
     assert.equal(invitePage.status, 200);

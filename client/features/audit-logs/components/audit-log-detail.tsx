@@ -217,18 +217,28 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
     }
     case "user.update":
       return (
-        <TextComparisons
-          fields={[
-            {
-              label: users("fields.lastName"),
-              change: changes.userUpdated.lastName,
-            },
-            {
-              label: users("fields.firstName"),
-              change: changes.userUpdated.firstName,
-            },
-          ]}
-        />
+        <>
+          <TextComparisons
+            fields={[
+              {
+                label: users("fields.lastName"),
+                change: changes.userUpdated.lastName,
+              },
+              {
+                label: users("fields.firstName"),
+                change: changes.userUpdated.firstName,
+              },
+            ]}
+          />
+          {(["birthDate", "phoneNumber", "address"] as const).map(
+            (field) =>
+              changes.userUpdated[`${field}Changed`] && (
+                <p key={field}>
+                  {t("fieldUpdated", { field: users(`fields.${field}`) })}
+                </p>
+              ),
+          )}
+        </>
       );
     case "user.lock":
     case "user.unlock":

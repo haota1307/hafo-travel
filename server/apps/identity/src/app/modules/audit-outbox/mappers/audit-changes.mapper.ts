@@ -7,7 +7,7 @@ import type {
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 
 import type { AuditMutation } from '@identity/audit-outbox/services/audit-outbox.service';
-import type { InternalUserRecord } from '@identity/user/repositories/internal-user.repository';
+import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
 
 type AccountName = { firstName?: string; lastName?: string };
 
@@ -105,26 +105,34 @@ export function auditUserRoleChanged(
 }
 
 export function auditUserUpdated(
-  before: AuditAccount,
-  after: AuditAccount,
+  before: ManagedAccountRecord,
+  after: ManagedAccountRecord,
 ): AuditMutation | undefined {
   const firstName = textChange(before.firstName ?? '', after.firstName ?? '');
   const lastName = textChange(before.lastName ?? '', after.lastName ?? '');
 
-  if (!firstName && !lastName) {
+  const userUpdated = {
+    firstName,
+    lastName,
+    birthDateChanged: before.birthDate !== after.birthDate || undefined,
+    phoneNumberChanged: before.phoneNumber !== after.phoneNumber || undefined,
+    addressChanged: before.address !== after.address || undefined,
+  };
+
+  if (!Object.values(userUpdated).some(Boolean)) {
     return;
   }
 
   return {
     action: 'user.update',
     target: accountTarget(after),
-    changes: { userUpdated: { firstName, lastName } },
+    changes: { userUpdated },
   };
 }
 
 export function auditUserStatusChanged(
-  before: InternalUserRecord,
-  after: InternalUserRecord,
+  before: ManagedAccountRecord,
+  after: ManagedAccountRecord,
 ): AuditMutation {
   return {
     action: after.status === 'locked' ? 'user.lock' : 'user.unlock',

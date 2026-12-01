@@ -2,23 +2,158 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Types } from 'mongoose';
 
-import { Role } from '@common/schemas/role.schema';
+import { ROLE } from '@common/constants/enum/role.enum';
+import type { CUSTOMER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+import type { ListCustomersResponse } from '@common/interfaces/grpc/identity/v1/identity';
+import {
+  Role,
+  type RoleModel,
+  RoleModelName,
+} from '@common/schemas/role.schema';
 import {
   User,
   type UserModel,
   UserModelName,
 } from '@common/schemas/user.schema';
+import type { ListOrder } from '@common/utils/list-sort.util';
+
+import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
 
 @Injectable()
 export class UserRepository {
   constructor(
     @InjectModel(UserModelName) private readonly userModel: UserModel,
+    @InjectModel(RoleModelName) private readonly roleModel: RoleModel,
   ) {}
 
   async create(data: Partial<User>, session: ClientSession): Promise<User> {
     const [user] = await this.userModel.create([data], { session });
 
     return user;
+  }
+
+  async listCustomers(
+    page: number,
+    limit: number,
+    search: string,
+    statuses: string[],
+    order?: ListOrder<(typeof CUSTOMER_LIST_SORT_FIELDS)[number]>,
+  ): Promise<ListCustomersResponse> {
+    const role = await this.roleModel
+      .findOne({ name: ROLE.CLIENT })
+      .select('_id')
+      .lean()
+      .exec();
+
+    if (!role) {
+      return { customers: [], total: 0, statusCounts: [] };
+    }
+
+    const terms = search.split(/\s+/).filter(Boolean);
+    const filter = {
+      roles: { $size: 1 },
+      'roles.0': role._id,
+      userId: { $type: 'string', $ne: '' },
+      ...(terms.length > 0 && {
+        $and: terms.map((term) => {
+          const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          const match = { $regex: literal, $options: 'i' };
+
+          return {
+            $or: [{ firstName: match }, { lastName: match }, { email: match }],
+          };
+        }),
+      }),
+    };
+
+    const locale = order?.locale ?? 'vi';
+    const nameParts =
+      locale === 'vi'
+        ? ['$lastName', '$firstName']
+        : ['$firstName', '$lastName'];
+    const statusFilter = statuses.length
+      ? [{ $match: { status: { $in: statuses } } }]
+      : [];
+    const [pageData] = await this.userModel
+      .aggregate<ListCustomersResponse>([
+        { $match: filter },
+        {
+          $project: {
+            _id: 0,
+            userId: 1,
+            firstName: { $ifNull: ['$firstName', ''] },
+            lastName: { $ifNull: ['$lastName', ''] },
+            email: 1,
+            createdAt: 1,
+            status: accountStatusExpression,
+          },
+        },
+        {
+          $facet: {
+            customers: [
+              ...statusFilter,
+              {
+                $set: {
+                  name: {
+                    $trim: {
+                      input: { $concat: [nameParts[0], ' ', nameParts[1]] },
+                    },
+                  },
+                  statusOrder: {
+                    $indexOfArray: [
+                      locale === 'vi'
+                        ? ['pending', 'locked', 'active']
+                        : ['active', 'locked', 'pending'],
+                      '$status',
+                    ],
+                  },
+                },
+              },
+              {
+                $sort: {
+                  [order?.field === 'status'
+                    ? 'statusOrder'
+                    : (order?.field ?? 'createdAt')]: order?.direction ?? -1,
+                  userId: 1,
+                },
+              },
+              { $skip: (page - 1) * limit },
+              { $limit: limit },
+              {
+                $project: {
+                  userId: 1,
+                  firstName: 1,
+                  lastName: 1,
+                  email: 1,
+                  status: 1,
+                  createdAt: {
+                    $dateToString: {
+                      date: '$createdAt',
+                      format: '%Y-%m-%dT%H:%M:%S.%LZ',
+                    },
+                  },
+                },
+              },
+            ],
+            counts: [...statusFilter, { $count: 'total' }],
+            statusCounts: [
+              { $group: { _id: '$status', count: { $sum: 1 } } },
+              { $project: { _id: 0, status: '$_id', count: 1 } },
+            ],
+          },
+        },
+        {
+          $project: {
+            customers: 1,
+            statusCounts: 1,
+            total: { $ifNull: [{ $first: '$counts.total' }, 0] },
+          },
+        },
+      ])
+      .collation({ locale, strength: 2 })
+      .exec();
+
+    return pageData ?? { customers: [], total: 0, statusCounts: [] };
   }
 
   getById(id: string) {

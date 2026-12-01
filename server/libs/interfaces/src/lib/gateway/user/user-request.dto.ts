@@ -2,8 +2,10 @@ import {
   ApiProperty,
   ApiPropertyOptional,
   IntersectionType,
+  OmitType,
+  PartialType,
 } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
@@ -11,16 +13,61 @@ import {
   IsBoolean,
   IsEmail,
   IsIn,
+  IsInt,
   IsMongoId,
   IsNotEmpty,
   IsOptional,
   IsString,
+  Max,
   MaxLength,
+  Min,
+  ValidateIf,
 } from 'class-validator';
 
-import { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+import {
+  ACCOUNT_STATUSES,
+  CUSTOMER_LIST_SORT_FIELDS,
+  INTERNAL_USER_LIST_SORT_FIELDS,
+} from '@common/constants/identity-list-sort.constants';
 
 import { ListSortQueryDto } from '../common/list-sort-query.dto';
+
+export class ListCustomersQueryDto extends ListSortQueryDto {
+  @ApiPropertyOptional({ enum: CUSTOMER_LIST_SORT_FIELDS })
+  @IsOptional()
+  @IsIn(CUSTOMER_LIST_SORT_FIELDS)
+  sortBy?: string;
+
+  @ApiPropertyOptional({ enum: ACCOUNT_STATUSES, isArray: true })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsArray()
+  @ArrayMaxSize(ACCOUNT_STATUSES.length)
+  @IsIn(ACCOUNT_STATUSES, { each: true })
+  status?: string[];
+
+  @ApiPropertyOptional({ default: 1, minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(0xffffffff)
+  page = 1;
+
+  @ApiPropertyOptional({ default: 10, minimum: 1, maximum: 50 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(50)
+  limit = 10;
+
+  @ApiPropertyOptional({ maxLength: 100 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  search?: string;
+}
 
 export class ListInternalUsersQueryDto extends ListSortQueryDto {
   @ApiPropertyOptional({ enum: [...INTERNAL_USER_LIST_SORT_FIELDS] })
@@ -82,6 +129,29 @@ export class InternalUserNameRequestDto {
   lastName: string;
 }
 
+export class UpdateUserProfileRequestDto extends PartialType(
+  InternalUserNameRequestDto,
+  { skipNullProperties: false },
+) {
+  @ApiPropertyOptional({ maxLength: 10 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(10)
+  birthDate?: string;
+
+  @ApiPropertyOptional({ maxLength: 32 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(32)
+  phoneNumber?: string;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(500)
+  address?: string;
+}
+
 export class InternalUserInvitationLocaleRequestDto {
   @ApiProperty({ required: false, enum: ['vi', 'en'] })
   @IsOptional()
@@ -102,6 +172,11 @@ export class InviteInternalUserRequestDto extends IntersectionType(
   @MaxLength(254)
   email: string;
 }
+
+export class InviteCustomerRequestDto extends OmitType(
+  InviteInternalUserRequestDto,
+  ['roles'] as const,
+) {}
 
 export class InternalUserStatusRequestDto {
   @ApiProperty()

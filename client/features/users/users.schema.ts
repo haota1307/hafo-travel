@@ -15,6 +15,9 @@ export const InternalUserSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),
   email: z.string(),
+  birthDate: z.iso.date().optional(),
+  phoneNumber: z.string().optional(),
+  address: z.string().optional(),
   role: RoleSummarySchema,
   status: UserStatusSchema,
   accessProtected: z.boolean(),
@@ -42,6 +45,30 @@ export const UserNameSchema = z.object({
   lastName: NameSchema,
 });
 
+export function getProfileFormSchema(hasLastName: boolean) {
+  return UserNameSchema.extend({
+    lastName: hasLastName ? NameSchema : NameSchema.or(z.literal("")),
+    birthDate: z.iso
+      .date()
+      .refine((date) => date <= todayForBirthDate())
+      .or(z.literal("")),
+    phoneNumber: z
+      .string()
+      .trim()
+      .max(32)
+      .regex(/^\+?[\d ().-]+$/)
+      .refine((phone) => /^\d{7,15}$/.test(phone.replace(/\D/g, "")))
+      .or(z.literal("")),
+    address: z.string().trim().max(500),
+  });
+}
+
+export function todayForBirthDate() {
+  return new Intl.DateTimeFormat("sv-SE", {
+    timeZone: "Asia/Ho_Chi_Minh",
+  }).format(new Date());
+}
+
 export const UserRoleFormSchema = z.object({ roleId: RoleIdSchema });
 
 export const InviteUserFormSchema = UserNameSchema.extend({
@@ -49,9 +76,16 @@ export const InviteUserFormSchema = UserNameSchema.extend({
   ...UserRoleFormSchema.shape,
 });
 
+export type AccountRow = Pick<
+  InternalUser,
+  "userId" | "firstName" | "lastName" | "email" | "status"
+> & { accessProtected?: boolean };
+
 export type InternalUser = z.infer<typeof InternalUserSchema>;
 
-export type UserName = z.infer<typeof UserNameSchema>;
+export type UserProfileUpdate = Partial<
+  z.infer<ReturnType<typeof getProfileFormSchema>>
+>;
 
 export type InviteUserForm = z.infer<typeof InviteUserFormSchema>;
 

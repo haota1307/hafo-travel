@@ -19,6 +19,7 @@ import type {
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
+import { KeyedWriteQueue } from '@common/utils/keyed-write-queue.util';
 import { normalizeListSort } from '@common/utils/list-sort.util';
 
 import {
@@ -40,7 +41,7 @@ import { applyPermissionChanges } from '@identity/role/role-permissions';
 
 @Injectable()
 export class RoleService {
-  private readonly roleWrites = new Map<string, Promise<void>>();
+  private readonly roleWrites = new KeyedWriteQueue();
 
   constructor(
     private readonly roleRepository: RoleRepository,
@@ -161,7 +162,7 @@ export class RoleService {
   async delete(id: string, context: AuditContext) {
     this.validateId(id);
 
-    const role = await this.withRoleWrite(id, async () => {
+    const role = await this.roleWrites.run(id.toLowerCase(), async () => {
       await this.requireEditableRole(id);
 
       if (await this.roleRepository.isAssigned(id)) {
@@ -196,7 +197,7 @@ export class RoleService {
     const [id] = ids;
     this.validateId(id);
 
-    return this.withRoleWrite(id, async () => {
+    return this.roleWrites.run(id.toLowerCase(), async () => {
       const role = await this.roleRepository.getById(id);
 
       if (!role) {
@@ -210,7 +211,7 @@ export class RoleService {
   withRoleLocks<T>(ids: string[], operation: () => Promise<T>) {
     const keys = [...new Set(ids.map((id) => id.toLowerCase()))].sort();
     const run = keys.reduceRight(
-      (next, key) => () => this.withRoleWrite(key, next),
+      (next, key) => () => this.roleWrites.run(key, next),
       operation,
     );
 
@@ -218,7 +219,7 @@ export class RoleService {
   }
 
   async withClientRoleAssignment<T>(
-    assign: (roleIds: [Types.ObjectId]) => Promise<T>,
+    assign: (roleIds: [Types.ObjectId], role: Role) => Promise<T>,
   ): Promise<T> {
     const role = await this.roleRepository.getByName(ROLE.CLIENT);
 
@@ -226,36 +227,7 @@ export class RoleService {
       throw new ServiceUnavailableException('Client role is not configured');
     }
 
-    const id = role._id.toHexString();
-
-    return this.withRoleWrite(id, async () => {
-      const current = await this.roleRepository.getById(id);
-
-      if (current?.name !== ROLE.CLIENT) {
-        throw new ServiceUnavailableException('Client role is not configured');
-      }
-
-      return assign([current._id]);
-    });
-  }
-
-  private async withRoleWrite<T>(id: string, write: () => Promise<T>) {
-    const key = id.toLowerCase();
-    const previous = this.roleWrites.get(key) ?? Promise.resolve();
-    const result = previous.then(write);
-    const settled = result.then(
-      () => undefined,
-      () => undefined,
-    );
-    this.roleWrites.set(key, settled);
-
-    try {
-      return await result;
-    } finally {
-      if (this.roleWrites.get(key) === settled) {
-        this.roleWrites.delete(key);
-      }
-    }
+    return assign([role._id], role);
   }
 
   private async withRoleUpdate(
@@ -264,7 +236,7 @@ export class RoleService {
     write: (role: Role) => Promise<Role | null>,
   ) {
     try {
-      const role = await this.withRoleWrite(id, async () => {
+      const role = await this.roleWrites.run(id.toLowerCase(), async () => {
         const current = await this.requireEditableRole(id);
 
         if (name !== undefined) {

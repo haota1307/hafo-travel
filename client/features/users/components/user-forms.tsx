@@ -9,10 +9,15 @@ import { toast } from "@/components/ui/toast";
 import { HttpError } from "@/lib/http";
 
 import { getUserErrorKey, type UserLabels } from "../users-ui";
-import { useUpdateUserName, type useInviteUser } from "../users.queries";
+import {
+  useUpdateAccountProfile,
+  type AccountQueries,
+} from "../account-queries";
+import type { useInviteUser } from "../users.queries";
 import {
   InviteUserFormSchema,
-  UserNameSchema,
+  getProfileFormSchema,
+  type UserProfileUpdate,
   UserRoleFormSchema,
   type InternalUser,
   type UserInvitationResult,
@@ -132,26 +137,49 @@ export function InviteUserForm({
   );
 }
 
-export function EditUserNameForm({
+export function EditUserProfileForm({
+  accounts,
   actorId,
   user,
   onDone,
 }: {
   actorId: string;
+  accounts: AccountQueries;
   user: InternalUser;
   onDone: () => void;
 }) {
   const t = useTranslations("users");
-  const mutation = useUpdateUserName(actorId, user.userId);
+  const mutation = useUpdateAccountProfile(actorId, user.userId, accounts);
   const form = useForm({
-    resolver: zodResolver(UserNameSchema),
-    defaultValues: { firstName: user.firstName, lastName: user.lastName },
+    resolver: zodResolver(getProfileFormSchema(Boolean(user.lastName))),
+    defaultValues: {
+      firstName: user.firstName,
+      lastName: user.lastName,
+      birthDate: user.birthDate ?? "",
+      phoneNumber: user.phoneNumber ?? "",
+      address: user.address ?? "",
+    },
   });
-  const { errors } = form.formState;
+  const { errors, dirtyFields, isDirty } = form.formState;
+
   const submit = form.handleSubmit((values) => {
-    mutation.mutate(values, {
+    const changes: UserProfileUpdate = {};
+
+    for (const field of [
+      "firstName",
+      "lastName",
+      "birthDate",
+      "phoneNumber",
+      "address",
+    ] as const) {
+      if (dirtyFields[field]) {
+        changes[field] = values[field];
+      }
+    }
+
+    mutation.mutate(changes, {
       onSuccess: () => {
-        toast.add({ type: "success", title: t("nameUpdated") });
+        toast.add({ type: "success", title: t("profileUpdated") });
         onDone();
       },
       onError: (error) =>
@@ -171,7 +199,16 @@ export function EditUserNameForm({
           invalid: !!errors.lastName,
         }}
         disabled={mutation.isPending}
+        lastNameRequired={Boolean(user.lastName)}
       />
+      {(["birthDate", "phoneNumber", "address"] as const).map((name) => (
+        <UserTextField
+          key={name}
+          name={name}
+          field={{ registration: form.register(name), invalid: !!errors[name] }}
+          disabled={mutation.isPending}
+        />
+      ))}
       <div className="flex justify-end gap-2">
         <Button
           type="button"
@@ -181,7 +218,7 @@ export function EditUserNameForm({
         >
           {t("cancel")}
         </Button>
-        <Button type="submit" disabled={mutation.isPending}>
+        <Button type="submit" disabled={mutation.isPending || !isDirty}>
           {t("save")}
         </Button>
       </div>

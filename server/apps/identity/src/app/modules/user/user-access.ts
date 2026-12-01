@@ -19,3 +19,5 @@ export function requireAccessChange(
     throw new ForbiddenException('Cannot change this account access');
   }
 }
+
+export type AccountAudience = 'internal' | 'customer';

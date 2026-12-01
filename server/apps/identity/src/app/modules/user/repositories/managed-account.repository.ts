@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Types } from 'mongoose';
 
-import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
+import { DASHBOARD_PERMISSIONS, ROLE } from '@common/constants/enum/role.enum';
 import {
   type RoleDisplayNames,
   type RoleModel,
@@ -14,24 +14,30 @@ import {
   UserModelName,
 } from '@common/schemas/user.schema';
 
-export type InternalUserRecord = Pick<
+import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
+import type { AccountAudience } from '@identity/user/user-access';
+
+export type AccountProfile = Pick<
   User,
-  'firstName' | 'lastName' | 'email' | 'createdAt' | 'updatedAt'
-> & {
-  userId: string;
-  role: { _id: Types.ObjectId; name: string } & RoleDisplayNames;
-  status: 'pending' | 'active' | 'locked';
-  initialAdministrator: boolean;
-};
+  'firstName' | 'lastName' | 'birthDate' | 'phoneNumber' | 'address'
+>;
+
+export type ManagedAccountRecord = AccountProfile &
+  Pick<User, 'email' | 'createdAt' | 'updatedAt'> & {
+    userId: string;
+    role: { _id: Types.ObjectId; name: string } & RoleDisplayNames;
+    status: 'pending' | 'active' | 'locked';
+    initialAdministrator: boolean;
+  };
 
 const pendingAccess = {
   lockedAt: null,
-  passwordHash: null,
-  googleSubject: null,
+  passwordHash: { $in: [null, ''] },
+  googleSubject: { $in: [null, ''] },
 };
 
 @Injectable()
-export class InternalUserRepository {
+export class ManagedAccountRepository {
   constructor(
     @InjectModel(UserModelName) private readonly users: UserModel,
     @InjectModel(RoleModelName) private readonly roles: RoleModel,
@@ -41,20 +47,47 @@ export class InternalUserRepository {
     return this.find();
   }
 
-  async get(userId: string, session?: ClientSession) {
-    const [user] = await this.find(userId, session);
+  async get(
+    userId: string,
+    session?: ClientSession,
+    audience: AccountAudience = 'internal',
+  ) {
+    const [user] = await this.find(userId, session, audience);
 
     return user;
   }
 
-  async updateName(
+  async updateProfile(
     userId: string,
     roleId: Types.ObjectId,
-    name: Pick<User, 'firstName' | 'lastName'>,
+    profile: Partial<AccountProfile>,
     session: ClientSession,
   ) {
+    const set: Partial<AccountProfile> = {};
+    const unset: Partial<Record<keyof AccountProfile, 1>> = {};
+
+    for (const field of [
+      'firstName',
+      'lastName',
+      'birthDate',
+      'phoneNumber',
+      'address',
+    ] as const) {
+      const value = profile[field];
+
+      if (value === '') {
+        unset[field] = 1;
+      } else if (value !== undefined) {
+        set[field] = value;
+      }
+    }
+
     return this.users
-      .updateOne({ userId, roles: [roleId] }, { $set: name }, { session })
+      .updateOne(
+        { userId, roles: [roleId] },
+        { $set: set, $unset: unset },
+        { session },
+      )
       .exec();
   }
 
@@ -152,9 +185,13 @@ export class InternalUserRepository {
     return result.modifiedCount === 1;
   }
 
-  private find(userId?: string, session?: ClientSession) {
+  private find(
+    userId?: string,
+    session?: ClientSession,
+    audience: AccountAudience = 'internal',
+  ) {
     return this.users
-      .aggregate<InternalUserRecord>([
+      .aggregate<ManagedAccountRecord>([
         {
           $match: {
             userId: userId ?? { $type: 'string', $ne: '' },
@@ -167,7 +204,15 @@ export class InternalUserRepository {
             localField: 'roles',
             foreignField: '_id',
             pipeline: [
-              { $match: { permissions: { $in: DASHBOARD_PERMISSIONS } } },
+              {
+                $match:
+                  audience === 'customer'
+                    ? { name: ROLE.CLIENT }
+                    : {
+                        name: { $ne: ROLE.CLIENT },
+                        permissions: { $in: DASHBOARD_PERMISSIONS },
+                      },
+              },
               {
                 $project: {
                   name: 1,
@@ -187,6 +232,7 @@ export class InternalUserRepository {
             userId: 1,
             firstName: { $ifNull: ['$firstName', ''] },
             lastName: { $ifNull: ['$lastName', ''] },
+            ...(userId && { birthDate: 1, phoneNumber: 1, address: 1 }),
             email: 1,
             role: 1,
             createdAt: 1,
@@ -194,26 +240,7 @@ export class InternalUserRepository {
             initialAdministrator: {
               $eq: [{ $ifNull: ['$initialAdministrator', false] }, true],
             },
-            status: {
-              $switch: {
-                branches: [
-                  {
-                    case: { $eq: [{ $type: '$lockedAt' }, 'date'] },
-                    then: 'locked',
-                  },
-                  {
-                    case: {
-                      $or: [
-                        { $ne: [{ $ifNull: ['$passwordHash', ''] }, ''] },
-                        { $ne: [{ $ifNull: ['$googleSubject', ''] }, ''] },
-                      ],
-                    },
-                    then: 'active',
-                  },
-                ],
-                default: 'pending',
-              },
-            },
+            status: accountStatusExpression,
           },
         },
       ])

@@ -8,6 +8,7 @@ import {
   type EmailActionRequest,
   type GoogleLoginRequest,
   type InviteInternalUserRequest,
+  type InviteCustomerRequest,
   type ResendInternalUserInvitationRequest,
   type VerifyEmailRequest,
   type ResetPasswordRequest,
@@ -38,8 +39,8 @@ export class AccountController {
     metadata: Metadata,
     call: ServerUnaryCall<InviteInternalUserRequest, unknown>,
   ) {
-    return this.accounts.inviteInternalUser(
-      request,
+    return this.accounts.inviteAccount(
+      { audience: 'internal', request },
       grpcCallContext(metadata, call),
     );
   }
@@ -53,9 +54,37 @@ export class AccountController {
     metadata: Metadata,
     call: ServerUnaryCall<ResendInternalUserInvitationRequest, unknown>,
   ) {
-    return this.accounts.resendInternalUserInvitation(
+    return this.accounts.resendAccountInvitation(
       request,
       grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.INVITE_CUSTOMER)
+  inviteCustomer(
+    request: InviteCustomerRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<InviteCustomerRequest, unknown>,
+  ) {
+    return this.accounts.inviteAccount(
+      { audience: 'customer', request },
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.RESEND_CUSTOMER_INVITATION,
+  )
+  resendCustomerInvitation(
+    request: ResendInternalUserInvitationRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ResendInternalUserInvitationRequest, unknown>,
+  ) {
+    return this.accounts.resendAccountInvitation(
+      request,
+      grpcCallContext(metadata, call),
+      'customer',
     );
   }
 

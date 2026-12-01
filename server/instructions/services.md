@@ -58,7 +58,7 @@ Ví dụ với một tour Hà Giang, module `catalog` của Booking sở hữu l
 
 ## Ghi và tra cứu lịch sử quản trị
 
-Identity ghi thay đổi và mục `audit_outbox` trong cùng giao dịch MongoDB. Phạm vi gồm tạo, sửa, xóa vai trò, tạo tài khoản bằng thao tác quản trị, đổi họ tên, gán vai trò, khóa và mở khóa. Sự kiện lưu tên tại lúc thao tác và giá trị đã thay đổi. Lời mời tạo hồ sơ trước khi gửi email. Lưu lại giá trị y nguyên, thao tác bị từ chối và giao dịch hoàn tác không sinh mục mới.
+Identity ghi thay đổi và mục `audit_outbox` trong cùng giao dịch MongoDB. Phạm vi gồm tạo, sửa, xóa vai trò, tạo tài khoản bằng thao tác quản trị, sửa thông tin tài khoản, gán vai trò, khóa và mở khóa. Sự kiện lưu tên tại lúc thao tác. Với ngày sinh, số điện thoại và địa chỉ, nhật ký chỉ ghi nhận trường đã thay đổi. Lời mời tạo hồ sơ trước khi gửi email. Lưu lại giá trị y nguyên, thao tác bị từ chối và giao dịch hoàn tác không sinh mục mới.
 
 Identity gửi qua `AppendAuditEvent` sau khi giao dịch hoàn tất. Nếu Audit tạm dừng, Identity thử lại với cùng `eventId`, `processId` và nội dung. Audit trả xác nhận cho sự kiện trùng nội dung, rồi Identity dọn mục chờ gửi. Các sự kiện chỉ chứa trường nghiệp vụ đã chọn, không chứa credential hoặc token. [Contract Audit v1](../libs/interfaces/src/lib/proto/audit/v1/audit.proto)
 

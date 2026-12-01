@@ -1,6 +1,8 @@
 import type { RoleProfile } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 
+import { effectiveAccountPermissions } from '@identity/role/role-permissions';
+
 export function roleDisplayNamesMapper(role: RoleDisplayNames) {
   return {
     displayName: role.displayName ?? role.displayNameVi ?? role.displayNameEn,
@@ -18,7 +20,7 @@ export function roleProfileMapper(
     name: role.name,
     ...roleDisplayNamesMapper(role),
     description: role.description ?? '',
-    permissions: role.permissions,
+    permissions: effectiveAccountPermissions(role.name, role.permissions),
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
     memberCount,
