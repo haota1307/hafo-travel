@@ -94,3 +94,7 @@ export const InquiryOverviewSchema = z.object({
 export const UpdateInquiriesResultSchema = z.object({
   updated: z.number().int().nonnegative(),
 });
+
+export const DeleteInquiriesResultSchema = z.object({
+  deleted: z.number().int().nonnegative(),
+});

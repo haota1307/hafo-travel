@@ -23,7 +23,10 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
+  AccountBatchRequestDto,
+  AccountsStatusRequestDto,
   InternalUserInvitationLocaleRequestDto,
+  InternalUsersRoleRequestDto,
   UpdateInternalProfileRequestDto,
   InternalUserStatusRequestDto,
   InviteInternalUserRequestDto,
@@ -150,20 +153,50 @@ export class InternalUserController implements OnModuleInit {
     ).pipe(map((response) => response.user));
   }
 
-  @Patch(':userId/roles')
+  @Patch('bulk/roles')
   @Permissions([PERMISSION.USER_ASSIGN_ROLES])
-  @ApiOperation({ summary: 'Replace the role of an internal account' })
-  setRole(
-    @Param('userId') userId: string,
-    @Body() body: SetUserRolesRequestDto,
+  @ApiOperation({ summary: 'Replace the role of multiple internal accounts' })
+  setManyRoles(
+    @Body() body: InternalUsersRoleRequestDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.setInternalUserRole,
-      { userId, actorUserId: actor.userId, roles: body.roles },
+      this.users.setInternalUsersRole,
+      { ...body, actorUserId: actor.userId },
       { processId },
-    ).pipe(map((response) => response.user));
+    );
+  }
+
+  @Patch('bulk/status')
+  @Permissions([PERMISSION.USER_UPDATE])
+  @ApiOperation({ summary: 'Lock or unlock multiple internal accounts' })
+  setManyStatuses(
+    @Body() body: AccountsStatusRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.setInternalUsersStatus,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    );
+  }
+
+  @Post('bulk-delete')
+  @HttpCode(200)
+  @Permissions([PERMISSION.USER_DELETE])
+  @ApiOperation({ summary: 'Soft-delete internal accounts' })
+  deleteMany(
+    @Body() body: AccountBatchRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.deleteInternalUsers,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    );
   }
 
   @Patch(':userId/status')
@@ -178,6 +211,22 @@ export class InternalUserController implements OnModuleInit {
     return requestGrpc(
       this.users.setInternalUserStatus,
       { userId, actorUserId: actor.userId, locked: body.locked },
+      { processId },
+    ).pipe(map((response) => response.user));
+  }
+
+  @Patch(':userId/roles')
+  @Permissions([PERMISSION.USER_ASSIGN_ROLES])
+  @ApiOperation({ summary: 'Replace the role of an internal account' })
+  setRole(
+    @Param('userId') userId: string,
+    @Body() body: SetUserRolesRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.setInternalUserRole,
+      { userId, actorUserId: actor.userId, roles: body.roles },
       { processId },
     ).pipe(map((response) => response.user));
   }

@@ -5,6 +5,10 @@ import { routing } from "@/i18n/routing";
 
 const DisplayNameSchema = z.string().trim().min(1).max(100);
 
+export const ROLE_STATUS_UPDATE_LIMIT = 100;
+
+export type RoleStatus = "active" | "disabled";
+
 export const RoleIdSchema = z.string().regex(/^[a-f\d]{24}$/i);
 
 export const RoleSummarySchema = z.object({
@@ -21,10 +25,16 @@ export const RoleSchema = RoleSummarySchema.extend({
   memberCount: z.int().nonnegative().optional(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
-}).transform((role) => ({
-  ...role,
-  permissions: withSystemDashboardPermissions(role.name, role.permissions),
-}));
+  disabledAt: z.iso.datetime().optional(),
+}).transform((role) => {
+  const status: RoleStatus = role.disabledAt ? "disabled" : "active";
+
+  return {
+    ...role,
+    status,
+    permissions: withSystemDashboardPermissions(role.name, role.permissions),
+  };
+});
 
 export const RolesSchema = z.array(RoleSchema);
 

@@ -16,7 +16,6 @@ import { NEVER } from 'rxjs';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
-import type { AuthorizationService } from '@common/guards/authorization.service';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { UserGuard } from '@common/guards/user.guard';
 import { RequestContext } from '@common/interfaces/gateway/request-context.interface';
@@ -66,9 +65,7 @@ describe('Auth and request pipeline', () => {
   let request: RequestContext;
   const verifyAsync = jest.fn();
   const jwt = { verifyAsync } as unknown as JwtService;
-  const guard = new UserGuard(new Reflector(), jwt, {
-    permissions: jest.fn(),
-  } as unknown as AuthorizationService);
+  const guard = new UserGuard(new Reflector(), jwt);
 
   beforeEach(() => {
     verifyAsync.mockClear();
@@ -114,6 +111,7 @@ describe('Auth and request pipeline', () => {
     request.userData = {
       userId: 'user-1',
       profileId: 'profile-1',
+      role: { id: 'role-1', name: 'operator' },
       permissions: [],
     };
     expect(() => permissions.canActivate(context(request, 'create'))).toThrow(

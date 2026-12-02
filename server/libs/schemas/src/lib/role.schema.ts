@@ -27,6 +27,18 @@ export class Role extends BaseSchema {
 
   @Prop({ type: [String], enum: PERMISSION, default: [] })
   permissions: PERMISSION[];
+
+  @Prop({ type: Date })
+  disabledAt?: Date | null;
+
+  @Prop({ type: Number, select: false })
+  assignmentRevision?: number;
+
+  @Prop({ type: Date })
+  deletedAt?: Date;
+
+  @Prop({ type: String })
+  deletedBy?: string;
 }
 
 export type RoleDisplayNames = Pick<

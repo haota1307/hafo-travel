@@ -15,6 +15,7 @@ export function getUserAccess(permissions: string[]) {
     list: permissions.includes("user.get_all"),
     detail: permissions.includes("user.get_by_id"),
     edit: permissions.includes("user.update"),
+    delete: permissions.includes("user.delete"),
     invite: invite && assign && readRoles,
     resend: invite && assign,
     assign: assign && readRoles,
@@ -26,7 +27,12 @@ export type UserAccess = ReturnType<typeof getUserAccess>;
 export type UserEditAction = "editProfile" | "changeRole";
 
 export type UserAction =
-  "viewDetails" | UserEditAction | "lock" | "unlock" | "resendInvitation";
+  | "viewDetails"
+  | UserEditAction
+  | "lock"
+  | "unlock"
+  | "delete"
+  | "resendInvitation";
 
 export function getUserName(
   user: Pick<InternalUser, "firstName" | "lastName" | "email">,

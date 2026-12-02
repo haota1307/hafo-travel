@@ -175,6 +175,13 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
               },
             ]}
           />
+          {changed.status && (
+            <Comparison
+              label={users("fields.status")}
+              before={roles(`statuses.${changed.status.before}`)}
+              after={roles(`statuses.${changed.status.after}`)}
+            />
+          )}
           {changed.permissions && (
             <Comparison
               label={permissionLabel}
@@ -243,11 +250,18 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
       );
     case "user.lock":
     case "user.unlock":
+    case "user.delete":
       return (
         <Comparison
           label={users("fields.status")}
           before={<UserStatusBadge status={changes.userStatusChanged.before} />}
-          after={<UserStatusBadge status={changes.userStatusChanged.after} />}
+          after={
+            changes.userStatusChanged.after === "deleted" ? (
+              t("deleted")
+            ) : (
+              <UserStatusBadge status={changes.userStatusChanged.after} />
+            )
+          }
         />
       );
   }

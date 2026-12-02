@@ -5,6 +5,7 @@ import type { ManagedAccountRecord } from '@identity/user/repositories/managed-a
 
 const role = { _id: new Types.ObjectId(), name: 'administrator' };
 const account = {
+  _id: new Types.ObjectId(),
   userId: 'account-a',
   firstName: 'Zed',
   lastName: 'An',
@@ -19,6 +20,7 @@ const account = {
 const users: ManagedAccountRecord[] = [
   {
     ...account,
+    _id: new Types.ObjectId(),
     userId: 'account-b',
     firstName: 'An',
     lastName: 'Trần',

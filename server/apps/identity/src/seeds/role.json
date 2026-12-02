@@ -37,6 +37,7 @@
         "user.get_all",
         "user.update",
         "user.assign_roles",
+        "user.delete",
         "role.create",
         "role.get_by_id",
         "role.get_all",

@@ -21,6 +21,7 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
     view: ["user.get_all", "user.get_by_id"],
     create: ["user.create"],
     edit: ["user.update", "user.assign_roles"],
+    delete: ["user.delete"],
   },
   roles: {
     create: ["role.create"],

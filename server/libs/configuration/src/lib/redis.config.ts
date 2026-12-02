@@ -14,14 +14,9 @@ export class RedisConfiguration {
   @IsNotEmpty()
   PORT: number;
 
-  @IsNumber()
-  @IsNotEmpty()
-  TTL: number;
-
   constructor(data?: Partial<RedisConfiguration>) {
     this.HOST = data?.HOST || process.env['REDIS_HOST'] || 'localhost';
     this.PORT = envNumber('REDIS_PORT', 6379, data?.PORT, 1, 65535);
-    this.TTL = envNumber('REDIS_TTL', 3600, data?.TTL);
   }
 }
 

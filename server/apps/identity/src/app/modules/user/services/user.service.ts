@@ -7,7 +7,6 @@ import {
 } from '@nestjs/common';
 import type { Types } from 'mongoose';
 
-import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import {
   ACCOUNT_STATUSES,
   CUSTOMER_LIST_SORT_FIELDS,
@@ -37,7 +36,6 @@ export class UserService {
   constructor(
     private readonly userRepository: UserRepository,
     private readonly roleService: RoleService,
-    private readonly cache: AuthorizationCache,
     private readonly audit: AuditOutboxService,
   ) {}
 
@@ -55,13 +53,17 @@ export class UserService {
       return this.audit.transact(
         { actorUserId: data.actorUserId, processId },
         async (session) => {
+          const currentRole = await this.roleService.lockAssignableRole(
+            role,
+            session,
+          );
           const user = await this.userRepository.create(input, session);
 
           return {
             value: user,
             event: auditUserCreated(
               { userId, firstName: user.firstName, lastName: user.lastName },
-              role,
+              currentRole,
             ),
           };
         },
@@ -115,38 +117,43 @@ export class UserService {
 
   setRoles(userId: string, roles: string[], context: AuditContext) {
     return this.roleService.withRoleAssignment(roles, (roleIds, role) =>
-      this.cache.change(this.cache.userKey(userId), () =>
-        this.audit.transact(context, async (session) => {
-          const target = await this.userRepository.getAccessTarget(
-            userId,
-            session,
-          );
+      this.audit.transact(context, async (session) => {
+        const target = await this.userRepository.getAccessTarget(
+          userId,
+          session,
+        );
 
-          if (!target) {
-            throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
-          }
+        if (!target) {
+          throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+        }
 
-          requireAccessChange(target, context.actorUserId);
+        requireAccessChange(target, context.actorUserId);
 
-          const user = await this.userRepository.setRoles(
-            userId,
-            roleIds,
-            session,
-          );
+        const currentRole = await this.roleService.lockAssignableRole(
+          role,
+          session,
+        );
+        const user = await this.userRepository.setRoles(
+          userId,
+          roleIds,
+          session,
+        );
 
-          if (!user) {
-            throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
-          }
+        if (!user) {
+          throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+        }
 
-          const before =
-            target.roles?.length === 1 ? target.roles[0] : undefined;
+        const before = target.roles?.length === 1 ? target.roles[0] : undefined;
 
-          return {
-            value: user,
-            event: auditUserRoleChanged({ ...target, userId }, before, role),
-          };
-        }),
-      ),
+        return {
+          value: user,
+          event: auditUserRoleChanged(
+            { ...target, userId },
+            before,
+            currentRole,
+          ),
+        };
+      }),
     );
   }
 }

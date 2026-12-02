@@ -12,6 +12,12 @@ export const UserIdSchema = z.string().regex(/^[a-z\d_-]{1,128}$/i);
 
 export const UserStatusSchema = z.enum(["pending", "active", "locked"]);
 
+export const accountBatchLimit = 100;
+
+export const AccountBatchResultSchema = z.object({
+  updatedCount: z.int().nonnegative(),
+});
+
 export const InternalUserSchema = z.object({
   userId: UserIdSchema,
   firstName: z.string(),

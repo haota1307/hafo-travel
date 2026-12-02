@@ -23,6 +23,7 @@ import { useCreateRole, useGetRole, useUpdateRole } from "../roles.queries";
 import type { Role } from "../roles.schema";
 import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
 import { CreateRoleForm, RoleInfoForm } from "./role-form";
+import { RoleStatusBadge } from "./role-status-badge";
 
 function RoleSheet({
   title,
@@ -163,6 +164,10 @@ function RoleDetail({
   const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.name"), value: role.name },
+    {
+      label: dashboard("status"),
+      value: <RoleStatusBadge status={role.status} />,
+    },
     { label: t("fields.description"), value: role.description || "—" },
     {
       label: dashboard("fields.members"),

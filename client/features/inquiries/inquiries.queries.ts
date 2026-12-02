@@ -1,7 +1,6 @@
 "use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { HttpError } from "@/lib/http";
 import { inquiriesApiRequest } from "./inquiries.api";
 import type {
   InquiryListParams,
@@ -88,31 +87,16 @@ export function useDeleteInquiries(reader: InquiryReader) {
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: async (ids: string[]) => {
-      const removed = new Set<string>();
-
+    mutationFn: inquiriesApiRequest.removeMany,
+    onSuccess: (_result, ids) => {
       for (const id of ids) {
-        try {
-          await inquiriesApiRequest.remove(id);
-        } catch (error) {
-          if (!(error instanceof HttpError && error.status === 404)) {
-            break;
-          }
-        }
-
-        removed.add(id);
-      }
-
-      return removed;
-    },
-    onSuccess: (removed) => {
-      for (const id of removed) {
         client.removeQueries({
           queryKey: [...inquiriesQueryKeys.details(reader), id],
           exact: true,
         });
       }
-
+    },
+    onSettled: () => {
       void client.invalidateQueries({
         queryKey: inquiriesQueryKeys.lists(reader),
       });

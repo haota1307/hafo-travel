@@ -5,10 +5,12 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
+  type AccountBulkResult,
   type InternalUserResponse,
   type InternalUserTarget,
   type ListCustomersRequest,
   type ListCustomersResponse,
+  type SetAccountsStatusRequest,
   type SetInternalUserStatusRequest,
   type UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
@@ -60,5 +62,16 @@ export class CustomerController {
     return {
       user: await this.accounts.setStatus(request, processId, 'customer'),
     };
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.SET_CUSTOMERS_STATUS,
+  )
+  setManyStatuses(
+    @Payload() request: SetAccountsStatusRequest,
+    @ProcessId() processId: string,
+  ): Promise<AccountBulkResult> {
+    return this.accounts.setManyStatus(request, processId, 'customer');
   }
 }

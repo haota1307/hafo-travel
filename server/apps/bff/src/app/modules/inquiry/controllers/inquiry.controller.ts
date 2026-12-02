@@ -4,6 +4,8 @@ import {
   Delete,
   Get,
   Header,
+  HttpCode,
+  HttpStatus,
   Inject,
   type OnModuleInit,
   Param,
@@ -27,6 +29,7 @@ import {
   CreateInquiryRequestDto,
   CreateManagedInquiryRequestDto,
   InquiryIdDto,
+  InquiryIdsDto,
   ListInquiriesRequestDto,
   UpdateInquiryRequestDto,
 } from '@common/interfaces/gateway/inquiry/inquiry-request.dto';
@@ -180,6 +183,23 @@ export class InquiryController implements OnModuleInit {
     return requestGrpc(
       this.inquiries.bulkUpdateInquiries,
       { ids, status, ownerUserId },
+      { processId },
+    );
+  }
+
+  @Post('bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  @Permissions([PERMISSION.UI_DASHBOARD_INQUIRIES, PERMISSION.INQUIRY_DELETE])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Soft delete multiple consultation inquiries' })
+  bulkDelete(
+    @Body() { ids }: InquiryIdsDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.inquiries.bulkDeleteInquiries,
+      { ids, actorUserId: actor.userId },
       { processId },
     );
   }

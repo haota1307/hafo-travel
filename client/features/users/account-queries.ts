@@ -8,7 +8,6 @@ import {
 } from "@tanstack/react-query";
 import { useAvatarUpload } from "@/features/media/media.queries";
 import { useRouter } from "@/i18n/navigation";
-import { HttpError } from "@/lib/http";
 import type { createAccountApi } from "./account-api";
 import type { InternalUser, UserProfileUpdate } from "./users.schema";
 
@@ -115,30 +114,38 @@ export function useUpdateAccountStatus(
   });
 }
 
-export async function updateSelectedAccounts(
-  userIds: string[],
-  update: (userId: string) => Promise<InternalUser>,
+export function useRefreshAccountBatch(
+  actorId: string,
+  accounts: AccountQueries,
 ) {
-  const updated: InternalUser[] = [];
-  const failures = new Map<string, unknown>();
-  let stopped: HttpError | undefined;
+  const client = useQueryClient();
 
-  for (const userId of userIds) {
-    if (stopped) {
-      failures.set(userId, stopped);
-      continue;
-    }
+  return (userIds: string[]) => {
+    const updated = new Set(userIds);
 
-    try {
-      updated.push(await update(userId));
-    } catch (error) {
-      failures.set(userId, error);
+    return Promise.all([
+      client.invalidateQueries({ queryKey: accounts.keys.list(actorId) }),
+      client.invalidateQueries({
+        queryKey: accounts.keys.details(actorId),
+        predicate: ({ queryKey }) => {
+          const userId = queryKey.at(-1);
 
-      if (error instanceof HttpError && [401, 429].includes(error.status)) {
-        stopped = error;
-      }
-    }
-  }
+          return typeof userId === "string" && updated.has(userId);
+        },
+      }),
+    ]);
+  };
+}
 
-  return { updated, failures };
+export function useUpdateAccountStatuses(
+  actorId: string,
+  accounts: AccountQueries,
+) {
+  const refresh = useRefreshAccountBatch(actorId, accounts);
+
+  return useMutation({
+    mutationFn: ({ userIds, locked }: { userIds: string[]; locked: boolean }) =>
+      accounts.api.updateStatuses(userIds, locked),
+    onSuccess: (_result, { userIds }) => refresh(userIds),
+  });
 }

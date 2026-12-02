@@ -30,7 +30,11 @@ import {
 } from "../account-queries";
 import { UserDetailSheet } from "./user-detail-sheet";
 import { showInvitationResult } from "./user-forms";
-import { UserStatusDialog, type UserActionProps } from "./user-row-actions";
+import {
+  UserDeleteDialog,
+  UserStatusDialog,
+  type UserActionProps,
+} from "./user-row-actions";
 
 export function AccountScreen({
   actorId,
@@ -47,7 +51,9 @@ export function AccountScreen({
   accounts: AccountQueries;
   inviteLabel: string;
   InviteSheet: ComponentType<{ actorId: string; onClose: () => void }>;
-  renderTable: (props: UserActionProps) => ReactNode;
+  renderTable: (
+    props: UserActionProps & { onUsersDeleted: (userIds: string[]) => void },
+  ) => ReactNode;
 }) {
   const t = useTranslations("users");
   const locale = useLocale();
@@ -55,6 +61,7 @@ export function AccountScreen({
   const params = useSearchParams();
   const router = useRouter();
   const [inviting, setInviting] = useState(false);
+  const [deleting, setDeleting] = useState<string>();
   const [edit, setEdit] = useState<{
     userId: string;
     action: UserEditAction;
@@ -105,6 +112,9 @@ export function AccountScreen({
         case "unlock":
           setStatusChange({ user, action });
           break;
+        case "delete":
+          setDeleting(user.userId);
+          break;
         case "resendInvitation":
           if (!resendingInvitation) {
             resendInvitation(
@@ -126,6 +136,12 @@ export function AccountScreen({
     [locale, openRecord, resendInvitation, resendingInvitation, t],
   );
 
+  function closeDeletedRecord(userIds: string[]) {
+    if (recordId && userIds.includes(recordId)) {
+      openRecord();
+    }
+  }
+
   return (
     <>
       <PageHeading
@@ -146,6 +162,7 @@ export function AccountScreen({
           access,
           resendingInvitation,
           onAction: handleAction,
+          onUsersDeleted: closeDeletedRecord,
         })
       ) : (
         <PageError status={403} description={t("noAccess")} />
@@ -169,13 +186,21 @@ export function AccountScreen({
           />
         )
       )}
-      {statusChange && access.detail && access.edit && (
+      {statusChange && access.edit && (
         <UserStatusDialog
           accounts={accounts}
           actorId={actorId}
           user={statusChange.user}
           action={statusChange.action}
           onClose={() => setStatusChange(null)}
+        />
+      )}
+      {deleting && access.delete && (
+        <UserDeleteDialog
+          actorId={actorId}
+          userIds={[deleting]}
+          onClose={() => setDeleting(undefined)}
+          onDeleted={() => closeDeletedRecord([deleting])}
         />
       )}
     </>

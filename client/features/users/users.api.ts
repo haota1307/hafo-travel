@@ -2,6 +2,7 @@ import { createAccountApi } from "./account-api";
 import http from "@/lib/http";
 
 import {
+  AccountBatchResultSchema,
   InternalUserSchema,
   InternalUsersSchema,
   UserInvitationResultSchema,
@@ -55,5 +56,22 @@ export const usersApiRequest = {
     );
 
     return InternalUserSchema.parse(payload);
+  },
+
+  async updateRoles(userIds: string[], roleId: string) {
+    const { payload } = await http.patch(usersPath + "/bulk/roles", {
+      userIds,
+      roleId,
+    });
+
+    return AccountBatchResultSchema.parse(payload);
+  },
+
+  async deleteMany(userIds: string[]) {
+    const { payload } = await http.post(usersPath + "/bulk-delete", {
+      userIds,
+    });
+
+    return AccountBatchResultSchema.parse(payload);
   },
 };

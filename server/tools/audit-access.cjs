@@ -1,12 +1,7 @@
-const Redis = require('ioredis');
-
-const {
-  roleAuthorizationCacheKey,
-} = require('../libs/constants/src/lib/auth-storage.constants.ts');
 const {
   AuthToolError,
+  grantAdministratorPermissions,
   reportFailure,
-  withIdentityDb,
 } = require('./identity-db.cjs');
 
 const auditPermissions = ['UI:dashboard/audit-logs', 'audit.get_all'];
@@ -16,59 +11,7 @@ async function migrate() {
     throw new AuthToolError('Usage: node tools/audit-access.cjs migrate');
   }
 
-  await withIdentityDb(async (db) => {
-    const roles = db.collection('role');
-    const administrator = await roles.findOne(
-      { name: 'administrator' },
-      { projection: { _id: 1 } },
-    );
-
-    if (!administrator) {
-      throw new AuthToolError(
-        'The administrator role does not exist in the selected Identity database.',
-      );
-    }
-
-    const redis = new Redis({
-      host: process.env.REDIS_HOST || 'localhost',
-      port: Number(process.env.REDIS_PORT || 6379),
-      lazyConnect: true,
-      connectTimeout: 5000,
-      commandTimeout: 1500,
-      enableOfflineQueue: false,
-      retryStrategy: () => null,
-    });
-
-    try {
-      await redis.connect();
-    } catch {
-      redis.disconnect();
-      throw new AuthToolError(
-        'Could not connect to the selected Redis server.',
-      );
-    }
-
-    try {
-      await roles.updateOne(
-        { _id: administrator._id },
-        { $addToSet: { permissions: { $each: auditPermissions } } },
-      );
-      const cacheKey = roleAuthorizationCacheKey(
-        administrator._id.toHexString(),
-      );
-
-      try {
-        await redis.del(cacheKey);
-      } catch {
-        throw new AuthToolError(
-          'Permissions were saved. Check Redis and rerun the command to refresh the permission cache.',
-        );
-      }
-    } finally {
-      redis.disconnect();
-    }
-  });
-
+  await grantAdministratorPermissions(auditPermissions);
   process.stdout.write('The administrator can view audit logs.\n');
 }
 

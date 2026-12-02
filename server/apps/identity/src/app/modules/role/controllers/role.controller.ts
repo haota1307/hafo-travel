@@ -10,6 +10,7 @@ import {
   type ListRolesRequest,
   type PatchRoleRequest,
   type RoleIdRequest,
+  type SetRolesStatusRequest,
   type UpdateRoleRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
@@ -79,5 +80,15 @@ export class RoleController {
     });
 
     return { message: HTTP_MESSAGE.DELETED };
+  }
+
+  @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.SET_ROLES_STATUS)
+  async setStatus(
+    @Payload() params: SetRolesStatusRequest,
+    @ProcessId() processId: string,
+  ) {
+    const updatedCount = await this.roleService.setStatus(params, processId);
+
+    return { updatedCount };
   }
 }

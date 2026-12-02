@@ -7,6 +7,7 @@ export const AUDIT_ACTION_TARGETS = {
   'user.update': 'user',
   'user.lock': 'user',
   'user.unlock': 'user',
+  'user.delete': 'user',
 } as const;
 
 export type AuditAction = keyof typeof AUDIT_ACTION_TARGETS;

@@ -11,6 +11,7 @@ service IdentityService {
   rpc GetCustomer(InternalUserTarget) returns (InternalUserResponse);
   rpc UpdateCustomer(UpdateInternalUserRequest) returns (InternalUserResponse);
   rpc SetCustomerStatus(SetInternalUserStatusRequest) returns (InternalUserResponse);
+  rpc SetCustomersStatus(SetAccountsStatusRequest) returns (AccountBulkResult);
   rpc InviteCustomer(InviteCustomerRequest) returns (InternalUserInvitationResponse);
   rpc ResendCustomerInvitation(ResendInternalUserInvitationRequest) returns (InternalUserInvitationResponse);
   rpc ListCustomers(ListCustomersRequest) returns (ListCustomersResponse);
@@ -20,6 +21,9 @@ service IdentityService {
   rpc UpdateInternalUser(UpdateInternalUserRequest) returns (InternalUserResponse);
   rpc SetInternalUserRole(SetInternalUserRoleRequest) returns (InternalUserResponse);
   rpc SetInternalUserStatus(SetInternalUserStatusRequest) returns (InternalUserResponse);
+  rpc SetInternalUsersStatus(SetAccountsStatusRequest) returns (AccountBulkResult);
+  rpc SetInternalUsersRole(SetInternalUsersRoleRequest) returns (AccountBulkResult);
+  rpc DeleteInternalUsers(DeleteInternalUsersRequest) returns (AccountBulkResult);
   rpc InviteInternalUser(InviteInternalUserRequest) returns (InternalUserInvitationResponse);
   rpc ResendInternalUserInvitation(ResendInternalUserInvitationRequest) returns (InternalUserInvitationResponse);
   rpc AcceptInvitation(ResetPasswordRequest) returns (AccountActionResponse);
@@ -28,6 +32,7 @@ service IdentityService {
   rpc CreateRole(CreateRoleRequest) returns (RoleResponse);
   rpc UpdateRole(UpdateRoleRequest) returns (RoleResponse);
   rpc PatchRole(PatchRoleRequest) returns (RoleResponse);
+  rpc SetRolesStatus(SetRolesStatusRequest) returns (SetRolesStatusResponse);
   rpc DeleteRole(RoleIdRequest) returns (DeleteRoleResponse);
   rpc Register(EmailActionRequest) returns (AccountActionResponse);
   rpc VerifyEmail(VerifyEmailRequest) returns (AccountActionResponse);
@@ -63,7 +68,8 @@ message GetUserByIdRequest {
 message GetUserByIdResponse {
   UserProfile user = 1;
   optional bool locked = 2;
-  optional string access_version = 3;
+  reserved 3;
+  reserved "access_version";
 }
 
 message UserProfile {
@@ -103,6 +109,7 @@ message RoleProfile {
   optional uint32 member_count = 8;
   optional string display_name_vi = 9;
   optional string display_name_en = 10;
+  optional string disabled_at = 11;
 }
 
 message SetUserRolesRequest {
@@ -218,6 +225,27 @@ message SetInternalUserStatusRequest {
   bool locked = 3;
 }
 
+message SetAccountsStatusRequest {
+  repeated string user_ids = 1;
+  string actor_user_id = 2;
+  optional bool locked = 3;
+}
+
+message SetInternalUsersRoleRequest {
+  repeated string user_ids = 1;
+  string actor_user_id = 2;
+  string role_id = 3;
+}
+
+message DeleteInternalUsersRequest {
+  repeated string user_ids = 1;
+  string actor_user_id = 2;
+}
+
+message AccountBulkResult {
+  uint32 updated_count = 1;
+}
+
 message InviteInternalUserRequest {
   string first_name = 1;
   string last_name = 2;
@@ -287,6 +315,16 @@ message PatchRoleRequest {
 
 message RoleResponse {
   RoleProfile role = 1;
+}
+
+message SetRolesStatusRequest {
+  repeated string ids = 1;
+  string status = 2;
+  optional string actor_user_id = 3;
+}
+
+message SetRolesStatusResponse {
+  uint32 updated_count = 1;
 }
 
 message DeleteRoleResponse {

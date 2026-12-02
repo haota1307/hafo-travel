@@ -51,6 +51,7 @@ export class UserRepository {
 
     const terms = search.split(/\s+/).filter(Boolean);
     const filter = {
+      deletedAt: null,
       roles: { $size: 1 },
       'roles.0': role._id,
       userId: { $type: 'string', $ne: '' },
@@ -157,11 +158,11 @@ export class UserRepository {
   }
 
   getById(id: string) {
-    return this.userModel.findById(id).exec();
+    return this.userModel.findOne({ _id: id, deletedAt: null }).exec();
   }
 
   getByUserId(userId: string, includePhoneNumber = false) {
-    const query = this.userModel.findOne({ userId });
+    const query = this.userModel.findOne({ userId, deletedAt: null });
 
     if (includePhoneNumber) {
       query.select('+phoneNumber');
@@ -171,12 +172,12 @@ export class UserRepository {
   }
 
   getByEmail(email: string) {
-    return this.userModel.findOne({ email }).exec();
+    return this.userModel.findOne({ email, deletedAt: null }).exec();
   }
 
   async getAuthProfileByEmail(email: string) {
     const exact = await this.userModel
-      .findOne({ email })
+      .findOne({ email, deletedAt: null })
       .collation({ locale: 'simple' })
       .select('+passwordHash')
       .populate<{ roles: Role[] }>('roles')
@@ -190,6 +191,7 @@ export class UserRepository {
       .findOne({
         email: email.toLowerCase(),
         emailVerifiedAt: { $exists: true },
+        deletedAt: null,
       })
       .select('+passwordHash')
       .populate<{ roles: Role[] }>('roles')
@@ -198,14 +200,14 @@ export class UserRepository {
 
   getAuthProfileById(profileId: Types.ObjectId) {
     return this.userModel
-      .findById(profileId)
+      .findOne({ _id: profileId, deletedAt: null })
       .populate<{ roles: Role[] }>('roles')
       .exec();
   }
 
   getAccessTarget(userId: string, session: ClientSession) {
     return this.userModel
-      .findOne({ userId })
+      .findOne({ userId, deletedAt: null })
       .select('userId firstName lastName roles +initialAdministrator')
       .session(session)
       .populate({
@@ -228,7 +230,7 @@ export class UserRepository {
   setRoles(userId: string, roles: Types.ObjectId[], session: ClientSession) {
     return this.userModel
       .findOneAndUpdate(
-        { userId, initialAdministrator: { $ne: true } },
+        { userId, deletedAt: null, initialAdministrator: { $ne: true } },
         { $set: { roles } },
         { new: true, runValidators: true, session },
       )

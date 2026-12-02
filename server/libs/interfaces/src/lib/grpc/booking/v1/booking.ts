@@ -25,6 +25,15 @@ export interface DeleteInquiryRequest {
   actorUserId: string;
 }
 
+export interface BulkDeleteInquiriesRequest {
+  ids: string[];
+  actorUserId: string;
+}
+
+export interface BulkDeleteInquiriesResponse {
+  deleted: number;
+}
+
 export interface InquiryId {
   id: string;
 }
@@ -121,6 +130,10 @@ export interface InquiryServiceClient {
     request: DeleteInquiryRequest,
     metadata?: Metadata,
   ): Observable<InquiryId>;
+  bulkDeleteInquiries(
+    request: BulkDeleteInquiriesRequest,
+    metadata?: Metadata,
+  ): Observable<BulkDeleteInquiriesResponse>;
   getInquiry(request: InquiryId, metadata?: Metadata): Observable<Inquiry>;
   updateInquiry(
     request: UpdateInquiryRequest,
@@ -156,6 +169,13 @@ export interface InquiryServiceController {
     request: DeleteInquiryRequest,
     metadata?: Metadata,
   ): Promise<InquiryId> | Observable<InquiryId> | InquiryId;
+  bulkDeleteInquiries(
+    request: BulkDeleteInquiriesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BulkDeleteInquiriesResponse>
+    | Observable<BulkDeleteInquiriesResponse>
+    | BulkDeleteInquiriesResponse;
   getInquiry(
     request: InquiryId,
     metadata?: Metadata,
@@ -184,6 +204,7 @@ export const INQUIRY_SERVICE_METHODS = {
   CREATE_MANAGED_INQUIRY: 'CreateManagedInquiry',
   LIST_INQUIRIES: 'ListInquiries',
   DELETE_INQUIRY: 'DeleteInquiry',
+  BULK_DELETE_INQUIRIES: 'BulkDeleteInquiries',
   GET_INQUIRY: 'GetInquiry',
   UPDATE_INQUIRY: 'UpdateInquiry',
   BULK_UPDATE_INQUIRIES: 'BulkUpdateInquiries',

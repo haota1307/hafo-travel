@@ -132,7 +132,7 @@ export class InquiryIdDto {
   id: string;
 }
 
-export class BulkUpdateInquiriesRequestDto {
+export class InquiryIdsDto {
   @ApiProperty({ type: [String], minItems: 1, maxItems: 100 })
   @IsArray()
   @ArrayMinSize(1)
@@ -140,7 +140,9 @@ export class BulkUpdateInquiriesRequestDto {
   @ArrayUnique()
   @IsUUID('4', { each: true })
   ids: string[];
+}
 
+export class BulkUpdateInquiriesRequestDto extends InquiryIdsDto {
   @ApiPropertyOptional({ enum: INQUIRY_STATUSES })
   @ValidateIf(isProvided)
   @IsIn(INQUIRY_STATUSES)

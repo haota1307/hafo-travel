@@ -26,11 +26,13 @@ Next kết nối qua `API_URL`, mặc định local là `http://localhost:3300/a
 
 Identity ký JWT bằng HS256 với hai khóa riêng. `AC_TOKEN_KEY` dùng để ký access JWT và được cấp cho BFF để xác minh audience `bff`. Chỉ Identity cần `RF_TOKEN_KEY` để ký và xác minh refresh JWT có audience `identity-refresh` và `tokenUse=refresh`.
 
+Access JWT chứa vai trò và quyền hiệu lực tại thời điểm cấp. BFF phân quyền từ JWT, với hạn tối đa 5 phút theo `AUTH_ACCESS_TTL_SECONDS`. Triển khai BFF và Identity cùng bản phát hành khi chuyển sang cơ chế này. Phiên refresh còn hạn có thể cấp JWT mới khi người dùng quay lại.
+
 Khi chạy local, đặt hai giá trị khác nhau trong `server/.env`. Sinh độc lập mỗi khóa từ ít nhất 32 byte ngẫu nhiên cho từng môi trường. Có thể chạy `node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"` hai lần. Khi chuyển từ khóa dùng chung, có thể giữ giá trị cũ cho `AC_TOKEN_KEY` và sinh mới `RF_TOKEN_KEY`. Access JWT đã cấp còn hiệu lực đến hạn. Người dùng có refresh JWT ký bằng khóa cũ cần đăng nhập lại khi gia hạn phiên.
 
 Chạy công cụ từ `server` bằng Node trong phiên bản dự án. Hai biến `MONGODB_URL` và `IDENTITY_MONGODB_DB_NAME` chọn database đích. Truyền mật khẩu qua môi trường riêng của process hoặc secret manager. Bỏ biến mật khẩu sau khi chạy.
 
-1. Chạy `node tools/auth-storage.cjs migrate` trước khi khởi động phiên bản mới. Migration tạo collection phiên, các index tra cứu token, TTL và index bảo đảm một tài khoản bootstrap. Có thể chạy lại. Nếu có xung đột index hoặc email trùng, công cụ dừng để người vận hành đối chiếu dữ liệu.
+1. Chạy `node tools/auth-storage.cjs migrate` trước khi khởi động phiên bản mới. Migration tạo collection phiên, các index tra cứu token, thu hồi theo `profileId`, TTL và index bảo đảm một tài khoản bootstrap. Có thể chạy lại. Nếu có xung đột index hoặc email trùng, công cụ dừng để người vận hành đối chiếu dữ liệu.
 2. Trên DB mới, chạy `npx nx run identity:seed` để tạo role administrator. Với DB đang sử dụng, kiểm tra role đã tồn tại trước khi seed.
 3. Để tạo tài khoản quản trị đầu tiên, đặt `ADMIN_ACCOUNT` (email), `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME` rồi chạy `node tools/provision-credentials.cjs administrator`. Email phải chưa thuộc hồ sơ khác. Lần chạy lại cùng tài khoản giữ nguyên mật khẩu.
 4. Để cấp mật khẩu lần đầu cho hồ sơ có sẵn, đặt `AUTH_PROFILE_ID` bằng MongoDB `_id` và `AUTH_PROFILE_PASSWORD`, chạy `node tools/provision-credentials.cjs profile`. Công cụ giữ nguyên role và mật khẩu đã cấp. Hồ sơ cần có email hợp lệ, `userId` và đúng một role tồn tại. Mật khẩu mới cho cả quản trị viên và người dùng cần ít nhất 8 ký tự và tối đa 1.024 byte UTF-8.
@@ -43,7 +45,7 @@ BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT
 
 `POST /api/inquiries` nhận họ tên, ít nhất một trong hai kênh email/SĐT, lời nhắn và slug hành trình tùy chọn. Booking trả mã yêu cầu sau khi ghi thành công. Yêu cầu mới từ khách có trạng thái `new` và chưa phân công. Các route quản trị dưới `/api/inquiries` cung cấp danh sách, chi tiết, thống kê, tạo tay và cập nhật xử lý. Ngày hẹn là ngày theo giờ Việt Nam. [Contract Booking v1](libs/interfaces/src/lib/proto/booking/v1/booking.proto)
 
-Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn và làm mới cache Redis. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa**, **Xóa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
+Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn. Quyền mới có hiệu lực ở lần cấp access JWT tiếp theo. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa**, **Xóa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
 
 ### Các dịch vụ khác
 
@@ -63,11 +65,11 @@ Nếu đang dùng MongoDB standalone từ Compose cũ, sao lưu dữ liệu trư
 
 PostgreSQL 18 mount volume tại `/var/lib/postgresql`. Các thư mục dữ liệu cũ như `postgres_data` (PostgreSQL 17) được giữ nguyên trong `docker/docker_data`. Nếu cần dữ liệu cũ, thực hiện backup và migration riêng trước khi đổi volume; seed role chỉ chạy lên database mới được chọn rõ. Khi chuyển thư mục dữ liệu đang dùng, dừng container trước khi di chuyển và giữ đúng phiên bản database.
 
-Người xem cần quyền `UI:dashboard/audit-logs` trên trang và `audit.get_all` ở API. Seed mới cấp cả hai quyền cho `administrator`. Với dữ liệu đã có, chạy `node tools/audit-access.cjs migrate` từ `server` với MongoDB và Redis của môi trường đích. Lệnh chỉ bổ sung hai quyền vào vai trò `administrator` và xóa cache quyền của vai trò này.
+Người xem cần quyền `UI:dashboard/audit-logs` trên trang và `audit.get_all` ở API. Seed mới cấp cả hai quyền cho `administrator`. Với dữ liệu đã có, chạy `node tools/audit-access.cjs migrate` từ `server` để bổ sung hai quyền vào vai trò `administrator` trong MongoDB của môi trường đích.
 
-Seed mới cấp `media.upload` và `media.get_by_id` cho `administrator`. Với DB Identity đang dùng, chạy `node tools/media-access.cjs migrate` từ `server` để bổ sung hai quyền vào role đó và xóa cache phân quyền của role trong Redis. Với role tùy chỉnh, cấp quyền qua API cập nhật role.
+Seed mới cấp `media.upload` và `media.get_by_id` cho `administrator`. Với DB Identity đang dùng, chạy `node tools/media-access.cjs migrate` từ `server` để bổ sung hai quyền vào role đó. Với role tùy chỉnh, cấp quyền qua API cập nhật role.
 
-Trang **Cài đặt website** lưu nhận diện, liên hệ và SEO trong collection `site_settings` của Identity. `npm run dev-lite` đã chạy các app cần thiết. Seed mới cấp quyền xem và sửa cho `administrator`. Với DB Identity đang dùng, chạy `node tools/site-settings-access.cjs migrate` từ `server` để cấp `UI:dashboard/site-settings`, `site-settings.update` và `media.upload` cho `administrator` rồi làm mới cache quyền. Với vai trò tùy chỉnh, cấp **Xem** và **Sửa** ở hàng **Cài đặt website** theo nhu cầu.
+Trang **Cài đặt website** lưu nhận diện, liên hệ và SEO trong collection `site_settings` của Identity. `npm run dev-lite` đã chạy các app cần thiết. Seed mới cấp quyền xem và sửa cho `administrator`. Với DB Identity đang dùng, chạy `node tools/site-settings-access.cjs migrate` từ `server` để cấp `UI:dashboard/site-settings`, `site-settings.update` và `media.upload` cho `administrator`. Với vai trò tùy chỉnh, cấp **Xem** và **Sửa** ở hàng **Cài đặt website** theo nhu cầu.
 
 Identity xử lý lần lượt các thao tác ghi liên quan đến cùng một role trong một tiến trình. Triển khai hiện tại dùng một tiến trình Identity nhận các thao tác ghi role và gán role.
 

@@ -1,5 +1,6 @@
 import http from "@/lib/http";
 import {
+  AccountBatchResultSchema,
   InternalUserSchema,
   UserInvitationResultSchema,
   type UserProfileUpdate,
@@ -42,6 +43,15 @@ export function createAccountApi(basePath: string) {
       });
 
       return InternalUserSchema.parse(payload);
+    },
+
+    async updateStatuses(userIds: string[], locked: boolean) {
+      const { payload } = await http.patch(basePath + "/bulk/status", {
+        userIds,
+        locked,
+      });
+
+      return AccountBatchResultSchema.parse(payload);
     },
   };
 }

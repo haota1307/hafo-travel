@@ -1,5 +1,6 @@
 import http from "@/lib/http";
 import {
+  DeleteInquiriesResultSchema,
   InquiryIdResultSchema,
   InquiryListSchema,
   InquiryOverviewSchema,
@@ -89,10 +90,12 @@ export const inquiriesApiRequest = {
     return InquirySchema.parse(payload);
   },
 
-  async remove(id: string) {
-    const { payload } = await http.delete(detailPath(id));
+  async removeMany(ids: string[]) {
+    const { payload } = await http.post(`${inquiriesPath}/bulk-delete`, {
+      ids,
+    });
 
-    return InquiryIdResultSchema.parse(payload);
+    return DeleteInquiriesResultSchema.parse(payload);
   },
 
   async update(id: string, input: InquiryProcessingInput) {

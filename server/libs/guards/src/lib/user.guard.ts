@@ -10,23 +10,21 @@ import { JwtService } from '@nestjs/jwt';
 import {
   ACCESS_TOKEN_AUDIENCE,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ACCESS_TOKEN_USE,
 } from '@common/constants/access-token.constants';
 import { MetadataKeys } from '@common/constants/common.constants';
 import { Permissions } from '@common/decorators/permission.decorator';
 import type { RequestContext } from '@common/interfaces/gateway/request-context.interface';
-
-import { AuthorizationService } from './authorization.service';
 
 @Injectable()
 export class UserGuard implements CanActivate {
   constructor(
     private readonly reflector: Reflector,
     private readonly jwt: JwtService,
-    private readonly authorization: AuthorizationService,
   ) {}
 
   async canActivate(context: ExecutionContext): Promise<boolean> {
-    const permissions = this.reflector.getAllAndOverride(Permissions, [
+    const requiredPermissions = this.reflector.getAllAndOverride(Permissions, [
       context.getHandler(),
       context.getClass(),
     ]);
@@ -35,7 +33,7 @@ export class UserGuard implements CanActivate {
       [context.getHandler(), context.getClass()],
     );
 
-    if (options?.secured === false && !permissions?.length) {
+    if (options?.secured === false && !requiredPermissions?.length) {
       return true;
     }
 
@@ -57,21 +55,32 @@ export class UserGuard implements CanActivate {
       throw new UnauthorizedException('Authentication is required');
     }
 
-    const { sub, profileId, roleId, iat, exp, aud, tokenUse, accessVersion } =
-      claims;
+    const {
+      sub,
+      profileId,
+      roleId,
+      roleName,
+      permissions,
+      iat,
+      exp,
+      aud,
+      tokenUse,
+    } = claims;
     const now = Math.floor(Date.now() / 1000);
 
     if (
       aud !== ACCESS_TOKEN_AUDIENCE ||
-      (tokenUse !== undefined && tokenUse !== 'access') ||
+      tokenUse !== ACCESS_TOKEN_USE ||
       typeof sub !== 'string' ||
       !sub.trim() ||
       typeof profileId !== 'string' ||
       !/^[a-f0-9]{24}$/.test(profileId) ||
-      (roleId !== undefined &&
-        (typeof roleId !== 'string' || !/^[a-f0-9]{24}$/.test(roleId))) ||
-      (accessVersion !== undefined &&
-        (typeof accessVersion !== 'string' || !accessVersion)) ||
+      typeof roleId !== 'string' ||
+      !/^[a-f0-9]{24}$/.test(roleId) ||
+      typeof roleName !== 'string' ||
+      !roleName.trim() ||
+      !Array.isArray(permissions) ||
+      !permissions.every((permission) => typeof permission === 'string') ||
       typeof iat !== 'number' ||
       !Number.isSafeInteger(iat) ||
       iat > now ||
@@ -86,12 +95,8 @@ export class UserGuard implements CanActivate {
     request[MetadataKeys.USER_DATA] = {
       userId: sub,
       profileId,
-      permissions: await this.authorization.permissions(
-        sub,
-        profileId,
-        request.processId,
-        accessVersion,
-      ),
+      role: { id: roleId, name: roleName },
+      permissions,
     };
 
     return true;

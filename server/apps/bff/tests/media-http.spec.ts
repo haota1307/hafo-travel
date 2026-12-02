@@ -19,11 +19,11 @@ import {
   ACCESS_TOKEN_AUDIENCE,
   ACCESS_TOKEN_ISSUER,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ACCESS_TOKEN_USE,
 } from '@common/constants/access-token.constants';
 import { HTTP_MESSAGE } from '@common/constants/enum/http-message.enum';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { MEDIA_UPLOAD_MAX_BYTES } from '@common/constants/media.constants';
-import { AuthorizationService } from '@common/guards/authorization.service';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { UserGuard } from '@common/guards/user.guard';
 import { ExceptionInterceptor } from '@common/interceptors/exception.interceptor';
@@ -75,11 +75,21 @@ describe('BFF media HTTP API', () => {
   const createUpload = jest.fn().mockReturnValue(upload);
   const confirmUpload = jest.fn().mockReturnValue(image);
   const getMediaById = jest.fn().mockReturnValue(image);
-  const permissions = jest.fn<Promise<PERMISSION[]>, []>();
   let rpcApp: INestMicroservice;
   let app: INestApplication;
   let baseUrl: string;
   let token: string;
+
+  function issueAccessToken(permissions: PERMISSION[]) {
+    return app.get(JwtService).sign({
+      sub: actorUserId,
+      profileId,
+      roleId: '507f1f77bcf86cd799439011',
+      roleName: 'operator',
+      tokenUse: ACCESS_TOKEN_USE,
+      permissions,
+    });
+  }
 
   @Controller()
   class MediaRpcFixture {
@@ -160,7 +170,6 @@ describe('BFF media HTTP API', () => {
         MediaModule,
       ],
       providers: [
-        { provide: AuthorizationService, useValue: { permissions } },
         { provide: APP_GUARD, useClass: UserGuard },
         { provide: APP_GUARD, useClass: PermissionGuard },
       ],
@@ -181,8 +190,7 @@ describe('BFF media HTTP API', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    token = app.get(JwtService).sign({ sub: actorUserId, profileId });
-    permissions.mockResolvedValue([
+    token = issueAccessToken([
       PERMISSION.MEDIA_UPLOAD,
       PERMISSION.MEDIA_GET_BY_ID,
     ]);
@@ -204,7 +212,7 @@ describe('BFF media HTTP API', () => {
   });
 
   it('allows dashboard avatar uploads for raster images using the signed-in owner', async () => {
-    permissions.mockResolvedValue([PERMISSION.UI_DASHBOARD]);
+    token = issueAccessToken([PERMISSION.UI_DASHBOARD]);
     expect(
       (
         await request('avatar/uploads', 'POST', {
@@ -220,12 +228,12 @@ describe('BFF media HTTP API', () => {
       expect.anything(),
     );
 
-    permissions.mockResolvedValue([]);
+    token = issueAccessToken([]);
     expect((await request('avatar/uploads', 'POST', file)).status).toBe(403);
   });
 
   it('enforces independent upload and read permissions', async () => {
-    permissions.mockResolvedValue([PERMISSION.MEDIA_GET_BY_ID]);
+    token = issueAccessToken([PERMISSION.MEDIA_GET_BY_ID]);
 
     expect((await request('uploads', 'POST', file)).status).toBe(403);
     expect((await request(`uploads/${mediaId}/confirm`, 'POST')).status).toBe(
@@ -234,7 +242,7 @@ describe('BFF media HTTP API', () => {
     expect(createUpload).not.toHaveBeenCalled();
     expect(confirmUpload).not.toHaveBeenCalled();
 
-    permissions.mockResolvedValue([PERMISSION.MEDIA_UPLOAD]);
+    token = issueAccessToken([PERMISSION.MEDIA_UPLOAD]);
 
     expect((await request(mediaId, 'GET')).status).toBe(403);
     expect(getMediaById).not.toHaveBeenCalled();

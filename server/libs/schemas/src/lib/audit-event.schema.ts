@@ -41,6 +41,7 @@ type PermissionChange = {
 };
 
 export type RoleUpdate = {
+  status?: TextChange;
   name?: TextChange;
   description?: TextChange;
   permissions?: PermissionChange;

@@ -54,6 +54,7 @@ message AuditRoleUpdate {
   AuditTextChange display_name = 4;
   AuditTextChange display_name_vi = 5;
   AuditTextChange display_name_en = 6;
+  AuditTextChange status = 7;
 }
 
 message AuditUserRoleChange {

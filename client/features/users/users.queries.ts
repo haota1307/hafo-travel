@@ -10,8 +10,8 @@ import {
 
 import {
   createAccountQueryKeys,
+  useRefreshAccountBatch,
   useRefreshAccounts,
-  updateSelectedAccounts,
 } from "./account-queries";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
 
@@ -108,25 +108,47 @@ export function useInviteUser(actorId: string) {
 }
 
 export function useUpdateUsersRole(actorId: string) {
+  const refresh = useRefreshAccountBatch(actorId, internalAccountQueries);
+  const refreshRoleCounts = useRefreshRoleCounts(actorId);
+
+  return useMutation({
+    mutationFn: ({ userIds, roleId }: { userIds: string[]; roleId: string }) =>
+      usersApiRequest.updateRoles(userIds, roleId),
+    onSuccess: ({ updatedCount }, { userIds }) =>
+      Promise.all([
+        refresh(userIds),
+        updatedCount ? refreshRoleCounts() : undefined,
+      ]),
+  });
+}
+
+export function useUpdateUserRole(actorId: string, userId: string) {
   const refresh = useRefreshAccounts(actorId, internalAccountQueries);
   const refreshRoleCounts = useRefreshRoleCounts(actorId);
 
   return useMutation({
-    mutationFn: ({
-      userIds,
-      roleId,
-    }: {
-      userIds: string[];
-      roleId: string;
-    }) => {
-      return updateSelectedAccounts(userIds, (userId) =>
-        usersApiRequest.updateRole(userId, roleId),
-      );
-    },
-    onSuccess: async ({ updated }) => {
-      await Promise.all([
-        refresh(updated),
-        updated.length ? refreshRoleCounts() : undefined,
+    mutationFn: (roleId: string) => usersApiRequest.updateRole(userId, roleId),
+    onSuccess: (user) => Promise.all([refresh([user]), refreshRoleCounts()]),
+  });
+}
+
+export function useDeleteUsers(actorId: string) {
+  const client = useQueryClient();
+  const refreshRoleCounts = useRefreshRoleCounts(actorId);
+
+  return useMutation({
+    mutationFn: usersApiRequest.deleteMany,
+    onSuccess: (_result, userIds) => {
+      for (const userId of userIds) {
+        client.removeQueries({
+          queryKey: usersQueryKeys.detail(actorId, userId),
+          exact: true,
+        });
+      }
+
+      return Promise.all([
+        client.invalidateQueries({ queryKey: usersQueryKeys.list(actorId) }),
+        refreshRoleCounts(),
       ]);
     },
   });

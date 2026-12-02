@@ -10,6 +10,7 @@ import {
   type RoleInfoFormValues,
   type RoleListSort,
   type RolePermissionChanges,
+  type RoleStatus,
 } from "./roles.schema";
 
 const rolesPath = "/role";
@@ -70,6 +71,12 @@ export const rolesApiRequest = {
     });
 
     return RoleSchema.parse(payload);
+  },
+
+  async setStatus(input: { ids: string[]; status: RoleStatus }) {
+    const { payload } = await http.patch(`${rolesPath}/status`, input);
+
+    return z.object({ updatedCount: z.int().nonnegative() }).parse(payload);
   },
 
   async delete(id: string) {

@@ -28,6 +28,7 @@ export function CustomersScreen({
         resend: canInvite,
         edit: permissions.includes("customer.update"),
         assign: false,
+        delete: false,
       }}
       destination="customers"
       accounts={customerAccountQueries}

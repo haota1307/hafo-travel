@@ -31,7 +31,7 @@ export function effectiveAccountPermissions(
           ? [PERMISSION.CUSTOMER_CREATE]
           : []),
         ...(permissions.includes(PERMISSION.USER_UPDATE)
-          ? [PERMISSION.CUSTOMER_UPDATE]
+          ? [PERMISSION.CUSTOMER_UPDATE, PERMISSION.USER_DELETE]
           : []),
       ]),
     ];

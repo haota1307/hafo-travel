@@ -11,10 +11,20 @@ import { PageHeading } from "@/components/shared/page-heading";
 import { dashboardPath } from "@/features/dashboard/sections";
 import { useRouter } from "@/i18n/navigation";
 
-import { RoleIdSchema, type Role } from "../roles.schema";
-import { DeleteRoleDialog, type RoleAction } from "./role-actions";
+import { RoleIdSchema, type Role, type RoleStatus } from "../roles.schema";
+import {
+  ChangeRoleStatusDialog,
+  DeleteRoleDialog,
+  type RoleAction,
+} from "./role-actions";
 import { CreateRoleSheet, RoleDetailSheet } from "./role-sheet";
 import { RolesTable } from "./roles-table";
+
+type RoleStatusChange = {
+  roles: Role[];
+  status: RoleStatus;
+  onUpdated?: () => void;
+};
 
 export function RolesScreen({
   actorId,
@@ -32,10 +42,12 @@ export function RolesScreen({
   const [creating, setCreating] = useState(false);
   const [editingRoleId, setEditingRoleId] = useState<string>();
   const [deleting, setDeleting] = useState<Role>();
+  const [statusChange, setStatusChange] = useState<RoleStatusChange>();
   const canList = permissions.includes("role.get_all");
   const canCreate = canList && permissions.includes("role.create");
   const canView = permissions.includes("role.get_by_id");
-  const canUpdate = canView && canList && permissions.includes("role.update");
+  const canChangeStatus = canList && permissions.includes("role.update");
+  const canUpdate = canView && canChangeStatus;
   const canDelete = permissions.includes("role.delete");
   const canViewAccounts =
     permissions.includes("UI:dashboard/users") &&
@@ -44,9 +56,10 @@ export function RolesScreen({
     () => ({
       viewDetails: canView,
       update: canUpdate,
+      changeStatus: canChangeStatus,
       delete: canDelete,
     }),
-    [canView, canUpdate, canDelete],
+    [canView, canUpdate, canChangeStatus, canDelete],
   );
   const records = params.getAll("record");
   const recordId =
@@ -78,6 +91,14 @@ export function RolesScreen({
 
         return;
       }
+      if (action === "enableRole" || action === "disableRole") {
+        setStatusChange({
+          roles: [role],
+          status: action === "enableRole" ? "active" : "disabled",
+        });
+
+        return;
+      }
 
       setEditingRoleId(action === "editRole" ? role.id : undefined);
       openRecord(role.id);
@@ -104,6 +125,9 @@ export function RolesScreen({
           actorId={actorId}
           allowed={allowed}
           onAction={handleAction}
+          onChangeStatus={(roles, status, onUpdated) =>
+            setStatusChange({ roles, status, onUpdated })
+          }
         />
       ) : (
         <PageError status={403} description={t("noAccess")} />
@@ -133,6 +157,22 @@ export function RolesScreen({
             }}
           />
         )
+      )}
+      {statusChange && canChangeStatus && (
+        <ChangeRoleStatusDialog
+          actorId={actorId}
+          roles={statusChange.roles}
+          status={statusChange.status}
+          onClose={() => setStatusChange(undefined)}
+          onUpdated={() => {
+            statusChange.onUpdated?.();
+            setStatusChange(undefined);
+
+            if (statusChange.roles.some((role) => role.id === actorRoleId)) {
+              router.refresh();
+            }
+          }}
+        />
       )}
       {deleting && canDelete && (
         <DeleteRoleDialog

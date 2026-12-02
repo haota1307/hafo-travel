@@ -6,6 +6,7 @@ import { JwtService } from '@nestjs/jwt';
 
 import {
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ACCESS_TOKEN_USE,
   REFRESH_TOKEN_AUDIENCE,
   REFRESH_TOKEN_MAX_LENGTH,
   REFRESH_TOKEN_USE,
@@ -23,6 +24,7 @@ import {
 
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
+import { effectiveAccountPermissions } from '@identity/role/role-permissions';
 import { UserService } from '@identity/user/services/user.service';
 
 const MAX_EMAIL_LENGTH = 254;
@@ -150,8 +152,12 @@ export class AuthService {
     return !!(
       user?.userId?.trim() &&
       !user.lockedAt &&
+      !user.deletedAt &&
       user.roles.length === 1 &&
-      user.roles[0]?.id
+      user.roles[0]?.id &&
+      user.roles[0]?.name?.trim() &&
+      !user.roles[0].disabledAt &&
+      !user.roles[0].deletedAt
     );
   }
 
@@ -177,13 +183,16 @@ export class AuthService {
       throw new UnauthorizedException(CODE_ERROR.UNAUTHORIZED);
     }
 
+    const [role] = user.roles;
     const [accessToken, refreshToken] = await Promise.all([
       this.jwt.signAsync(
         {
           sub: user.userId,
           profileId: user._id.toHexString(),
-          roleId: user.roles[0].id,
-          ...(user.accessVersion && { accessVersion: user.accessVersion }),
+          roleId: role.id,
+          roleName: role.name,
+          permissions: effectiveAccountPermissions(role.name, role.permissions),
+          tokenUse: ACCESS_TOKEN_USE,
           jti: randomUUID(),
           iat: issuedAt,
         },

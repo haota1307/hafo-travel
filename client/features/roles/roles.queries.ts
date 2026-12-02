@@ -104,6 +104,20 @@ export function useUpdateRolePermissions(actorId: string) {
   });
 }
 
+export function useSetRolesStatus(actorId: string) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: rolesApiRequest.setStatus,
+    onSuccess: async () => {
+      await Promise.all([
+        client.invalidateQueries({ queryKey: rolesQueryKeys.list(actorId) }),
+        client.invalidateQueries({ queryKey: rolesQueryKeys.details(actorId) }),
+      ]);
+    },
+  });
+}
+
 export function useDeleteRole(actorId: string, id: string) {
   const client = useQueryClient();
 

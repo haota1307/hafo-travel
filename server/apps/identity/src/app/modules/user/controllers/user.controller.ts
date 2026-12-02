@@ -44,7 +44,6 @@ export class UserController {
     return {
       user: userProfileMapper(user),
       ...(user.lockedAt && { locked: true }),
-      ...(user.accessVersion && { accessVersion: user.accessVersion }),
     };
   }
 

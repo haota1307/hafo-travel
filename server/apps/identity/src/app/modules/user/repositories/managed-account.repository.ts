@@ -4,6 +4,7 @@ import type { ClientSession, Types } from 'mongoose';
 
 import { DASHBOARD_PERMISSIONS, ROLE } from '@common/constants/enum/role.enum';
 import {
+  type Role,
   type RoleDisplayNames,
   type RoleModel,
   RoleModelName,
@@ -23,18 +24,31 @@ export type AccountProfile = Pick<
 >;
 
 export type ManagedAccountRecord = AccountProfile &
-  Pick<User, 'email' | 'createdAt' | 'updatedAt'> & {
+  Pick<User, '_id' | 'email' | 'createdAt' | 'updatedAt'> & {
     userId: string;
-    role: { _id: Types.ObjectId; name: string } & RoleDisplayNames;
+    role: Pick<Role, '_id' | 'name' | 'disabledAt'> & RoleDisplayNames;
     status: 'pending' | 'active' | 'locked';
     initialAdministrator: boolean;
   };
 
 const pendingAccess = {
+  deletedAt: null,
   lockedAt: null,
   passwordHash: { $in: [null, ''] },
   googleSubject: { $in: [null, ''] },
 };
+
+function lockUpdate(locked: boolean, version: string) {
+  return locked
+    ? {
+        $set: {
+          lockedAt: new Date(),
+          credentialVersion: version,
+        },
+        $unset: { invitationVersion: 1 },
+      }
+    : { $unset: { lockedAt: 1 } };
+}
 
 @Injectable()
 export class ManagedAccountRepository {
@@ -45,6 +59,14 @@ export class ManagedAccountRepository {
 
   list(userId?: string) {
     return this.find(userId);
+  }
+
+  listByIds(
+    userIds: string[],
+    audience: AccountAudience,
+    session?: ClientSession,
+  ) {
+    return this.find(userIds, session, audience);
   }
 
   async get(
@@ -89,7 +111,7 @@ export class ManagedAccountRepository {
 
     return this.users
       .updateOne(
-        { userId, roles: [roleId] },
+        { userId, roles: [roleId], deletedAt: null },
         { $set: set, $unset: unset },
         { session },
       )
@@ -104,7 +126,12 @@ export class ManagedAccountRepository {
   ) {
     return this.users
       .updateOne(
-        { userId, roles: [roleId], initialAdministrator: { $ne: true } },
+        {
+          userId,
+          roles: [roleId],
+          deletedAt: null,
+          initialAdministrator: { $ne: true },
+        },
         { $set: { roles: [next] } },
         { runValidators: true, session },
       )
@@ -118,33 +145,80 @@ export class ManagedAccountRepository {
     version: string,
     session: ClientSession,
   ) {
-    const user = {
-      userId,
-      roles: [roleId],
-      initialAdministrator: { $ne: true },
-    };
-
-    if (locked) {
-      return this.users
-        .updateOne(
-          { ...user, lockedAt: null },
-          {
-            $set: {
-              lockedAt: new Date(),
-              credentialVersion: version,
-              accessVersion: version,
-            },
-            $unset: { invitationVersion: 1 },
-          },
-          { session },
-        )
-        .exec();
-    }
-
     return this.users
       .updateOne(
-        { ...user, lockedAt: { $type: 'date' } },
-        { $unset: { lockedAt: 1 } },
+        {
+          userId,
+          roles: [roleId],
+          deletedAt: null,
+          initialAdministrator: { $ne: true },
+          lockedAt: locked ? null : { $type: 'date' },
+        },
+        lockUpdate(locked, version),
+        { session },
+      )
+      .exec();
+  }
+
+  setManyLocked(
+    userIds: string[],
+    locked: boolean,
+    version: string,
+    session: ClientSession,
+  ) {
+    return this.users
+      .updateMany(
+        {
+          userId: { $in: userIds },
+          deletedAt: null,
+          initialAdministrator: { $ne: true },
+          lockedAt: locked ? null : { $type: 'date' },
+        },
+        lockUpdate(locked, version),
+        { session },
+      )
+      .exec();
+  }
+
+  setManyRoles(
+    userIds: string[],
+    roleId: Types.ObjectId,
+    session: ClientSession,
+  ) {
+    return this.users
+      .updateMany(
+        {
+          userId: { $in: userIds },
+          deletedAt: null,
+          initialAdministrator: { $ne: true },
+        },
+        { $set: { roles: [roleId] } },
+        { runValidators: true, session },
+      )
+      .exec();
+  }
+
+  softDeleteMany(
+    userIds: string[],
+    actorUserId: string,
+    version: string,
+    session: ClientSession,
+  ) {
+    return this.users
+      .updateMany(
+        {
+          userId: { $in: userIds },
+          deletedAt: null,
+          initialAdministrator: { $ne: true },
+        },
+        {
+          $set: {
+            deletedAt: new Date(),
+            deletedBy: actorUserId,
+            credentialVersion: version,
+          },
+          $unset: { invitationVersion: 1 },
+        },
         { session },
       )
       .exec();
@@ -191,7 +265,7 @@ export class ManagedAccountRepository {
   }
 
   private find(
-    userId?: string,
+    userId?: string | string[],
     session?: ClientSession,
     audience: AccountAudience = 'internal',
   ) {
@@ -199,7 +273,10 @@ export class ManagedAccountRepository {
       .aggregate<ManagedAccountRecord>([
         {
           $match: {
-            userId: userId ?? { $type: 'string', $ne: '' },
+            userId: Array.isArray(userId)
+              ? { $in: userId }
+              : (userId ?? { $type: 'string', $ne: '' }),
+            deletedAt: null,
             roles: { $size: 1 },
           },
         },
@@ -210,13 +287,15 @@ export class ManagedAccountRepository {
             foreignField: '_id',
             pipeline: [
               {
-                $match:
-                  audience === 'customer'
+                $match: {
+                  deletedAt: null,
+                  ...(audience === 'customer'
                     ? { name: ROLE.CLIENT }
                     : {
                         name: { $ne: ROLE.CLIENT },
                         permissions: { $in: DASHBOARD_PERMISSIONS },
-                      },
+                      }),
+                },
               },
               {
                 $project: {
@@ -224,6 +303,7 @@ export class ManagedAccountRepository {
                   displayName: 1,
                   displayNameVi: 1,
                   displayNameEn: 1,
+                  disabledAt: 1,
                 },
               },
             ],
@@ -233,11 +313,10 @@ export class ManagedAccountRepository {
         { $unwind: '$role' },
         {
           $project: {
-            _id: 0,
             userId: 1,
             firstName: { $ifNull: ['$firstName', ''] },
             lastName: { $ifNull: ['$lastName', ''] },
-            ...(userId && {
+            ...(typeof userId === 'string' && {
               birthDate: 1,
               phoneNumber: 1,
               address: 1,

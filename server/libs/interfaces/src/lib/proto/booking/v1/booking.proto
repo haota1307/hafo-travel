@@ -7,6 +7,7 @@ service InquiryService {
   rpc CreateManagedInquiry(CreateManagedInquiryRequest) returns (Inquiry);
   rpc ListInquiries(ListInquiriesRequest) returns (ListInquiriesResponse);
   rpc DeleteInquiry(DeleteInquiryRequest) returns (InquiryId);
+  rpc BulkDeleteInquiries(BulkDeleteInquiriesRequest) returns (BulkDeleteInquiriesResponse);
   rpc GetInquiry(InquiryId) returns (Inquiry);
   rpc UpdateInquiry(UpdateInquiryRequest) returns (Inquiry);
   rpc BulkUpdateInquiries(BulkUpdateInquiriesRequest) returns (BulkUpdateInquiriesResponse);
@@ -31,6 +32,15 @@ message InquiryProcessing {
 message DeleteInquiryRequest {
   string id = 1;
   string actor_user_id = 2;
+}
+
+message BulkDeleteInquiriesRequest {
+  repeated string ids = 1;
+  string actor_user_id = 2;
+}
+
+message BulkDeleteInquiriesResponse {
+  uint32 deleted = 1;
 }
 
 message InquiryId {

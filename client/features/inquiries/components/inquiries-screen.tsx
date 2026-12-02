@@ -399,7 +399,9 @@ function InquiriesWorkspace({
             remove.mutate(
               deletion.map((row) => row.id),
               {
-                onSuccess: (removed) => {
+                onSuccess: (_result, ids) => {
+                  const removed = new Set(ids);
+
                   selection.rowSelection.onChange((current) =>
                     Object.fromEntries(
                       Object.entries(current).filter(
@@ -419,22 +421,14 @@ function InquiriesWorkspace({
                     table.setPageIndex(0);
                   }
 
-                  const remaining = deletion.filter(
-                    (row) => !removed.has(row.id),
-                  );
-                  setDeletion(remaining);
-
-                  if (remaining.length) {
-                    toast.add({
-                      type: "error",
-                      title: t("inquiry.deleteRemaining", {
-                        count: remaining.length,
-                      }),
-                    });
-                  } else {
-                    toast.add({ type: "success", title: t("inquiry.deleted") });
-                  }
+                  setDeletion([]);
+                  toast.add({ type: "success", title: t("inquiry.deleted") });
                 },
+                onError: (_error, ids) =>
+                  toast.add({
+                    type: "error",
+                    title: t("inquiry.deleteRemaining", { count: ids.length }),
+                  }),
               },
             )
           }

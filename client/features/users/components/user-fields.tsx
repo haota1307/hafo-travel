@@ -133,7 +133,11 @@ export function useInternalRoleOptions(actorId: string) {
   const query = useGetRoles(actorId);
   const options = query.isSuccess
     ? query.data
-        .filter((role) => accessibleDestinations(role.permissions).length > 0)
+        .filter(
+          (role) =>
+            role.status === "active" &&
+            accessibleDestinations(role.permissions).length > 0,
+        )
         .map((role) => ({
           value: role.id,
           label: getRoleOptionLabel(role, roles, locale),

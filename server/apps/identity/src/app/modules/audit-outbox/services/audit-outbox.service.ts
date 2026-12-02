@@ -38,35 +38,51 @@ export class AuditOutboxService {
   ) {}
 
   transact<T>(
-    { actorUserId, processId }: AuditContext,
+    context: AuditContext,
     write: (session: ClientSession) => Promise<AuditWrite<T>>,
+  ) {
+    return this.transactBatch(context, async (session) => {
+      const { value, event } = await write(session);
+
+      return { value, events: event ? [event] : [] };
+    });
+  }
+
+  transactBatch<T>(
+    { actorUserId, processId }: AuditContext,
+    write: (session: ClientSession) => Promise<{
+      value: T;
+      events: AuditMutation[];
+    }>,
   ) {
     if (!actorUserId?.trim()) {
       throw new BadRequestException('Missing authenticated audit actor');
     }
 
-    const eventId = randomUUID();
     const correlationId = processId || getProcessId();
 
     return this.connection.transaction(
       async (session) => {
         const actor = await this.repository.getActor(actorUserId, session);
-        const { value, event } = await write(session);
+        const { value, events } = await write(session);
 
-        if (event) {
-          await this.repository.enqueue(
-            {
+        if (events.length) {
+          const occurredAt = new Date().toISOString();
+          const auditActor = {
+            userId: actorUserId,
+            displayName: actor ? auditAccountName(actor) : undefined,
+          };
+
+          await this.repository.enqueueMany(
+            events.map((event) => ({
               ...event,
-              eventId,
+              eventId: randomUUID(),
               schemaVersion: 1,
               source: 'identity',
-              occurredAt: new Date().toISOString(),
-              actor: {
-                userId: actorUserId,
-                displayName: actor ? auditAccountName(actor) : undefined,
-              },
+              occurredAt,
+              actor: auditActor,
               processId: correlationId,
-            },
+            })),
             session,
           );
         }

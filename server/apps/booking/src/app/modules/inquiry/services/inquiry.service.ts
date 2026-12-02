@@ -18,6 +18,7 @@ import {
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import type {
+  BulkDeleteInquiriesRequest,
   BulkUpdateInquiriesRequest,
   CreateManagedInquiryRequest,
   InquiryContact,
@@ -136,6 +137,28 @@ export class InquiryService implements OnModuleInit {
     }
 
     return this.inquiries.softDelete(id, actorUserId);
+  }
+
+  async bulkDelete({ ids = [], actorUserId }: BulkDeleteInquiriesRequest) {
+    const uniqueIds = new Set(ids.map((id) => id.toLowerCase()));
+
+    if (
+      !ids.length ||
+      ids.length > 100 ||
+      uniqueIds.size !== ids.length ||
+      ids.some((id) => !isUUID(id, '4')) ||
+      !actorUserId?.trim() ||
+      actorUserId.length > 128
+    ) {
+      throw new BadRequestException('Invalid inquiry deletion');
+    }
+
+    const deleted = await this.inquiries.softDeleteMany(
+      [...uniqueIds],
+      actorUserId,
+    );
+
+    return { deleted };
   }
 
   async update(

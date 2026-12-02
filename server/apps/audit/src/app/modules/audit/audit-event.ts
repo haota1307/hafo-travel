@@ -6,6 +6,8 @@ import {
   type AuditAction,
   AUDIT_ACTION_TARGETS,
 } from '@common/constants/audit.constants';
+import { ACCOUNT_STATUSES } from '@common/constants/identity-list-sort.constants';
+import { ROLE_STATUSES } from '@common/constants/role-status.constants';
 import type {
   AuditActor,
   AuditChanges,
@@ -150,6 +152,7 @@ function normalizeChanges(action: AuditAction, changes?: AuditChanges) {
       return { userUpdated: normalizeUserUpdate(changes.userUpdated) };
     case 'user.lock':
     case 'user.unlock':
+    case 'user.delete':
       return {
         userStatusChanged: normalizeStatusChange(
           action,
@@ -194,6 +197,19 @@ function normalizeRoleUpdate(update?: RoleUpdate): RoleUpdate {
   }
 
   const normalized: RoleUpdate = {};
+
+  if (update.status) {
+    const { before, after } = update.status;
+
+    if (
+      !ROLE_STATUSES.some((status) => status === before) ||
+      !ROLE_STATUSES.some((status) => status === after)
+    ) {
+      throw new BadRequestException('Invalid audit role status change');
+    }
+
+    normalized.status = normalizeTextChange(update.status);
+  }
 
   if (update.name) {
     if (!hasText(update.name.before) || !hasText(update.name.after)) {
@@ -274,7 +290,7 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
 }
 
 function normalizeStatusChange(
-  action: 'user.lock' | 'user.unlock',
+  action: 'user.lock' | 'user.unlock' | 'user.delete',
   change?: UserStatusChange,
 ): UserStatusChange {
   if (!change) {
@@ -282,10 +298,13 @@ function normalizeStatusChange(
   }
 
   const { before, after } = change;
-  const valid =
-    action === 'user.lock'
-      ? unlockedStatuses.includes(before) && after === 'locked'
-      : before === 'locked' && unlockedStatuses.includes(after);
+  const valid = {
+    'user.lock': unlockedStatuses.includes(before) && after === 'locked',
+    'user.unlock': before === 'locked' && unlockedStatuses.includes(after),
+    'user.delete':
+      ACCOUNT_STATUSES.some((status) => status === before) &&
+      after === 'deleted',
+  }[action];
 
   if (!valid) {
     throw new BadRequestException('Invalid audit account status change');

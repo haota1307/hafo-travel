@@ -26,6 +26,7 @@ import {
   ListRolesQueryDto,
   PatchRoleRequestDto,
   SaveRoleRequestDto,
+  SetRolesStatusRequestDto,
 } from '@common/interfaces/gateway/role/role-request.dto';
 import {
   IDENTITY_SERVICE_NAME,
@@ -124,6 +125,21 @@ export class RoleController implements OnModuleInit {
     ).pipe(map((response) => response.role));
   }
 
+  @Patch('status')
+  @Permissions([PERMISSION.ROLE_UPDATE])
+  @ApiOperation({ summary: 'Set the status of selected roles' })
+  setStatus(
+    @Body() body: SetRolesStatusRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.setRolesStatus,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    );
+  }
+
   @Patch(':id')
   @Permissions([PERMISSION.ROLE_UPDATE])
   @ApiOperation({ summary: 'Update selected role fields and grants' })
@@ -148,7 +164,7 @@ export class RoleController implements OnModuleInit {
 
   @Delete(':id')
   @Permissions([PERMISSION.ROLE_DELETE])
-  @ApiOperation({ summary: 'Delete a role and revoke its permissions' })
+  @ApiOperation({ summary: 'Soft delete an unassigned role' })
   delete(
     @Param('id') id: string,
     @UserData() actor: AuthenticatedActor,

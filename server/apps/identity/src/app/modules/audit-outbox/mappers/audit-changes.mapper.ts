@@ -1,3 +1,4 @@
+import type { RoleStatus } from '@common/constants/role-status.constants';
 import type {
   AuditRoleReference,
   AuditRoleSnapshot,
@@ -34,6 +35,24 @@ export function auditRoleDeleted(role: Role): AuditMutation {
     action: 'role.delete',
     target: roleTarget(role),
     changes: { roleDeleted: roleSnapshot(role) },
+  };
+}
+
+export function auditRoleStatusChanged(
+  role: Role,
+  status: RoleStatus,
+): AuditMutation {
+  return {
+    action: 'role.update',
+    target: roleTarget(role),
+    changes: {
+      roleUpdated: {
+        status: {
+          before: role.disabledAt ? 'disabled' : 'active',
+          after: status,
+        },
+      },
+    },
   };
 }
 
@@ -147,6 +166,16 @@ export function auditUserStatusChanged(
 
 function accountTarget(user: AuditAccount) {
   return { type: 'user', id: user.userId, displayName: auditAccountName(user) };
+}
+
+export function auditUserDeleted(user: ManagedAccountRecord): AuditMutation {
+  return {
+    action: 'user.delete',
+    target: accountTarget(user),
+    changes: {
+      userStatusChanged: { before: user.status, after: 'deleted' },
+    },
+  };
 }
 
 function roleTarget(role: AuditRole) {

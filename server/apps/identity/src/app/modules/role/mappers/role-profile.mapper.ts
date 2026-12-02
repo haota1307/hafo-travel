@@ -24,5 +24,6 @@ export function roleProfileMapper(
     createdAt: role.createdAt.toISOString(),
     updatedAt: role.updatedAt.toISOString(),
     memberCount,
+    disabledAt: role.disabledAt?.toISOString(),
   };
 }

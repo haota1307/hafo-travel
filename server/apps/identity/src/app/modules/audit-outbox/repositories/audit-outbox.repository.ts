@@ -30,9 +30,10 @@ export class AuditOutboxRepository {
       .exec();
   }
 
-  async enqueue(event: AuditEvent, session: ClientSession) {
-    await this.outbox.create(
-      [{ eventId: event.eventId, event, nextAttemptAt: new Date() }],
+  async enqueueMany(events: AuditEvent[], session: ClientSession) {
+    const nextAttemptAt = new Date();
+    await this.outbox.insertMany(
+      events.map((event) => ({ eventId: event.eventId, event, nextAttemptAt })),
       { session },
     );
   }

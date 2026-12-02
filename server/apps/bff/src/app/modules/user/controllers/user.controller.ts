@@ -29,6 +29,7 @@ import {
   ListCustomersQueryDto,
   InternalUserInvitationLocaleRequestDto,
   UpdateUserProfileRequestDto,
+  AccountsStatusRequestDto,
   InternalUserStatusRequestDto,
   InviteCustomerRequestDto,
   SetUserRolesRequestDto,
@@ -152,6 +153,21 @@ export class UserController implements OnModuleInit {
     ).pipe(map((response) => response.user));
   }
 
+  @Patch('customers/bulk/status')
+  @Permissions([PERMISSION.CUSTOMER_UPDATE])
+  @ApiOperation({ summary: 'Lock or unlock multiple customer accounts' })
+  setManyStatuses(
+    @Body() body: AccountsStatusRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.users.setCustomersStatus,
+      { ...body, actorUserId: actor.userId },
+      { processId },
+    );
+  }
+
   @Patch('customers/:userId/status')
   @Permissions([PERMISSION.CUSTOMER_UPDATE])
   @ApiOperation({ summary: 'Lock or unlock a customer account' })
@@ -201,8 +217,7 @@ export class UserController implements OnModuleInit {
         if (
           !user ||
           user.id !== actor.profileId ||
-          user.userId !== actor.userId ||
-          user.roles.length !== 1
+          user.userId !== actor.userId
         ) {
           throw new UnauthorizedException('Authentication is required');
         }
@@ -215,7 +230,7 @@ export class UserController implements OnModuleInit {
             email: user.email,
             phoneNumber: user.phoneNumber,
             avatar: user.avatar,
-            roles: user.roles.map(({ id, name }) => ({ id, name })),
+            roles: [actor.role],
           },
           permissions: actor.permissions,
         };

@@ -18,6 +18,7 @@ import {
   type AccountQueries,
 } from "../account-queries";
 import type { AccountRow } from "../users.schema";
+import { useDeleteUsers } from "../users.queries";
 
 export type UserActionProps = {
   actorId: string;
@@ -51,6 +52,9 @@ export function UserActionsMenu({
   if (access.resend && user.status === "pending") {
     actions.push("resendInvitation");
   }
+  if (access.delete && !protectedAccess) {
+    actions.push("delete");
+  }
 
   return (
     <DataTableRowActionsMenu
@@ -59,10 +63,55 @@ export function UserActionsMenu({
       actions={actions.map((action) => ({
         id: action,
         label: t(action),
-        destructive: action === "lock",
+        destructive: action === "lock" || action === "delete",
         disabled: action === "resendInvitation" && resendingInvitation,
       }))}
       onAction={(action) => onAction(action, user)}
+    />
+  );
+}
+
+export function UserDeleteDialog({
+  actorId,
+  userIds,
+  onClose,
+  onDeleted,
+}: {
+  actorId: string;
+  userIds: string[];
+  onClose: () => void;
+  onDeleted: () => void;
+}) {
+  const t = useTranslations("users");
+  const { container } = useDashboardLayout();
+  const mutation = useDeleteUsers(actorId);
+
+  function confirm() {
+    mutation.mutate(userIds, {
+      onSuccess: ({ updatedCount }) => {
+        toast.add({
+          type: "success",
+          title: t("deleted", { count: updatedCount }),
+        });
+        onDeleted();
+        onClose();
+      },
+      onError: (error) =>
+        toast.add({ type: "error", title: t(getUserErrorKey(error)) }),
+    });
+  }
+
+  return (
+    <ConfirmDialog
+      portalContainer={container}
+      title={t("delete")}
+      description={t("deleteDescription", { count: userIds.length })}
+      cancelLabel={t("cancel")}
+      confirmLabel={t("delete")}
+      confirmVariant="destructive"
+      pending={mutation.isPending}
+      onConfirm={confirm}
+      onCancel={onClose}
     />
   );
 }

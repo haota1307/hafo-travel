@@ -14,6 +14,10 @@ export const CUSTOMER_LIST_SORT_FIELDS = [
 
 export const ACCOUNT_STATUSES = ['pending', 'active', 'locked'] as const;
 
+export const ACCOUNT_BATCH_LIMIT = 100;
+
+export const ACCOUNT_ID_PATTERN = /^[a-z\d_-]{1,128}$/i;
+
 export const INTERNAL_USER_LIST_SORT_FIELDS = [
   'name',
   'email',

@@ -11,6 +11,7 @@ import { accessibleDestinations } from "@/features/dashboard/sections";
 import type { Role } from "../roles.schema";
 import { getRoleName, groupRolePermissions } from "../roles-ui";
 import { RoleActionsMenu, type RoleActionProps } from "./role-actions";
+import { RoleStatusBadge } from "./role-status-badge";
 
 export function getRoleScope(
   permissions: string[],
@@ -108,9 +109,27 @@ export function useRolesColumns({
           return count === undefined ? "—" : format.number(count);
         },
       },
+      {
+        id: "status",
+        accessorKey: "status",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={dashboard("status")}
+          />
+        ),
+        cell: ({ row }) => <RoleStatusBadge status={row.original.status} />,
+      },
     ];
 
-    if (allowed.viewDetails || allowed.update || allowed.delete) {
+    if (
+      allowed.viewDetails ||
+      allowed.update ||
+      allowed.changeStatus ||
+      allowed.delete
+    ) {
       fields.push({
         id: "actions",
         enableHiding: false,

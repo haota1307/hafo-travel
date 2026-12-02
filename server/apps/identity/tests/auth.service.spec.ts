@@ -11,6 +11,7 @@ import {
   ACCESS_TOKEN_AUDIENCE,
   ACCESS_TOKEN_ISSUER,
   ACCESS_TOKEN_MAX_AGE_SECONDS,
+  ACCESS_TOKEN_USE,
   REFRESH_TOKEN_AUDIENCE,
   REFRESH_TOKEN_USE,
 } from '@common/constants/access-token.constants';
@@ -191,6 +192,9 @@ describe('AuthService', () => {
       sub: user.userId,
       profileId: profileId.toHexString(),
       roleId: roleId.toHexString(),
+      roleName: user.roles[0].name,
+      permissions: user.roles[0].permissions,
+      tokenUse: ACCESS_TOKEN_USE,
       iat: Date.now() / 1000,
       exp: Date.now() / 1000 + ACCESS_TTL_SECONDS,
     };
@@ -269,7 +273,6 @@ describe('AuthService', () => {
       user = {
         ...original,
         lockedAt: new Date(),
-        accessVersion: 'lock-version',
         credentialVersion: 'lock-version',
       };
 
@@ -289,8 +292,7 @@ describe('AuthService', () => {
         service.refreshSession(initial.refreshToken),
       ).rejects.toBeInstanceOf(UnauthorizedException);
       const current = await service.login({ email: EMAIL, password: PASSWORD });
-      const claims = await jwt.verifyAsync(current.accessToken);
-      expect(claims).toHaveProperty('accessVersion', 'lock-version');
+      expect(stored?.credentialVersion).toBe('lock-version');
       await expect(
         service.refreshSession(current.refreshToken),
       ).resolves.toHaveProperty('accessToken');
@@ -298,6 +300,50 @@ describe('AuthService', () => {
       user = original;
     }
   });
+
+  it('signs refreshed access tokens with the latest role permissions', async () => {
+    const initial = await service.login({ email: EMAIL, password: PASSWORD });
+    const priorPermissions = user.roles[0].permissions;
+    user.roles[0].permissions = [PERMISSION.AUDIT_GET_ALL];
+
+    const renewed = await service.refreshSession(initial.refreshToken);
+
+    await expect(jwt.verifyAsync(initial.accessToken)).resolves.toMatchObject({
+      permissions: priorPermissions,
+    });
+    await expect(jwt.verifyAsync(renewed.accessToken)).resolves.toMatchObject({
+      permissions: [PERMISSION.AUDIT_GET_ALL],
+    });
+  });
+
+  it.each(['deleted account', 'disabled role'] as const)(
+    'rejects login and refresh for a %s',
+    async (reason) => {
+      const initial = await service.login({ email: EMAIL, password: PASSWORD });
+      const original = user;
+      const now = new Date();
+
+      try {
+        user =
+          reason === 'deleted account'
+            ? { ...original, deletedAt: now }
+            : {
+                ...original,
+                roles: [{ ...original.roles[0], disabledAt: now }],
+              };
+
+        await expect(
+          service.login({ email: EMAIL, password: PASSWORD }),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        await expect(
+          service.refreshSession(initial.refreshToken),
+        ).rejects.toBeInstanceOf(UnauthorizedException);
+        expect(sessions.rotate).not.toHaveBeenCalled();
+      } finally {
+        user = original;
+      }
+    },
+  );
 
   it('allows only one refresh winner and keeps the absolute session expiry', async () => {
     const initial = await service.login({ email: EMAIL, password: PASSWORD });

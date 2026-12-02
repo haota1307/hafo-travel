@@ -32,7 +32,7 @@ export class AccountRepository {
 
   byGoogleSubject(googleSubject: string) {
     return this.users
-      .findOne({ googleSubject })
+      .findOne({ googleSubject, deletedAt: null })
       .populate<{ roles: Role[] }>('roles')
       .exec();
   }
@@ -51,6 +51,7 @@ export class AccountRepository {
           passwordHash: { $type: 'string' },
           googleSubject: { $exists: false },
           lockedAt: null,
+          deletedAt: null,
         },
         { $set: { googleSubject } },
         { new: true, collation: { locale: 'simple' } },
@@ -77,6 +78,7 @@ export class AccountRepository {
           passwordHash: { $exists: true },
           credentialVersion: version || { $exists: false },
           lockedAt: null,
+          deletedAt: null,
         },
         { $set: { passwordHash, credentialVersion: randomUUID() } },
       )

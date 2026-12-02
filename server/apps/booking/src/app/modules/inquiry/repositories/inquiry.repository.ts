@@ -152,16 +152,22 @@ export class InquiryRepository {
   }
 
   async softDelete(id: string, deletedBy: string) {
-    const result = await this.inquiries.update(
-      { id, deletedAt: IsNull() },
-      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
-    );
+    const deleted = await this.softDeleteMany([id], deletedBy);
 
-    if (result.affected !== 1) {
+    if (deleted !== 1) {
       throw new NotFoundException('Inquiry not found');
     }
 
     return { id };
+  }
+
+  async softDeleteMany(ids: string[], deletedBy: string) {
+    const result = await this.inquiries.update(
+      { id: In(ids), deletedAt: IsNull() },
+      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+    );
+
+    return result.affected ?? 0;
   }
 
   async update(id: string, changes: InquiryChanges) {

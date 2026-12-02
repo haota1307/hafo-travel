@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import type { Types } from 'mongoose';
+import type { ClientSession, Types } from 'mongoose';
 
 import {
   type AuthSession,
@@ -70,6 +70,12 @@ export class AuthSessionRepository {
           },
         ],
       })
+      .exec();
+  }
+
+  deleteByProfileIds(ids: Types.ObjectId[], session: ClientSession) {
+    return this.sessionModel
+      .deleteMany({ profileId: { $in: ids } }, { session })
       .exec();
   }
 }

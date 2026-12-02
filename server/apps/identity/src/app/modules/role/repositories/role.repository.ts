@@ -22,18 +22,37 @@ export class RoleRepository {
   ) {}
 
   getAll() {
-    return this.roleModel.find().exec();
+    return this.roleModel.find({ deletedAt: null }).exec();
   }
 
   getById(id: string, session?: ClientSession) {
     return this.roleModel
-      .findById(id)
+      .findOne({ _id: id, deletedAt: null })
       .session(session ?? null)
       .exec();
   }
 
-  getByName(name: string) {
-    return this.roleModel.findOne({ name }).exec();
+  getByIds(ids: string[], session: ClientSession) {
+    return this.roleModel
+      .find({ _id: { $in: ids }, deletedAt: null })
+      .session(session)
+      .exec();
+  }
+
+  getActiveByName(name: string) {
+    return this.roleModel
+      .findOne({ name, deletedAt: null, disabledAt: null })
+      .exec();
+  }
+
+  lockAssignment(id: Types.ObjectId, session: ClientSession) {
+    return this.roleModel
+      .findOneAndUpdate(
+        { _id: id, deletedAt: null, disabledAt: null },
+        { $inc: { assignmentRevision: 1 } },
+        { new: true, session, timestamps: false },
+      )
+      .exec();
   }
 
   async create(data: RoleInput, session: ClientSession) {
@@ -55,19 +74,46 @@ export class RoleRepository {
 
     return this.roleModel
       .findOneAndUpdate(
-        { _id: id, ...(currentPermissions && filter) },
+        { _id: id, deletedAt: null, ...(currentPermissions && filter) },
         { $set: data },
         { new: true, runValidators: true, session },
       )
       .exec();
   }
 
-  delete(id: string, session: ClientSession) {
-    return this.roleModel.findByIdAndDelete(id, { session }).exec();
+  setDisabledAt(
+    ids: Types.ObjectId[],
+    disabledAt: Date | null,
+    session: ClientSession,
+  ) {
+    return this.roleModel
+      .updateMany(
+        { _id: { $in: ids }, deletedAt: null },
+        { $set: { disabledAt } },
+        { session },
+      )
+      .exec();
   }
 
-  async isAssigned(id: string): Promise<boolean> {
-    const user = await this.userModel.exists({ roles: id }).exec();
+  softDelete(
+    id: string,
+    deletedBy: string | undefined,
+    session: ClientSession,
+  ) {
+    return this.roleModel
+      .updateOne(
+        { _id: id, deletedAt: null },
+        { $set: { deletedAt: new Date(), deletedBy } },
+        { session },
+      )
+      .exec();
+  }
+
+  async isAssigned(id: string, session: ClientSession): Promise<boolean> {
+    const user = await this.userModel
+      .exists({ roles: id, deletedAt: null })
+      .session(session)
+      .exec();
 
     return Boolean(user);
   }
@@ -77,7 +123,7 @@ export class RoleRepository {
 
     return this.userModel
       .aggregate<{ _id: Types.ObjectId; count: number }>([
-        { $match: filter },
+        { $match: { ...filter, deletedAt: null } },
         { $unwind: '$roles' },
         { $match: filter },
         { $group: { _id: { role: '$roles', user: '$_id' } } },

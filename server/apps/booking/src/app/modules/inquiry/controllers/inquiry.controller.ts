@@ -5,6 +5,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import {
   INQUIRY_SERVICE_METHODS,
   INQUIRY_SERVICE_NAME,
+  type BulkDeleteInquiriesRequest,
   type BulkUpdateInquiriesRequest,
   type BulkUpdateInquiriesResponse,
   type CreateManagedInquiryRequest,
@@ -59,6 +60,14 @@ export class InquiryController {
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.DELETE_INQUIRY)
   deleteInquiry({ id, actorUserId }: DeleteInquiryRequest) {
     return this.inquiries.delete(id, actorUserId);
+  }
+
+  @GrpcMethod(
+    INQUIRY_SERVICE_NAME,
+    INQUIRY_SERVICE_METHODS.BULK_DELETE_INQUIRIES,
+  )
+  bulkDeleteInquiries(request: BulkDeleteInquiriesRequest) {
+    return this.inquiries.bulkDelete(request);
   }
 
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.UPDATE_INQUIRY)

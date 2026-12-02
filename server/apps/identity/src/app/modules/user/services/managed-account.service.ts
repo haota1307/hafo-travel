@@ -18,17 +18,23 @@ import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 import { isEmail, isDateString } from 'class-validator';
 import { type ClientSession, Types } from 'mongoose';
 
-import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
-import { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+import {
+  ACCOUNT_BATCH_LIMIT,
+  ACCOUNT_ID_PATTERN,
+  INTERNAL_USER_LIST_SORT_FIELDS,
+} from '@common/constants/identity-list-sort.constants';
 import type {
+  DeleteInternalUsersRequest,
   InternalUserTarget,
   InviteInternalUserRequest,
   InviteCustomerRequest,
   ListInternalUsersRequest,
+  SetAccountsStatusRequest,
   SetInternalUserRoleRequest,
   SetInternalUserStatusRequest,
+  SetInternalUsersRoleRequest,
   UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role } from '@common/schemas/role.schema';
@@ -38,6 +44,7 @@ import { normalizeListSort } from '@common/utils/list-sort.util';
 
 import {
   auditUserCreated,
+  auditUserDeleted,
   auditUserRoleChanged,
   auditUserStatusChanged,
   auditUserUpdated,
@@ -47,6 +54,7 @@ import {
   type AuditMutation,
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
+import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
 import { RoleService } from '@identity/role/services/role.service';
 import { sortInternalUsers } from '@identity/user/internal-user-list';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
@@ -73,7 +81,7 @@ export class ManagedAccountService implements OnModuleInit {
     private readonly managedAccounts: ManagedAccountRepository,
     private readonly users: UserRepository,
     private readonly roles: RoleService,
-    private readonly cache: AuthorizationCache,
+    private readonly sessions: AuthSessionRepository,
     private readonly audit: AuditOutboxService,
     @Inject(GRPC_SERVICES.MEDIA_SERVICE)
     private readonly mediaClient: ClientGrpc,
@@ -96,7 +104,7 @@ export class ManagedAccountService implements OnModuleInit {
     const users = await this.managedAccounts.list(userId);
 
     return users
-      .filter((user) => user.status === 'active')
+      .filter((user) => user.status === 'active' && !user.role.disabledAt)
       .map(({ userId, lastName, firstName }) => ({
         userId,
         name: [lastName, firstName].filter(Boolean).join(' '),
@@ -134,6 +142,15 @@ export class ManagedAccountService implements OnModuleInit {
         return this.audit.transact(
           { actorUserId: input.actorUserId, processId },
           async (session) => {
+            const currentRole = await this.roles.lockAssignableRole(
+              role,
+              session,
+            );
+
+            if (invitation.audience === 'internal') {
+              this.requireAssignableRole(currentRole);
+            }
+
             const user = await this.users.create(
               {
                 ...name,
@@ -147,9 +164,10 @@ export class ManagedAccountService implements OnModuleInit {
             const profile = internalUserProfileMapper(
               {
                 ...name,
+                _id: user._id,
                 email,
                 userId,
-                role,
+                role: currentRole,
                 status: 'pending',
                 initialAdministrator: false,
                 createdAt: user.createdAt,
@@ -160,7 +178,7 @@ export class ManagedAccountService implements OnModuleInit {
 
             return {
               value: profile,
-              event: auditUserCreated({ ...name, userId }, role),
+              event: auditUserCreated({ ...name, userId }, currentRole),
             };
           },
         );
@@ -171,11 +189,7 @@ export class ManagedAccountService implements OnModuleInit {
           ? await this.roles.withClientRoleAssignment(create)
           : await this.roles.withRoleAssignment(
               invitation.request.roles,
-              (roles, role) => {
-                this.requireDashboardRole(role.permissions);
-
-                return create(roles, role);
-              },
+              create,
             );
 
       return { user, invitationVersion };
@@ -348,26 +362,32 @@ export class ManagedAccountService implements OnModuleInit {
       async (current) => {
         requireAccessChange(current, input.actorUserId ?? '');
         const role = await this.roles.getById(roleId);
-        this.requireDashboardRole(role.permissions);
 
         if (current.role._id.equals(role._id)) {
           return internalUserProfileMapper(current, input.actorUserId);
         }
 
-        return this.cache.change(this.cache.userKey(input.userId), () =>
-          this.writeChange(
-            current,
-            { actorUserId: input.actorUserId, processId },
-            (session) =>
-              this.managedAccounts.setRole(
-                input.userId,
-                current.role._id,
-                role._id,
-                session,
-              ),
-            (before, after) =>
-              auditUserRoleChanged(after, before.role, after.role),
-          ),
+        this.requireAssignableRole(role);
+
+        return this.writeChange(
+          current,
+          { actorUserId: input.actorUserId, processId },
+          async (session) => {
+            const targetRole = await this.roles.lockAssignableRole(
+              role,
+              session,
+            );
+            this.requireAssignableRole(targetRole);
+
+            return this.managedAccounts.setRole(
+              input.userId,
+              current.role._id,
+              targetRole._id,
+              session,
+            );
+          },
+          (before, after) =>
+            auditUserRoleChanged(after, before.role, after.role),
         );
       },
       'internal',
@@ -389,25 +409,238 @@ export class ManagedAccountService implements OnModuleInit {
           return internalUserProfileMapper(current, input.actorUserId);
         }
 
-        return this.cache.change(this.cache.userKey(input.userId), () =>
-          this.writeChange(
-            current,
-            { actorUserId: input.actorUserId, processId },
-            (session) =>
-              this.managedAccounts.setLocked(
-                input.userId,
-                current.role._id,
-                input.locked,
-                randomUUID(),
-                session,
-              ),
-            auditUserStatusChanged,
-            audience,
-          ),
+        return this.writeChange(
+          current,
+          { actorUserId: input.actorUserId, processId },
+          async (session) => {
+            const result = await this.managedAccounts.setLocked(
+              input.userId,
+              current.role._id,
+              input.locked,
+              randomUUID(),
+              session,
+            );
+
+            if (input.locked && result.matchedCount) {
+              await this.sessions.deleteByProfileIds([current._id], session);
+            }
+
+            return result;
+          },
+          auditUserStatusChanged,
+          audience,
         );
       },
       audience,
     );
+  }
+
+  setManyStatus(
+    { userIds, actorUserId, locked }: SetAccountsStatusRequest,
+    processId: string,
+    audience: AccountAudience = 'internal',
+  ) {
+    if (typeof locked !== 'boolean') {
+      throw new BadRequestException('Expected a lock status');
+    }
+
+    return this.writeBatch(
+      userIds,
+      { actorUserId, processId },
+      audience,
+      async (users, session) => {
+        const changes = users.filter(
+          (user) => (user.status === 'locked') !== locked,
+        );
+        const ids = changes.map(({ userId }) => userId);
+
+        if (!ids.length) {
+          return [];
+        }
+
+        const result = await this.managedAccounts.setManyLocked(
+          ids,
+          locked,
+          randomUUID(),
+          session,
+        );
+        this.requireBatchMatch(result.matchedCount, ids.length);
+
+        if (locked) {
+          await this.sessions.deleteByProfileIds(
+            changes.map((user) => user._id),
+            session,
+          );
+        }
+
+        const updated = await this.findBatch(ids, audience, session);
+
+        return changes.map((user) =>
+          auditUserStatusChanged(
+            user,
+            this.requireBatchUser(updated, user.userId),
+          ),
+        );
+      },
+    );
+  }
+
+  setManyRoles(
+    { userIds, actorUserId, roleId }: SetInternalUsersRoleRequest,
+    processId: string,
+  ) {
+    if (!Types.ObjectId.isValid(roleId)) {
+      throw new BadRequestException('Expected a valid role ID');
+    }
+
+    return this.writeBatch(
+      userIds,
+      { actorUserId, processId },
+      'internal',
+      async (users, session) => {
+        const role = await this.roles.getById(roleId, session);
+        this.requireAssignableRole(role);
+
+        const changes = users.filter((user) => !user.role._id.equals(role._id));
+
+        if (!changes.length) {
+          return [];
+        }
+
+        const targetRole = await this.roles.lockAssignableRole(role, session);
+
+        const result = await this.managedAccounts.setManyRoles(
+          changes.map(({ userId }) => userId),
+          targetRole._id,
+          session,
+        );
+        this.requireBatchMatch(result.matchedCount, changes.length);
+
+        return changes
+          .map((user) => auditUserRoleChanged(user, user.role, targetRole))
+          .filter((event) => event !== undefined);
+      },
+      roleId,
+    );
+  }
+
+  deleteMany(
+    { userIds, actorUserId }: DeleteInternalUsersRequest,
+    processId: string,
+  ) {
+    return this.writeBatch(
+      userIds,
+      { actorUserId, processId },
+      'internal',
+      async (users, session) => {
+        const result = await this.managedAccounts.softDeleteMany(
+          userIds,
+          actorUserId,
+          randomUUID(),
+          session,
+        );
+        this.requireBatchMatch(result.matchedCount, userIds.length);
+        await this.sessions.deleteByProfileIds(
+          users.map((user) => user._id),
+          session,
+        );
+
+        return users.map(auditUserDeleted);
+      },
+    );
+  }
+
+  private async writeBatch(
+    userIds: string[],
+    context: AuditContext,
+    audience: AccountAudience,
+    write: (
+      users: ManagedAccountRecord[],
+      session: ClientSession,
+    ) => Promise<AuditMutation[]>,
+    nextRoleId?: string,
+  ) {
+    if (
+      !Array.isArray(userIds) ||
+      !userIds.length ||
+      userIds.length > ACCOUNT_BATCH_LIMIT ||
+      new Set(userIds).size !== userIds.length ||
+      userIds.some(
+        (userId) =>
+          typeof userId !== 'string' || !ACCOUNT_ID_PATTERN.test(userId),
+      )
+    ) {
+      throw new BadRequestException('Expected distinct account IDs');
+    }
+
+    const current = await this.findBatch(userIds, audience);
+    const roleIds = [...current.values()].map((user) => {
+      requireAccessChange(user, context.actorUserId ?? '');
+
+      return user.role._id.toHexString();
+    });
+
+    if (nextRoleId) {
+      roleIds.push(nextRoleId);
+    }
+
+    return this.roles.withRoleLocks(roleIds, () =>
+      this.audit.transactBatch(context, async (session) => {
+        const latest = await this.findBatch(userIds, audience, session);
+        const users = userIds.map((userId) => {
+          const user = this.requireBatchUser(latest, userId);
+
+          if (!current.get(userId)?.role._id.equals(user.role._id)) {
+            throw new ConflictException(
+              'Account changed. Reload and try again.',
+            );
+          }
+
+          return user;
+        });
+        const events = await write(users, session);
+
+        return { value: { updatedCount: events.length }, events };
+      }),
+    );
+  }
+
+  private async findBatch(
+    userIds: string[],
+    audience: AccountAudience,
+    session?: ClientSession,
+  ) {
+    const users = await this.managedAccounts.listByIds(
+      userIds,
+      audience,
+      session,
+    );
+    const results = new Map(users.map((user) => [user.userId, user]));
+
+    if (results.size !== userIds.length) {
+      throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+    }
+
+    return results;
+  }
+
+  private requireBatchUser(
+    users: Map<string, ManagedAccountRecord>,
+    userId: string,
+  ) {
+    const user = users.get(userId);
+
+    if (!user) {
+      throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+    }
+
+    return user;
+  }
+
+  private requireBatchMatch(matched: number, expected: number) {
+    if (matched !== expected) {
+      throw new ConflictException('Account changed. Reload and try again.');
+    }
   }
 
   private writeChange(
@@ -516,5 +749,13 @@ export class ManagedAccountService implements OnModuleInit {
         'The role must grant access to a dashboard page',
       );
     }
+  }
+
+  private requireAssignableRole(role: Role) {
+    if (role.disabledAt) {
+      throw new ConflictException('The role is disabled');
+    }
+
+    this.requireDashboardRole(role.permissions);
   }
 }

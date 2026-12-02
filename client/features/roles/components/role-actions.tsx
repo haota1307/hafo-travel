@@ -7,16 +7,18 @@ import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-acti
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 
-import { useDeleteRole } from "../roles.queries";
-import type { Role } from "../roles.schema";
+import { useDeleteRole, useSetRolesStatus } from "../roles.queries";
+import type { Role, RoleStatus } from "../roles.schema";
 import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
 
-export type RoleAction = "viewDetails" | "editRole" | "delete";
+export type RoleAction =
+  "viewDetails" | "editRole" | "enableRole" | "disableRole" | "delete";
 
 export type RoleActionProps = {
   allowed: {
     viewDetails: boolean;
     update: boolean;
+    changeStatus: boolean;
     delete: boolean;
   };
   onAction: (action: RoleAction, role: Role) => void;
@@ -39,6 +41,9 @@ export function RoleActionsMenu({
   if (allowed.update && !protectedRole) {
     actions.push("editRole");
   }
+  if (allowed.changeStatus && !protectedRole) {
+    actions.push(role.status === "active" ? "disableRole" : "enableRole");
+  }
   if (allowed.delete && !protectedRole) {
     actions.push("delete");
   }
@@ -54,9 +59,71 @@ export function RoleActionsMenu({
       actions={actions.map((action) => ({
         id: action,
         label: t(action),
-        destructive: action === "delete",
+        destructive: action === "delete" || action === "disableRole",
       }))}
       onAction={(action) => onAction(action, role)}
+    />
+  );
+}
+
+export function ChangeRoleStatusDialog({
+  actorId,
+  roles,
+  status,
+  onClose,
+  onUpdated,
+}: {
+  actorId: string;
+  roles: Role[];
+  status: RoleStatus;
+  onClose: () => void;
+  onUpdated: () => void;
+}) {
+  const t = useTranslations("roles");
+  const locale = useLocale();
+  const { container } = useDashboardLayout();
+  const mutation = useSetRolesStatus(actorId);
+  const disabling = status === "disabled";
+  const single = roles.length === 1;
+  const action = disabling ? "disableRole" : "enableRole";
+  const description = single
+    ? t(disabling ? "confirmDisableRole" : "confirmEnableRole", {
+        name: getRoleName(roles[0], t, locale),
+      })
+    : t(disabling ? "confirmDisable" : "confirmEnable", {
+        count: roles.length,
+      });
+
+  function confirm() {
+    mutation.mutate(
+      { ids: roles.map((role) => role.id), status },
+      {
+        onSuccess: ({ updatedCount }) => {
+          toast.add({
+            type: "success",
+            title: t("statusUpdated", { count: updatedCount }),
+          });
+          onUpdated();
+        },
+        onError: (error) =>
+          toast.add({ type: "error", title: t(getRoleErrorKey(error)) }),
+      },
+    );
+  }
+
+  return (
+    <ConfirmDialog
+      portalContainer={container}
+      title={t(
+        single ? action : disabling ? "disableSelected" : "enableSelected",
+      )}
+      description={description}
+      cancelLabel={t("cancel")}
+      confirmLabel={t(action)}
+      confirmVariant={disabling ? "destructive" : "default"}
+      pending={mutation.isPending}
+      onCancel={onClose}
+      onConfirm={confirm}
     />
   );
 }

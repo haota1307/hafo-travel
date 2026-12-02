@@ -1,7 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
-import { AuthorizationCacheModule } from '@common/configuration/authorization-cache.config';
 import { RoleDestination } from '@common/schemas/role.schema';
 import { UserDestination } from '@common/schemas/user.schema';
 
@@ -12,7 +11,6 @@ import { RoleService } from '@identity/role/services/role.service';
 
 @Module({
   imports: [
-    AuthorizationCacheModule,
     AuditOutboxModule,
     MongooseModule.forFeature([RoleDestination, UserDestination]),
   ],

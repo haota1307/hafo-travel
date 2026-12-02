@@ -13,6 +13,7 @@ export const AuditActionSchema = z.enum([
   "user.assign_roles",
   "user.lock",
   "user.unlock",
+  "user.delete",
 ]);
 
 export type AuditAction = z.infer<typeof AuditActionSchema>;
@@ -86,6 +87,12 @@ const AuditEventSchema = z.discriminatedUnion("action", [
         displayName: TextChangeSchema.optional(),
         displayNameVi: TextChangeSchema.optional(),
         displayNameEn: TextChangeSchema.optional(),
+        status: z
+          .object({
+            before: z.enum(["active", "disabled"]),
+            after: z.enum(["active", "disabled"]),
+          })
+          .optional(),
         permissions: z
           .object({
             added: z.array(z.string()),
@@ -126,11 +133,11 @@ const AuditEventSchema = z.discriminatedUnion("action", [
     }),
   }),
   AuditEventBaseSchema.extend({
-    action: z.enum(["user.lock", "user.unlock"]),
+    action: z.enum(["user.lock", "user.unlock", "user.delete"]),
     changes: z.object({
       userStatusChanged: z.object({
         before: UserStatusSchema,
-        after: UserStatusSchema,
+        after: UserStatusSchema.or(z.literal("deleted")),
       }),
     }),
   }),

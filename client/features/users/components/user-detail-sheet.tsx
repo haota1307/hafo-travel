@@ -12,7 +12,7 @@ import {
   useGetAccount,
   type AccountQueries,
 } from "../account-queries";
-import { useUpdateUsersRole } from "../users.queries";
+import { useUpdateUserRole } from "../users.queries";
 import type { InternalUser } from "../users.schema";
 import {
   getUserErrorKey,
@@ -130,7 +130,7 @@ function UserDetail({
   const roleLabels = useTranslations("roles");
   const locale = useLocale();
   const format = useFormatter();
-  const role = useUpdateUsersRole(actorId);
+  const role = useUpdateUserRole(actorId, user.userId);
   const protectedAccess = user.accessProtected || user.userId === actorId;
   const editingRole =
     editAction === "changeRole" && access.assign && !protectedAccess;
@@ -165,24 +165,14 @@ function UserDetail({
   ];
 
   function changeRole(roleId: string) {
-    role.mutate(
-      { userIds: [user.userId], roleId },
-      {
-        onSuccess: ({ updated, failures }) => {
-          if (!updated.length) {
-            toast.add({
-              type: "error",
-              title: t(getUserErrorKey(failures.get(user.userId))),
-            });
-
-            return;
-          }
-
-          toast.add({ type: "success", title: t("roleUpdated") });
-          onEditDone();
-        },
+    role.mutate(roleId, {
+      onSuccess: () => {
+        toast.add({ type: "success", title: t("roleUpdated") });
+        onEditDone();
       },
-    );
+      onError: (error) =>
+        toast.add({ type: "error", title: t(getUserErrorKey(error)) }),
+    });
   }
 
   return (

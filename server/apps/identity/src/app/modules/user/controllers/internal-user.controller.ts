@@ -7,14 +7,18 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
+  type AccountBulkResult,
+  type DeleteInternalUsersRequest,
   type InternalUserResponse,
   type InternalUserTarget,
   type ListInternalUsersRequest,
   type ListInternalUsersResponse,
   type ListInquiryOwnersRequest,
   type ListInquiryOwnersResponse,
+  type SetAccountsStatusRequest,
   type SetInternalUserRoleRequest,
   type SetInternalUserStatusRequest,
+  type SetInternalUsersRoleRequest,
   type UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
@@ -86,5 +90,38 @@ export class InternalUserController {
     @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
     return { user: await this.users.setStatus(request, processId) };
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.SET_INTERNAL_USERS_STATUS,
+  )
+  setManyStatuses(
+    @Payload() request: SetAccountsStatusRequest,
+    @ProcessId() processId: string,
+  ): Promise<AccountBulkResult> {
+    return this.users.setManyStatus(request, processId);
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.SET_INTERNAL_USERS_ROLE,
+  )
+  setManyRoles(
+    @Payload() request: SetInternalUsersRoleRequest,
+    @ProcessId() processId: string,
+  ): Promise<AccountBulkResult> {
+    return this.users.setManyRoles(request, processId);
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.DELETE_INTERNAL_USERS,
+  )
+  deleteMany(
+    @Payload() request: DeleteInternalUsersRequest,
+    @ProcessId() processId: string,
+  ): Promise<AccountBulkResult> {
+    return this.users.deleteMany(request, processId);
   }
 }

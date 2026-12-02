@@ -27,7 +27,6 @@ export interface GetUserByIdRequest {
 export interface GetUserByIdResponse {
   user?: UserProfile | undefined;
   locked?: boolean | undefined;
-  accessVersion?: string | undefined;
 }
 
 export interface UserProfile {
@@ -67,6 +66,7 @@ export interface RoleProfile {
   memberCount?: number | undefined;
   displayNameVi?: string | undefined;
   displayNameEn?: string | undefined;
+  disabledAt?: string | undefined;
 }
 
 export interface SetUserRolesRequest {
@@ -182,6 +182,27 @@ export interface SetInternalUserStatusRequest {
   locked: boolean;
 }
 
+export interface SetAccountsStatusRequest {
+  userIds: string[];
+  actorUserId: string;
+  locked?: boolean | undefined;
+}
+
+export interface SetInternalUsersRoleRequest {
+  userIds: string[];
+  actorUserId: string;
+  roleId: string;
+}
+
+export interface DeleteInternalUsersRequest {
+  userIds: string[];
+  actorUserId: string;
+}
+
+export interface AccountBulkResult {
+  updatedCount: number;
+}
+
 export interface InviteInternalUserRequest {
   firstName: string;
   lastName: string;
@@ -251,6 +272,16 @@ export interface PatchRoleRequest {
 
 export interface RoleResponse {
   role?: RoleProfile | undefined;
+}
+
+export interface SetRolesStatusRequest {
+  ids: string[];
+  status: string;
+  actorUserId?: string | undefined;
+}
+
+export interface SetRolesStatusResponse {
+  updatedCount: number;
 }
 
 export interface DeleteRoleResponse {
@@ -369,6 +400,10 @@ export interface IdentityServiceClient {
     request: SetInternalUserStatusRequest,
     metadata?: Metadata,
   ): Observable<InternalUserResponse>;
+  setCustomersStatus(
+    request: SetAccountsStatusRequest,
+    metadata?: Metadata,
+  ): Observable<AccountBulkResult>;
   inviteCustomer(
     request: InviteCustomerRequest,
     metadata?: Metadata,
@@ -405,6 +440,18 @@ export interface IdentityServiceClient {
     request: SetInternalUserStatusRequest,
     metadata?: Metadata,
   ): Observable<InternalUserResponse>;
+  setInternalUsersStatus(
+    request: SetAccountsStatusRequest,
+    metadata?: Metadata,
+  ): Observable<AccountBulkResult>;
+  setInternalUsersRole(
+    request: SetInternalUsersRoleRequest,
+    metadata?: Metadata,
+  ): Observable<AccountBulkResult>;
+  deleteInternalUsers(
+    request: DeleteInternalUsersRequest,
+    metadata?: Metadata,
+  ): Observable<AccountBulkResult>;
   inviteInternalUser(
     request: InviteInternalUserRequest,
     metadata?: Metadata,
@@ -437,6 +484,10 @@ export interface IdentityServiceClient {
     request: PatchRoleRequest,
     metadata?: Metadata,
   ): Observable<RoleResponse>;
+  setRolesStatus(
+    request: SetRolesStatusRequest,
+    metadata?: Metadata,
+  ): Observable<SetRolesStatusResponse>;
   deleteRole(
     request: RoleIdRequest,
     metadata?: Metadata,
@@ -523,6 +574,13 @@ export interface IdentityServiceController {
     | Promise<InternalUserResponse>
     | Observable<InternalUserResponse>
     | InternalUserResponse;
+  setCustomersStatus(
+    request: SetAccountsStatusRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<AccountBulkResult>
+    | Observable<AccountBulkResult>
+    | AccountBulkResult;
   inviteCustomer(
     request: InviteCustomerRequest,
     metadata?: Metadata,
@@ -586,6 +644,27 @@ export interface IdentityServiceController {
     | Promise<InternalUserResponse>
     | Observable<InternalUserResponse>
     | InternalUserResponse;
+  setInternalUsersStatus(
+    request: SetAccountsStatusRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<AccountBulkResult>
+    | Observable<AccountBulkResult>
+    | AccountBulkResult;
+  setInternalUsersRole(
+    request: SetInternalUsersRoleRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<AccountBulkResult>
+    | Observable<AccountBulkResult>
+    | AccountBulkResult;
+  deleteInternalUsers(
+    request: DeleteInternalUsersRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<AccountBulkResult>
+    | Observable<AccountBulkResult>
+    | AccountBulkResult;
   inviteInternalUser(
     request: InviteInternalUserRequest,
     metadata?: Metadata,
@@ -630,6 +709,13 @@ export interface IdentityServiceController {
     request: PatchRoleRequest,
     metadata?: Metadata,
   ): Promise<RoleResponse> | Observable<RoleResponse> | RoleResponse;
+  setRolesStatus(
+    request: SetRolesStatusRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<SetRolesStatusResponse>
+    | Observable<SetRolesStatusResponse>
+    | SetRolesStatusResponse;
   deleteRole(
     request: RoleIdRequest,
     metadata?: Metadata,
@@ -703,6 +789,7 @@ export const IDENTITY_SERVICE_METHODS = {
   GET_CUSTOMER: 'GetCustomer',
   UPDATE_CUSTOMER: 'UpdateCustomer',
   SET_CUSTOMER_STATUS: 'SetCustomerStatus',
+  SET_CUSTOMERS_STATUS: 'SetCustomersStatus',
   INVITE_CUSTOMER: 'InviteCustomer',
   RESEND_CUSTOMER_INVITATION: 'ResendCustomerInvitation',
   LIST_CUSTOMERS: 'ListCustomers',
@@ -712,6 +799,9 @@ export const IDENTITY_SERVICE_METHODS = {
   UPDATE_INTERNAL_USER: 'UpdateInternalUser',
   SET_INTERNAL_USER_ROLE: 'SetInternalUserRole',
   SET_INTERNAL_USER_STATUS: 'SetInternalUserStatus',
+  SET_INTERNAL_USERS_STATUS: 'SetInternalUsersStatus',
+  SET_INTERNAL_USERS_ROLE: 'SetInternalUsersRole',
+  DELETE_INTERNAL_USERS: 'DeleteInternalUsers',
   INVITE_INTERNAL_USER: 'InviteInternalUser',
   RESEND_INTERNAL_USER_INVITATION: 'ResendInternalUserInvitation',
   ACCEPT_INVITATION: 'AcceptInvitation',
@@ -720,6 +810,7 @@ export const IDENTITY_SERVICE_METHODS = {
   CREATE_ROLE: 'CreateRole',
   UPDATE_ROLE: 'UpdateRole',
   PATCH_ROLE: 'PatchRole',
+  SET_ROLES_STATUS: 'SetRolesStatus',
   DELETE_ROLE: 'DeleteRole',
   REGISTER: 'Register',
   VERIFY_EMAIL: 'VerifyEmail',

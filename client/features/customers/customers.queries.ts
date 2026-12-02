@@ -4,7 +4,6 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   createAccountQueryKeys,
   useRefreshAccounts,
-  updateSelectedAccounts,
 } from "@/features/users/account-queries";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
 import { customersApiRequest } from "./customers.api";
@@ -52,17 +51,5 @@ export function useInviteCustomer(actorId: string) {
         client.invalidateQueries({ queryKey: rolesQueryKeys.list(actorId) }),
         client.invalidateQueries({ queryKey: rolesQueryKeys.details(actorId) }),
       ]),
-  });
-}
-
-export function useUpdateCustomerStatuses(actorId: string) {
-  const refresh = useRefreshAccounts(actorId, customerAccountQueries);
-
-  return useMutation({
-    mutationFn: ({ userIds, locked }: { userIds: string[]; locked: boolean }) =>
-      updateSelectedAccounts(userIds, (userId) =>
-        customersApiRequest.updateStatus(userId, locked),
-      ),
-    onSuccess: ({ updated }) => refresh(updated),
   });
 }

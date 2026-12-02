@@ -34,7 +34,8 @@ export function UsersTable({
   access,
   resendingInvitation,
   onAction,
-}: UserActionProps) {
+  onUsersDeleted,
+}: UserActionProps & { onUsersDeleted: (userIds: string[]) => void }) {
   const t = useTranslations("users");
   const roleLabels = useTranslations("roles");
   const dashboard = useTranslations("dashboard");
@@ -170,7 +171,8 @@ export function UsersTable({
       <UsersBulkActions
         table={table}
         actorId={actorId}
-        canAssignRole={access.assign}
+        access={access}
+        onUsersDeleted={onUsersDeleted}
       />
     </div>
   );

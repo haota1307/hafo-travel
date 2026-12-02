@@ -6,10 +6,13 @@ import {
 } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayMinSize,
   ArrayUnique,
   IsArray,
   IsEnum,
   IsIn,
+  IsMongoId,
   IsOptional,
   IsString,
   Length,
@@ -20,6 +23,11 @@ import {
 
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { ROLE_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+import {
+  ROLE_STATUSES,
+  ROLE_STATUS_UPDATE_LIMIT,
+  type RoleStatus,
+} from '@common/constants/role-status.constants';
 
 import { ListSortQueryDto } from '../common/list-sort-query.dto';
 
@@ -99,4 +107,22 @@ export class PatchRoleRequestDto extends PartialType(
   @ArrayUnique()
   @IsEnum(PERMISSION, { each: true })
   revokePermissions?: PERMISSION[];
+}
+
+export class SetRolesStatusRequestDto {
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: ROLE_STATUS_UPDATE_LIMIT,
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(ROLE_STATUS_UPDATE_LIMIT)
+  @ArrayUnique()
+  @IsMongoId({ each: true })
+  ids: string[];
+
+  @ApiProperty({ enum: ROLE_STATUSES })
+  @IsIn(ROLE_STATUSES)
+  status: RoleStatus;
 }

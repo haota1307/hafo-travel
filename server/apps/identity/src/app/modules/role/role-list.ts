@@ -50,8 +50,7 @@ function getRoleScope({ name, permissions }: Role) {
     granted.has(permission),
   ).length;
   const api = [...granted].filter(
-    (permission) =>
-      !permission.startsWith('UI:') && permission !== PERMISSION.USER_DELETE,
+    (permission) => !permission.startsWith('UI:'),
   ).length;
 
   return { pages, api };

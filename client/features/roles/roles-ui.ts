@@ -39,17 +39,10 @@ export function isSystemRole(role: Pick<RoleName, "name">) {
   return role.name === "administrator" || role.name === "client";
 }
 
-export function isVisiblePermission(permission: string) {
-  return permission !== "user.delete";
-}
-
 export function groupRolePermissions(permissions: string[]) {
   return {
     pages: permissions.filter((permission) => permission.startsWith("UI:")),
-    api: permissions.filter(
-      (permission) =>
-        !permission.startsWith("UI:") && isVisiblePermission(permission),
-    ),
+    api: permissions.filter((permission) => !permission.startsWith("UI:")),
   };
 }
 

@@ -9,6 +9,7 @@ import { Transform, Type } from 'class-transformer';
 import {
   ArrayMaxSize,
   ArrayMinSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsEmail,
@@ -19,6 +20,7 @@ import {
   IsOptional,
   IsString,
   IsUUID,
+  Matches,
   Max,
   MaxLength,
   Min,
@@ -26,6 +28,8 @@ import {
 } from 'class-validator';
 
 import {
+  ACCOUNT_BATCH_LIMIT,
+  ACCOUNT_ID_PATTERN,
   ACCOUNT_STATUSES,
   CUSTOMER_LIST_SORT_FIELDS,
   INTERNAL_USER_LIST_SORT_FIELDS,
@@ -195,4 +199,29 @@ export class InternalUserStatusRequestDto {
   @ApiProperty()
   @IsBoolean()
   locked: boolean;
+}
+
+export class AccountBatchRequestDto {
+  @ApiProperty({
+    type: [String],
+    minItems: 1,
+    maxItems: ACCOUNT_BATCH_LIMIT,
+  })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(ACCOUNT_BATCH_LIMIT)
+  @ArrayUnique()
+  @Matches(ACCOUNT_ID_PATTERN, { each: true })
+  userIds: string[];
+}
+
+export class AccountsStatusRequestDto extends IntersectionType(
+  AccountBatchRequestDto,
+  InternalUserStatusRequestDto,
+) {}
+
+export class InternalUsersRoleRequestDto extends AccountBatchRequestDto {
+  @ApiProperty()
+  @IsMongoId()
+  roleId: string;
 }

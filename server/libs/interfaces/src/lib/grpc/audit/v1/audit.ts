@@ -52,6 +52,7 @@ export interface AuditRoleUpdate {
   displayName?: AuditTextChange | undefined;
   displayNameVi?: AuditTextChange | undefined;
   displayNameEn?: AuditTextChange | undefined;
+  status?: AuditTextChange | undefined;
 }
 
 export interface AuditUserRoleChange {

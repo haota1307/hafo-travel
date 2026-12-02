@@ -8,14 +8,15 @@ import {
 } from '@nestjs/common';
 import { type ClientSession, Types } from 'mongoose';
 
-import { AuthorizationCache } from '@common/configuration/authorization-cache.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 import { ROLE_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
+import { ROLE_STATUS_UPDATE_LIMIT } from '@common/constants/role-status.constants';
 import type {
   CreateRoleRequest,
   ListRolesRequest,
   PatchRoleRequest,
+  SetRolesStatusRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
@@ -25,6 +26,7 @@ import { normalizeListSort } from '@common/utils/list-sort.util';
 import {
   auditRoleCreated,
   auditRoleDeleted,
+  auditRoleStatusChanged,
   auditRoleUpdated,
 } from '@identity/audit-outbox/mappers/audit-changes.mapper';
 import {
@@ -45,7 +47,6 @@ export class RoleService {
 
   constructor(
     private readonly roleRepository: RoleRepository,
-    private readonly cache: AuthorizationCache,
     private readonly audit: AuditOutboxService,
   ) {}
 
@@ -159,31 +160,96 @@ export class RoleService {
     });
   }
 
-  async delete(id: string, context: AuditContext) {
-    this.validateId(id);
+  async setStatus(data: SetRolesStatusRequest, processId: string) {
+    const { ids, status, actorUserId } = data;
 
-    const role = await this.roleWrites.run(id.toLowerCase(), async () => {
-      await this.requireEditableRole(id);
+    if (
+      !Array.isArray(ids) ||
+      ids.length === 0 ||
+      ids.length > ROLE_STATUS_UPDATE_LIMIT
+    ) {
+      throw new BadRequestException('Invalid role ID list');
+    }
+    if (status !== 'active' && status !== 'disabled') {
+      throw new BadRequestException('Invalid role status');
+    }
 
-      if (await this.roleRepository.isAssigned(id)) {
-        throw new ConflictException('Cannot delete a role assigned to a user');
-      }
+    const roleIds = ids.map((id) => {
+      this.validateId(id);
 
-      return this.cache.change(this.cache.roleKey(id), () =>
-        this.audit.transact(context, async (session) => {
-          const removed = await this.roleRepository.delete(id, session);
-
-          return {
-            value: removed,
-            event: removed ? auditRoleDeleted(removed) : undefined,
-          };
-        }),
-      );
+      return id.toLowerCase();
     });
 
-    if (!role) {
-      throw new NotFoundException('Role not found');
+    if (new Set(roleIds).size !== roleIds.length) {
+      throw new BadRequestException('Duplicate role IDs');
     }
+
+    const disabled = status === 'disabled';
+
+    return this.withRoleLocks(roleIds, () =>
+      this.audit.transactBatch({ actorUserId, processId }, async (session) => {
+        const roles = await this.roleRepository.getByIds(roleIds, session);
+
+        if (roles.length !== roleIds.length) {
+          throw new NotFoundException('Role not found');
+        }
+        if (roles.some((role) => this.isSystemRole(role.name))) {
+          throw new ForbiddenException(CODE_ERROR.ROLE_SYSTEM_PROTECTED);
+        }
+
+        const changed = roles.filter(
+          (role) => Boolean(role.disabledAt) !== disabled,
+        );
+
+        if (changed.length === 0) {
+          return { value: 0, events: [] };
+        }
+
+        const result = await this.roleRepository.setDisabledAt(
+          changed.map((role) => role._id),
+          disabled ? new Date() : null,
+          session,
+        );
+
+        if (result.matchedCount !== changed.length) {
+          throw new ConflictException('Roles changed. Reload and try again.');
+        }
+
+        return {
+          value: changed.length,
+          events: changed.map((role) => auditRoleStatusChanged(role, status)),
+        };
+      }),
+    );
+  }
+
+  async delete(id: string, context: AuditContext) {
+    this.validateId(id);
+    const key = id.toLowerCase();
+
+    await this.roleWrites.run(key, () =>
+      this.audit.transact(context, async (session) => {
+        const role = await this.requireEditableRole(id, session);
+
+        if (await this.roleRepository.isAssigned(id, session)) {
+          throw new ConflictException(
+            'Cannot delete a role assigned to a user',
+          );
+        }
+
+        const result = await this.roleRepository.softDelete(
+          id,
+          context.actorUserId,
+          session,
+        );
+
+        if (!result.matchedCount) {
+          throw new NotFoundException('Role not found');
+        }
+
+        return { value: undefined, event: auditRoleDeleted(role) };
+      }),
+    );
   }
 
   async withRoleAssignment<T>(
@@ -203,6 +269,9 @@ export class RoleService {
       if (!role) {
         throw new BadRequestException('One or more roles do not exist');
       }
+      if (role.disabledAt) {
+        throw new BadRequestException('Cannot assign a disabled role');
+      }
 
       return assign([role._id], role);
     });
@@ -221,13 +290,29 @@ export class RoleService {
   async withClientRoleAssignment<T>(
     assign: (roleIds: [Types.ObjectId], role: Role) => Promise<T>,
   ): Promise<T> {
-    const role = await this.roleRepository.getByName(ROLE.CLIENT);
+    const role = await this.roleRepository.getActiveByName(ROLE.CLIENT);
 
     if (!role) {
       throw new ServiceUnavailableException('Client role is not configured');
     }
 
     return assign([role._id], role);
+  }
+
+  async lockAssignableRole(role: Role, session: ClientSession) {
+    if (this.isSystemRole(role.name)) {
+      return role;
+    }
+
+    const current = await this.roleRepository.lockAssignment(role._id, session);
+
+    if (!current) {
+      throw new ConflictException(
+        'The role is no longer available for assignment',
+      );
+    }
+
+    return current;
   }
 
   private async withRoleUpdate(
@@ -268,26 +353,24 @@ export class RoleService {
     context: AuditContext,
     currentPermissions?: PERMISSION[],
   ) {
-    return this.cache.change(this.cache.roleKey(id), () =>
-      this.audit.transact(context, async (session) => {
-        const before = await this.requireEditableRole(id, session);
-        const after = await this.roleRepository.update(
-          id,
-          changes,
-          currentPermissions,
-          session,
-        );
+    return this.audit.transact(context, async (session) => {
+      const before = await this.requireEditableRole(id, session);
+      const after = await this.roleRepository.update(
+        id,
+        changes,
+        currentPermissions,
+        session,
+      );
 
-        if (!after && currentPermissions) {
-          throw new ConflictException(CODE_ERROR.ROLE_PERMISSIONS_CHANGED);
-        }
+      if (!after && currentPermissions) {
+        throw new ConflictException(CODE_ERROR.ROLE_PERMISSIONS_CHANGED);
+      }
 
-        return {
-          value: after,
-          event: after ? auditRoleUpdated(before, after) : undefined,
-        };
-      }),
-    );
+      return {
+        value: after,
+        event: after ? auditRoleUpdated(before, after) : undefined,
+      };
+    });
   }
 
   private async requireEditableRole(id: string, session?: ClientSession) {

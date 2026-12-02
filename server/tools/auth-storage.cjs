@@ -27,6 +27,7 @@ async function migrate() {
     }
 
     const sessions = db.collection(AUTH_SESSIONS_COLLECTION);
+    await sessions.createIndex({ profileId: 1 });
     await sessions.createIndex({ refreshHash: 1 }, { unique: true });
     await sessions.createIndex({ previousRefreshHash: 1 }, { sparse: true });
     await sessions.createIndex(

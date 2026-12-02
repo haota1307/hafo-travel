@@ -9,22 +9,16 @@ import { DataTableBulkActions } from "@/components/shared/data-table/bulk-action
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { useUpdateCustomerStatuses } from "../customers.queries";
+import { useUpdateAccountStatuses } from "@/features/users/account-queries";
+import { accountBatchLimit } from "@/features/users/users.schema";
 import { getUserErrorKey, getUserName } from "@/features/users/users-ui";
 import { downloadCsv } from "@/lib/download-csv";
 
 import type { CustomerAccount } from "../customers.schema";
 import { formatDateTime } from "@/lib/format-date-time";
+import { customerAccountQueries } from "../customers.queries";
 
 export function CustomerBulkActions({
   table,
@@ -42,15 +36,10 @@ export function CustomerBulkActions({
   const dashboard = useTranslations("dashboard");
   const locale = useLocale();
   const { container } = useDashboardLayout();
-  const mutation = useUpdateCustomerStatuses(actorId);
+  const mutation = useUpdateAccountStatuses(actorId, customerAccountQueries);
   const [confirmation, setConfirmation] = useState<{
     locked: boolean;
     targets: CustomerAccount[];
-  } | null>(null);
-  const [result, setResult] = useState<{
-    title: string;
-    summary: string;
-    failures: { id: string; name: string; message: string }[];
   } | null>(null);
   const eligible = selected.filter((row) => row.userId !== actorId);
   const lockable = eligible.filter((row) => row.status !== "locked");
@@ -99,42 +88,26 @@ export function CustomerBulkActions({
     mutation.mutate(
       { locked, userIds: targets.map((row) => row.userId) },
       {
-        onSuccess: ({ updated, failures }) => {
+        onSuccess: ({ updatedCount }) => {
           const title = t(locked ? "lockSelected" : "unlockSelected");
-          const summary = t("statusResult", {
-            changed: updated.length,
-            failed: failures.size,
-          });
           table.setRowSelection((previous) => {
             const next = { ...previous };
 
-            for (const row of updated) {
+            for (const row of targets) {
               delete next[row.userId];
             }
 
             return next;
           });
           setConfirmation(null);
-
-          if (failures.size) {
-            setResult({
-              title,
-              summary,
-              failures: targets
-                .filter((row) => failures.has(row.userId))
-                .map((row) => ({
-                  id: row.userId,
-                  name: getUserName(row, locale),
-                  message: users(getUserErrorKey(failures.get(row.userId))),
-                })),
-            });
-          } else {
-            toast.add({ type: "success", title, description: summary });
-          }
+          toast.add({
+            type: "success",
+            title,
+            description: users("bulkStatusUpdated", { count: updatedCount }),
+          });
         },
         onError: (error) => {
           toast.add({ type: "error", title: users(getUserErrorKey(error)) });
-          setConfirmation(null);
         },
       },
     );
@@ -168,7 +141,11 @@ export function CustomerBulkActions({
           ].map(({ label, Icon, locked, targets }) => (
             <LabeledTooltip
               key={label}
-              label={label}
+              label={
+                targets.length > accountBatchLimit
+                  ? users("bulkLimit", { count: accountBatchLimit })
+                  : label
+              }
               portalContainer={container}
             >
               <Button
@@ -176,7 +153,11 @@ export function CustomerBulkActions({
                 size="icon"
                 className="size-8"
                 aria-label={label}
-                disabled={!targets.length || mutation.isPending}
+                disabled={
+                  !targets.length ||
+                  targets.length > accountBatchLimit ||
+                  mutation.isPending
+                }
                 onClick={() => setConfirmation({ locked, targets })}
               >
                 <Icon />
@@ -213,34 +194,6 @@ export function CustomerBulkActions({
           onConfirm={confirm}
           onCancel={() => setConfirmation(null)}
         />
-      )}
-      {result && container && (
-        <Dialog
-          open
-          onOpenChange={(open) => {
-            if (!open) {
-              setResult(null);
-            }
-          }}
-        >
-          <DialogContent portalContainer={container}>
-            <DialogHeader>
-              <DialogTitle>{result.title}</DialogTitle>
-              <DialogDescription>{result.summary}</DialogDescription>
-            </DialogHeader>
-            <ul className="max-h-60 space-y-2 overflow-y-auto">
-              {result.failures.map((failure) => (
-                <li key={failure.id}>
-                  <strong className="block font-medium">{failure.name}</strong>
-                  <p className="text-muted-foreground">{failure.message}</p>
-                </li>
-              ))}
-            </ul>
-            <DialogFooter>
-              <Button onClick={() => setResult(null)}>{users("close")}</Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
       )}
     </>
   );

@@ -49,11 +49,14 @@ export class User extends BaseSchema {
   @Prop({ type: String })
   credentialVersion?: string;
 
-  @Prop({ type: String })
-  accessVersion?: string;
-
   @Prop({ type: Date })
   lockedAt?: Date;
+
+  @Prop({ type: Date })
+  deletedAt?: Date;
+
+  @Prop({ type: String })
+  deletedBy?: string;
 
   @Prop({ type: String, select: false })
   invitationVersion?: string;
