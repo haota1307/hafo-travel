@@ -1,0 +1,154 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  HttpCode,
+  HttpStatus,
+  Inject,
+  type OnModuleInit,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import { map } from 'rxjs';
+
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { PERMISSION } from '@common/constants/enum/role.enum';
+import { Authorization } from '@common/decorators/authorization.decorator';
+import { Permissions } from '@common/decorators/permission.decorator';
+import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
+import {
+  BulkDeleteToursDto,
+  CatalogIdDto,
+  CatalogLocaleQueryDto,
+  CreateTourDto,
+  TourListDto,
+  TourLocalePathDto,
+  WriteTourPageDto,
+} from '@common/interfaces/gateway/booking/booking-request.dto';
+import {
+  CATALOG_SERVICE_NAME,
+  type CatalogServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
+import { requestGrpc } from '@common/utils/rpc.util';
+import { mapTourDetail } from '@bff/booking/mappers/tour.mapper';
+
+@ApiTags('Tours')
+@Authorization({ secured: true })
+@Controller('tours')
+export class ToursController implements OnModuleInit {
+  private catalog: CatalogServiceClient;
+
+  constructor(
+    @Inject(GRPC_SERVICES.BOOKING_SERVICE)
+    private readonly bookingClient: ClientGrpc,
+  ) {}
+
+  onModuleInit() {
+    this.catalog =
+      this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+  }
+
+  @Get()
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_GET_ALL])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List managed tours and their publication states' })
+  list(
+    @Query()
+    { locale, page, limit, search, status, sortBy, sortOrder }: TourListDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.listTours,
+      { locale, page, limit, search, status, sortBy, sortOrder },
+      { processId },
+    );
+  }
+
+  @Get(':id')
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_GET_ALL])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read the draft and publication states for a tour' })
+  get(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.getTour,
+      { id, locale },
+      { processId },
+    ).pipe(map(mapTourDetail));
+  }
+
+  @Post()
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_CREATE])
+  @ApiOperation({ summary: 'Create a tour with a Vietnamese draft' })
+  create(
+    @Body() { title, locationLabel, durationDays }: CreateTourDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.createTour,
+      { title, locationLabel, durationDays },
+      { processId },
+    ).pipe(map(mapTourDetail));
+  }
+
+  @Post('bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_DELETE])
+  @ApiOperation({ summary: 'Soft delete selected tours' })
+  bulkDelete(
+    @Body() { ids }: BulkDeleteToursDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.bulkDeleteTours,
+      { ids, actorUserId: actor.userId },
+      { processId },
+    );
+  }
+
+  @Patch(':id/drafts/:locale')
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_UPDATE])
+  @ApiOperation({ summary: 'Save a versioned tour draft' })
+  saveDraft(
+    @Param() { id, locale }: TourLocalePathDto,
+    @Body() { version, page }: WriteTourPageDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.saveTourDraft,
+      { id, locale, version, page },
+      { processId },
+    ).pipe(map(mapTourDetail));
+  }
+
+  @Post(':id/publish/:locale')
+  @HttpCode(HttpStatus.OK)
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_TOURS,
+    PERMISSION.TOUR_UPDATE,
+    PERMISSION.TOUR_PUBLISH,
+  ])
+  @ApiOperation({ summary: 'Save and publish one language of a tour' })
+  publish(
+    @Param() { id, locale }: TourLocalePathDto,
+    @Body() { version, page }: WriteTourPageDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.publishTour,
+      { id, locale, version, page },
+      { processId },
+    ).pipe(map(mapTourDetail));
+  }
+}

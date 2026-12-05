@@ -1,0 +1,180 @@
+import {
+  Body,
+  Controller,
+  Get,
+  Header,
+  Inject,
+  type OnModuleInit,
+  Param,
+  Patch,
+  Post,
+  Query,
+} from '@nestjs/common';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { ApiOperation, ApiTags } from '@nestjs/swagger';
+
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { PERMISSION } from '@common/constants/enum/role.enum';
+import { Authorization } from '@common/decorators/authorization.decorator';
+import { Permissions } from '@common/decorators/permission.decorator';
+import { ProcessId } from '@common/decorators/process-id.decorator';
+import {
+  BulkUpdateDepartureStatusDto,
+  CatalogIdDto,
+  CatalogLocaleQueryDto,
+  DepartureListDto,
+  WriteDepartureDto,
+} from '@common/interfaces/gateway/booking/booking-request.dto';
+import {
+  DEPARTURE_SERVICE_NAME,
+  type DepartureServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
+import { requestGrpc } from '@common/utils/rpc.util';
+
+@ApiTags('Departures')
+@Authorization({ secured: true })
+@Controller('departures')
+export class DeparturesController implements OnModuleInit {
+  private departures: DepartureServiceClient;
+
+  constructor(
+    @Inject(GRPC_SERVICES.BOOKING_SERVICE)
+    private readonly bookingClient: ClientGrpc,
+  ) {}
+
+  onModuleInit() {
+    this.departures = this.bookingClient.getService<DepartureServiceClient>(
+      DEPARTURE_SERVICE_NAME,
+    );
+  }
+
+  @Get()
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_GET_ALL,
+  ])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List managed departures' })
+  list(
+    @Query()
+    {
+      locale,
+      page,
+      limit,
+      search,
+      status,
+      upcoming,
+      sortBy,
+      sortOrder,
+    }: DepartureListDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.listDepartures,
+      {
+        locale,
+        page,
+        limit,
+        search,
+        status,
+        upcoming: upcoming === 'true',
+        sortBy,
+        sortOrder,
+      },
+      { processId },
+    );
+  }
+
+  @Get('tours')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_GET_ALL,
+  ])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List selectable tours for managing departures' })
+  tours(
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.listDepartureTours,
+      { locale },
+      { processId },
+    );
+  }
+
+  @Get(':id')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_GET_ALL,
+  ])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read a departure' })
+  get(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.getDeparture,
+      { id, locale },
+      { processId },
+    );
+  }
+
+  @Post()
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_CREATE,
+  ])
+  @ApiOperation({ summary: 'Schedule a departure' })
+  create(
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @Body()
+    { tourId, departureDate, capacity, priceVnd, status }: WriteDepartureDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.createDeparture,
+      { tourId, departureDate, capacity, priceVnd, status, locale },
+      { processId },
+    );
+  }
+
+  @Patch('bulk-status')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_UPDATE,
+  ])
+  @ApiOperation({ summary: 'Open or close selected departures' })
+  updateStatusMany(
+    @Body() { ids, status }: BulkUpdateDepartureStatusDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.bulkUpdateDepartureStatus,
+      { ids, status },
+      { processId },
+    );
+  }
+
+  @Patch(':id')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_UPDATE,
+  ])
+  @ApiOperation({ summary: 'Update a departure and its visibility' })
+  update(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @Body()
+    { tourId, departureDate, capacity, priceVnd, status }: WriteDepartureDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.updateDeparture,
+      { id, tourId, departureDate, capacity, priceVnd, status, locale },
+      { processId },
+    );
+  }
+}

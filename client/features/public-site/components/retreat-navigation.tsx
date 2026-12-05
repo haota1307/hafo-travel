@@ -1,15 +1,27 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
-export function RetreatNavigation({ className }: { className: string }) {
+export const retreatNavigation = [
+  { id: "about", label: "aboutRetreats" },
+  { id: "full-program", label: "fullProgram" },
+  { id: "food", label: "food" },
+  { id: "team", label: "team" },
+  { id: "location", label: "location" },
+] as const;
+
+export function RetreatNavigation({
+  className,
+  visible,
+}: {
+  className: string;
+  visible: readonly string[];
+}) {
   const t = useTranslations("publicSite");
-  const sections = [
-    { id: "about", label: "aboutRetreats" },
-    { id: "full-program", label: "fullProgram" },
-    { id: "food", label: "food" },
-    { id: "team", label: "team" },
-    { id: "location", label: "location" },
-  ] as const;
+  const sections = retreatNavigation.filter(({ id }) => visible.includes(id));
+
+  if (!sections.length) {
+    return null;
+  }
 
   return (
     <nav

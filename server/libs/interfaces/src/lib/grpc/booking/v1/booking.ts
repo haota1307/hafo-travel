@@ -5,6 +5,260 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface TourImage {
+  asset?: string | undefined;
+  mediaId?: string | undefined;
+  url?: string | undefined;
+  width?: number | undefined;
+  height?: number | undefined;
+}
+
+export interface TourCardProperty {
+  label: string;
+  detail: string;
+}
+
+export interface TourInclusion {
+  icon: string;
+  label: string;
+}
+
+export interface TourInclusionColumn {
+  items: TourInclusion[];
+}
+
+export interface TourTextColumn {
+  items: string[];
+}
+
+export interface TourProgram {
+  checkIn: string;
+  checkOut: string;
+  description: string[];
+}
+
+export interface TourScheduleItem {
+  time: string;
+  description: string;
+}
+
+export interface TourDay {
+  title: string;
+  description: string;
+}
+
+export interface TourFood {
+  description: string[];
+  meals: string[];
+  diets: string[];
+  images: TourImage[];
+}
+
+export interface TourTeamMember {
+  name: string;
+  role: string;
+  bio: string[];
+  image?: TourImage | undefined;
+}
+
+export interface TourMeeting {
+  address: string[];
+  description: string[];
+  image?: TourImage | undefined;
+}
+
+export interface TourPage {
+  title: string;
+  description: string;
+  headline: string[];
+  locationLabel: string;
+  durationDays?: number | undefined;
+  dates: string;
+  guests: string;
+  images: TourImage[];
+  coverImage?: TourImage | undefined;
+  cardTitle: string[];
+  cardProperties: TourCardProperty[];
+  about: string[];
+  included: TourInclusionColumn[];
+  special: string[];
+  program?: TourProgram | undefined;
+  schedule: TourScheduleItem[];
+  scheduleDescription: string[];
+  itinerary: TourDay[];
+  food?: TourFood | undefined;
+  team: TourTeamMember[];
+  meeting?: TourMeeting | undefined;
+  excluded: TourTextColumn[];
+  relatedSlugs: string[];
+}
+
+export interface TourLocaleState {
+  locale: string;
+  version: number;
+  publishedAt?: string | undefined;
+  hasUnpublishedChanges: boolean;
+}
+
+export interface TourSummary {
+  id: string;
+  slug: string;
+  title: string;
+  locationLabel: string;
+  durationDays?: number | undefined;
+  locales: TourLocaleState[];
+}
+
+export interface TourListQuery {
+  locale: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  status?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface TourListResponse {
+  items: TourSummary[];
+  total: number;
+  statusCounts: TourStatusCount[];
+}
+
+export interface TourStatusCount {
+  status: string;
+  count: number;
+}
+
+export interface BulkDeleteToursRequest {
+  ids: string[];
+  actorUserId: string;
+}
+
+export interface BulkDeleteToursResponse {
+  deleted: number;
+}
+
+export interface TourLocaleRequest {
+  id: string;
+  locale: string;
+}
+
+export interface TourDetail {
+  tour?: TourSummary | undefined;
+  locale: string;
+  version: number;
+  page?: TourPage | undefined;
+}
+
+export interface CreateTourRequest {
+  title: string;
+  locationLabel: string;
+  durationDays: number;
+}
+
+export interface WriteTourPageRequest {
+  id: string;
+  locale: string;
+  version?: number | undefined;
+  page?: TourPage | undefined;
+}
+
+export interface PublicTourListQuery {
+  locale: string;
+}
+
+export interface PublicTourRequest {
+  slug: string;
+  locale: string;
+}
+
+export interface PublicTourCard {
+  slug: string;
+  title: string[];
+  properties: TourCardProperty[];
+  image?: TourImage | undefined;
+  fromPriceVnd?: number | undefined;
+}
+
+export interface PublicTourListResponse {
+  items: PublicTourCard[];
+}
+
+export interface PublicTourDeparture {
+  departureDate: string;
+  priceVnd: number;
+}
+
+export interface PublicTourDetail {
+  slug: string;
+  page?: TourPage | undefined;
+  publishedLocales: string[];
+  departures: PublicTourDeparture[];
+  fromPriceVnd?: number | undefined;
+}
+
+export interface DepartureListQuery {
+  locale: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  status?: string | undefined;
+  upcoming?: boolean | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface BulkUpdateDepartureStatusRequest {
+  ids: string[];
+  status: string;
+}
+
+export interface BulkUpdateDepartureStatusResponse {
+  updatedCount: number;
+}
+
+export interface DepartureListResponse {
+  items: Departure[];
+  total: number;
+}
+
+export interface DepartureTourOption {
+  id: string;
+  title: string;
+}
+
+export interface DepartureTourOptions {
+  items: DepartureTourOption[];
+}
+
+export interface DepartureIdRequest {
+  id: string;
+  locale: string;
+}
+
+export interface WriteDepartureRequest {
+  id?: string | undefined;
+  tourId: string;
+  departureDate: string;
+  capacity: number;
+  priceVnd: number;
+  status: string;
+  locale: string;
+}
+
+export interface Departure {
+  id: string;
+  code: string;
+  tourId: string;
+  tourTitle: string;
+  departureDate: string;
+  capacity: number;
+  priceVnd: number;
+  status: string;
+  tourDeleted: boolean;
+}
+
 export interface InquiryContact {
   name: string;
   email?: string | undefined;
@@ -199,6 +453,151 @@ export interface InquiryServiceController {
 
 export const INQUIRY_SERVICE_NAME = 'InquiryService';
 
+export interface CatalogServiceClient {
+  listTours(
+    request: TourListQuery,
+    metadata?: Metadata,
+  ): Observable<TourListResponse>;
+  getTour(
+    request: TourLocaleRequest,
+    metadata?: Metadata,
+  ): Observable<TourDetail>;
+  createTour(
+    request: CreateTourRequest,
+    metadata?: Metadata,
+  ): Observable<TourDetail>;
+  saveTourDraft(
+    request: WriteTourPageRequest,
+    metadata?: Metadata,
+  ): Observable<TourDetail>;
+  publishTour(
+    request: WriteTourPageRequest,
+    metadata?: Metadata,
+  ): Observable<TourDetail>;
+  bulkDeleteTours(
+    request: BulkDeleteToursRequest,
+    metadata?: Metadata,
+  ): Observable<BulkDeleteToursResponse>;
+  listPublicTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ): Observable<PublicTourListResponse>;
+  getPublicTour(
+    request: PublicTourRequest,
+    metadata?: Metadata,
+  ): Observable<PublicTourDetail>;
+}
+
+export interface CatalogServiceController {
+  listTours(
+    request: TourListQuery,
+    metadata?: Metadata,
+  ):
+    Promise<TourListResponse> | Observable<TourListResponse> | TourListResponse;
+  getTour(
+    request: TourLocaleRequest,
+    metadata?: Metadata,
+  ): Promise<TourDetail> | Observable<TourDetail> | TourDetail;
+  createTour(
+    request: CreateTourRequest,
+    metadata?: Metadata,
+  ): Promise<TourDetail> | Observable<TourDetail> | TourDetail;
+  saveTourDraft(
+    request: WriteTourPageRequest,
+    metadata?: Metadata,
+  ): Promise<TourDetail> | Observable<TourDetail> | TourDetail;
+  publishTour(
+    request: WriteTourPageRequest,
+    metadata?: Metadata,
+  ): Promise<TourDetail> | Observable<TourDetail> | TourDetail;
+  bulkDeleteTours(
+    request: BulkDeleteToursRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BulkDeleteToursResponse>
+    | Observable<BulkDeleteToursResponse>
+    | BulkDeleteToursResponse;
+  listPublicTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<PublicTourListResponse>
+    | Observable<PublicTourListResponse>
+    | PublicTourListResponse;
+  getPublicTour(
+    request: PublicTourRequest,
+    metadata?: Metadata,
+  ):
+    Promise<PublicTourDetail> | Observable<PublicTourDetail> | PublicTourDetail;
+}
+
+export const CATALOG_SERVICE_NAME = 'CatalogService';
+
+export interface DepartureServiceClient {
+  listDepartures(
+    request: DepartureListQuery,
+    metadata?: Metadata,
+  ): Observable<DepartureListResponse>;
+  listDepartureTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ): Observable<DepartureTourOptions>;
+  getDeparture(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ): Observable<Departure>;
+  createDeparture(
+    request: WriteDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<Departure>;
+  updateDeparture(
+    request: WriteDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<Departure>;
+  bulkUpdateDepartureStatus(
+    request: BulkUpdateDepartureStatusRequest,
+    metadata?: Metadata,
+  ): Observable<BulkUpdateDepartureStatusResponse>;
+}
+
+export interface DepartureServiceController {
+  listDepartures(
+    request: DepartureListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureListResponse>
+    | Observable<DepartureListResponse>
+    | DepartureListResponse;
+  listDepartureTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureTourOptions>
+    | Observable<DepartureTourOptions>
+    | DepartureTourOptions;
+  getDeparture(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ): Promise<Departure> | Observable<Departure> | Departure;
+  createDeparture(
+    request: WriteDepartureRequest,
+    metadata?: Metadata,
+  ): Promise<Departure> | Observable<Departure> | Departure;
+  updateDeparture(
+    request: WriteDepartureRequest,
+    metadata?: Metadata,
+  ): Promise<Departure> | Observable<Departure> | Departure;
+  bulkUpdateDepartureStatus(
+    request: BulkUpdateDepartureStatusRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BulkUpdateDepartureStatusResponse>
+    | Observable<BulkUpdateDepartureStatusResponse>
+    | BulkUpdateDepartureStatusResponse;
+}
+
+export const DEPARTURE_SERVICE_NAME = 'DepartureService';
+
 export const INQUIRY_SERVICE_METHODS = {
   CREATE_PUBLIC_INQUIRY: 'CreatePublicInquiry',
   CREATE_MANAGED_INQUIRY: 'CreateManagedInquiry',
@@ -209,4 +608,24 @@ export const INQUIRY_SERVICE_METHODS = {
   UPDATE_INQUIRY: 'UpdateInquiry',
   BULK_UPDATE_INQUIRIES: 'BulkUpdateInquiries',
   GET_INQUIRY_OVERVIEW: 'GetInquiryOverview',
+} as const;
+
+export const CATALOG_SERVICE_METHODS = {
+  LIST_TOURS: 'ListTours',
+  GET_TOUR: 'GetTour',
+  CREATE_TOUR: 'CreateTour',
+  SAVE_TOUR_DRAFT: 'SaveTourDraft',
+  PUBLISH_TOUR: 'PublishTour',
+  BULK_DELETE_TOURS: 'BulkDeleteTours',
+  LIST_PUBLIC_TOURS: 'ListPublicTours',
+  GET_PUBLIC_TOUR: 'GetPublicTour',
+} as const;
+
+export const DEPARTURE_SERVICE_METHODS = {
+  LIST_DEPARTURES: 'ListDepartures',
+  LIST_DEPARTURE_TOURS: 'ListDepartureTours',
+  GET_DEPARTURE: 'GetDeparture',
+  CREATE_DEPARTURE: 'CreateDeparture',
+  UPDATE_DEPARTURE: 'UpdateDeparture',
+  BULK_UPDATE_DEPARTURE_STATUS: 'BulkUpdateDepartureStatus',
 } as const;

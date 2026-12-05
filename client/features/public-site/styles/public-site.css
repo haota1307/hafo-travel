@@ -272,6 +272,34 @@
   grid-row: 2;
 }
 
+@media (min-width: 480px) {
+  .public-site .public-gallery[data-photos="1"] .retreat-gallery-track {
+    grid-template-columns: 1fr;
+  }
+
+  .public-site
+    .public-gallery[data-photos="2"]
+    .retreat-gallery-item:nth-child(2) {
+    grid-row: 1 / 3;
+  }
+
+  .public-site
+    .public-gallery[data-photos="3"]
+    .retreat-gallery-item:nth-child(3) {
+    grid-column: 2 / 4;
+  }
+}
+
+.public-site .retreat-departures,
+.public-site .retreat-itinerary-day {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.public-site .retreat-itinerary-day {
+  margin-block-start: 1rem;
+}
+
 .public-site .retreat-page-intro__photo {
   display: block;
   object-fit: cover;
@@ -284,6 +312,10 @@
   justify-content: center;
   gap: 10px;
   padding-top: 24px;
+}
+
+.public-site .public-gallery[data-photos="1"] .public-gallery-dots {
+  display: none;
 }
 
 .public-site .retreat-prose p + p {

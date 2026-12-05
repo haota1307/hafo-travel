@@ -1,0 +1,2288 @@
+[
+  {
+    "slug": "kham-pha-ha-giang",
+    "locales": {
+      "vi": {
+        "title": "Hà Giang, những cung đường xanh",
+        "description": "Chậm lại giữa cao nguyên đá, dòng Nho Quế và những bản làng nép bên sườn núi.",
+        "headline": ["Hà Giang, những cung đường xanh"],
+        "locationLabel": "Hà Giang, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Một hành trình dành cho những ai muốn nhìn Việt Nam từ một góc khác. Những con đường uốn theo triền núi mở ra thung lũng, mái nhà nhỏ và khoảng trời rộng của cao nguyên đá.",
+          "Dành thời gian cho Đồng Văn, một buổi đi thuyền trên sông Nho Quế và những khoảng dừng để ngắm cảnh. Đây là ý tưởng hành trình; cung đường và thời lượng sẽ được trao đổi trước chuyến đi."
+        ],
+        "special": [
+          "Chậm lại giữa cao nguyên đá, dòng Nho Quế và những bản làng nép bên sườn núi.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Đón ánh sáng trên cao nguyên"
+          },
+          {
+            "time": "08:00",
+            "description": "Ăn sáng và dạo quanh bản làng"
+          },
+          {
+            "time": "10:00",
+            "description": "Khám phá những cung đường Đồng Văn"
+          },
+          {
+            "time": "14:00",
+            "description": "Gợi ý trải nghiệm sông Nho Quế"
+          },
+          {
+            "time": "17:00",
+            "description": "Dừng chân ngắm núi và thung lũng"
+          },
+          {
+            "time": "19:00",
+            "description": "Bữa tối và nghỉ ngơi"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["nghi-duong-da-lat", "kham-pha-ninh-binh"],
+        "images": [
+          {
+            "asset": "/public-site/images/ha-giang-01.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-04.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-05.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-06.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ha-giang-02.webp"
+        },
+        "cardTitle": ["Hà Giang, những cung đường xanh"],
+        "cardProperties": [
+          {
+            "label": "Hà Giang, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ha-giang-02.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Những ngôi nhà nhỏ, con đường quanh co và câu chuyện của người bản địa tạo nên một Hà Giang rất riêng. Hãy dành khoảng trống trong lịch trình để quan sát và lắng nghe."
+            ],
+            "name": "Nhịp sống cao nguyên"
+          }
+        ],
+        "meeting": {
+          "address": ["Hà Giang", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/ha-giang-03.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Ha Giang, beyond the mountain roads",
+        "description": "Slow down among limestone peaks, the Nho Que River and villages tucked into the hills.",
+        "headline": ["Ha Giang, beyond the mountain roads"],
+        "locationLabel": "Ha Giang, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "A journey for those who want to see another side of Vietnam. Winding roads reveal deep valleys, small homes and the open skies of the limestone plateau.",
+          "Make time for Dong Van, a boat ride on the Nho Que River and unhurried stops along the way. This is an itinerary idea; the route and duration are discussed before travel."
+        ],
+        "special": [
+          "Slow down among limestone peaks, the Nho Que River and villages tucked into the hills.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Morning light over the plateau"
+          },
+          {
+            "time": "08:00",
+            "description": "Breakfast and a village walk"
+          },
+          {
+            "time": "10:00",
+            "description": "Explore the roads around Dong Van"
+          },
+          {
+            "time": "14:00",
+            "description": "An idea for time on the Nho Que River"
+          },
+          {
+            "time": "17:00",
+            "description": "Pause for mountain and valley views"
+          },
+          {
+            "time": "19:00",
+            "description": "Dinner and a quiet evening"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["nghi-duong-da-lat", "kham-pha-ninh-binh"],
+        "images": [
+          {
+            "asset": "/public-site/images/ha-giang-01.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-04.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-05.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-giang-06.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ha-giang-02.webp"
+        },
+        "cardTitle": ["Ha Giang, beyond the mountain roads"],
+        "cardProperties": [
+          {
+            "label": "Ha Giang, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ha-giang-02.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "Small homes, winding paths and local stories give Ha Giang its character. Leave space in your itinerary to observe and listen."
+            ],
+            "name": "Life in the highlands"
+          }
+        ],
+        "meeting": {
+          "address": ["Ha Giang", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/ha-giang-03.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "nghi-duong-da-lat",
+    "locales": {
+      "vi": {
+        "title": "Đà Lạt, một khoảng bình yên",
+        "description": "Rừng thông, sương sớm và những khoảng nghỉ dịu dàng giữa cao nguyên.",
+        "headline": ["Đà Lạt, một khoảng bình yên"],
+        "locationLabel": "Đà Lạt, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Đà Lạt dành chỗ cho những buổi sáng không vội. Bắt đầu bằng một tách cà phê, dạo dưới tán thông rồi trở về một không gian lưu trú yên tĩnh.",
+          "Ý tưởng nghỉ dưỡng kết hợp cảnh quan cao nguyên, những quán nhỏ và thời gian riêng. Hình ảnh nơi lưu trú mang tính tham khảo; địa điểm và dịch vụ cụ thể được xác nhận khi tư vấn."
+        ],
+        "special": [
+          "Rừng thông, sương sớm và những khoảng nghỉ dịu dàng giữa cao nguyên.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Đón sương sớm bên rừng thông"
+          },
+          {
+            "time": "08:00",
+            "description": "Bữa sáng nhẹ và cà phê"
+          },
+          {
+            "time": "10:00",
+            "description": "Dạo bộ trong không gian xanh"
+          },
+          {
+            "time": "14:00",
+            "description": "Thời gian riêng tại nơi lưu trú"
+          },
+          {
+            "time": "17:00",
+            "description": "Tìm một góc ngắm đồi xa"
+          },
+          {
+            "time": "19:00",
+            "description": "Khám phá hương vị Đà Lạt"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["trai-nghiem-hoi-an", "hanh-trinh-ha-long"],
+        "images": [
+          {
+            "asset": "/public-site/images/da-lat-01.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-02.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-03.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-04.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/da-lat-03.webp"
+        },
+        "cardTitle": ["Đà Lạt, một khoảng bình yên"],
+        "cardProperties": [
+          {
+            "label": "Đà Lạt, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/da-lat-06.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Đôi khi, điểm nhấn của chuyến đi chỉ là một khu vườn yên tĩnh và tách cà phê còn ấm. Chọn ít điểm dừng hơn để có thêm thời gian tận hưởng."
+            ],
+            "name": "Cà phê và những khu vườn"
+          }
+        ],
+        "meeting": {
+          "address": ["Đà Lạt", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/da-lat-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Da Lat, a little room to breathe",
+        "description": "Pine forests, morning mist and gentle pauses in the highlands.",
+        "headline": ["Da Lat, a little room to breathe"],
+        "locationLabel": "Da Lat, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "Da Lat makes room for slow mornings. Begin with coffee, walk beneath the pines and return to a quiet place to stay.",
+          "This stay idea brings together highland scenery, small cafes and time for yourself. Accommodation photographs are inspiration; specific stays and services are confirmed during consultation."
+        ],
+        "special": [
+          "Pine forests, morning mist and gentle pauses in the highlands.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Morning mist among the pines"
+          },
+          {
+            "time": "08:00",
+            "description": "A light breakfast and coffee"
+          },
+          {
+            "time": "10:00",
+            "description": "A walk through green surroundings"
+          },
+          {
+            "time": "14:00",
+            "description": "Personal time at your stay"
+          },
+          {
+            "time": "17:00",
+            "description": "Find a view across the hills"
+          },
+          {
+            "time": "19:00",
+            "description": "Discover the flavours of Da Lat"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["trai-nghiem-hoi-an", "hanh-trinh-ha-long"],
+        "images": [
+          {
+            "asset": "/public-site/images/da-lat-01.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-02.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-03.webp"
+          },
+          {
+            "asset": "/public-site/images/da-lat-04.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/da-lat-03.webp"
+        },
+        "cardTitle": ["Da Lat, a little room to breathe"],
+        "cardProperties": [
+          {
+            "label": "Da Lat, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/da-lat-06.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "Sometimes the highlight is simply a quiet garden and a warm cup of coffee. Choose fewer stops and allow more time to enjoy them."
+            ],
+            "name": "Coffee and garden corners"
+          }
+        ],
+        "meeting": {
+          "address": ["Da Lat", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/da-lat-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "trai-nghiem-hoi-an",
+    "locales": {
+      "vi": {
+        "title": "Hội An, chạm vào miền di sản",
+        "description": "Dạo qua những mái ngói, khoảng sân xanh và phố đèn lồng bên sông.",
+        "headline": ["Hội An, chạm vào miền di sản"],
+        "locationLabel": "Hội An, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Hội An đẹp trong những chi tiết nhỏ: sắc vàng trên tường cũ, bóng cây trước hiên và ánh đèn lồng khi phố lên đèn. Hãy khám phá bằng bước chân chậm rãi.",
+          "Gợi ý hành trình kết hợp phố cổ, văn hóa địa phương và những khoảng nghỉ bên sông. Các hoạt động và nơi lưu trú được lựa chọn theo thời gian và mong muốn của bạn."
+        ],
+        "special": [
+          "Dạo qua những mái ngói, khoảng sân xanh và phố đèn lồng bên sông.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Dạo phố khi nắng còn dịu"
+          },
+          {
+            "time": "08:00",
+            "description": "Dừng chân với bữa sáng địa phương"
+          },
+          {
+            "time": "10:00",
+            "description": "Khám phá kiến trúc phố cổ"
+          },
+          {
+            "time": "14:00",
+            "description": "Ghé một khoảng sân và quán nhỏ"
+          },
+          {
+            "time": "17:00",
+            "description": "Ngắm phố bên dòng sông"
+          },
+          {
+            "time": "19:00",
+            "description": "Dạo phố đèn lồng"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["kham-pha-ninh-binh", "nghi-duong-phu-quoc"],
+        "images": [
+          {
+            "asset": "/public-site/images/hoi-an-06.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-03.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-02.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-01.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/hoi-an-03.webp"
+        },
+        "cardTitle": ["Hội An, chạm vào miền di sản"],
+        "cardProperties": [
+          {
+            "label": "Hội An, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/hoi-an-04.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Từ một mái nhà cũ đến ánh đèn phản chiếu trên mặt nước, Hội An luôn có điều để bạn dừng lại. Giữ sự tôn trọng với không gian sinh hoạt và văn hóa địa phương."
+            ],
+            "name": "Những góc phố có câu chuyện"
+          }
+        ],
+        "meeting": {
+          "address": ["Hội An", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/hoi-an-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Hoi An, moments of living heritage",
+        "description": "Wander past tiled rooftops, green courtyards and lantern-lit streets by the river.",
+        "headline": ["Hoi An, moments of living heritage"],
+        "locationLabel": "Hoi An, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "Hoi An reveals itself in small details: yellow walls, shaded doorways and lanterns as evening arrives. Discover it at an unhurried pace.",
+          "This itinerary idea combines the old town, local culture and pauses by the river. Activities and stays are selected around your time and preferences."
+        ],
+        "special": [
+          "Wander past tiled rooftops, green courtyards and lantern-lit streets by the river.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Walk the streets in the soft morning light"
+          },
+          {
+            "time": "08:00",
+            "description": "Pause for a local breakfast"
+          },
+          {
+            "time": "10:00",
+            "description": "Discover old-town architecture"
+          },
+          {
+            "time": "14:00",
+            "description": "Visit a courtyard and a small cafe"
+          },
+          {
+            "time": "17:00",
+            "description": "Watch the town along the river"
+          },
+          {
+            "time": "19:00",
+            "description": "An evening among the lanterns"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["kham-pha-ninh-binh", "nghi-duong-phu-quoc"],
+        "images": [
+          {
+            "asset": "/public-site/images/hoi-an-06.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-03.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-02.webp"
+          },
+          {
+            "asset": "/public-site/images/hoi-an-01.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/hoi-an-03.webp"
+        },
+        "cardTitle": ["Hoi An, moments of living heritage"],
+        "cardProperties": [
+          {
+            "label": "Hoi An, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/hoi-an-04.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "From an old roof to lantern light reflected on the water, Hoi An gives you reasons to pause. Be mindful of local homes and cultural spaces."
+            ],
+            "name": "Streets with stories to tell"
+          }
+        ],
+        "meeting": {
+          "address": ["Hoi An", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/hoi-an-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "kham-pha-ninh-binh",
+    "locales": {
+      "vi": {
+        "title": "Ninh Bình, giữa miền non nước",
+        "description": "Một nhịp chèo, một khoảng xanh và những dãy núi đá vôi soi bóng xuống dòng nước.",
+        "headline": ["Ninh Bình, giữa miền non nước"],
+        "locationLabel": "Ninh Bình, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Ninh Bình mở ra một khung cảnh vừa gần gũi vừa khác biệt. Những dãy núi đá vôi, đồng ruộng và dòng nước tạo nên nhịp khám phá nhẹ nhàng.",
+          "Dành thời gian cho Tràng An, Tam Cốc và những con đường nhỏ giữa thiên nhiên. Lịch trình là gợi ý để bạn trao đổi cùng Hafo Travel, không phải lịch khởi hành đã mở bán."
+        ],
+        "special": [
+          "Một nhịp chèo, một khoảng xanh và những dãy núi đá vôi soi bóng xuống dòng nước.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Đón ngày mới giữa thung lũng"
+          },
+          {
+            "time": "08:00",
+            "description": "Ăn sáng và chuẩn bị cho ngày khám phá"
+          },
+          {
+            "time": "10:00",
+            "description": "Gợi ý trải nghiệm thuyền Tràng An"
+          },
+          {
+            "time": "14:00",
+            "description": "Dạo giữa cảnh quan Tam Cốc"
+          },
+          {
+            "time": "17:00",
+            "description": "Ngắm ánh chiều trên mặt nước"
+          },
+          {
+            "time": "19:00",
+            "description": "Bữa tối và thời gian thư giãn"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["hanh-trinh-ha-long", "kham-pha-ha-giang"],
+        "images": [
+          {
+            "asset": "/public-site/images/ninh-binh-04.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-02.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-03.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-05.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ninh-binh-01.webp"
+        },
+        "cardTitle": ["Ninh Bình, giữa miền non nước"],
+        "cardProperties": [
+          {
+            "label": "Ninh Bình, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-06.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-07.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ninh-binh-06.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Nhìn cảnh quan từ mặt nước mang lại một cảm nhận khác về Ninh Bình. Những khoảng lặng và âm thanh tự nhiên là một phần đáng nhớ của trải nghiệm."
+            ],
+            "name": "Một nhịp chèo thật chậm"
+          }
+        ],
+        "meeting": {
+          "address": ["Ninh Bình", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/ninh-binh-01.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Ninh Binh, where rivers meet the mountains",
+        "description": "Quiet waterways, green valleys and limestone peaks reflected in the river.",
+        "headline": ["Ninh Binh, where rivers meet the mountains"],
+        "locationLabel": "Ninh Binh, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "Ninh Binh feels both familiar and extraordinary. Limestone peaks, open fields and waterways set an easy rhythm for exploration.",
+          "Make time for Trang An, Tam Coc and small paths through the countryside. This is inspiration to discuss with Hafo Travel, rather than a scheduled departure on sale."
+        ],
+        "special": [
+          "Quiet waterways, green valleys and limestone peaks reflected in the river.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Greet the day in the valley"
+          },
+          {
+            "time": "08:00",
+            "description": "Breakfast and time to get ready"
+          },
+          {
+            "time": "10:00",
+            "description": "An idea for a Trang An boat journey"
+          },
+          {
+            "time": "14:00",
+            "description": "Explore the landscape around Tam Coc"
+          },
+          {
+            "time": "17:00",
+            "description": "Watch the afternoon light on the water"
+          },
+          {
+            "time": "19:00",
+            "description": "Dinner and time to unwind"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["hanh-trinh-ha-long", "kham-pha-ha-giang"],
+        "images": [
+          {
+            "asset": "/public-site/images/ninh-binh-04.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-02.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-03.webp"
+          },
+          {
+            "asset": "/public-site/images/ninh-binh-05.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ninh-binh-01.webp"
+        },
+        "cardTitle": ["Ninh Binh, where rivers meet the mountains"],
+        "cardProperties": [
+          {
+            "label": "Ninh Binh, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-06.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-ha-noi-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-07.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ninh-binh-06.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "Seeing the landscape from the water offers a different perspective on Ninh Binh. Quiet moments and natural sounds are part of what makes it memorable."
+            ],
+            "name": "A slower rhythm on the river"
+          }
+        ],
+        "meeting": {
+          "address": ["Ninh Binh", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/ninh-binh-01.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "hanh-trinh-ha-long",
+    "locales": {
+      "vi": {
+        "title": "Hạ Long, thảnh thơi giữa vịnh",
+        "description": "Mặt nước êm, những đảo đá vôi và một khoảng nghỉ hướng ra chân trời.",
+        "headline": ["Hạ Long, thảnh thơi giữa vịnh"],
+        "locationLabel": "Hạ Long, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Hạ Long phù hợp với những ngày muốn đổi nhịp. Ngắm các đảo đá vôi từ mặt nước, dành thời gian trên boong và cảm nhận không gian rộng mở của vịnh.",
+          "Ảnh du thuyền và cảnh quan là tư liệu gợi cảm hứng. Tàu, tuyến đi, phòng và dịch vụ sẽ được trao đổi, xác nhận riêng trước khi bạn quyết định."
+        ],
+        "special": [
+          "Mặt nước êm, những đảo đá vôi và một khoảng nghỉ hướng ra chân trời.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Ngắm ánh sáng sớm trên vịnh"
+          },
+          {
+            "time": "08:00",
+            "description": "Bữa sáng với tầm nhìn rộng mở"
+          },
+          {
+            "time": "10:00",
+            "description": "Khám phá cảnh quan từ mặt nước"
+          },
+          {
+            "time": "14:00",
+            "description": "Thời gian thư giãn trên hành trình"
+          },
+          {
+            "time": "17:00",
+            "description": "Ngắm các đảo đá vôi lúc chiều"
+          },
+          {
+            "time": "19:00",
+            "description": "Bữa tối và một buổi tối yên tĩnh"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["nghi-duong-phu-quoc", "nghi-duong-da-lat"],
+        "images": [
+          {
+            "asset": "/public-site/images/ha-long-01.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-02.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-03.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-04.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ha-long-05.webp"
+        },
+        "cardTitle": ["Hạ Long, thảnh thơi giữa vịnh"],
+        "cardProperties": [
+          {
+            "label": "Hạ Long, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-thanh-pho-ho-chi-minh-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-06.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-08.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ha-long-06.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Giữa các đảo đá và mặt nước, hãy dành thời gian cho những điều thật đơn giản: ngắm cảnh, đọc sách và trò chuyện cùng người đồng hành."
+            ],
+            "name": "Khoảng trời trên mặt nước"
+          }
+        ],
+        "meeting": {
+          "address": ["Hạ Long", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/ha-long-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Ha Long, an unhurried escape on the bay",
+        "description": "Calm water, limestone islands and a pause with the horizon in view.",
+        "headline": ["Ha Long, an unhurried escape on the bay"],
+        "locationLabel": "Ha Long, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "Ha Long invites a change of pace. See limestone islands from the water, spend time on deck and enjoy the openness of the bay.",
+          "Cruise and landscape photographs are inspiration. The vessel, route, cabin and services are discussed and confirmed separately before you decide."
+        ],
+        "special": [
+          "Calm water, limestone islands and a pause with the horizon in view.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Morning light across the bay"
+          },
+          {
+            "time": "08:00",
+            "description": "Breakfast with an open view"
+          },
+          {
+            "time": "10:00",
+            "description": "Discover the landscape from the water"
+          },
+          {
+            "time": "14:00",
+            "description": "Time to relax along the way"
+          },
+          {
+            "time": "17:00",
+            "description": "Limestone islands in the afternoon light"
+          },
+          {
+            "time": "19:00",
+            "description": "Dinner and a quiet evening"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["nghi-duong-phu-quoc", "nghi-duong-da-lat"],
+        "images": [
+          {
+            "asset": "/public-site/images/ha-long-01.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-02.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-03.webp"
+          },
+          {
+            "asset": "/public-site/images/ha-long-04.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/ha-long-05.webp"
+        },
+        "cardTitle": ["Ha Long, an unhurried escape on the bay"],
+        "cardProperties": [
+          {
+            "label": "Ha Long, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-hoi-an-05.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-thanh-pho-ho-chi-minh-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-06.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-da-lat-08.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/ha-long-06.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "Among the islands and waterways, make time for simple things: the view, a book and a conversation with your travelling companion."
+            ],
+            "name": "Open skies above the water"
+          }
+        ],
+        "meeting": {
+          "address": ["Ha Long", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/ha-long-05.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  },
+  {
+    "slug": "nghi-duong-phu-quoc",
+    "locales": {
+      "vi": {
+        "title": "Phú Quốc, những ngày bên biển",
+        "description": "Biển xanh, bóng dừa và những khoảng nghỉ chỉ dành cho bạn.",
+        "headline": ["Phú Quốc, những ngày bên biển"],
+        "locationLabel": "Phú Quốc, Việt Nam",
+        "dates": "Thời gian trao đổi khi tư vấn",
+        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "about": [
+          "Một kỳ nghỉ ở Phú Quốc có thể bắt đầu rất đơn giản: đi chân trần trên cát, nhìn mặt biển đổi màu và dành thêm thời gian cho người thân.",
+          "Từ Bãi Khem đến những không gian nghỉ dưỡng nhiều cây xanh, hành trình được gợi mở theo nhịp của bạn. Hình ảnh resort mang tính tham khảo, không xác nhận quan hệ đối tác hay đặt phòng."
+        ],
+        "special": [
+          "Biển xanh, bóng dừa và những khoảng nghỉ chỉ dành cho bạn.",
+          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
+        ],
+        "program": {
+          "checkIn": "Theo nơi lưu trú",
+          "checkOut": "Theo nơi lưu trú",
+          "description": [
+            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "Dạo biển trong ánh sáng sớm"
+          },
+          {
+            "time": "08:00",
+            "description": "Bữa sáng và thời gian nghỉ ngơi"
+          },
+          {
+            "time": "10:00",
+            "description": "Khám phá một góc biển yêu thích"
+          },
+          {
+            "time": "14:00",
+            "description": "Thư giãn dưới bóng cây"
+          },
+          {
+            "time": "17:00",
+            "description": "Ngắm biển khi ngày dịu lại"
+          },
+          {
+            "time": "19:00",
+            "description": "Bữa tối với hương vị miền biển"
+          }
+        ],
+        "scheduleDescription": [
+          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
+        ],
+        "relatedSlugs": ["kham-pha-ha-giang", "trai-nghiem-hoi-an"],
+        "images": [
+          {
+            "asset": "/public-site/images/phu-quoc-02.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-04.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-03.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-06.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/phu-quoc-05.webp"
+        },
+        "cardTitle": ["Phú Quốc, những ngày bên biển"],
+        "cardProperties": [
+          {
+            "label": "Phú Quốc, Việt Nam",
+            "detail": ""
+          },
+          {
+            "label": "Lịch trình gợi ý",
+            "detail": ""
+          },
+          {
+            "label": "Đi theo nhịp của bạn",
+            "detail": ""
+          },
+          {
+            "label": "Thiên nhiên & văn hóa",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Cảm hứng lựa chọn nơi lưu trú"
+              },
+              {
+                "icon": "optional",
+                "label": "Thời gian khám phá cảnh quan"
+              },
+              {
+                "icon": "meals",
+                "label": "Gợi ý hương vị địa phương"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Khoảng nghỉ theo nhu cầu"
+              },
+              {
+                "icon": "workshops",
+                "label": "Những điểm dừng văn hóa"
+              },
+              {
+                "icon": "support",
+                "label": "Trao đổi trực tiếp cùng Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+          ],
+          "meals": [
+            "Bữa sáng thong thả",
+            "Bữa trưa theo nhịp khám phá",
+            "Bữa tối cùng người đồng hành"
+          ],
+          "diets": [
+            "Trao đổi khẩu vị trước chuyến đi",
+            "Thông báo thực phẩm dị ứng",
+            "Xác nhận lựa chọn ăn riêng"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/phu-quoc-05.webp"
+            },
+            "role": "Cảm hứng địa phương",
+            "bio": [
+              "Không cần lấp đầy từng giờ. Chừa một buổi chiều cho bãi biển, một cuốn sách hoặc khoảng thời gian bên gia đình."
+            ],
+            "name": "Ở lại thêm một chút"
+          }
+        ],
+        "meeting": {
+          "address": ["Phú Quốc", "Việt Nam"],
+          "description": [
+            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+          ],
+          "image": {
+            "asset": "/public-site/images/phu-quoc-07.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Thời gian và thời lượng chuyến đi",
+              "Nơi lưu trú và phương tiện"
+            ]
+          },
+          {
+            "items": [
+              "Ngân sách và dịch vụ lựa chọn",
+              "Điều kiện xác nhận và thay đổi"
+            ]
+          }
+        ]
+      },
+      "en": {
+        "title": "Phu Quoc, days by the sea",
+        "description": "Blue water, palm shade and time that belongs entirely to you.",
+        "headline": ["Phu Quoc, days by the sea"],
+        "locationLabel": "Phu Quoc, Vietnam",
+        "dates": "Dates discussed on enquiry",
+        "guests": "Couples · Families · Friends",
+        "about": [
+          "A Phu Quoc escape can begin simply: bare feet on the sand, changing colours on the water and more time with the people you love.",
+          "From Khem Beach to green resort surroundings, this journey is shaped as inspiration for your pace. Resort photographs do not confirm a partnership or a reservation."
+        ],
+        "special": [
+          "Blue water, palm shade and time that belongs entirely to you.",
+          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
+        ],
+        "program": {
+          "checkIn": "Confirmed with your stay",
+          "checkOut": "Confirmed with your stay",
+          "description": [
+            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
+          ]
+        },
+        "schedule": [
+          {
+            "time": "06:30",
+            "description": "A beach walk in the morning light"
+          },
+          {
+            "time": "08:00",
+            "description": "Breakfast and a slow start"
+          },
+          {
+            "time": "10:00",
+            "description": "Discover a favourite stretch of coast"
+          },
+          {
+            "time": "14:00",
+            "description": "Relax beneath the palms"
+          },
+          {
+            "time": "17:00",
+            "description": "Watch the sea as the day softens"
+          },
+          {
+            "time": "19:00",
+            "description": "Dinner with coastal flavours"
+          }
+        ],
+        "scheduleDescription": [
+          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
+        ],
+        "relatedSlugs": ["kham-pha-ha-giang", "trai-nghiem-hoi-an"],
+        "images": [
+          {
+            "asset": "/public-site/images/phu-quoc-02.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-04.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-03.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-06.webp"
+          }
+        ],
+        "coverImage": {
+          "asset": "/public-site/images/phu-quoc-05.webp"
+        },
+        "cardTitle": ["Phu Quoc, days by the sea"],
+        "cardProperties": [
+          {
+            "label": "Phu Quoc, Vietnam",
+            "detail": ""
+          },
+          {
+            "label": "An itinerary idea",
+            "detail": ""
+          },
+          {
+            "label": "Travel at your own pace",
+            "detail": ""
+          },
+          {
+            "label": "Nature & culture",
+            "detail": ""
+          }
+        ],
+        "included": [
+          {
+            "items": [
+              {
+                "icon": "accomodation",
+                "label": "Inspiration for a place to stay"
+              },
+              {
+                "icon": "optional",
+                "label": "Time to explore the landscape"
+              },
+              {
+                "icon": "meals",
+                "label": "Ideas for local flavours"
+              }
+            ]
+          },
+          {
+            "items": [
+              {
+                "icon": "meditation",
+                "label": "Space to rest at your own pace"
+              },
+              {
+                "icon": "workshops",
+                "label": "Cultural moments along the way"
+              },
+              {
+                "icon": "support",
+                "label": "A direct conversation with Hafo"
+              }
+            ]
+          }
+        ],
+        "itinerary": [],
+        "food": {
+          "description": [
+            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+          ],
+          "meals": [
+            "A leisurely breakfast",
+            "Lunch along the way",
+            "Dinner with your companions"
+          ],
+          "diets": [
+            "Discuss your preferences before travel",
+            "Share any food allergies",
+            "Confirm any dietary requirements"
+          ],
+          "images": [
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-01.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-02.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-03.webp"
+            },
+            {
+              "asset": "/public-site/images/am-thuc-phu-quoc-04.webp"
+            }
+          ]
+        },
+        "team": [
+          {
+            "image": {
+              "asset": "/public-site/images/phu-quoc-05.webp"
+            },
+            "role": "Local inspiration",
+            "bio": [
+              "There is no need to fill every hour. Leave an afternoon for the beach, a book or time with family."
+            ],
+            "name": "Stay a little longer"
+          }
+        ],
+        "meeting": {
+          "address": ["Phu Quoc", "Vietnam"],
+          "description": [
+            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+          ],
+          "image": {
+            "asset": "/public-site/images/phu-quoc-07.webp"
+          }
+        },
+        "excluded": [
+          {
+            "items": [
+              "Travel dates and duration",
+              "Accommodation and transport"
+            ]
+          },
+          {
+            "items": [
+              "Budget and selected services",
+              "Confirmation and change conditions"
+            ]
+          }
+        ]
+      }
+    }
+  }
+]

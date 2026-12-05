@@ -14,6 +14,280 @@ service InquiryService {
   rpc GetInquiryOverview(GetInquiryOverviewRequest) returns (InquiryOverview);
 }
 
+service CatalogService {
+  rpc ListTours(TourListQuery) returns (TourListResponse);
+  rpc GetTour(TourLocaleRequest) returns (TourDetail);
+  rpc CreateTour(CreateTourRequest) returns (TourDetail);
+  rpc SaveTourDraft(WriteTourPageRequest) returns (TourDetail);
+  rpc PublishTour(WriteTourPageRequest) returns (TourDetail);
+  rpc BulkDeleteTours(BulkDeleteToursRequest) returns (BulkDeleteToursResponse);
+  rpc ListPublicTours(PublicTourListQuery) returns (PublicTourListResponse);
+  rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
+}
+
+service DepartureService {
+  rpc ListDepartures(DepartureListQuery) returns (DepartureListResponse);
+  rpc ListDepartureTours(PublicTourListQuery) returns (DepartureTourOptions);
+  rpc GetDeparture(DepartureIdRequest) returns (Departure);
+  rpc CreateDeparture(WriteDepartureRequest) returns (Departure);
+  rpc UpdateDeparture(WriteDepartureRequest) returns (Departure);
+  rpc BulkUpdateDepartureStatus(BulkUpdateDepartureStatusRequest) returns (BulkUpdateDepartureStatusResponse);
+}
+
+message TourImage {
+  optional string asset = 1;
+  optional string media_id = 2;
+  optional string url = 3;
+  optional uint32 width = 4;
+  optional uint32 height = 5;
+}
+
+message TourCardProperty {
+  string label = 1;
+  string detail = 2;
+}
+
+message TourInclusion {
+  string icon = 1;
+  string label = 2;
+}
+
+message TourInclusionColumn {
+  repeated TourInclusion items = 1;
+}
+
+message TourTextColumn {
+  repeated string items = 1;
+}
+
+message TourProgram {
+  string check_in = 1;
+  string check_out = 2;
+  repeated string description = 3;
+}
+
+message TourScheduleItem {
+  string time = 1;
+  string description = 2;
+}
+
+message TourDay {
+  string title = 1;
+  string description = 2;
+}
+
+message TourFood {
+  repeated string description = 1;
+  repeated string meals = 2;
+  repeated string diets = 3;
+  repeated TourImage images = 4;
+}
+
+message TourTeamMember {
+  string name = 1;
+  string role = 2;
+  repeated string bio = 3;
+  TourImage image = 4;
+}
+
+message TourMeeting {
+  repeated string address = 1;
+  repeated string description = 2;
+  TourImage image = 3;
+}
+
+message TourPage {
+  string title = 1;
+  string description = 2;
+  repeated string headline = 3;
+  string location_label = 4;
+  optional uint32 duration_days = 5;
+  string dates = 6;
+  string guests = 7;
+  repeated TourImage images = 8;
+  TourImage cover_image = 9;
+  repeated string card_title = 10;
+  repeated TourCardProperty card_properties = 11;
+  repeated string about = 12;
+  repeated TourInclusionColumn included = 13;
+  repeated string special = 14;
+  TourProgram program = 15;
+  repeated TourScheduleItem schedule = 16;
+  repeated string schedule_description = 17;
+  repeated TourDay itinerary = 18;
+  TourFood food = 19;
+  repeated TourTeamMember team = 20;
+  TourMeeting meeting = 21;
+  repeated TourTextColumn excluded = 22;
+  repeated string related_slugs = 23;
+}
+
+message TourLocaleState {
+  string locale = 1;
+  uint32 version = 2;
+  optional string published_at = 3;
+  bool has_unpublished_changes = 4;
+}
+
+message TourSummary {
+  string id = 1;
+  string slug = 2;
+  string title = 3;
+  string location_label = 4;
+  optional uint32 duration_days = 5;
+  repeated TourLocaleState locales = 6;
+}
+
+message TourListQuery {
+  string locale = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string search = 4;
+  optional string status = 5;
+  optional string sort_by = 6;
+  optional string sort_order = 7;
+}
+
+message TourListResponse {
+  repeated TourSummary items = 1;
+  uint32 total = 2;
+  repeated TourStatusCount status_counts = 3;
+}
+
+message TourStatusCount {
+  string status = 1;
+  uint32 count = 2;
+}
+
+message BulkDeleteToursRequest {
+  repeated string ids = 1;
+  string actor_user_id = 2;
+}
+
+message BulkDeleteToursResponse {
+  uint32 deleted = 1;
+}
+
+message TourLocaleRequest {
+  string id = 1;
+  string locale = 2;
+}
+
+message TourDetail {
+  TourSummary tour = 1;
+  string locale = 2;
+  uint32 version = 3;
+  TourPage page = 4;
+}
+
+message CreateTourRequest {
+  string title = 1;
+  string location_label = 2;
+  uint32 duration_days = 3;
+}
+
+message WriteTourPageRequest {
+  string id = 1;
+  string locale = 2;
+  optional uint32 version = 3;
+  TourPage page = 4;
+}
+
+message PublicTourListQuery {
+  string locale = 1;
+}
+
+message PublicTourRequest {
+  string slug = 1;
+  string locale = 2;
+}
+
+message PublicTourCard {
+  string slug = 1;
+  repeated string title = 2;
+  repeated TourCardProperty properties = 3;
+  TourImage image = 4;
+  optional uint32 from_price_vnd = 5;
+}
+
+message PublicTourListResponse {
+  repeated PublicTourCard items = 1;
+}
+
+message PublicTourDeparture {
+  string departure_date = 1;
+  uint32 price_vnd = 2;
+}
+
+message PublicTourDetail {
+  string slug = 1;
+  TourPage page = 2;
+  repeated string published_locales = 3;
+  repeated PublicTourDeparture departures = 4;
+  optional uint32 from_price_vnd = 5;
+}
+
+message DepartureListQuery {
+  string locale = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string search = 4;
+  optional string status = 5;
+  optional bool upcoming = 6;
+  optional string sort_by = 7;
+  optional string sort_order = 8;
+}
+
+message BulkUpdateDepartureStatusRequest {
+  repeated string ids = 1;
+  string status = 2;
+}
+
+message BulkUpdateDepartureStatusResponse {
+  uint32 updated_count = 1;
+}
+
+message DepartureListResponse {
+  repeated Departure items = 1;
+  uint32 total = 2;
+}
+
+message DepartureTourOption {
+  string id = 1;
+  string title = 2;
+}
+
+message DepartureTourOptions {
+  repeated DepartureTourOption items = 1;
+}
+
+message DepartureIdRequest {
+  string id = 1;
+  string locale = 2;
+}
+
+message WriteDepartureRequest {
+  optional string id = 1;
+  string tour_id = 2;
+  string departure_date = 3;
+  uint32 capacity = 4;
+  uint32 price_vnd = 5;
+  string status = 6;
+  string locale = 7;
+}
+
+message Departure {
+  string id = 1;
+  string code = 2;
+  string tour_id = 3;
+  string tour_title = 4;
+  string departure_date = 5;
+  uint32 capacity = 6;
+  uint32 price_vnd = 7;
+  string status = 8;
+  bool tour_deleted = 9;
+}
+
 message InquiryContact {
   string name = 1;
   optional string email = 2;

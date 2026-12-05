@@ -101,6 +101,7 @@ test("Public messages have complete matching structures and valid ICU/rich text"
   const values = {
     name: "Hafo Travel",
     number: 2,
+    count: 2,
     year: 2026,
     max: 256,
     language: "English",

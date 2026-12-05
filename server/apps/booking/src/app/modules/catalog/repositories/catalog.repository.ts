@@ -1,4 +1,343 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { DataSource, In, IsNull, type EntityManager } from 'typeorm';
+
+import {
+  TOUR_STATUSES,
+  type TourSortField,
+  type TourStatus,
+} from '@common/constants/tour.constants';
+import type { TourPage } from '@common/interfaces/grpc/booking/v1/booking';
+
+import {
+  maxTourSlugLength,
+  maxUnsignedInteger,
+  reservedTourSlugs,
+  type TourLocale,
+} from '@booking/catalog/catalog.constants';
+import { TourLocaleEntity } from '@booking/catalog/entities/tour-locale.entity';
+import { TourEntity } from '@booking/catalog/entities/tour.entity';
+import { vietnamToday } from '@booking/departure/departure.constants';
+
+const tourSummaries = `
+  FROM tours AS tour
+  LEFT JOIN tour_locales AS vi ON vi.tour_id = tour.id AND vi.locale = 'vi'
+  LEFT JOIN tour_locales AS en ON en.tour_id = tour.id AND en.locale = 'en'`;
+
+const requestedPage = `CASE WHEN $1 = 'en' THEN en.draft_page ELSE vi.draft_page END`;
+const summaryTitle = `COALESCE(NULLIF((${requestedPage})->>'title', ''), vi.draft_page->>'title', tour.slug)`;
+const summaryLocation = `COALESCE(NULLIF((${requestedPage})->>'locationLabel', ''), vi.draft_page->>'locationLabel', '')`;
+const summaryFields = `
+  tour.id,
+  tour.slug,
+  ${summaryTitle} AS title,
+  ${summaryLocation} AS "locationLabel",
+  COALESCE((${requestedPage})->>'durationDays', vi.draft_page->>'durationDays')::integer AS "durationDays",
+  vi.version AS "viVersion",
+  vi.published_at AS "viPublishedAt",
+  vi.draft_page IS DISTINCT FROM vi.published_page AS "viHasChanges",
+  en.version AS "enVersion",
+  en.published_at AS "enPublishedAt",
+  en.draft_page IS DISTINCT FROM en.published_page AS "enHasChanges"`;
+
+const isPublished =
+  '(vi.published_at IS NOT NULL OR en.published_at IS NOT NULL)';
+const matchesStatus = `($3 = '' OR ($3 = 'published' AND ${isPublished}) OR ($3 = 'draft' AND NOT ${isPublished}))`;
+const eligibleDeparture = `departure.status = 'open' AND departure.departure_date >= ${vietnamToday}`;
+
+function publicationOrder(locale: TourLocale) {
+  return `CASE
+    WHEN ${locale}.version IS NULL THEN 0
+    WHEN ${locale}.published_at IS NULL THEN 1
+    WHEN ${locale}.draft_page IS NOT DISTINCT FROM ${locale}.published_page THEN 2
+    ELSE 3
+  END`;
+}
+
+const tourSortColumns = {
+  title: `lower(${summaryTitle})`,
+  locationLabel: `lower(${summaryLocation})`,
+  durationDays: '"durationDays"',
+  vi: publicationOrder('vi'),
+  en: publicationOrder('en'),
+} satisfies Record<TourSortField, string>;
+
+type TourListOptions = {
+  locale: TourLocale;
+  page: number;
+  limit: number;
+  search: string;
+  status?: TourStatus;
+  sortBy?: TourSortField;
+  descending: boolean;
+};
+
+export type TourSummaryRow = {
+  id: string;
+  slug: string;
+  title: string;
+  locationLabel: string;
+  durationDays: number | null;
+  viVersion: string | null;
+  viPublishedAt: Date | null;
+  viHasChanges: boolean;
+  enVersion: string | null;
+  enPublishedAt: Date | null;
+  enHasChanges: boolean;
+};
+
+type TourDetailRow = TourSummaryRow & { draftPage: TourPage | null };
+
+type PublicTourCardRow = {
+  slug: string;
+  page: Pick<
+    TourPage,
+    | 'title'
+    | 'locationLabel'
+    | 'cardTitle'
+    | 'cardProperties'
+    | 'images'
+    | 'coverImage'
+  >;
+  fromPriceVnd: string | null;
+};
+
+type PublicTourRow = {
+  id: string;
+  slug: string;
+  page: TourPage;
+  publishedLocales: TourLocale[];
+};
+
+type PublicDepartureRow = { departureDate: string; priceVnd: string };
 
 @Injectable()
-export class CatalogRepository {}
+export class CatalogRepository {
+  constructor(private readonly dataSource: DataSource) {}
+
+  async list({
+    locale,
+    page,
+    limit,
+    search,
+    status,
+    sortBy,
+    descending,
+  }: TourListOptions) {
+    const fallbackOrder = 'tour.sort_order DESC';
+    const orderBy = sortBy
+      ? `${tourSortColumns[sortBy]} ${descending ? 'DESC' : 'ASC'} NULLS LAST, ${fallbackOrder}`
+      : fallbackOrder;
+
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const filter = `
+        WHERE tour.deleted_at IS NULL
+        AND ($2 = '' OR strpos(lower(tour.slug), lower($2)) > 0
+          OR strpos(lower(${summaryTitle}), lower($2)) > 0
+          OR strpos(lower(${summaryLocation}), lower($2)) > 0)`;
+      const parameters = [locale, search];
+
+      const items = await manager.query<TourSummaryRow[]>(
+        `SELECT ${summaryFields} ${tourSummaries} ${filter} AND ${matchesStatus}
+         ORDER BY ${orderBy}
+         LIMIT $4 OFFSET $5`,
+        [...parameters, status ?? '', limit, (page - 1) * limit],
+      );
+      const [{ published, draft }] = await manager.query<
+        Record<TourStatus, string>[]
+      >(
+        `SELECT count(*) FILTER (WHERE ${isPublished}) AS published,
+                count(*) FILTER (WHERE NOT ${isPublished}) AS draft
+         ${tourSummaries} ${filter}`,
+        parameters,
+      );
+      const counts = { published: Number(published), draft: Number(draft) };
+
+      return {
+        items,
+        total: status ? counts[status] : counts.draft + counts.published,
+        statusCounts: TOUR_STATUSES.map((status) => ({
+          status,
+          count: counts[status],
+        })),
+      };
+    });
+  }
+
+  async get(
+    id: string,
+    locale: TourLocale,
+    manager: EntityManager = this.dataSource.manager,
+  ) {
+    const [tour] = await manager.query<TourDetailRow[]>(
+      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage"
+       ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
+      [locale, id],
+    );
+
+    return tour;
+  }
+
+  async softDeleteMany(ids: string[], deletedBy: string) {
+    const result = await this.dataSource.manager.update(
+      TourEntity,
+      { id: In(ids), deletedAt: IsNull() },
+      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+    );
+
+    return result.affected ?? 0;
+  }
+
+  async create(baseSlug: string, draftPage: TourPage) {
+    return this.dataSource.transaction(async (manager) => {
+      const id = randomUUID();
+
+      for (let index = 1; index <= 10_000; index += 1) {
+        const suffix = index === 1 ? '' : `-${index}`;
+        const slug = `${baseSlug.slice(0, maxTourSlugLength - suffix.length).replace(/-+$/, '')}${suffix}`;
+
+        if (reservedTourSlugs.has(slug)) {
+          continue;
+        }
+
+        const { raw } = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(TourEntity)
+          .values({ id, slug })
+          .orIgnore()
+          .returning('id')
+          .execute();
+
+        if (!raw.length) {
+          continue;
+        }
+
+        await manager.insert(TourLocaleEntity, {
+          tourId: id,
+          locale: 'vi',
+          version: '1',
+          draftPage,
+        });
+
+        return this.get(id, 'vi', manager);
+      }
+
+      throw new ConflictException('TOUR_SLUG_UNAVAILABLE');
+    });
+  }
+
+  async write(
+    id: string,
+    locale: TourLocale,
+    version: number,
+    draftPage: TourPage,
+    publish: boolean,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const tour = await manager.findOne(TourEntity, {
+        select: { id: true },
+        where: { id },
+        lock: { mode: 'pessimistic_read' },
+      });
+
+      if (!tour) {
+        throw new NotFoundException('Tour not found');
+      }
+
+      const publication = publish
+        ? { publishedPage: draftPage, publishedAt: () => 'CURRENT_TIMESTAMP' }
+        : {};
+
+      if (version === 0) {
+        const { raw } = await manager
+          .createQueryBuilder()
+          .insert()
+          .into(TourLocaleEntity)
+          .values({
+            tourId: id,
+            locale,
+            version: '1',
+            draftPage,
+            ...publication,
+          })
+          .orIgnore()
+          .returning('version')
+          .execute();
+
+        if (raw.length) {
+          return this.get(id, locale, manager);
+        }
+      } else if (version < maxUnsignedInteger) {
+        const result = await manager
+          .createQueryBuilder()
+          .update(TourLocaleEntity)
+          .set({ version: String(version + 1), draftPage, ...publication })
+          .where('tour_id = :id AND locale = :locale AND version = :version', {
+            id,
+            locale,
+            version,
+          })
+          .execute();
+
+        if (result.affected === 1) {
+          return this.get(id, locale, manager);
+        }
+      }
+
+      throw new ConflictException('TOUR_PAGE_CHANGED');
+    });
+  }
+
+  listPublic(locale: TourLocale) {
+    return this.dataSource.query<PublicTourCardRow[]>(
+      `SELECT tour.slug, jsonb_build_object(
+         'title', content.published_page->'title',
+         'locationLabel', content.published_page->'locationLabel',
+         'cardTitle', content.published_page->'cardTitle',
+         'cardProperties', content.published_page->'cardProperties',
+         'images', content.published_page->'images',
+         'coverImage', content.published_page->'coverImage'
+       ) AS page, (
+         SELECT min(departure.price_vnd) FROM departures AS departure
+         WHERE departure.tour_id = tour.id AND ${eligibleDeparture}
+       ) AS "fromPriceVnd"
+       FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
+       WHERE content.locale = $1 AND content.published_page IS NOT NULL AND tour.deleted_at IS NULL
+       ORDER BY tour.sort_order`,
+      [locale],
+    );
+  }
+
+  getPublic(slug: string, locale: TourLocale) {
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const [tour] = await manager.query<PublicTourRow[]>(
+        `SELECT tour.id, tour.slug, content.published_page AS page,
+          ARRAY(SELECT locale FROM tour_locales WHERE tour_id = tour.id
+            AND published_page IS NOT NULL ORDER BY locale DESC) AS "publishedLocales"
+         FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
+         WHERE content.locale = $1 AND tour.slug = $2 AND content.published_page IS NOT NULL
+           AND tour.deleted_at IS NULL`,
+        [locale, slug],
+      );
+
+      if (!tour) {
+        return;
+      }
+
+      const departures = await manager.query<PublicDepartureRow[]>(
+        `SELECT to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate", departure.price_vnd AS "priceVnd"
+         FROM departures AS departure WHERE departure.tour_id = $1 AND ${eligibleDeparture}
+         ORDER BY departure.departure_date, departure.code_number`,
+        [tour.id],
+      );
+
+      return { ...tour, departures };
+    });
+  }
+}

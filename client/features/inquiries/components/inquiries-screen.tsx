@@ -20,7 +20,6 @@ import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { getRetreats } from "@/features/public-site/data/retreats";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { HttpError } from "@/lib/http";
 import {
@@ -53,9 +52,11 @@ const sortFields = [
 export function InquiriesScreen({
   reader,
   permissions,
+  retreatNames,
 }: {
   reader: InquiryReader;
   permissions: string[];
+  retreatNames: Record<string, string>;
 }) {
   const t = useTranslations("dashboard");
   const canRead = permissions.includes("inquiry.get_all");
@@ -76,6 +77,7 @@ export function InquiriesScreen({
           canCreate={permissions.includes("inquiry.create")}
           canEdit={permissions.includes("inquiry.update")}
           canDelete={permissions.includes("inquiry.delete")}
+          retreatNames={retreatNames}
         />
       )}
     </>
@@ -87,15 +89,16 @@ function InquiriesWorkspace({
   canCreate,
   canEdit,
   canDelete,
+  retreatNames,
 }: {
   reader: InquiryReader;
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
+  retreatNames: Record<string, string>;
 }) {
   const t = useTranslations("dashboard");
   const common = useTranslations("template");
-  const publicT = useTranslations("publicSite");
   const params = useSearchParams();
   const { container } = useDashboardLayout();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
@@ -145,11 +148,8 @@ function InquiriesWorkspace({
     JSON.stringify([search.trim(), status, owner.toSorted(), queue]),
   );
   const retreatLabels = useMemo(
-    () =>
-      new Map(
-        getRetreats(publicT).map(({ slug, title }) => [slug, title.join(" ")]),
-      ),
-    [publicT],
+    () => new Map(Object.entries(retreatNames)),
+    [retreatNames],
   );
   const ownerOptions =
     ownersQuery.data?.map(({ userId, name }) => ({

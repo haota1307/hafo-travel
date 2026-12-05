@@ -30,6 +30,7 @@ type DataTableOptions<TData extends object> = Pick<
   | "manualSorting"
   | "rowCount"
 > & {
+  initialColumnVisibility?: ColumnVisibilityState;
   columnFilters?: ControlledState<ColumnFiltersState>;
   globalFilter?: ControlledState<string>;
   pagination?: ControlledState<PaginationState>;
@@ -38,6 +39,7 @@ type DataTableOptions<TData extends object> = Pick<
 };
 
 export function useDataTable<TData extends object>({
+  initialColumnVisibility,
   columnFilters,
   globalFilter: controlledSearch,
   pagination: controlledPagination,
@@ -48,7 +50,7 @@ export function useDataTable<TData extends object>({
   const [localSearch, setLocalSearch] = useState("");
   const [localSorting, setLocalSorting] = useState<SortingState>([]);
   const [columnVisibility, setColumnVisibility] =
-    useState<ColumnVisibilityState>({});
+    useState<ColumnVisibilityState>(initialColumnVisibility ?? {});
   const [localSelection, setLocalSelection] = useState<RowSelectionState>({});
   const [localPagination, setLocalPagination] = useState<PaginationState>({
     pageIndex: 0,

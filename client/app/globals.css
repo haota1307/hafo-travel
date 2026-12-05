@@ -129,7 +129,7 @@
 
 .public-site,
 .account-screen,
-:root:has(.public-site, .account-screen, .template-scope)
+:root:has(.public-site:not(.tour-preview), .account-screen, .template-scope)
   [data-slot="toast-viewport"],
 .template-scope {
   --radius: 0.75rem;
@@ -192,24 +192,27 @@
 
 .public-site,
 .account-screen,
-:root:has(.public-site, .account-screen) [data-slot="toast-viewport"] {
+:root:has(.public-site:not(.tour-preview), .account-screen)
+  [data-slot="toast-viewport"] {
   --site-font: "Public Inter", sans-serif;
   --font-heading: var(--site-font);
   --font-sans: var(--site-font);
 }
 
 .account-screen,
-:root:has(.public-site, .account-screen, .template-scope)
+:root:has(.public-site:not(.tour-preview), .account-screen, .template-scope)
   [data-slot="toast-viewport"] {
   font-family: var(--font-sans);
 }
 
-:root:has(.public-site, .account-screen) [data-slot="toast"] {
+:root:has(.public-site:not(.tour-preview), .account-screen)
+  [data-slot="toast"] {
   border-radius: var(--radius);
   box-shadow: 0 4px 16px var(--page-border);
 }
 
-:root:has(.public-site, .account-screen) [data-slot="toast-content"] {
+:root:has(.public-site:not(.tour-preview), .account-screen)
+  [data-slot="toast-content"] {
   padding: 0.75rem 1rem;
 }
 
@@ -438,7 +441,7 @@
     @apply border-border outline-ring/50;
     --scrollbar-thumb: var(--border);
   }
-  :root:has(.public-site, .account-screen, .template-scope) {
+  :root:has(.public-site:not(.tour-preview), .account-screen, .template-scope) {
     --scrollbar-thumb: var(--page-border);
   }
   :root:has(.template-scope.dark) {

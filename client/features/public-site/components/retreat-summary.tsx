@@ -2,55 +2,107 @@ import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
-import type { RetreatDetails } from "../data/retreat-details";
+import type { PublicTourDetail } from "@/features/tours/tours.schema";
 import { publicSiteConfig } from "../site.config";
 import { PublicButton } from "./public-button";
 import { RetreatNavigation } from "./retreat-navigation";
 
-export function RetreatSummary({ retreat }: { retreat: RetreatDetails }) {
+export function RetreatSummary({
+  tour,
+  visible,
+  preview,
+  children,
+}: {
+  tour: PublicTourDetail;
+  visible: readonly string[];
+  preview: boolean;
+  children?: ReactNode;
+}) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
+  const { slug, page, departures, fromPriceVnd } = tour;
+  const price = (value: number) =>
+    format.number(value, {
+      style: "currency",
+      currency: publicSiteConfig.currency,
+      maximumFractionDigits: 0,
+    });
   const details = [
-    { icon: MapPin, value: retreat.locationLabel },
-    { icon: CalendarDays, value: retreat.dates },
-    { icon: Users, value: retreat.guests },
-  ];
+    { icon: MapPin, value: page.locationLabel },
+    {
+      icon: CalendarDays,
+      value:
+        page.dates ||
+        (page.durationDays
+          ? t("tourDuration", { count: page.durationDays })
+          : ""),
+    },
+    { icon: Users, value: page.guests },
+  ].filter(({ value }) => value.trim());
 
   return (
-    <aside className="retreat-page-content__sidebar">
+    <aside
+      className="retreat-page-content__sidebar"
+      data-tour-section="summary"
+    >
       <Card className="retreat-page-info gap-6 p-6">
         <CardHeader className="p-0">
           <CardTitle className="retreat-price">
             <span>{t("from")}</span>
             <strong>
-              {retreat.price === null
+              {fromPriceVnd === undefined
                 ? t("priceOnRequest")
-                : format.number(retreat.price, {
-                    style: "currency",
-                    currency: publicSiteConfig.currency,
-                    maximumFractionDigits: 0,
-                  })}
+                : price(fromPriceVnd)}
             </strong>
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
           <ul className="retreat-summary-details">
-            {details.map(({ icon: Icon, value }) => (
-              <li key={value}>
+            {details.map(({ icon: Icon, value }, index) => (
+              <li key={index}>
                 <Icon aria-hidden="true" />
                 <span>{value}</span>
               </li>
             ))}
           </ul>
         </CardContent>
+        {departures.length > 0 && (
+          <section className="retreat-departures">
+            <h2 className="body-lg">{t("tourDepartures")}</h2>
+            <ul className="retreat-summary-details">
+              {departures.map(({ departureDate, priceVnd }, index) => (
+                <li
+                  key={`${departureDate}-${index}`}
+                  className="justify-between"
+                >
+                  <time dateTime={departureDate}>
+                    {format.dateTime(new Date(`${departureDate}T00:00:00Z`), {
+                      dateStyle: "medium",
+                      timeZone: "UTC",
+                    })}
+                  </time>
+                  <strong>{price(priceVnd)}</strong>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
         <Separator />
-        <RetreatNavigation className="mobile-hidden" />
+        <RetreatNavigation className="mobile-hidden" visible={visible} />
         <PublicButton
-          href={{ pathname: "/contacts", query: { retreat: retreat.slug } }}
+          href={
+            preview
+              ? undefined
+              : { pathname: "/contacts", query: { retreat: slug } }
+          }
+          disabled={preview}
+          type="button"
         >
           {t("getInTouch")}
         </PublicButton>
+        {children}
       </Card>
     </aside>
   );
 }
+import type { ReactNode } from "react";

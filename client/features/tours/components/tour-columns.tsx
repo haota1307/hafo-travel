@@ -1,0 +1,161 @@
+"use client";
+
+import { useTranslations } from "next-intl";
+import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
+import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
+import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
+import type { ColumnDef } from "@/components/shared/data-table/table-features";
+import {
+  StatusBadge,
+  type StatusBadgeTone,
+} from "@/components/shared/status-badge";
+import type { TourLocaleState, TourSummary } from "../tours.schema";
+
+export type TourRowAction = "view" | "edit" | "delete";
+
+const versionTones = {
+  published: "success",
+  publishedWithDraft: "warning",
+  draft: "neutral",
+  missingLocale: "neutral",
+} satisfies Record<string, StatusBadgeTone>;
+
+export function getTourVersionStatus(state?: TourLocaleState) {
+  if (state?.publishedAt) {
+    return state.hasUnpublishedChanges ? "publishedWithDraft" : "published";
+  }
+
+  return state?.version ? "draft" : "missingLocale";
+}
+
+export function TourVersionBadge({ state }: { state?: TourLocaleState }) {
+  const t = useTranslations("tourManagement");
+  const dashboard = useTranslations("dashboard");
+  const status = getTourVersionStatus(state);
+
+  return (
+    <StatusBadge tone={versionTones[status]}>
+      {status === "published" ? dashboard("statuses.published") : t(status)}
+    </StatusBadge>
+  );
+}
+
+export function useTourColumns({
+  container,
+  canEdit,
+  canDelete,
+  onAction,
+}: {
+  container: HTMLElement | null;
+  canEdit: boolean;
+  canDelete: boolean;
+  onAction: (action: TourRowAction, tour: TourSummary) => void;
+}): ColumnDef<TourSummary>[] {
+  const t = useTranslations("tourManagement");
+  const common = useTranslations("template");
+  const dashboard = useTranslations("dashboard");
+
+  return [
+    createSelectionColumn<TourSummary>(
+      common("selectAll"),
+      (tour) => common("selectRow") + " · " + tour.title,
+    ),
+    {
+      accessorKey: "title",
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          container={container}
+          column={column}
+          title={t("title")}
+        />
+      ),
+      enableHiding: false,
+      cell: ({ row }) => (
+        <button
+          type="button"
+          className="block max-w-80 truncate text-start font-medium hover:underline"
+          onClick={() => onAction("view", row.original)}
+        >
+          {row.original.title}
+        </button>
+      ),
+    },
+    {
+      accessorKey: "locationLabel",
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          container={container}
+          column={column}
+          title={t("locationLabel")}
+        />
+      ),
+    },
+    {
+      accessorKey: "durationDays",
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          container={container}
+          column={column}
+          title={dashboard("fields.duration")}
+        />
+      ),
+      cell: ({ row }) =>
+        row.original.durationDays
+          ? dashboard("days", { count: row.original.durationDays })
+          : "—",
+    },
+    ...(["vi", "en"] as const).map<ColumnDef<TourSummary>>((locale) => ({
+      id: locale,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          container={container}
+          column={column}
+          title={locale.toUpperCase()}
+        />
+      ),
+      accessorFn: (tour: TourSummary) =>
+        getTourVersionStatus(
+          tour.locales.find((state) => state.locale === locale),
+        ),
+      cell: ({ row }) => (
+        <TourVersionBadge
+          state={row.original.locales.find((state) => state.locale === locale)}
+        />
+      ),
+    })),
+    {
+      id: "status",
+      accessorFn: (tour) =>
+        tour.locales.some((state) => state.publishedAt) ? "published" : "draft",
+      enableHiding: false,
+      enableSorting: false,
+    },
+    {
+      id: "actions",
+      enableHiding: false,
+      enableSorting: false,
+      meta: { className: "w-10 text-end" },
+      header: () => <span className="sr-only">{dashboard("detail")}</span>,
+      cell: ({ row }) => (
+        <DataTableRowActionsMenu<TourRowAction>
+          container={container}
+          label={t("actionsFor", { name: row.original.title })}
+          actions={[
+            { id: "view", label: dashboard("viewDetails") },
+            ...(canEdit ? [{ id: "edit" as const, label: t("edit") }] : []),
+            ...(canDelete
+              ? [
+                  {
+                    id: "delete" as const,
+                    label: t("delete"),
+                    destructive: true,
+                  },
+                ]
+              : []),
+          ]}
+          onAction={(action) => onAction(action, row.original)}
+        />
+      ),
+    },
+  ];
+}

@@ -47,6 +47,12 @@ BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT
 
 Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.cjs migrate` để cấp quyền tư vấn. Quyền mới có hiệu lực ở lần cấp access JWT tiếp theo. Với vai trò tùy chỉnh, bật các ô **Xem**, **Thêm**, **Sửa**, **Xóa** ở hàng **Yêu cầu tư vấn** theo công việc được giao.
 
+### Hành trình và lịch khởi hành
+
+Chạy `npm run booking:migrate` trước khi khởi động Booking với danh mục mới. Migration nhập sáu hành trình hiện có với hai bản VI/EN đã đăng. Lịch khởi hành được nhập từ dashboard.
+
+Với Identity đã có role `administrator`, chạy `node tools/booking-access.cjs migrate` để cấp quyền quản lý hành trình, lịch khởi hành và upload ảnh. Quyền mới có hiệu lực trong access JWT tiếp theo. Với vai trò tùy chỉnh, cấp quyền theo các hàng **Hành trình** và **Lịch khởi hành**. Chức năng tải ảnh dùng quyền `media.upload`.
+
 ### Các dịch vụ khác
 
 Để gửi email, điền `RESEND_API_KEY` có quyền gửi và `RESEND_FROM_EMAIL` là địa chỉ gửi trên domain đã xác minh với Resend vào `server/.env`. Chạy riêng app bằng `npx nx serve notification`. App lắng nghe gRPC ở cổng `5105`. Khi chưa cấu hình Resend, app vẫn khởi động và trả `UNAVAILABLE` cho yêu cầu gửi.

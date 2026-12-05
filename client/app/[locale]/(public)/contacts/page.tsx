@@ -1,6 +1,7 @@
 import { createPublicMetadata } from "@/features/public-site/metadata";
 import { ContactsPage } from "@/features/public-site/pages/contacts-page";
-import { getTranslations } from "next-intl/server";
+import { getLocale, getTranslations } from "next-intl/server";
+import { getPublicTour } from "@/features/tours/tours.server";
 
 export async function generateMetadata({
   params,
@@ -24,10 +25,14 @@ export default async function Page({
   searchParams: Promise<{ retreat?: string | string[] }>;
 }) {
   const { retreat } = await searchParams;
+  const tour =
+    typeof retreat === "string" && retreat
+      ? await getPublicTour(retreat, await getLocale())
+      : null;
 
   return (
     <ContactsPage
-      retreatSlug={typeof retreat === "string" ? retreat : undefined}
+      retreat={tour ? { slug: tour.slug, title: tour.page.title } : undefined}
     />
   );
 }

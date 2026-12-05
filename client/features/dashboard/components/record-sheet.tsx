@@ -30,12 +30,7 @@ export function RecordSheet({
   const t = useTranslations("dashboard");
   const { destinations } = useDashboardLayout();
   const { data, changePublication } = useDashboardSampleData();
-  const publicPath =
-    section === "tours" && row
-      ? "/" + row.id
-      : section === "content"
-        ? row?.values.path
-        : undefined;
+  const publicPath = section === "content" ? row?.values.path : undefined;
   const relatedPayments =
     section === "bookings" && destinations.includes("payments")
       ? data.payments.filter((item) => item.values.booking === row?.id)
@@ -128,7 +123,7 @@ export function RecordSheet({
             ))}
           </>
         )}
-        {row && (section === "content" || section === "tours") && (
+        {row && section === "content" && (
           <form
             key={row.id}
             className="grid gap-3 border-t pt-4"

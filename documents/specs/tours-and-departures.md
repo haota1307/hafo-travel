@@ -1,0 +1,36 @@
+# Hành trình và lịch khởi hành
+
+## Mục tiêu và phạm vi
+
+Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới thiệu theo mẫu Đà Lạt và quản lý các chuyến khởi hành của hành trình. Khách xem nội dung đã đăng, ngày đi và giá để gửi yêu cầu tư vấn.
+
+## Hành vi mong muốn
+
+- Form tạo hành trình nhận tên tiếng Việt, điểm đến và số ngày. Lưu một lần để tạo hành trình với slug cố định và bản nháp VI có giới thiệu mẫu cùng các mục theo ngày.
+- Xem chi tiết mở bản xem trước trong dashboard. Chọn Sửa hành trình để mở page builder và chỉnh từng phần theo thứ tự của mẫu. Gallery có bốn vị trí, ảnh tải qua Media. Các phần trống được ẩn trên trang công khai.
+- VI và EN có bản nháp và bản đã đăng riêng. Lưu nháp giữ nội dung để chỉnh tiếp. Đăng chuyển đúng nội dung đang chỉnh sang bản công khai của ngôn ngữ đó. Cần tên, điểm đến, giới thiệu và ảnh đại diện để đăng. Xung đột phiên bản giữ nội dung trên form để người dùng xử lý.
+- Một hành trình có nhiều chuyến. Chuyến có ngày đi, tổng số chỗ, giá VND mỗi khách và trạng thái Mở hoặc Đóng. Form mặc định Đóng, cho chọn cả hành trình nháp. Nghiệp vụ đặt chỗ hiện hiển thị qua yêu cầu tư vấn.
+- Trang đã đăng lấy các chuyến Mở từ hôm nay theo ngày Việt Nam và xếp theo ngày đi. Giá Từ là giá thấp nhất trong các chuyến này. Khi danh sách trống, hiển thị Liên hệ báo giá. Form tư vấn nhận slug hành trình.
+- Seed sáu hành trình công khai hiện có ở cả VI và EN, gồm URL, thẻ danh mục, ảnh, nội dung và thứ tự. Chạy lại seed giữ được dữ liệu đã chỉnh sửa. Lịch khởi hành bắt đầu từ dữ liệu người dùng nhập.
+- Danh sách hành trình dùng menu thao tác, checkbox và bộ lọc trạng thái chung của dashboard. Có thể xem, sửa, xuất CSV các dòng đã chọn và xác nhận xóa một hoặc nhiều hành trình theo quyền.
+- Hai danh sách hỗ trợ sắp xếp ở tiêu đề cột trên toàn bộ kết quả lọc trước khi phân trang. Ngày khởi hành trong dashboard hiển thị `dd/MM/yyyy`.
+- Danh sách lịch khởi hành cho chọn nhiều dòng qua các trang, xuất CSV và xác nhận mở hoặc đóng hàng loạt các chuyến thuộc hành trình còn sử dụng.
+- Xóa mềm ẩn hành trình khỏi danh sách quản trị, danh mục công khai và bộ chọn của lịch khởi hành. Các chuyến đã tạo được giữ trong danh sách lịch để tra cứu hoặc chuyển sang một hành trình khác.
+
+## Quyền và contract liên quan
+
+- Dashboard dùng quyền `UI:dashboard/tours` và `UI:dashboard/departures` cùng quyền đọc, tạo, sửa và đăng tương ứng trên API. Chọn hành trình từ màn lịch chỉ cần quyền đọc lịch. Upload dùng quyền Media hiện có.
+- HTTP quản trị dùng `/tours`, `/tours/:id`, `/tours/:id/drafts/:locale`, `/tours/:id/publish/:locale`, `/departures`, `/departures/:id` và `/departures/tours`. HTTP công khai đọc `/public/tours` và `/public/tours/:slug` theo locale.
+- `POST /tours/bulk-delete` dùng quyền `tour.delete` và áp dụng cùng một lần cập nhật Booking cho các ID đã chọn.
+- `GET /tours` và `GET /departures` nhận `sortBy` và `sortOrder`. `PATCH /departures/bulk-status` dùng quyền `departure.update` và cập nhật trạng thái trong một thao tác Booking.
+- BFF gọi Catalog và Departure qua Booking gRPC v1. Booking sở hữu dữ liệu trong PostgreSQL. Media xác nhận ID ảnh tải lên. Bản công khai chỉ đọc nội dung đã đăng của locale yêu cầu.
+
+## Tiêu chí nghiệm thu
+
+- [ ] Một lần tạo sinh đúng một hành trình và bản nháp VI. Mở lại builder thấy nội dung đã lưu.
+- [ ] Lưu nháp giữ bản công khai hiện thời. Đăng VI và EN độc lập. URL của bản chưa đăng trả 404.
+- [ ] Xung đột phiên bản và thao tác thiếu quyền bị từ chối. Không mất nội dung người dùng đang sửa.
+- [ ] Mở và đóng các chuyến cập nhật danh sách ngày, giá và giá Từ. Chuyến đã qua bị loại theo ngày Việt Nam.
+- [ ] Hai locale của sáu URL seed và link tư vấn hoạt động. Chạy lại seed giữ nội dung đã chỉnh sửa.
+- [ ] Lọc theo trạng thái áp dụng trên toàn bộ dữ liệu khớp từ khóa. Có thể chọn hành trình qua nhiều trang và xóa bằng một request. Trang công khai của hành trình đã xóa trả 404.
+- [ ] Sắp xếp đổi thứ tự trên nhiều trang kết quả. Mở hoặc đóng lịch đã chọn bằng một request. Ngày khởi hành hiển thị đủ ngày, tháng và năm ở bảng, sheet và CSV.

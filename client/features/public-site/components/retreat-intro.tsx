@@ -9,11 +9,20 @@ import {
   BreadcrumbSeparator,
 } from "@/components/ui/breadcrumb";
 import { Link } from "@/i18n/navigation";
-import type { RetreatDetails } from "../data/retreat-details";
+import type { TourPage } from "@/features/tours/tours.schema";
 import { PublicGallery } from "./public-gallery";
 
-export function RetreatIntro({ retreat }: { retreat: RetreatDetails }) {
+export function RetreatIntro({
+  page,
+  preview,
+}: {
+  page: TourPage;
+  preview: boolean;
+}) {
   const t = useTranslations("publicSite");
+  const headline = page.headline.some((line) => line.trim())
+    ? page.headline
+    : [page.title || t("untitledTour")];
 
   return (
     <div className="retreat-page-intro padding-global">
@@ -23,28 +32,32 @@ export function RetreatIntro({ retreat }: { retreat: RetreatDetails }) {
             <Breadcrumb>
               <BreadcrumbList className="flex-nowrap">
                 <BreadcrumbItem>
-                  <BreadcrumbLink render={<Link href="/" />}>
-                    {t("home")}
-                  </BreadcrumbLink>
+                  {preview ? (
+                    t("home")
+                  ) : (
+                    <BreadcrumbLink render={<Link href="/" />}>
+                      {t("home")}
+                    </BreadcrumbLink>
+                  )}
                 </BreadcrumbItem>
                 <BreadcrumbSeparator />
                 <BreadcrumbItem className="min-w-0">
                   <BreadcrumbPage className="truncate">
-                    {retreat.headline.join(" ")}
+                    {headline.join(" ")}
                   </BreadcrumbPage>
                 </BreadcrumbItem>
               </BreadcrumbList>
             </Breadcrumb>
             <h1 className="h2 mobile-no-br line-height-100">
-              {retreat.headline.map((line, index) => (
-                <Fragment key={line}>
+              {headline.map((line, index) => (
+                <Fragment key={index}>
                   {index > 0 && <br />}
                   {line}
                 </Fragment>
               ))}
             </h1>
           </div>
-          <PublicGallery images={retreat.images} />
+          <PublicGallery images={page.images} />
         </div>
       </div>
     </div>

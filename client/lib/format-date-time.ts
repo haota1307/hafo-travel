@@ -14,6 +14,12 @@ const date = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
 });
 
+export function formatDateOnly(isoDate: string) {
+  const [year, month, day] = isoDate.split("-");
+
+  return `${day}/${month}/${year}`;
+}
+
 export function formatDateTime(value: string) {
   const timestamp = new Date(value);
 

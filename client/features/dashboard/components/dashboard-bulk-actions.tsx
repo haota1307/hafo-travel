@@ -28,7 +28,7 @@ export function DashboardBulkActions({
     .getFilteredSelectedRowModel()
     .rows.map((row) => row.original);
   const ids = records.map((row) => row.id);
-  const publication = section === "tours" || section === "content";
+  const publication = section === "content";
   function clear() {
     table.resetRowSelection();
   }

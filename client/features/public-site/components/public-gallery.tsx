@@ -3,6 +3,7 @@
 import { useCallback, useState, useSyncExternalStore } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
+import type { TourImage } from "@/features/tours/tours.schema";
 import {
   Carousel,
   CarouselContent,
@@ -11,7 +12,7 @@ import {
 } from "@/components/ui/carousel";
 import { PublicImage } from "./public-image";
 
-export function PublicGallery({ images }: { images: string[] }) {
+export function PublicGallery({ images }: { images: TourImage[] }) {
   const t = useTranslations("publicSite");
   const [api, setApi] = useState<CarouselApi>();
   const subscribe = useCallback(
@@ -30,10 +31,15 @@ export function PublicGallery({ images }: { images: string[] }) {
     () => 0,
   );
 
+  if (!images.length) {
+    return null;
+  }
+
   return (
     <Carousel
       setApi={setApi}
       className="public-gallery"
+      data-photos={images.length}
       aria-label={t("retreatPhotos")}
       opts={{
         loop: true,
@@ -42,7 +48,7 @@ export function PublicGallery({ images }: { images: string[] }) {
     >
       <CarouselContent className="retreat-gallery-track ml-0">
         {images.map((src, index) => (
-          <CarouselItem key={src} className="retreat-gallery-item pl-0">
+          <CarouselItem key={index} className="retreat-gallery-item pl-0">
             <PublicImage
               src={src}
               alt={t("retreatPhoto", { number: index + 1 })}
@@ -53,9 +59,9 @@ export function PublicGallery({ images }: { images: string[] }) {
         ))}
       </CarouselContent>
       <div className="public-gallery-dots" aria-label={t("choosePhoto")}>
-        {images.map((src, index) => (
+        {images.map((_, index) => (
           <Button
-            key={src}
+            key={index}
             type="button"
             size="icon-xs"
             variant={active === index ? "default" : "outline"}

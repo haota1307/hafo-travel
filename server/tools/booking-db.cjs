@@ -11,6 +11,15 @@ const {
 const {
   SoftDeleteInquiries1796169600000,
 } = require('../apps/booking/migrations/1796169600000-soft-delete-inquiries.cjs');
+const {
+  CreateToursAndDepartures1796256000000,
+} = require('../apps/booking/migrations/1796256000000-create-tours-and-departures.cjs');
+const {
+  SeedPublicTours1796256000001,
+} = require('../apps/booking/migrations/1796256000001-seed-public-tours.cjs');
+const {
+  SoftDeleteTours1796256000002,
+} = require('../apps/booking/migrations/1796256000002-soft-delete-tours.cjs');
 
 async function connect(options) {
   const client = new Client({ ...options, connectionTimeoutMillis: 5000 });
@@ -98,6 +107,9 @@ async function migrate() {
     migrations: [
       CreateInquiries1796083200000,
       SoftDeleteInquiries1796169600000,
+      CreateToursAndDepartures1796256000000,
+      SeedPublicTours1796256000001,
+      SoftDeleteTours1796256000002,
     ],
     migrationsTableName: 'booking_migrations',
   });

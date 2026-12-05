@@ -1,26 +1,36 @@
+import { getLocale } from "next-intl/server";
 import { PageAccess } from "@/features/auth/components/page-access";
 import { readPageSession } from "@/features/auth/auth.server";
 import { DashboardOverview } from "@/features/dashboard/components/dashboard-overview";
-import { DashboardSampleDataProvider } from "@/features/dashboard/components/dashboard-sample-data";
+import { getPublicTourLabels } from "@/features/tours/tours.server";
 
 export default async function DashboardPage() {
-  const session = await readPageSession();
+  const [session, locale] = await Promise.all([readPageSession(), getLocale()]);
+  const account = session && typeof session !== "string" ? session : null;
+  const reader = account && {
+    actorId: account.user.userId,
+    roleId: account.user.roles[0].id,
+  };
   const inquiryReader =
-    session &&
-    typeof session !== "string" &&
-    session.permissions.includes("UI:dashboard/inquiries") &&
-    session.permissions.includes("inquiry.get_all")
-      ? { actorId: session.user.userId, roleId: session.user.roles[0].id }
+    account?.permissions.includes("UI:dashboard/inquiries") &&
+    account.permissions.includes("inquiry.get_all")
+      ? reader
       : null;
+  const departureReader =
+    account?.permissions.includes("UI:dashboard/departures") &&
+    account.permissions.includes("departure.get_all")
+      ? reader
+      : null;
+  const retreatLabels = inquiryReader ? await getPublicTourLabels(locale) : {};
 
   return (
     <PageAccess scope="dashboard" destination="overview">
-      <DashboardSampleDataProvider>
-        <DashboardOverview
-          inquiryReader={inquiryReader}
-          today={new Date().toISOString()}
-        />
-      </DashboardSampleDataProvider>
+      <DashboardOverview
+        inquiryReader={inquiryReader}
+        departureReader={departureReader}
+        retreatLabels={retreatLabels}
+        today={new Date().toISOString()}
+      />
     </PageAccess>
   );
 }

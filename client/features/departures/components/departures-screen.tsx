@@ -1,0 +1,537 @@
+"use client";
+
+import { useCallback, useMemo, useState } from "react";
+import { useSearchParams } from "next/navigation";
+import type {
+  ColumnFiltersState,
+  PaginationState,
+  SortingState,
+} from "@tanstack/react-table";
+import { Download, Plus, Power, PowerOff } from "lucide-react";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
+import { DataTableGrid } from "@/components/shared/data-table/grid";
+import { DataTablePagination } from "@/components/shared/data-table/pagination";
+import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
+import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
+import type { ColumnDef } from "@/components/shared/data-table/table-features";
+import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
+import { useDataTable } from "@/components/shared/data-table/use-data-table";
+import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
+import { PageError } from "@/components/shared/page-error";
+import { PageHeading } from "@/components/shared/page-heading";
+import { Button } from "@/components/ui/button";
+import { toast } from "@/components/ui/toast";
+import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { useDebounceSearch } from "@/hooks/use-debounce-search";
+import { downloadCsv } from "@/lib/download-csv";
+import { formatDateOnly } from "@/lib/format-date-time";
+import { HttpError } from "@/lib/http";
+import {
+  useDepartures,
+  useUpdateDepartureStatus,
+  type DepartureReader,
+} from "../departures.queries";
+import {
+  DEPARTURE_BULK_UPDATE_LIMIT,
+  DepartureListSortSchema,
+  DepartureSchema,
+  DepartureStatusSchema,
+  type Departure,
+  type UpdateDepartureStatus,
+} from "../departures.schema";
+import { DepartureSheet, DepartureStatusBadge } from "./departure-sheet";
+
+const emptyRows: Departure[] = [];
+
+const statusActions = [
+  { status: "open", icon: Power },
+  { status: "closed", icon: PowerOff },
+] as const;
+
+export function DeparturesScreen({
+  reader,
+  permissions,
+}: {
+  reader: DepartureReader;
+  permissions: string[];
+}) {
+  const t = useTranslations("dashboard");
+  const canRead = permissions.includes("departure.get_all");
+
+  if (!canRead) {
+    return (
+      <>
+        <PageHeading
+          title={t("nav.departures")}
+          description={t("descriptions.departures")}
+        />
+        <PageError status={403} />
+      </>
+    );
+  }
+
+  return (
+    <DepartureList
+      reader={reader}
+      canCreate={permissions.includes("departure.create")}
+      canEdit={permissions.includes("departure.update")}
+    />
+  );
+}
+
+function DepartureList({
+  reader,
+  canCreate,
+  canEdit,
+}: {
+  reader: DepartureReader;
+  canCreate: boolean;
+  canEdit: boolean;
+}) {
+  const t = useTranslations("dashboard");
+  const common = useTranslations("template");
+  const format = useFormatter();
+  const locale = useLocale();
+  const params = useSearchParams();
+  const { container } = useDashboardLayout();
+  const { search, setSearch, debouncedSearch } = useDebounceSearch();
+  const [creating, setCreating] = useState(false);
+  const [statusChange, setStatusChange] = useState<UpdateDepartureStatus>();
+  const [pagination, setPagination] = useState<PaginationState>({
+    pageIndex: 0,
+    pageSize: 10,
+  });
+  const [sorting, setSorting] = useState<SortingState>([
+    { id: "departureDate", desc: false },
+  ]);
+  const [columnSort] = sorting;
+  const sort = columnSort
+    ? DepartureListSortSchema.parse({
+        sortBy: columnSort.id,
+        sortOrder: columnSort.desc ? "desc" : "asc",
+      })
+    : undefined;
+  const status = DepartureStatusSchema.safeParse(params.get("status")).data;
+  const recordId = DepartureSchema.shape.id.safeParse(
+    params.get("record"),
+  ).data;
+  const searching = search.trim() !== debouncedSearch;
+  const query = useDepartures(
+    reader,
+    {
+      locale,
+      page: pagination.pageIndex + 1,
+      limit: pagination.pageSize,
+      search: debouncedSearch,
+      status,
+      sort,
+    },
+    !searching,
+  );
+  const updateStatus = useUpdateDepartureStatus(reader);
+  const loading = searching || query.isPending;
+  const rows = searching ? emptyRows : (query.data?.items ?? emptyRows);
+  const { selected, rowSelection } = usePagedRowSelection(
+    rows,
+    (row) => row.id,
+    JSON.stringify([locale, search.trim(), status]),
+  );
+
+  const openRecord = useCallback((id?: string, mode?: "view" | "edit") => {
+    const url = new URL(window.location.href);
+
+    if (id) {
+      url.searchParams.set("record", id);
+    } else {
+      url.searchParams.delete("record");
+    }
+    if (id && mode === "edit") {
+      url.searchParams.set("mode", "edit");
+    } else {
+      url.searchParams.delete("mode");
+    }
+
+    window.history.replaceState(null, "", url);
+  }, []);
+
+  const { columns, columnLabels } = useMemo(() => {
+    const columnLabels: Record<string, string> = {
+      tourTitle: t("primary.departures"),
+      departureDate: t("departure.date"),
+      capacity: t("departure.capacity"),
+      priceVnd: t("departure.price"),
+      status: t("status"),
+    };
+    const columns: ColumnDef<Departure>[] = [
+      createSelectionColumn<Departure>(
+        common("selectAll"),
+        (row) => common("selectRow") + " · " + row.code,
+      ),
+      {
+        accessorKey: "tourTitle",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            container={container}
+            column={column}
+            title={columnLabels.tourTitle}
+          />
+        ),
+        enableHiding: false,
+        cell: ({ row: { original } }) => (
+          <button
+            type="button"
+            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:underline"
+            onClick={() => openRecord(original.id)}
+          >
+            <span className="shrink-0 font-medium">{original.code}</span>
+            <span className="truncate text-muted-foreground">
+              {original.tourTitle}
+            </span>
+          </button>
+        ),
+      },
+      {
+        accessorKey: "departureDate",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            container={container}
+            column={column}
+            title={columnLabels.departureDate}
+          />
+        ),
+        cell: ({ row: { original } }) => (
+          <time dateTime={original.departureDate}>
+            {formatDateOnly(original.departureDate)}
+          </time>
+        ),
+      },
+      {
+        accessorKey: "capacity",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            container={container}
+            column={column}
+            title={columnLabels.capacity}
+          />
+        ),
+        cell: ({ row }) => format.number(row.original.capacity),
+      },
+      {
+        accessorKey: "priceVnd",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            container={container}
+            column={column}
+            title={columnLabels.priceVnd}
+          />
+        ),
+        cell: ({ row }) =>
+          format.number(row.original.priceVnd, {
+            style: "currency",
+            currency: "VND",
+            maximumFractionDigits: 0,
+          }),
+      },
+      {
+        accessorKey: "status",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            container={container}
+            column={column}
+            title={columnLabels.status}
+          />
+        ),
+        cell: ({ row }) => (
+          <DepartureStatusBadge status={row.original.status} />
+        ),
+      },
+      {
+        id: "actions",
+        enableHiding: false,
+        enableSorting: false,
+        meta: { className: "w-10 text-end" },
+        header: () => <span className="sr-only">{t("detail")}</span>,
+        cell: ({ row: { original } }) => (
+          <DataTableRowActionsMenu<"view" | "edit">
+            container={container}
+            label={t("viewRecord", { name: original.tourTitle })}
+            actions={[
+              { id: "view", label: t("detail") },
+              ...(canEdit
+                ? [{ id: "edit" as const, label: t("departure.edit") }]
+                : []),
+            ]}
+            onAction={(action) => openRecord(original.id, action)}
+          />
+        ),
+      },
+    ];
+
+    return { columns, columnLabels };
+  }, [canEdit, common, container, format, openRecord, t]);
+  const columnFilters: ColumnFiltersState = status
+    ? [{ id: "status", value: [status] }]
+    : [];
+  const table = useDataTable({
+    columns,
+    data: rows,
+    getRowId: (record) => record.id,
+    manualFiltering: true,
+    manualPagination: true,
+    manualSorting: true,
+    rowSelection,
+    rowCount: searching ? undefined : query.data?.total,
+    globalFilter: { state: search, onChange: setSearch },
+    pagination: { state: pagination, onChange: setPagination },
+    sorting: {
+      state: sorting,
+      onChange: (update) => {
+        setSorting(update);
+        setPagination((current) => ({ ...current, pageIndex: 0 }));
+      },
+    },
+    columnFilters: {
+      state: columnFilters,
+      onChange: (update) => {
+        const filters =
+          typeof update === "function" ? update(columnFilters) : update;
+        const value = (
+          filters.find(({ id }) => id === "status")?.value as
+            string[] | undefined
+        )?.[0];
+        const url = new URL(window.location.href);
+
+        if (value) {
+          url.searchParams.set("status", value);
+        } else {
+          url.searchParams.delete("status");
+        }
+
+        window.history.replaceState(null, "", url);
+      },
+    },
+  });
+
+  function exportSelected() {
+    const fields = [
+      {
+        id: "tourTitle",
+        get: (row: Departure) => `${row.code} · ${row.tourTitle}`,
+      },
+      {
+        id: "departureDate",
+        get: (row: Departure) => formatDateOnly(row.departureDate),
+      },
+      { id: "capacity", get: (row: Departure) => String(row.capacity) },
+      { id: "priceVnd", get: (row: Departure) => String(row.priceVnd) },
+      {
+        id: "status",
+        get: (row: Departure) => t(`departure.statuses.${row.status}`),
+      },
+    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
+
+    downloadCsv("departures", [
+      ["ID", ...fields.map(({ id }) => columnLabels[id])],
+      ...selected.map((row) => [row.id, ...fields.map(({ get }) => get(row))]),
+    ]);
+    table.resetRowSelection();
+  }
+
+  function requestStatusChange(change: UpdateDepartureStatus) {
+    if (change.ids.length > DEPARTURE_BULK_UPDATE_LIMIT) {
+      toast.add({
+        type: "error",
+        title: t("departure.bulk.limit", {
+          count: DEPARTURE_BULK_UPDATE_LIMIT,
+        }),
+      });
+
+      return;
+    }
+
+    setStatusChange(change);
+  }
+
+  function confirmStatusChange(change: UpdateDepartureStatus) {
+    updateStatus.mutate(change, {
+      onSuccess: ({ updatedCount }, { ids }) => {
+        const changed = new Set(ids);
+
+        rowSelection.onChange((current) =>
+          Object.fromEntries(
+            Object.entries(current).filter(([id]) => !changed.has(id)),
+          ),
+        );
+        setStatusChange(undefined);
+        toast.add({
+          type: "success",
+          title: t("departure.bulk.updated", { count: updatedCount }),
+        });
+      },
+      onError: () =>
+        toast.add({ type: "error", title: t("departure.bulk.failed") }),
+    });
+  }
+
+  return (
+    <>
+      <PageHeading
+        title={t("nav.departures")}
+        description={t("descriptions.departures")}
+        action={
+          canCreate && (
+            <Button onClick={() => setCreating(true)}>
+              <Plus />
+              {t("departure.add")}
+            </Button>
+          )
+        }
+      />
+      {query.isError && !searching ? (
+        <PageError
+          status={
+            query.error instanceof HttpError ? query.error.status : undefined
+          }
+          onRetry={() => query.refetch()}
+          retrying={query.isFetching}
+        />
+      ) : (
+        <div
+          className="flex flex-1 flex-col gap-4 has-[[role=toolbar]]:pb-16"
+          aria-busy={loading || query.isFetching}
+        >
+          <DataTableToolbar
+            table={table}
+            container={container}
+            label={(id) => columnLabels[id] ?? id}
+            filters={[
+              {
+                columnId: "status",
+                title: t("status"),
+                maxSelections: 1,
+                options: DepartureStatusSchema.options.map((value) => ({
+                  value,
+                  label: t(`departure.statuses.${value}`),
+                })),
+              },
+            ]}
+            searchPlaceholder={t("filterSearch")}
+            searchMaxLength={100}
+          />
+          <DataTableGrid
+            table={table}
+            empty={
+              loading ? (
+                <p role="status">{common("loading")}</p>
+              ) : (
+                t("noResults")
+              )
+            }
+          />
+          <DataTablePagination
+            table={table}
+            container={container}
+            disabled={loading}
+          />
+          <DataTableBulkActions
+            container={container}
+            count={selected.length}
+            entity={t("bulkEntity", {
+              section: "departures",
+              count: selected.length,
+            })}
+            onClear={() => table.resetRowSelection()}
+          >
+            {canEdit &&
+              statusActions.map(({ status, icon: Icon }) => {
+                const targets = selected.filter(
+                  (row) => !row.tourDeleted && row.status !== status,
+                );
+
+                if (!targets.length) {
+                  return null;
+                }
+
+                const label = t(`departure.bulk.${status}.label`);
+
+                return (
+                  <LabeledTooltip
+                    key={status}
+                    label={label}
+                    portalContainer={container}
+                  >
+                    <Button
+                      variant="outline"
+                      size="icon"
+                      className="size-8"
+                      aria-label={label}
+                      onClick={() =>
+                        requestStatusChange({
+                          status,
+                          ids: targets.map(({ id }) => id),
+                        })
+                      }
+                    >
+                      <Icon />
+                    </Button>
+                  </LabeledTooltip>
+                );
+              })}
+            <LabeledTooltip
+              label={t("exportSelected")}
+              portalContainer={container}
+            >
+              <Button
+                variant="outline"
+                size="icon"
+                className="size-8"
+                aria-label={t("exportSelected")}
+                onClick={exportSelected}
+              >
+                <Download />
+              </Button>
+            </LabeledTooltip>
+          </DataTableBulkActions>
+        </div>
+      )}
+      {canEdit && statusChange && (
+        <ConfirmDialog
+          portalContainer={container}
+          title={t(`departure.bulk.${statusChange.status}.label`)}
+          description={t(`departure.bulk.${statusChange.status}.confirm`, {
+            count: statusChange.ids.length,
+          })}
+          cancelLabel={common("cancel")}
+          confirmLabel={t(`departure.statuses.${statusChange.status}`)}
+          pending={updateStatus.isPending}
+          onCancel={() => setStatusChange(undefined)}
+          onConfirm={() => confirmStatusChange(statusChange)}
+        />
+      )}
+      {creating ? (
+        <DepartureSheet
+          reader={reader}
+          locale={locale}
+          canEdit={canEdit}
+          onClose={() => setCreating(false)}
+        />
+      ) : (
+        recordId && (
+          <DepartureSheet
+            key={recordId}
+            id={recordId}
+            reader={reader}
+            locale={locale}
+            canEdit={canEdit}
+            startEditing={params.get("mode") === "edit"}
+            onClose={() => openRecord()}
+          />
+        )
+      )}
+    </>
+  );
+}

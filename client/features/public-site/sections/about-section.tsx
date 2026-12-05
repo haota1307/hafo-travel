@@ -1,11 +1,10 @@
 import { publicImages } from "../data/image-assets";
 import { publicSiteConfig } from "../site.config";
-import { getRetreats } from "../data/retreats";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
 
-export function AboutSection() {
+export function AboutSection({ tourCount }: { tourCount: number }) {
   const t = useTranslations("publicSite");
 
   return (
@@ -79,7 +78,7 @@ export function AboutSection() {
                 <div className="about-item">
                   <div className="about-item__head">
                     <div data-animation="about-item-head-2" className="h3">
-                      {String(getRetreats(t).length).padStart(2, "0")}
+                      {String(tourCount).padStart(2, "0")}
                     </div>
                     <div
                       data-animation="about-item-description-2"

@@ -1,21 +1,18 @@
 import { useTranslations } from "next-intl";
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { RetreatCard } from "@/features/public-site/components/retreat-card";
-import { getRetreats } from "@/features/public-site/data/retreats";
+import type { PublicTourCard } from "@/features/tours/tours.schema";
 
 export function FeaturedRetreats({
-  relatedSlugs,
+  items,
+  related = false,
+  preview = false,
 }: {
-  relatedSlugs?: string[];
+  items: PublicTourCard[];
+  related?: boolean;
+  preview?: boolean;
 }) {
   const t = useTranslations("publicSite");
-  const retreats = getRetreats(t);
-
-  const items = relatedSlugs
-    ? relatedSlugs.flatMap((slug) =>
-        retreats.filter((retreat) => retreat.slug === slug),
-      )
-    : retreats;
 
   return (
     <>
@@ -26,7 +23,7 @@ export function FeaturedRetreats({
               <div className="column column-6">
                 <div className="head__description mobile-margin-bottom-16">
                   <h2 data-animation="featured-head" className="h2 mobile-h3">
-                    {relatedSlugs
+                    {related
                       ? t("featured.related")
                       : t.rich("featured.headline", {
                           emphasis: (chunks) => (
@@ -44,8 +41,13 @@ export function FeaturedRetreats({
                   >
                     {t.rich("featured.description", { br: () => <br /> })}
                   </div>
-                  {relatedSlugs && (
-                    <PublicButton href="/#retreats" variant="secondary">
+                  {related && (
+                    <PublicButton
+                      href={preview ? undefined : "/#retreats"}
+                      disabled={preview}
+                      type="button"
+                      variant="secondary"
+                    >
                       {t("featured.seeAll")}
                     </PublicButton>
                   )}
@@ -56,7 +58,11 @@ export function FeaturedRetreats({
           <div className="featured">
             <div className="featured__items">
               {items.map((retreat) => (
-                <RetreatCard key={retreat.slug} retreat={retreat} />
+                <RetreatCard
+                  key={retreat.slug}
+                  retreat={retreat}
+                  preview={preview}
+                />
               ))}
             </div>
           </div>

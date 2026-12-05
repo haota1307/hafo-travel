@@ -1,0 +1,66 @@
+.tour-preview-frame {
+  container-type: inline-size;
+  max-height: 65dvh;
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.public-site.tour-preview {
+  --site-unit: clamp(7px, calc(100cqw / 85), 15px);
+  --site-header-height: 0px;
+  min-height: 0;
+}
+
+.tour-preview > .page-padding {
+  padding-top: calc(var(--site-unit) * 4);
+}
+
+.tour-preview [data-tour-section] {
+  position: relative;
+  scroll-margin-block: 5rem;
+}
+
+.tour-preview .retreat-page-info__nav {
+  display: none;
+}
+
+.tour-preview .tour-preview-action {
+  position: absolute;
+  z-index: 1;
+  inset-block-start: 0.25rem;
+  inset-inline-end: 0.25rem;
+  padding: 0.25rem 0.5rem;
+  border: 1px solid var(--primary);
+  border-radius: 0.375rem;
+  background: var(--card);
+  color: var(--primary);
+  font: 500 0.75rem / 1.5 var(--site-font);
+  cursor: pointer;
+}
+
+.tour-preview .tour-preview-action:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.tour-preview .tour-preview-action[aria-pressed="true"] {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+
+.tour-preview [data-tour-section="summary"] .tour-preview-action {
+  position: static;
+  justify-self: start;
+  align-self: start;
+}
+
+.tour-preview .retreat-page-content-item h2 {
+  padding-inline-end: 7rem;
+}
+
+@container (max-width: 520px) {
+  .tour-preview .retreat-page-content__in {
+    display: flex;
+    flex-direction: column;
+  }
+}

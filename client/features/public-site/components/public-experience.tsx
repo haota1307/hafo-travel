@@ -4,15 +4,22 @@ import {
   createContext,
   useContext,
   useEffect,
+  useMemo,
   useState,
   type ReactNode,
 } from "react";
 import { useLocale } from "next-intl";
 import { usePathname } from "@/i18n/navigation";
+import type { Locale } from "@/i18n/routing";
 import { mountReveals } from "./public-reveal";
 import { mountSectionNavigation } from "./public-section-navigation";
 
 const PublicPortalContext = createContext<HTMLElement | null>(null);
+type RouteLocales = { pathname: string; locales: readonly Locale[] };
+export const PublicRouteLocalesContext = createContext<{
+  route: RouteLocales | null;
+  setRoute: (route: RouteLocales | null) => void;
+} | null>(null);
 
 export function usePublicPortalContainer() {
   return useContext(PublicPortalContext);
@@ -20,6 +27,8 @@ export function usePublicPortalContainer() {
 
 export function PublicExperience({ children }: { children: ReactNode }) {
   const [root, setRoot] = useState<HTMLDivElement | null>(null);
+  const [route, setRoute] = useState<RouteLocales | null>(null);
+  const routeLocales = useMemo(() => ({ route, setRoute }), [route]);
   const pathname = usePathname();
   const locale = useLocale();
 
@@ -44,9 +53,11 @@ export function PublicExperience({ children }: { children: ReactNode }) {
 
   return (
     <PublicPortalContext.Provider value={root}>
-      <div ref={setRoot} className="public-site" data-public-page={pathname}>
-        {children}
-      </div>
+      <PublicRouteLocalesContext.Provider value={routeLocales}>
+        <div ref={setRoot} className="public-site" data-public-page={pathname}>
+          {children}
+        </div>
+      </PublicRouteLocalesContext.Provider>
     </PublicPortalContext.Provider>
   );
 }

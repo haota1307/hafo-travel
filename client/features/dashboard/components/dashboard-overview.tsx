@@ -1,8 +1,7 @@
 "use client";
 
-import Image from "next/image";
 import type { ReactNode } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import {
   ArrowRight,
   CalendarDays,
@@ -11,6 +10,7 @@ import {
   UserRoundSearch,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
+import { formatDateOnly } from "@/lib/format-date-time";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -22,14 +22,16 @@ import {
   TableCell,
 } from "@/components/ui/table";
 import { useDashboardLayout } from "./dashboard-layout-context";
-import { useDashboardSampleData } from "./dashboard-sample-data";
 import { DashboardStatusBadge } from "./dashboard-status-badge";
 import { InquiryIdentity } from "./inquiry-identity";
 import {
   useGetInquiryOverview,
   type InquiryReader,
 } from "@/features/inquiries/inquiries.queries";
-import { getRetreats } from "@/features/public-site/data/retreats";
+import {
+  useDepartures,
+  type DepartureReader,
+} from "@/features/departures/departures.queries";
 import { dashboardPath } from "../sections";
 
 function OverviewLink({
@@ -59,22 +61,30 @@ function OverviewLink({
 
 export function DashboardOverview({
   inquiryReader,
+  departureReader,
+  retreatLabels,
   today,
 }: {
   inquiryReader: InquiryReader | null;
+  departureReader: DepartureReader | null;
+  retreatLabels: Record<string, string>;
   today: string;
 }) {
   const format = useFormatter();
+  const locale = useLocale();
   const t = useTranslations("dashboard");
-  const publicT = useTranslations("publicSite");
   const common = useTranslations("template");
   const errors = useTranslations("errorScreens");
-  const { data } = useDashboardSampleData();
   const inquiries = useGetInquiryOverview(inquiryReader);
+  const departures = useDepartures(departureReader, {
+    locale,
+    page: 1,
+    limit: 4,
+    status: "open",
+    upcoming: true,
+  });
   const overview = inquiries.isSuccess ? inquiries.data : undefined;
-  const retreatLabels = new Map(
-    getRetreats(publicT).map(({ slug, title }) => [slug, title.join(" ")]),
-  );
+  const names = new Map(Object.entries(retreatLabels));
   const inquiryCards = [
     {
       label: "newInquiries",
@@ -97,14 +107,18 @@ export function DashboardOverview({
   ] as const;
   const cards = [
     ...(inquiryReader ? inquiryCards : []),
-    {
-      label: "nav.departures",
-      value: data.departures.length,
-      icon: CalendarDays,
-      href: "/dashboard/departures",
-    },
+    ...(departureReader
+      ? [
+          {
+            label: "upcoming" as const,
+            value: departures.data?.total,
+            icon: CalendarDays,
+            href: "/dashboard/departures",
+          },
+        ]
+      : []),
   ] as const;
-  const [next, ...upcoming] = data.departures;
+  const upcoming = departures.data?.items ?? [];
 
   return (
     <>
@@ -144,7 +158,7 @@ export function DashboardOverview({
       </div>
       <div
         className={
-          inquiryReader
+          inquiryReader && departureReader
             ? "grid items-start gap-4 xl:grid-cols-[minmax(0,1.6fr)_minmax(19rem,1fr)]"
             : "grid items-start gap-4"
         }
@@ -215,7 +229,7 @@ export function DashboardOverview({
                       </OverviewLink>
                     </TableCell>
                     <TableCell className="max-w-52 whitespace-normal">
-                      {retreatLabels.get(row.retreatSlug ?? "") ??
+                      {names.get(row.retreatSlug ?? "") ??
                         (row.retreatSlug || "—")}
                     </TableCell>
                     <TableCell className="pe-5">
@@ -227,71 +241,75 @@ export function DashboardOverview({
             </Table>
           </section>
         )}
-        <section className="min-w-0 overflow-hidden rounded-xl border">
-          <div className="flex items-center justify-between gap-2 p-4 sm:p-5">
-            <h2 className="text-lg font-semibold tracking-tight">
-              {t("upcoming")}
-            </h2>
-            <OverviewLink
-              actionOnly
-              href="/dashboard/departures"
-              className={buttonVariants({ variant: "ghost", size: "sm" })}
-            >
-              {t("viewAll")}
-              <ArrowRight />
-            </OverviewLink>
-          </div>
-          <div className="space-y-1 px-4 pb-3 sm:px-5">
-            <OverviewLink
-              href={dashboardPath("departures", next.id)}
-              className="group relative mb-2 flex min-h-40 items-end overflow-hidden rounded-lg bg-slate-800 p-4 text-white"
-            >
-              {next.image && (
-                <Image
-                  fill
-                  sizes="(min-width:1280px) 33vw, (min-width:768px) 75vw, 95vw"
-                  alt=""
-                  src={next.image}
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
-                />
-              )}
-              <span className="absolute inset-0 bg-linear-to-t from-black/85 via-black/30 to-transparent" />
-              <span className="relative">
-                <span className="mb-1 flex items-center gap-1.5 text-xs">
-                  <CalendarDays className="size-3.5" />
-                  {next.values.date}
-                </span>
-                <span className="text-lg font-semibold">{next.title}</span>
-              </span>
-            </OverviewLink>
-            {upcoming.slice(0, 3).map((item) => (
+        {departureReader && (
+          <section className="min-w-0 overflow-hidden rounded-xl border">
+            <div className="flex items-center justify-between gap-2 p-4 sm:p-5">
+              <h2 className="text-lg font-semibold tracking-tight">
+                {t("upcoming")}
+              </h2>
               <OverviewLink
-                key={item.id}
-                href={dashboardPath("departures", item.id)}
-                className="flex items-center gap-3 border-b py-3 last:border-0 hover:text-primary"
+                actionOnly
+                href="/dashboard/departures"
+                className={buttonVariants({ variant: "ghost", size: "sm" })}
               >
-                {item.image && (
-                  <Image
-                    src={item.image}
-                    width={52}
-                    height={42}
-                    alt=""
-                    className="h-10 w-12 rounded object-cover"
-                  />
-                )}
-                <span className="min-w-0 flex-1">
-                  <span className="block truncate text-sm font-medium">
-                    {item.title}
-                  </span>
-                  <span className="text-xs text-muted-foreground">
-                    {item.values.date}
-                  </span>
-                </span>
-                <DashboardStatusBadge status={item.status!} />
+                {t("viewAll")}
+                <ArrowRight />
               </OverviewLink>
-            ))}
-          </div>
-        </section>
+            </div>
+            <div className="px-4 pb-3 sm:px-5">
+              {departures.isPending && (
+                <p role="status" className="py-3 text-sm text-muted-foreground">
+                  {common("loading")}
+                </p>
+              )}
+              {departures.isError && (
+                <div className="flex items-center justify-between gap-2 py-3 text-sm">
+                  <span role="status">{t("departure.overviewFailed")}</span>
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    disabled={departures.isFetching}
+                    onClick={() => departures.refetch()}
+                  >
+                    {errors("retry")}
+                  </Button>
+                </div>
+              )}
+              {departures.isSuccess && upcoming.length === 0 && (
+                <p className="py-3 text-sm text-muted-foreground">
+                  {t("noResults")}
+                </p>
+              )}
+              {upcoming.map((item) => (
+                <OverviewLink
+                  key={item.id}
+                  href={dashboardPath("departures", item.id)}
+                  className="flex items-center gap-3 border-b py-3 last:border-0 hover:text-primary"
+                >
+                  <CalendarDays className="size-4 shrink-0 text-muted-foreground" />
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">
+                      {item.tourTitle}
+                    </span>
+                    <time
+                      dateTime={item.departureDate}
+                      className="text-xs text-muted-foreground"
+                    >
+                      {formatDateOnly(item.departureDate)}
+                    </time>
+                  </span>
+                  <span className="text-sm tabular-nums">
+                    {format.number(item.priceVnd, {
+                      style: "currency",
+                      currency: "VND",
+                      maximumFractionDigits: 0,
+                    })}
+                  </span>
+                </OverviewLink>
+              ))}
+            </div>
+          </section>
+        )}
       </div>
     </>
   );

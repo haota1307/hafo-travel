@@ -1,0 +1,362 @@
+"use client";
+
+import { useFormatter, useTranslations } from "next-intl";
+import { Controller, useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { IntegerInput } from "@/components/shared/integer-input";
+import { PageError } from "@/components/shared/page-error";
+import { StatusBadge } from "@/components/shared/status-badge";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import {
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
+import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
+import { formatDateOnly } from "@/lib/format-date-time";
+import { HttpError } from "@/lib/http";
+import {
+  useDeparture,
+  useDepartureTours,
+  useSaveDeparture,
+  type DepartureReader,
+} from "../departures.queries";
+import {
+  DepartureStatusSchema,
+  WriteDepartureSchema,
+  type Departure,
+  type DepartureStatus,
+  type WriteDeparture,
+} from "../departures.schema";
+
+export function DepartureStatusBadge({ status }: { status: DepartureStatus }) {
+  const t = useTranslations("dashboard.departure.statuses");
+
+  return (
+    <StatusBadge tone={status === "open" ? "success" : "error"}>
+      {t(status)}
+    </StatusBadge>
+  );
+}
+
+function DepartureForm({
+  record,
+  tourOptions,
+  pending,
+  onClose,
+  onSave,
+}: {
+  record?: Departure;
+  tourOptions: { id: string; title: string }[];
+  pending: boolean;
+  onClose: () => void;
+  onSave: (input: WriteDeparture) => void;
+}) {
+  const t = useTranslations("dashboard");
+  const tourAvailable =
+    !record || tourOptions.some(({ id }) => id === record.tourId);
+  const {
+    control,
+    handleSubmit,
+    formState: { errors },
+  } = useForm<WriteDeparture>({
+    resolver: zodResolver(WriteDepartureSchema),
+    defaultValues: record
+      ? { ...record, tourId: tourAvailable ? record.tourId : "" }
+      : {
+          tourId: "",
+          departureDate: "",
+          capacity: Number.NaN,
+          priceVnd: Number.NaN,
+          status: "closed",
+        },
+  });
+  const fields = [
+    { name: "capacity", label: t("departure.capacity") },
+    { name: "priceVnd", label: t("departure.priceVnd") },
+  ] as const;
+
+  return (
+    <form className="grid gap-4" noValidate onSubmit={handleSubmit(onSave)}>
+      {!tourAvailable && tourOptions.length > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("departure.chooseActiveTour")}
+        </p>
+      )}
+      <Controller
+        name="tourId"
+        control={control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FormCombobox
+              name={field.name}
+              label={t("fields.tour")}
+              options={tourOptions.map(({ id, title }) => ({
+                value: id,
+                label: title,
+              }))}
+              required
+              disabled={pending}
+              selection={{
+                value: field.value,
+                onBlur: field.onBlur,
+                onChange: field.onChange,
+                invalid: fieldState.invalid,
+                describedBy: fieldState.invalid
+                  ? "departure-tour-error"
+                  : undefined,
+              }}
+            />
+            {fieldState.invalid && (
+              <FieldError id="departure-tour-error">
+                {t("departure.errors.tour")}
+              </FieldError>
+            )}
+          </Field>
+        )}
+      />
+      <Controller
+        name="departureDate"
+        control={control}
+        render={({ field, fieldState }) => (
+          <Field data-invalid={fieldState.invalid}>
+            <FieldLabel htmlFor="departure-date">
+              {t("departure.date")}
+              <span aria-hidden="true" className="text-destructive">
+                *
+              </span>
+            </FieldLabel>
+            <FormDatePicker
+              id="departure-date"
+              label={t("departure.date")}
+              value={field.value}
+              onChange={field.onChange}
+              onBlur={field.onBlur}
+              ref={field.ref}
+              disabled={pending}
+              invalid={fieldState.invalid}
+            />
+            {fieldState.invalid && (
+              <FieldError id="departure-date-error">
+                {t("departure.errors.date")}
+              </FieldError>
+            )}
+          </Field>
+        )}
+      />
+      {fields.map(({ name, label }) => {
+        const id = `departure-${name}`;
+        const invalid = Boolean(errors[name]);
+
+        return (
+          <Field key={name} data-invalid={invalid}>
+            <FieldLabel htmlFor={id}>
+              {label}
+              <span aria-hidden="true" className="text-destructive">
+                *
+              </span>
+            </FieldLabel>
+            <Controller
+              name={name}
+              control={control}
+              render={({ field: { onChange, ...field } }) => (
+                <IntegerInput
+                  {...field}
+                  id={id}
+                  required
+                  disabled={pending}
+                  aria-invalid={invalid}
+                  aria-describedby={invalid ? `${id}-error` : undefined}
+                  onValueChange={(value) => onChange(value ?? Number.NaN)}
+                />
+              )}
+            />
+            {invalid && (
+              <FieldError id={`${id}-error`}>
+                {t(`departure.errors.${name}`)}
+              </FieldError>
+            )}
+          </Field>
+        );
+      })}
+      <Controller
+        name="status"
+        control={control}
+        render={({ field }) => (
+          <FormCombobox
+            name={field.name}
+            label={t("status")}
+            options={DepartureStatusSchema.options.map((value) => ({
+              value,
+              label: t(`departure.statuses.${value}`),
+            }))}
+            required
+            disabled={pending}
+            selection={{
+              value: field.value,
+              onBlur: field.onBlur,
+              onChange: (value) => {
+                const status = DepartureStatusSchema.safeParse(value);
+
+                if (status.success) {
+                  field.onChange(status.data);
+                }
+              },
+              invalid: false,
+            }}
+          />
+        )}
+      />
+      <div className="flex justify-end gap-2 pt-4">
+        <Button
+          type="button"
+          variant="outline"
+          disabled={pending}
+          onClick={onClose}
+        >
+          {t("cancel")}
+        </Button>
+        <Button type="submit" disabled={pending || !tourOptions.length}>
+          {t("save")}
+        </Button>
+      </div>
+    </form>
+  );
+}
+
+export function DepartureSheet({
+  id,
+  reader,
+  locale,
+  canEdit,
+  startEditing,
+  onClose,
+}: {
+  id?: string;
+  reader: DepartureReader;
+  locale: string;
+  canEdit: boolean;
+  startEditing?: boolean;
+  onClose: () => void;
+}) {
+  const t = useTranslations("dashboard");
+  const common = useTranslations("template");
+  const format = useFormatter();
+  const editing = !id || (canEdit && Boolean(startEditing));
+  const detail = useDeparture(reader, locale, id);
+  const options = useDepartureTours(reader, locale, editing);
+  const save = useSaveDeparture(reader, locale, id);
+  const record = detail.data;
+  const loadingDetail = Boolean(id) && detail.isPending;
+  const ready = !loadingDetail && !detail.isError;
+  const title = id ? (record?.tourTitle ?? t("detail")) : t("departure.add");
+
+  function submit(input: WriteDeparture) {
+    save.mutate(input, {
+      onSuccess: () => {
+        toast.add({ type: "success", title: t("departure.saved") });
+        onClose();
+      },
+      onError: () =>
+        toast.add({ type: "error", title: t("departure.saveFailed") }),
+    });
+  }
+
+  return (
+    <DashboardSheet onClose={onClose} pending={save.isPending}>
+      <SheetHeader className="gap-1 border-b p-5 pe-12">
+        <SheetTitle className="text-xl font-semibold">{title}</SheetTitle>
+        <SheetDescription>
+          {id
+            ? (record?.code ?? t("nav.departures"))
+            : t("departure.addDescription")}
+        </SheetDescription>
+      </SheetHeader>
+      <div className="grid gap-4 px-5 pb-6">
+        {loadingDetail && <p role="status">{common("loading")}</p>}
+        {detail.isError && (
+          <PageError
+            status={
+              detail.error instanceof HttpError
+                ? detail.error.status
+                : undefined
+            }
+            onRetry={() => detail.refetch()}
+            retrying={detail.isFetching}
+            className="min-h-56"
+          />
+        )}
+        {ready && editing && (
+          <>
+            {options.isPending && <p role="status">{common("loading")}</p>}
+            {options.isError && (
+              <PageError
+                status={
+                  options.error instanceof HttpError
+                    ? options.error.status
+                    : undefined
+                }
+                onRetry={() => options.refetch()}
+                retrying={options.isFetching}
+                className="min-h-56"
+              />
+            )}
+            {options.isSuccess && (
+              <>
+                {!options.data.length && (
+                  <p className="text-sm text-muted-foreground">
+                    {t("departure.noTours")}
+                  </p>
+                )}
+                <DepartureForm
+                  record={record}
+                  tourOptions={options.data}
+                  pending={save.isPending}
+                  onClose={onClose}
+                  onSave={submit}
+                />
+              </>
+            )}
+          </>
+        )}
+        {ready && !editing && record && (
+          <dl className="divide-y rounded-lg border px-3">
+            {[
+              [
+                t("departure.date"),
+                <time key="departure-date" dateTime={record.departureDate}>
+                  {formatDateOnly(record.departureDate)}
+                </time>,
+              ],
+              [t("departure.capacity"), format.number(record.capacity)],
+              [
+                t("departure.priceVnd"),
+                format.number(record.priceVnd, {
+                  style: "currency",
+                  currency: "VND",
+                  maximumFractionDigits: 0,
+                }),
+              ],
+              [
+                t("status"),
+                <DepartureStatusBadge key="status" status={record.status} />,
+              ],
+            ].map(([label, value]) => (
+              <div
+                key={String(label)}
+                className="grid grid-cols-2 items-center gap-3 py-2.5"
+              >
+                <dt className="text-muted-foreground">{label}</dt>
+                <dd className="text-end font-medium">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </div>
+    </DashboardSheet>
+  );
+}

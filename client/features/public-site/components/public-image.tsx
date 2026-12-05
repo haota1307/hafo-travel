@@ -1,9 +1,10 @@
 import Image, { type ImageProps } from "next/image";
 import { useLocale } from "next-intl";
+import type { TourImage } from "@/features/tours/tours.schema";
 import { imageAssets, photoAssetsBySource } from "../data/image-assets";
 
 type PublicImageProps = Omit<ImageProps, "width" | "height" | "src"> & {
-  src: string;
+  src: string | TourImage;
   decorative?: boolean;
 };
 
@@ -16,16 +17,36 @@ export function PublicImage({
   ...props
 }: PublicImageProps) {
   const locale = useLocale();
-  const dimensions = imageAssets[src];
-  const photo = photoAssetsBySource[src];
+  const source = typeof src === "string" ? src : src.asset;
+  const dimensions = source ? imageAssets[source] : undefined;
+  const photo = source ? photoAssetsBySource[source] : undefined;
+  const remote = typeof src === "string" ? undefined : src;
 
-  if (!dimensions) {
-    throw new Error(`Unknown public image: ${src}`);
+  if (!source || !dimensions) {
+    if (typeof src === "string") {
+      throw new Error(`Unknown public image: ${src}`);
+    }
+    if (!remote?.url || !remote.width || !remote.height) {
+      return null;
+    }
+
+    return (
+      <Image
+        {...props}
+        src={remote.url}
+        width={remote.width}
+        height={remote.height}
+        alt={decorative ? "" : alt}
+        sizes={sizes}
+        style={style}
+        unoptimized
+      />
+    );
   }
 
   return (
     <Image
-      src={src}
+      src={source}
       alt={
         decorative ? "" : alt || photo?.alt[locale === "vi" ? "vi" : "en"] || ""
       }

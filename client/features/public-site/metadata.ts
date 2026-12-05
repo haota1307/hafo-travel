@@ -10,6 +10,7 @@ type PublicMetadataOptions = {
   title?: string;
   description?: string;
   path?: string;
+  availableLocales?: readonly string[];
 };
 
 export function createSiteIcons(
@@ -36,6 +37,7 @@ export async function createPublicMetadata({
   title,
   description,
   path = "",
+  availableLocales = ["vi", "en"],
 }: PublicMetadataOptions): Promise<Metadata> {
   const origin = process.env.NEXT_PUBLIC_SITE_URL;
   const { values, favicon, sharingImage } = await getPublicSiteSettings();
@@ -70,7 +72,9 @@ export async function createPublicMetadata({
       ? {
           alternates: {
             canonical: `/${locale}${path}`,
-            languages: { vi: `/vi${path}`, en: `/en${path}` },
+            languages: Object.fromEntries(
+              availableLocales.map((value) => [value, `/${value}${path}`]),
+            ),
           },
         }
       : {}),

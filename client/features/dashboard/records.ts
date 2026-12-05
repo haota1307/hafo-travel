@@ -1,8 +1,5 @@
 import type { useTranslations } from "next-intl";
-import {
-  getRetreats,
-  type Retreat,
-} from "@/features/public-site/data/retreats";
+import { getRetreats } from "@/features/public-site/data/retreats";
 import type { PublicContentReader } from "@/features/public-site/data/localized-content";
 import {
   bookings,
@@ -50,8 +47,6 @@ export type DashboardRecord = {
 export type DashboardData = Record<SampleSection, DashboardRecord[]>;
 
 export const listColumns: Record<SampleSection, Column[]> = {
-  tours: ["location", "duration", "language"],
-  departures: ["date", "capacity", "price"],
   bookings: ["tour", "date", "guests", "amount"],
   payments: ["booking", "guest", "method", "amount"],
   content: ["path", "language", "owner"],
@@ -81,12 +76,10 @@ export function buildRecords(
     currency: "VND",
   });
   const catalog = getRetreats(publicT);
-  const tour = (slug: string) =>
-    catalog.find((item) => item.slug === slug) as Retreat;
   const owner = (id: string) =>
     staff.find((person) => person.id === id)?.name ?? t("unassigned");
-  const tourLink = (id: string) => ({ section: "tours" as const, id });
-  const nameOf = (slug: string) => tour(slug).title.join(" ");
+  const nameOf = (slug: string) =>
+    catalog.find((item) => item.slug === slug)?.title.join(" ") ?? slug;
   const departureOf = (id: string) =>
     departures.find((item) => item.id === id)!;
   const bookingOf = (id: string) => bookings.find((item) => item.id === id)!;
@@ -94,46 +87,6 @@ export function buildRecords(
     money.format(departureOf(booking.departure).price * booking.seats);
 
   return {
-    tours: tourSamples.map((item) => {
-      const entry = tour(item.slug);
-
-      return {
-        id: item.slug,
-        title: nameOf(item.slug),
-        image: entry.image,
-        status: changes.publication?.[item.slug] ?? item.status,
-        values: {
-          location: item.place,
-          duration: t("days", { count: item.days }),
-          language: "VI / EN",
-        },
-        message: entry.properties.at(-1)?.label,
-      };
-    }),
-    departures: departures.map((item) => {
-      const entry = tourSamples[item.tour];
-      const reserved = bookings
-        .filter(
-          (booking) =>
-            booking.departure === item.id && booking.status !== "cancelled",
-        )
-        .reduce((sum, booking) => sum + booking.seats, 0);
-
-      return {
-        id: item.id,
-        title: nameOf(entry.slug),
-        subtitle: item.id,
-        image: tour(entry.slug).image,
-        status: reserved === item.capacity ? "full" : "open",
-        values: {
-          date: formatDate(item.date, locale),
-          capacity: t("occupied", { reserved, total: item.capacity }),
-          price: money.format(item.price),
-          tour: nameOf(entry.slug),
-        },
-        links: { tour: tourLink(entry.slug) },
-      };
-    }),
     bookings: bookings.map((item) => {
       const departure = departureOf(item.departure);
       const slug = tourSamples[departure.tour].slug;
@@ -148,10 +101,6 @@ export function buildRecords(
           date: formatDate(departure.date, locale),
           guests: String(item.seats),
           amount: total(item),
-        },
-        links: {
-          tour: tourLink(slug),
-          date: { section: "departures", id: departure.id },
         },
       };
     }),

@@ -5,14 +5,20 @@ import { useFormatter, useTranslations } from "next-intl";
 import { CalendarDays, MapPin, Sparkles, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PublicImage } from "./public-image";
-import type { Retreat } from "../data/retreats";
+import type { PublicTourCard } from "@/features/tours/tours.schema";
 
 const propertyIcons = [MapPin, CalendarDays, Users];
 
-export function RetreatCard({ retreat }: { retreat: Retreat }) {
+export function RetreatCard({
+  retreat,
+  preview,
+}: {
+  retreat: PublicTourCard;
+  preview: boolean;
+}) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
-  const mobileImage = (
+  const mobileImage = retreat.image && (
     <div className="featured-item__visual mobile-visible">
       <PublicImage
         src={retreat.image}
@@ -45,9 +51,9 @@ export function RetreatCard({ retreat }: { retreat: Retreat }) {
           >
             <div className="body-md color-white-60">{t("from")}</div>
             <div className="body-lg-semibold">
-              {retreat.price === null
+              {retreat.fromPriceVnd === undefined
                 ? t("priceOnRequest")
-                : format.number(retreat.price, {
+                : format.number(retreat.fromPriceVnd, {
                     style: "currency",
                     currency: publicSiteConfig.currency,
                     maximumFractionDigits: 0,
@@ -55,9 +61,8 @@ export function RetreatCard({ retreat }: { retreat: Retreat }) {
             </div>
           </div>
         </CardHeader>
-        {!retreat.mobileImageInBody && mobileImage}
+        {mobileImage}
         <div className="featured-item__body">
-          {retreat.mobileImageInBody && mobileImage}
           <div className="featured-item__properties">
             {retreat.properties.map(({ label, detail }, index) => {
               const Icon = propertyIcons[index];
@@ -97,20 +102,27 @@ export function RetreatCard({ retreat }: { retreat: Retreat }) {
             data-animation="featured-item-button"
             className="featured-item__button"
           >
-            <PublicButton href={`/${retreat.slug}`} variant="secondary">
+            <PublicButton
+              href={preview ? undefined : `/${retreat.slug}`}
+              disabled={preview}
+              type="button"
+              variant="secondary"
+            >
               {t("exploreRetreat")}
             </PublicButton>
           </div>
         </div>
       </CardContent>
-      <div className="featured-item__visual mobile-hidden">
-        <PublicImage
-          src={retreat.image}
-          alt={retreat.title.join(" ")}
-          data-animation="featured-item-illustration"
-          className="featured-item__illustration"
-        />
-      </div>
+      {retreat.image && (
+        <div className="featured-item__visual mobile-hidden">
+          <PublicImage
+            src={retreat.image}
+            alt={retreat.title.join(" ")}
+            data-animation="featured-item-illustration"
+            className="featured-item__illustration"
+          />
+        </div>
+      )}
     </Card>
   );
 }

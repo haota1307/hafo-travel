@@ -13,18 +13,14 @@ import {
   UsersRound,
 } from "lucide-react";
 
-const sampleSections = [
-  "tours",
-  "departures",
-  "bookings",
-  "payments",
-  "content",
-] as const;
+const sampleSections = ["bookings", "payments", "content"] as const;
 
 export type SampleSection = (typeof sampleSections)[number];
 
 export type Destination =
   | SampleSection
+  | "tours"
+  | "departures"
   | "inquiries"
   | "customers"
   | "users"

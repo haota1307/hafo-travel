@@ -1,0 +1,71 @@
+import { z } from "zod";
+
+export const DepartureStatusSchema = z.enum(["open", "closed"]);
+
+export const DepartureListSortSchema = z.object({
+  sortBy: z.enum([
+    "tourTitle",
+    "departureDate",
+    "capacity",
+    "priceVnd",
+    "status",
+  ]),
+  sortOrder: z.enum(["asc", "desc"]),
+});
+
+export const DEPARTURE_BULK_UPDATE_LIMIT = 100;
+
+const departureDateSchema = z.iso
+  .date()
+  .refine((date) => !date.startsWith("0000"));
+
+export const WriteDepartureSchema = z.object({
+  tourId: z.uuidv4(),
+  departureDate: departureDateSchema,
+  capacity: z.int().min(1).max(0x7fffffff),
+  priceVnd: z.int().min(0).max(0xffffffff),
+  status: DepartureStatusSchema,
+});
+
+export const DepartureSchema = WriteDepartureSchema.extend({
+  id: z.uuidv4(),
+  code: z.string().min(1),
+  tourTitle: z.string(),
+  tourDeleted: z.boolean().default(false),
+});
+
+export const DepartureListSchema = z.object({
+  items: z.array(DepartureSchema),
+  total: z.int().nonnegative(),
+});
+
+export const DepartureTourOptionsSchema = z.object({
+  items: z.array(z.object({ id: z.uuidv4(), title: z.string() })),
+});
+
+export const UpdateDepartureStatusSchema = z.object({
+  ids: z.array(z.uuidv4()).min(1).max(DEPARTURE_BULK_UPDATE_LIMIT),
+  status: DepartureStatusSchema,
+});
+
+export const UpdateDepartureStatusResultSchema = z.object({
+  updatedCount: z.int().nonnegative(),
+});
+
+export type Departure = z.infer<typeof DepartureSchema>;
+
+export type DepartureStatus = z.infer<typeof DepartureStatusSchema>;
+
+export type WriteDeparture = z.infer<typeof WriteDepartureSchema>;
+
+export type UpdateDepartureStatus = z.infer<typeof UpdateDepartureStatusSchema>;
+
+export type DepartureListInput = {
+  locale: string;
+  page: number;
+  limit: number;
+  search?: string;
+  status?: DepartureStatus;
+  upcoming?: boolean;
+  sort?: z.infer<typeof DepartureListSortSchema>;
+};

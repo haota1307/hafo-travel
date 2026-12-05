@@ -4,7 +4,13 @@ import {
   type Destination,
 } from "@/features/dashboard/sections";
 
-export const permissionActions = ["view", "create", "edit", "delete"] as const;
+export const permissionActions = [
+  "view",
+  "create",
+  "edit",
+  "publish",
+  "delete",
+] as const;
 
 type PermissionAction = (typeof permissionActions)[number];
 
@@ -15,6 +21,16 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
     create: ["inquiry.create"],
     edit: ["inquiry.update"],
     delete: ["inquiry.delete"],
+  },
+  tours: {
+    create: ["tour.create"],
+    edit: ["tour.update"],
+    publish: ["tour.publish"],
+    delete: ["tour.delete"],
+  },
+  departures: {
+    create: ["departure.create"],
+    edit: ["departure.update"],
   },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
@@ -35,6 +51,9 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
 
 const requiredPermissions = new Map([
   [dashboardPermission("inquiries"), ["inquiry.get_all"]],
+  [dashboardPermission("tours"), ["tour.get_all"]],
+  [dashboardPermission("departures"), ["departure.get_all"]],
+  ["tour.publish", ["tour.update"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
   [dashboardPermission("permissions"), ["role.get_all"]],
   [dashboardPermission("customers"), ["customer.get_all"]],

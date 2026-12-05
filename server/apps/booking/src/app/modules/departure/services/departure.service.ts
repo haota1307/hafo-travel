@@ -1,4 +1,178 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { isDateString } from 'class-validator';
+
+import {
+  DEPARTURE_BULK_UPDATE_LIMIT,
+  DEPARTURE_SORT_FIELDS,
+  DEPARTURE_STATUSES,
+} from '@common/constants/departure.constants';
+import type {
+  BulkUpdateDepartureStatusRequest,
+  Departure,
+  DepartureIdRequest,
+  DepartureListQuery,
+  PublicTourListQuery,
+  WriteDepartureRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
+
+import { maxUnsignedInteger } from '@booking/catalog/catalog.constants';
+import {
+  requireBookingId,
+  requireListRange,
+  requireListSort,
+  requireTourLocale,
+} from '@booking/catalog/catalog.validation';
+import { maxDepartureCapacity } from '@booking/departure/departure.constants';
+import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
+
+function mapDeparture(
+  value: Omit<Departure, 'priceVnd'> & { priceVnd: string },
+): Departure {
+  return { ...value, priceVnd: Number(value.priceVnd) };
+}
 
 @Injectable()
-export class DepartureService {}
+export class DepartureService {
+  constructor(private readonly departures: DepartureRepository) {}
+
+  async list({
+    locale,
+    page = 1,
+    limit = 10,
+    search = '',
+    status,
+    upcoming = false,
+    sortBy,
+    sortOrder,
+  }: DepartureListQuery) {
+    requireListRange(page, limit, search);
+
+    const filterStatus = DEPARTURE_STATUSES.find((value) => value === status);
+    const sort = requireListSort(DEPARTURE_SORT_FIELDS, sortBy, sortOrder);
+
+    if (status !== undefined && !filterStatus) {
+      throw new BadRequestException('Invalid departure status');
+    }
+
+    const { items, total } = await this.departures.list({
+      locale: requireTourLocale(locale),
+      page,
+      limit,
+      search: search.trim(),
+      status: filterStatus,
+      upcoming,
+      ...sort,
+    });
+
+    return { items: items.map(mapDeparture), total };
+  }
+
+  async listTours({ locale }: PublicTourListQuery) {
+    const items = await this.departures.listTours(requireTourLocale(locale));
+
+    return { items };
+  }
+
+  async get({ id, locale }: DepartureIdRequest) {
+    const departure = await this.departures.get(
+      requireBookingId(id),
+      requireTourLocale(locale),
+    );
+
+    if (!departure) {
+      throw new NotFoundException('Departure not found');
+    }
+
+    return mapDeparture(departure);
+  }
+
+  async create(request: WriteDepartureRequest) {
+    if (request.id !== undefined) {
+      throw new BadRequestException('Creation does not accept a departure ID');
+    }
+
+    return this.write({ ...request, status: request.status || 'closed' });
+  }
+
+  update(request: WriteDepartureRequest) {
+    return this.write({ ...request, id: requireBookingId(request.id) });
+  }
+
+  async updateStatusMany({
+    ids = [],
+    status,
+  }: BulkUpdateDepartureStatusRequest) {
+    const departureStatus = DEPARTURE_STATUSES.find(
+      (value) => value === status,
+    );
+
+    if (
+      !departureStatus ||
+      !ids.length ||
+      ids.length > DEPARTURE_BULK_UPDATE_LIMIT
+    ) {
+      throw new BadRequestException('Invalid departure status update');
+    }
+
+    const uniqueIds = [...new Set(ids.map(requireBookingId))];
+
+    if (uniqueIds.length !== ids.length) {
+      throw new BadRequestException('Duplicate departure IDs');
+    }
+
+    const updatedCount = await this.departures.updateStatusMany(
+      uniqueIds,
+      departureStatus,
+    );
+
+    return { updatedCount };
+  }
+
+  private async write({
+    id,
+    locale,
+    tourId: value,
+    departureDate,
+    capacity,
+    priceVnd,
+    status,
+  }: WriteDepartureRequest) {
+    const tourId = requireBookingId(value);
+    const departureStatus = DEPARTURE_STATUSES.find(
+      (value) => value === status,
+    );
+
+    if (
+      !departureStatus ||
+      !Number.isInteger(capacity) ||
+      capacity < 1 ||
+      capacity > maxDepartureCapacity ||
+      !Number.isInteger(priceVnd) ||
+      priceVnd < 0 ||
+      priceVnd > maxUnsignedInteger ||
+      !/^\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
+      departureDate.startsWith('0000') ||
+      !isDateString(departureDate, { strict: true })
+    ) {
+      throw new BadRequestException('Invalid departure details');
+    }
+
+    const departure = await this.departures.write(
+      id,
+      requireTourLocale(locale),
+      {
+        tourId,
+        departureDate,
+        capacity,
+        priceVnd,
+        status: departureStatus,
+      },
+    );
+
+    return mapDeparture(departure);
+  }
+}
