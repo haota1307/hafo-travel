@@ -7,7 +7,7 @@ import type {
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
-import { Download, Plus, Power, PowerOff } from "lucide-react";
+import { Download, Plus, Power, PowerOff, Trash2 } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
@@ -31,12 +31,13 @@ import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import {
+  useDeleteDepartures,
   useDepartures,
   useUpdateDepartureStatus,
   type DepartureReader,
 } from "../departures.queries";
 import {
-  DEPARTURE_BULK_UPDATE_LIMIT,
+  DEPARTURE_BULK_LIMIT,
   DepartureListSortSchema,
   DepartureSchema,
   DepartureStatusSchema,
@@ -46,6 +47,8 @@ import {
 import { DepartureSheet, DepartureStatusBadge } from "./departure-sheet";
 
 const emptyRows: Departure[] = [];
+
+type DepartureRowAction = "view" | "edit" | "delete" | Departure["status"];
 
 const statusActions = [
   { status: "open", icon: Power },
@@ -79,6 +82,7 @@ export function DeparturesScreen({
       reader={reader}
       canCreate={permissions.includes("departure.create")}
       canEdit={permissions.includes("departure.update")}
+      canDelete={permissions.includes("departure.delete")}
     />
   );
 }
@@ -87,10 +91,12 @@ function DepartureList({
   reader,
   canCreate,
   canEdit,
+  canDelete,
 }: {
   reader: DepartureReader;
   canCreate: boolean;
   canEdit: boolean;
+  canDelete: boolean;
 }) {
   const t = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -101,6 +107,7 @@ function DepartureList({
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
   const [creating, setCreating] = useState(false);
   const [statusChange, setStatusChange] = useState<UpdateDepartureStatus>();
+  const [deletion, setDeletion] = useState<Departure[]>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
@@ -133,6 +140,7 @@ function DepartureList({
     !searching,
   );
   const updateStatus = useUpdateDepartureStatus(reader);
+  const remove = useDeleteDepartures(reader);
   const loading = searching || query.isPending;
   const rows = searching ? emptyRows : (query.data?.items ?? emptyRows);
   const { selected, rowSelection } = usePagedRowSelection(
@@ -157,6 +165,38 @@ function DepartureList({
 
     window.history.replaceState(null, "", url);
   }, []);
+
+  const requestStatusChange = useCallback(
+    (change: UpdateDepartureStatus) => {
+      if (change.ids.length > DEPARTURE_BULK_LIMIT) {
+        toast.add({
+          type: "error",
+          title: t("departure.bulk.limit", { count: DEPARTURE_BULK_LIMIT }),
+        });
+
+        return;
+      }
+
+      setStatusChange(change);
+    },
+    [t],
+  );
+
+  const requestDelete = useCallback(
+    (targets: Departure[]) => {
+      if (targets.length > DEPARTURE_BULK_LIMIT) {
+        toast.add({
+          type: "error",
+          title: t("departure.deleteLimit", { count: DEPARTURE_BULK_LIMIT }),
+        });
+
+        return;
+      }
+
+      setDeletion(targets);
+    },
+    [t],
+  );
 
   const { columns, columnLabels } = useMemo(() => {
     const columnLabels: Record<string, string> = {
@@ -255,24 +295,63 @@ function DepartureList({
         enableSorting: false,
         meta: { className: "w-10 text-end" },
         header: () => <span className="sr-only">{t("detail")}</span>,
-        cell: ({ row: { original } }) => (
-          <DataTableRowActionsMenu<"view" | "edit">
-            container={container}
-            label={t("viewRecord", { name: original.tourTitle })}
-            actions={[
-              { id: "view", label: t("detail") },
-              ...(canEdit
-                ? [{ id: "edit" as const, label: t("departure.edit") }]
-                : []),
-            ]}
-            onAction={(action) => openRecord(original.id, action)}
-          />
-        ),
+        cell: ({ row: { original } }) => {
+          const nextStatus = original.status === "open" ? "closed" : "open";
+
+          return (
+            <DataTableRowActionsMenu<DepartureRowAction>
+              container={container}
+              label={t("viewRecord", { name: original.tourTitle })}
+              actions={[
+                { id: "view", label: t("detail") },
+                ...(canEdit
+                  ? [{ id: "edit" as const, label: t("departure.edit") }]
+                  : []),
+                ...(canEdit && !original.tourDeleted
+                  ? [
+                      {
+                        id: nextStatus,
+                        label: t(`departure.actions.${nextStatus}`),
+                      } as const,
+                    ]
+                  : []),
+                ...(canDelete
+                  ? [
+                      {
+                        id: "delete" as const,
+                        label: t("departure.delete"),
+                        destructive: true,
+                      },
+                    ]
+                  : []),
+              ]}
+              onAction={(action) => {
+                if (action === "delete") {
+                  requestDelete([original]);
+                } else if (action === "view" || action === "edit") {
+                  openRecord(original.id, action);
+                } else {
+                  requestStatusChange({ ids: [original.id], status: action });
+                }
+              }}
+            />
+          );
+        },
       },
     ];
 
     return { columns, columnLabels };
-  }, [canEdit, common, container, format, openRecord, t]);
+  }, [
+    canDelete,
+    canEdit,
+    common,
+    container,
+    format,
+    openRecord,
+    requestDelete,
+    requestStatusChange,
+    t,
+  ]);
   const columnFilters: ColumnFiltersState = status
     ? [{ id: "status", value: [status] }]
     : [];
@@ -341,31 +420,20 @@ function DepartureList({
     table.resetRowSelection();
   }
 
-  function requestStatusChange(change: UpdateDepartureStatus) {
-    if (change.ids.length > DEPARTURE_BULK_UPDATE_LIMIT) {
-      toast.add({
-        type: "error",
-        title: t("departure.bulk.limit", {
-          count: DEPARTURE_BULK_UPDATE_LIMIT,
-        }),
-      });
+  function clearSelected(ids: string[]) {
+    const changed = new Set(ids);
 
-      return;
-    }
-
-    setStatusChange(change);
+    rowSelection.onChange((current) =>
+      Object.fromEntries(
+        Object.entries(current).filter(([id]) => !changed.has(id)),
+      ),
+    );
   }
 
   function confirmStatusChange(change: UpdateDepartureStatus) {
     updateStatus.mutate(change, {
       onSuccess: ({ updatedCount }, { ids }) => {
-        const changed = new Set(ids);
-
-        rowSelection.onChange((current) =>
-          Object.fromEntries(
-            Object.entries(current).filter(([id]) => !changed.has(id)),
-          ),
-        );
+        clearSelected(ids);
         setStatusChange(undefined);
         toast.add({
           type: "success",
@@ -375,6 +443,29 @@ function DepartureList({
       onError: () =>
         toast.add({ type: "error", title: t("departure.bulk.failed") }),
     });
+  }
+
+  function confirmDeletion() {
+    remove.mutate(
+      deletion.map(({ id }) => id),
+      {
+        onSuccess: ({ deleted }, ids) => {
+          clearSelected(ids);
+          setDeletion([]);
+
+          if (recordId && ids.includes(recordId)) {
+            openRecord();
+          }
+
+          toast.add({
+            type: "success",
+            title: t("departure.deleted", { count: deleted }),
+          });
+        },
+        onError: () =>
+          toast.add({ type: "error", title: t("departure.deleteFailed") }),
+      },
+    );
   }
 
   return (
@@ -495,13 +586,33 @@ function DepartureList({
                 <Download />
               </Button>
             </LabeledTooltip>
+            {canDelete && (
+              <LabeledTooltip
+                label={t("departure.delete")}
+                portalContainer={container}
+              >
+                <Button
+                  variant="outline"
+                  size="icon"
+                  className="size-8 text-destructive"
+                  aria-label={t("departure.delete")}
+                  onClick={() => requestDelete(selected)}
+                >
+                  <Trash2 />
+                </Button>
+              </LabeledTooltip>
+            )}
           </DataTableBulkActions>
         </div>
       )}
       {canEdit && statusChange && (
         <ConfirmDialog
           portalContainer={container}
-          title={t(`departure.bulk.${statusChange.status}.label`)}
+          title={
+            statusChange.ids.length === 1
+              ? t(`departure.actions.${statusChange.status}`)
+              : t(`departure.bulk.${statusChange.status}.label`)
+          }
           description={t(`departure.bulk.${statusChange.status}.confirm`, {
             count: statusChange.ids.length,
           })}
@@ -510,6 +621,22 @@ function DepartureList({
           pending={updateStatus.isPending}
           onCancel={() => setStatusChange(undefined)}
           onConfirm={() => confirmStatusChange(statusChange)}
+        />
+      )}
+      {canDelete && deletion.length > 0 && (
+        <ConfirmDialog
+          portalContainer={container}
+          title={t("departure.delete")}
+          subject={deletion.length === 1 ? deletion[0].code : undefined}
+          description={t("departure.deleteDescription", {
+            count: deletion.length,
+          })}
+          cancelLabel={common("cancel")}
+          confirmLabel={t("departure.delete")}
+          confirmVariant="destructive"
+          pending={remove.isPending}
+          onCancel={() => setDeletion([])}
+          onConfirm={confirmDeletion}
         />
       )}
       {creating ? (

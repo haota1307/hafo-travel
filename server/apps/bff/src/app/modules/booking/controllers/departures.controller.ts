@@ -3,6 +3,8 @@ import {
   Controller,
   Get,
   Header,
+  HttpCode,
+  HttpStatus,
   Inject,
   type OnModuleInit,
   Param,
@@ -18,10 +20,13 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   BulkUpdateDepartureStatusDto,
   CatalogIdDto,
   CatalogLocaleQueryDto,
+  DepartureBatchDto,
   DepartureListDto,
   WriteDepartureDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
@@ -137,6 +142,25 @@ export class DeparturesController implements OnModuleInit {
     return requestGrpc(
       this.departures.createDeparture,
       { tourId, departureDate, capacity, priceVnd, status, locale },
+      { processId },
+    );
+  }
+
+  @Post('bulk-delete')
+  @HttpCode(HttpStatus.OK)
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_DEPARTURES,
+    PERMISSION.DEPARTURE_DELETE,
+  ])
+  @ApiOperation({ summary: 'Soft delete selected departures' })
+  bulkDelete(
+    @Body() { ids }: DepartureBatchDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.departures.bulkDeleteDepartures,
+      { ids, actorUserId: actor.userId },
       { processId },
     );
   }

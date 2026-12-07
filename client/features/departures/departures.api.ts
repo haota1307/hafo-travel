@@ -1,5 +1,7 @@
 import http from "@/lib/http";
 import {
+  DeleteDeparturesResultSchema,
+  DepartureBatchSchema,
   DepartureListSchema,
   DepartureSchema,
   DepartureTourOptionsSchema,
@@ -94,5 +96,14 @@ export const departuresApiRequest = {
     );
 
     return UpdateDepartureStatusResultSchema.parse(payload);
+  },
+
+  async deleteMany(ids: string[]) {
+    const { payload } = await http.post(
+      `${departuresPath}/bulk-delete`,
+      DepartureBatchSchema.parse({ ids }),
+    );
+
+    return DeleteDeparturesResultSchema.parse(payload);
   },
 };

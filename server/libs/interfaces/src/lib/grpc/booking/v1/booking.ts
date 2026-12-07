@@ -251,6 +251,15 @@ export interface BulkUpdateDepartureStatusResponse {
   updatedCount: number;
 }
 
+export interface BulkDeleteDeparturesRequest {
+  ids: string[];
+  actorUserId: string;
+}
+
+export interface BulkDeleteDeparturesResponse {
+  deleted: number;
+}
+
 export interface DepartureListResponse {
   items: Departure[];
   total: number;
@@ -591,6 +600,10 @@ export interface DepartureServiceClient {
     request: BulkUpdateDepartureStatusRequest,
     metadata?: Metadata,
   ): Observable<BulkUpdateDepartureStatusResponse>;
+  bulkDeleteDepartures(
+    request: BulkDeleteDeparturesRequest,
+    metadata?: Metadata,
+  ): Observable<BulkDeleteDeparturesResponse>;
 }
 
 export interface DepartureServiceController {
@@ -627,6 +640,13 @@ export interface DepartureServiceController {
     | Promise<BulkUpdateDepartureStatusResponse>
     | Observable<BulkUpdateDepartureStatusResponse>
     | BulkUpdateDepartureStatusResponse;
+  bulkDeleteDepartures(
+    request: BulkDeleteDeparturesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BulkDeleteDeparturesResponse>
+    | Observable<BulkDeleteDeparturesResponse>
+    | BulkDeleteDeparturesResponse;
 }
 
 export const DEPARTURE_SERVICE_NAME = 'DepartureService';
@@ -661,4 +681,5 @@ export const DEPARTURE_SERVICE_METHODS = {
   CREATE_DEPARTURE: 'CreateDeparture',
   UPDATE_DEPARTURE: 'UpdateDeparture',
   BULK_UPDATE_DEPARTURE_STATUS: 'BulkUpdateDepartureStatus',
+  BULK_DELETE_DEPARTURES: 'BulkDeleteDepartures',
 } as const;

@@ -32,6 +32,7 @@ service DepartureService {
   rpc CreateDeparture(WriteDepartureRequest) returns (Departure);
   rpc UpdateDeparture(WriteDepartureRequest) returns (Departure);
   rpc BulkUpdateDepartureStatus(BulkUpdateDepartureStatusRequest) returns (BulkUpdateDepartureStatusResponse);
+  rpc BulkDeleteDepartures(BulkDeleteDeparturesRequest) returns (BulkDeleteDeparturesResponse);
 }
 
 message TourImage {
@@ -278,6 +279,15 @@ message BulkUpdateDepartureStatusRequest {
 
 message BulkUpdateDepartureStatusResponse {
   uint32 updated_count = 1;
+}
+
+message BulkDeleteDeparturesRequest {
+  repeated string ids = 1;
+  string actor_user_id = 2;
+}
+
+message BulkDeleteDeparturesResponse {
+  uint32 deleted = 1;
 }
 
 message DepartureListResponse {

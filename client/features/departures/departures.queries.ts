@@ -45,7 +45,30 @@ export function useUpdateDepartureStatus(reader: DepartureReader) {
         client.invalidateQueries({
           queryKey: departureQueryKeys.details(reader),
         }),
+        client.invalidateQueries({ queryKey: ["tours"] }),
       ]),
+  });
+}
+
+export function useDeleteDepartures(reader: DepartureReader) {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: departuresApiRequest.deleteMany,
+    onSuccess: (_result, ids) => {
+      for (const id of ids) {
+        client.removeQueries({
+          queryKey: [...departureQueryKeys.details(reader), id],
+        });
+      }
+
+      return Promise.all([
+        client.invalidateQueries({
+          queryKey: departureQueryKeys.lists(reader),
+        }),
+        client.invalidateQueries({ queryKey: ["tours"] }),
+      ]);
+    },
   });
 }
 

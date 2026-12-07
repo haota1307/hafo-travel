@@ -31,6 +31,7 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
   departures: {
     create: ["departure.create"],
     edit: ["departure.update"],
+    delete: ["departure.delete"],
   },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {

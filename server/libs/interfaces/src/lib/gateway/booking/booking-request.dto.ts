@@ -22,7 +22,7 @@ import {
 } from 'class-validator';
 
 import {
-  DEPARTURE_BULK_UPDATE_LIMIT,
+  DEPARTURE_BULK_LIMIT,
   DEPARTURE_SORT_FIELDS,
   DEPARTURE_STATUSES,
   type DepartureSortField,
@@ -145,19 +145,21 @@ export class DepartureListDto extends CatalogListDto {
   sortBy?: DepartureSortField;
 }
 
-export class BulkUpdateDepartureStatusDto {
+export class DepartureBatchDto {
   @ApiProperty({
     type: [String],
     minItems: 1,
-    maxItems: DEPARTURE_BULK_UPDATE_LIMIT,
+    maxItems: DEPARTURE_BULK_LIMIT,
   })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(DEPARTURE_BULK_UPDATE_LIMIT)
+  @ArrayMaxSize(DEPARTURE_BULK_LIMIT)
   @ArrayUnique()
   @IsUUID('4', { each: true })
   ids: string[];
+}
 
+export class BulkUpdateDepartureStatusDto extends DepartureBatchDto {
   @ApiProperty({ enum: DEPARTURE_STATUSES })
   @IsIn(DEPARTURE_STATUSES)
   status: DepartureStatus;

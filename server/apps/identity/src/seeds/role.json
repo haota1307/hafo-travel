@@ -24,6 +24,7 @@
         "departure.get_all",
         "departure.create",
         "departure.update",
+        "departure.delete",
         "UI:dashboard/bookings",
         "UI:dashboard/payments",
         "UI:dashboard/content",

@@ -13,7 +13,7 @@ export const DepartureListSortSchema = z.object({
   sortOrder: z.enum(["asc", "desc"]),
 });
 
-export const DEPARTURE_BULK_UPDATE_LIMIT = 100;
+export const DEPARTURE_BULK_LIMIT = 100;
 
 const departureDateSchema = z.iso
   .date()
@@ -43,8 +43,15 @@ export const DepartureTourOptionsSchema = z.object({
   items: z.array(z.object({ id: z.uuidv4(), title: z.string() })),
 });
 
-export const UpdateDepartureStatusSchema = z.object({
-  ids: z.array(z.uuidv4()).min(1).max(DEPARTURE_BULK_UPDATE_LIMIT),
+export const DepartureBatchSchema = z.object({
+  ids: z.array(z.uuidv4()).min(1).max(DEPARTURE_BULK_LIMIT),
+});
+
+export const DeleteDeparturesResultSchema = z.object({
+  deleted: z.int().nonnegative(),
+});
+
+export const UpdateDepartureStatusSchema = DepartureBatchSchema.extend({
   status: DepartureStatusSchema,
 });
 

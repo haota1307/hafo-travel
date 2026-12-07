@@ -195,14 +195,20 @@
       "price": "Giá mỗi khách",
       "priceVnd": "Giá mỗi khách (VND)",
       "statuses": { "open": "Mở", "closed": "Đóng" },
+      "actions": { "open": "Mở lại chuyến", "closed": "Đóng chuyến" },
+      "delete": "Xóa lịch khởi hành",
+      "deleteDescription": "{count, plural, =1 {Bạn có chắc muốn xóa chuyến này?} other {Bạn có chắc muốn xóa # chuyến đã chọn?}}",
+      "deleted": "Đã xóa {count} chuyến.",
+      "deleteFailed": "Không xóa được lịch khởi hành. Hãy thử lại.",
+      "deleteLimit": "Chọn tối đa {count} chuyến cho mỗi lần xóa.",
       "bulk": {
         "open": {
           "label": "Mở các chuyến đã chọn",
-          "confirm": "Mở {count} chuyến đã chọn?"
+          "confirm": "{count, plural, =1 {Mở lại chuyến này?} other {Mở # chuyến đã chọn?}}"
         },
         "closed": {
           "label": "Đóng các chuyến đã chọn",
-          "confirm": "Đóng {count} chuyến đã chọn?"
+          "confirm": "{count, plural, =1 {Đóng chuyến này?} other {Đóng # chuyến đã chọn?}}"
         },
         "updated": "Đã cập nhật trạng thái {count} chuyến.",
         "failed": "Không cập nhật được trạng thái các chuyến. Hãy thử lại.",

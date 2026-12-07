@@ -48,7 +48,8 @@ const summaryFields = `
 const isPublished =
   '(vi.published_at IS NOT NULL OR en.published_at IS NOT NULL)';
 const matchesStatus = `($3 = '' OR ($3 = 'published' AND ${isPublished}) OR ($3 = 'draft' AND NOT ${isPublished}))`;
-const eligibleDeparture = `departure.status = 'open' AND departure.departure_date >= ${vietnamToday}`;
+const eligibleDeparture = `departure.deleted_at IS NULL
+  AND departure.status = 'open' AND departure.departure_date >= ${vietnamToday}`;
 const upcomingDepartures = `COALESCE((
   SELECT jsonb_agg(jsonb_build_object(
     'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),

@@ -1,4 +1,4 @@
-import { Column, Entity, PrimaryColumn } from 'typeorm';
+import { Column, DeleteDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
 import type { DepartureStatus } from '@common/constants/departure.constants';
 
@@ -29,4 +29,10 @@ export class DepartureEntity {
 
   @Column({ type: 'varchar', length: 6, default: 'closed' })
   status: DepartureStatus;
+
+  @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
+  deletedAt: Date | null;
+
+  @Column({ name: 'deleted_by', type: 'varchar', length: 128, nullable: true })
+  deletedBy: string | null;
 }

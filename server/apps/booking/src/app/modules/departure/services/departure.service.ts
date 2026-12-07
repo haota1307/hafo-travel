@@ -6,11 +6,12 @@ import {
 import { isDateString } from 'class-validator';
 
 import {
-  DEPARTURE_BULK_UPDATE_LIMIT,
+  DEPARTURE_BULK_LIMIT,
   DEPARTURE_SORT_FIELDS,
   DEPARTURE_STATUSES,
 } from '@common/constants/departure.constants';
 import type {
+  BulkDeleteDeparturesRequest,
   BulkUpdateDepartureStatusRequest,
   Departure,
   DepartureIdRequest,
@@ -33,6 +34,20 @@ function mapDeparture(
   value: Omit<Departure, 'priceVnd'> & { priceVnd: string },
 ): Departure {
   return { ...value, priceVnd: Number(value.priceVnd) };
+}
+
+function requireDepartureIds(ids: string[]) {
+  if (!ids.length || ids.length > DEPARTURE_BULK_LIMIT) {
+    throw new BadRequestException('Invalid number of departure IDs');
+  }
+
+  const uniqueIds = [...new Set(ids.map(requireBookingId))];
+
+  if (uniqueIds.length !== ids.length) {
+    throw new BadRequestException('Duplicate departure IDs');
+  }
+
+  return uniqueIds;
 }
 
 @Injectable()
@@ -110,26 +125,29 @@ export class DepartureService {
       (value) => value === status,
     );
 
-    if (
-      !departureStatus ||
-      !ids.length ||
-      ids.length > DEPARTURE_BULK_UPDATE_LIMIT
-    ) {
+    if (!departureStatus) {
       throw new BadRequestException('Invalid departure status update');
     }
 
-    const uniqueIds = [...new Set(ids.map(requireBookingId))];
-
-    if (uniqueIds.length !== ids.length) {
-      throw new BadRequestException('Duplicate departure IDs');
-    }
-
     const updatedCount = await this.departures.updateStatusMany(
-      uniqueIds,
+      requireDepartureIds(ids),
       departureStatus,
     );
 
     return { updatedCount };
+  }
+
+  async bulkDelete({ ids = [], actorUserId }: BulkDeleteDeparturesRequest) {
+    if (!actorUserId?.trim() || actorUserId.length > 128) {
+      throw new BadRequestException('Invalid actor ID');
+    }
+
+    const deleted = await this.departures.softDeleteMany(
+      requireDepartureIds(ids),
+      actorUserId,
+    );
+
+    return { deleted };
   }
 
   private async write({

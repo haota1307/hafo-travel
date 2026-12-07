@@ -20,6 +20,7 @@ async function migrate() {
     'departure.get_all',
     'departure.create',
     'departure.update',
+    'departure.delete',
     'media.upload',
   ]);
   process.stdout.write('The administrator can manage tours and departures.\n');

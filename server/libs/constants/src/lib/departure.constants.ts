@@ -12,4 +12,4 @@ export const DEPARTURE_SORT_FIELDS = [
 
 export type DepartureSortField = (typeof DEPARTURE_SORT_FIELDS)[number];
 
-export const DEPARTURE_BULK_UPDATE_LIMIT = 100;
+export const DEPARTURE_BULK_LIMIT = 100;

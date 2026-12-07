@@ -4,6 +4,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import {
   DEPARTURE_SERVICE_METHODS,
   DEPARTURE_SERVICE_NAME,
+  type BulkDeleteDeparturesRequest,
   type BulkUpdateDepartureStatusRequest,
   type DepartureIdRequest,
   type DepartureListQuery,
@@ -57,5 +58,13 @@ export class DepartureController {
   )
   bulkUpdateDepartureStatus(request: BulkUpdateDepartureStatusRequest) {
     return this.departures.updateStatusMany(request);
+  }
+
+  @GrpcMethod(
+    DEPARTURE_SERVICE_NAME,
+    DEPARTURE_SERVICE_METHODS.BULK_DELETE_DEPARTURES,
+  )
+  bulkDeleteDepartures(request: BulkDeleteDeparturesRequest) {
+    return this.departures.bulkDelete(request);
   }
 }

@@ -32,6 +32,7 @@ export enum PERMISSION {
   DEPARTURE_GET_ALL = 'departure.get_all',
   DEPARTURE_CREATE = 'departure.create',
   DEPARTURE_UPDATE = 'departure.update',
+  DEPARTURE_DELETE = 'departure.delete',
   USER_CREATE = 'user.create',
   USER_GET_BY_ID = 'user.get_by_id',
   USER_GET_ALL = 'user.get_all',

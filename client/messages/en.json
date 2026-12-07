@@ -195,14 +195,20 @@
       "price": "Price per guest",
       "priceVnd": "Price per guest (VND)",
       "statuses": { "open": "Open", "closed": "Closed" },
+      "actions": { "open": "Reopen departure", "closed": "Close departure" },
+      "delete": "Delete departure",
+      "deleteDescription": "{count, plural, one {Delete this departure?} other {Delete # selected departures?}}",
+      "deleted": "Deleted {count, plural, one {# departure} other {# departures}}.",
+      "deleteFailed": "Could not delete the departures. Try again.",
+      "deleteLimit": "Select up to {count} departures per deletion.",
       "bulk": {
         "open": {
           "label": "Open selected departures",
-          "confirm": "Open {count, plural, one {# selected departure} other {# selected departures}}?"
+          "confirm": "{count, plural, one {Reopen this departure?} other {Open # selected departures?}}"
         },
         "closed": {
           "label": "Close selected departures",
-          "confirm": "Close {count, plural, one {# selected departure} other {# selected departures}}?"
+          "confirm": "{count, plural, one {Close this departure?} other {Close # selected departures?}}"
         },
         "updated": "Updated the status of {count, plural, one {# departure} other {# departures}}.",
         "failed": "Could not update the departure statuses. Try again.",

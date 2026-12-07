@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, type EntityManager, In, IsNull } from 'typeorm';
 
 import type {
   DepartureSortField,
@@ -84,7 +84,8 @@ export class DepartureRepository {
 
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const filter = `
-        WHERE ($2 = '' OR strpos(lower(${code}), lower($2)) > 0
+        WHERE departure.deleted_at IS NULL
+        AND ($2 = '' OR strpos(lower(${code}), lower($2)) > 0
           OR strpos(lower(${tourTitle}), lower($2)) > 0
           OR strpos(${formattedDate}, $2) > 0
           OR strpos(to_char(departure.departure_date, 'DD/MM/YYYY'), $2) > 0)
@@ -113,7 +114,8 @@ export class DepartureRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [departure] = await manager.query<DepartureRow[]>(
-      `SELECT ${departureFields} ${departureRows} WHERE departure.id = $2`,
+      `SELECT ${departureFields} ${departureRows}
+       WHERE departure.id = $2 AND departure.deleted_at IS NULL`,
       [locale, id],
     );
 
@@ -129,12 +131,23 @@ export class DepartureRepository {
     );
   }
 
+  async softDeleteMany(ids: string[], deletedBy: string) {
+    const result = await this.dataSource.manager.update(
+      DepartureEntity,
+      { id: In(ids), deletedAt: IsNull() },
+      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+    );
+
+    return result.affected ?? 0;
+  }
+
   async updateStatusMany(ids: string[], status: DepartureStatus) {
     const result = await this.dataSource
       .createQueryBuilder()
       .update(DepartureEntity)
       .set({ status })
       .where('id IN (:...ids)', { ids })
+      .andWhere('deleted_at IS NULL')
       .andWhere('status <> :status', { status })
       .andWhere(
         `EXISTS (
@@ -163,7 +176,11 @@ export class DepartureRepository {
       const data = { ...values, priceVnd: String(values.priceVnd) };
 
       if (id) {
-        const result = await manager.update(DepartureEntity, { id }, data);
+        const result = await manager.update(
+          DepartureEntity,
+          { id, deletedAt: IsNull() },
+          data,
+        );
 
         if (!result.affected) {
           throw new NotFoundException('Departure not found');
