@@ -49,12 +49,6 @@ export function TourSectionEditor({
             onChange={(value) => update("description", value)}
             multiline
           />
-          <TourTextList
-            label={t("headline")}
-            items={page.headline}
-            onChange={(value) => update("headline", value)}
-            maxLength={256}
-          />
           <TourImageList
             label={t("gallery")}
             images={page.images}
@@ -110,6 +104,7 @@ export function TourSectionEditor({
           </TourImageField>
           <TourTextList
             label={t("cardTitle")}
+            addLabel={t("add.cardTitleLine")}
             items={page.cardTitle}
             onChange={(value) => update("cardTitle", value)}
             maxLength={256}
@@ -118,11 +113,15 @@ export function TourSectionEditor({
             label={t("cardProperties")}
             items={page.cardProperties}
             onChange={(value) => update("cardProperties", value)}
-            createItem={() => ({ label: "", detail: "" })}
-            render={(item, change) => (
+            addItem={{
+              label: t("add.cardDetail"),
+              create: () => ({ label: "", detail: "" }),
+            }}
+            render={(item, change, _, actions) => (
               <>
                 <TourTextField
                   label={t("label")}
+                  labelActions={actions}
                   value={item.label}
                   onChange={(label) => change({ ...item, label })}
                 />
@@ -140,7 +139,9 @@ export function TourSectionEditor({
     case "special":
       return (
         <TourTextList
-          label={t("paragraphs")}
+          label={t("paragraph")}
+          addLabel={t("add.paragraph")}
+          hideHeading
           items={page[section]}
           onChange={(value) => update(section, value)}
           multiline
@@ -162,11 +163,15 @@ export function TourSectionEditor({
               ),
             )
           }
-          createItem={() => ({ icon: "check", label: "" })}
-          render={(item, change) => (
+          addItem={{
+            label: t("add.includedItem"),
+            create: () => ({ icon: "check", label: "" }),
+          }}
+          render={(item, change, _, actions) => (
             <>
               <TourTextField
                 label={t("label")}
+                labelActions={actions}
                 value={item.label}
                 onChange={(label) => change({ ...item, label })}
               />
@@ -199,7 +204,9 @@ export function TourSectionEditor({
             onChange={(checkOut) => update("program", { ...program, checkOut })}
           />
           <TourTextList
-            label={t("paragraphs")}
+            label={t("paragraph")}
+            addLabel={t("add.paragraph")}
+            hideHeading
             items={program.description}
             onChange={(description) =>
               update("program", { ...program, description })
@@ -210,12 +217,16 @@ export function TourSectionEditor({
             label={t("itinerary")}
             items={page.itinerary}
             onChange={(value) => update("itinerary", value)}
-            createItem={() => ({ title: "", description: "" })}
+            addItem={{
+              label: t("add.itineraryDay"),
+              create: () => ({ title: "", description: "" }),
+            }}
             max={365}
-            render={(item, change) => (
+            render={(item, change, _, actions) => (
               <>
                 <TourTextField
                   label={t("dayTitle")}
+                  labelActions={actions}
                   value={item.title}
                   onChange={(title) => change({ ...item, title })}
                 />
@@ -238,11 +249,15 @@ export function TourSectionEditor({
             label={t("timeline")}
             items={page.schedule}
             onChange={(value) => update("schedule", value)}
-            createItem={() => ({ time: "", description: "" })}
-            render={(item, change) => (
+            addItem={{
+              label: t("add.scheduleTime"),
+              create: () => ({ time: "", description: "" }),
+            }}
+            render={(item, change, _, actions) => (
               <>
                 <TourTextField
                   label={t("time")}
+                  labelActions={actions}
                   value={item.time}
                   onChange={(time) => change({ ...item, time })}
                 />
@@ -256,7 +271,9 @@ export function TourSectionEditor({
             )}
           />
           <TourTextList
-            label={t("paragraphs")}
+            label={t("paragraph")}
+            addLabel={t("add.paragraph")}
+            hideHeading
             items={page.scheduleDescription}
             onChange={(value) => update("scheduleDescription", value)}
             multiline
@@ -274,18 +291,22 @@ export function TourSectionEditor({
       return (
         <>
           <TourTextList
-            label={t("paragraphs")}
+            label={t("paragraph")}
+            addLabel={t("add.paragraph")}
+            hideHeading
             items={food.description}
             onChange={(description) => update("food", { ...food, description })}
             multiline
           />
           <TourTextList
             label={t("meals")}
+            addLabel={t("add.meal")}
             items={food.meals}
             onChange={(meals) => update("food", { ...food, meals })}
           />
           <TourTextList
             label={t("diets")}
+            addLabel={t("add.diet")}
             items={food.diets}
             onChange={(diets) => update("food", { ...food, diets })}
           />
@@ -302,15 +323,18 @@ export function TourSectionEditor({
     case "team":
       return (
         <TourItemList
-          label={t("sections.team")}
           items={page.team}
           onChange={(value) => update("team", value)}
-          createItem={() => ({ name: "", role: "", bio: [] })}
+          addItem={{
+            label: t("add.member"),
+            create: () => ({ name: "", role: "", bio: [] }),
+          }}
           max={40}
-          render={(member, change) => (
+          render={(member, change, _, actions) => (
             <>
               <TourTextField
                 label={t("name")}
+                labelActions={actions}
                 value={member.name}
                 onChange={(name) => change({ ...member, name })}
               />
@@ -321,6 +345,7 @@ export function TourSectionEditor({
               />
               <TourTextList
                 label={t("bio")}
+                addLabel={t("add.bioParagraph")}
                 items={member.bio}
                 onChange={(bio) => change({ ...member, bio })}
                 multiline
@@ -342,11 +367,14 @@ export function TourSectionEditor({
         <>
           <TourTextList
             label={t("address")}
+            addLabel={t("add.addressLine")}
             items={meeting.address}
             onChange={(address) => update("meeting", { ...meeting, address })}
           />
           <TourTextList
-            label={t("paragraphs")}
+            label={t("paragraph")}
+            addLabel={t("add.paragraph")}
+            hideHeading
             items={meeting.description}
             onChange={(description) =>
               update("meeting", { ...meeting, description })
@@ -367,6 +395,7 @@ export function TourSectionEditor({
         <TourTextList
           key={index}
           label={t("column", { number: index + 1 })}
+          addLabel={t("add.excludedItem")}
           items={page.excluded[index]?.items ?? []}
           onChange={(items) =>
             update(
@@ -387,14 +416,18 @@ export function TourSectionEditor({
 
       return (
         <TourItemList
-          label={t("sections.related")}
           items={page.relatedSlugs}
           onChange={(value) => update("relatedSlugs", value)}
-          render={(slug) =>
-            relatedOptions
-              .find((option) => option.slug === slug)
-              ?.title.join(" ") ?? slug
-          }
+          render={(slug, _change, _index, actions) => (
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-sm font-medium wrap-anywhere">
+                {relatedOptions
+                  .find((option) => option.slug === slug)
+                  ?.title.join(" ") ?? slug}
+              </span>
+              {actions}
+            </div>
+          )}
         >
           {options.length > 0 && (
             <FormCombobox

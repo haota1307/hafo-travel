@@ -67,6 +67,36 @@ export interface TourMeeting {
   image?: TourImage | undefined;
 }
 
+export interface TourRichRun {
+  text: string;
+  bold: boolean;
+  italic: boolean;
+  href: string;
+}
+
+export interface TourRichLine {
+  style: string;
+  runs: TourRichRun[];
+}
+
+export interface TourBlock {
+  id: string;
+  kind: string;
+  hidden: boolean;
+  title: string;
+  variant: string;
+  text: TourRichLine[];
+  images: TourImage[];
+  caption: string;
+  days: TourDay[];
+}
+
+export interface TourLayout {
+  hero: string;
+  relatedHidden: boolean;
+  blocks: TourBlock[];
+}
+
 export interface TourPage {
   title: string;
   description: string;
@@ -91,6 +121,7 @@ export interface TourPage {
   meeting?: TourMeeting | undefined;
   excluded: TourTextColumn[];
   relatedSlugs: string[];
+  layout?: TourLayout | undefined;
 }
 
 export interface TourLocaleState {
@@ -149,6 +180,8 @@ export interface TourDetail {
   locale: string;
   version: number;
   page?: TourPage | undefined;
+  departures: PublicTourDeparture[];
+  fromPriceVnd?: number | undefined;
 }
 
 export interface CreateTourRequest {

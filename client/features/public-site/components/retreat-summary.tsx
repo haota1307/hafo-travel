@@ -1,22 +1,27 @@
+import type { ReactNode } from "react";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Separator } from "@/components/ui/separator";
 import type { PublicTourDetail } from "@/features/tours/tours.schema";
+import type { TourPreview } from "@/features/tours/tour-sections";
 import { publicSiteConfig } from "../site.config";
 import { PublicButton } from "./public-button";
-import { RetreatNavigation } from "./retreat-navigation";
+import {
+  RetreatNavigation,
+  type RetreatNavigationEntry,
+} from "./retreat-navigation";
 
 export function RetreatSummary({
   tour,
   visible,
   preview,
-  children,
+  titleAction,
 }: {
   tour: PublicTourDetail;
-  visible: readonly string[];
-  preview: boolean;
-  children?: ReactNode;
+  visible: readonly RetreatNavigationEntry[];
+  preview?: TourPreview;
+  titleAction?: ReactNode;
 }) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
@@ -41,11 +46,13 @@ export function RetreatSummary({
   ].filter(({ value }) => value.trim());
 
   return (
-    <aside
-      className="retreat-page-content__sidebar"
-      data-tour-section="summary"
-    >
-      <Card className="retreat-page-info gap-6 p-6">
+    <aside className="retreat-page-content__sidebar">
+      <Card
+        className="retreat-page-info gap-6 p-6"
+        data-tour-section="summary"
+        data-tour-selected={preview?.selected === "summary" || undefined}
+        onPointerDown={preview && (() => preview.select("summary"))}
+      >
         <CardHeader className="p-0">
           <CardTitle className="retreat-price">
             <span>{t("from")}</span>
@@ -54,6 +61,7 @@ export function RetreatSummary({
                 ? t("priceOnRequest")
                 : price(fromPriceVnd)}
             </strong>
+            {titleAction}
           </CardTitle>
         </CardHeader>
         <CardContent className="p-0">
@@ -95,14 +103,12 @@ export function RetreatSummary({
               ? undefined
               : { pathname: "/contacts", query: { retreat: slug } }
           }
-          disabled={preview}
+          disabled={Boolean(preview)}
           type="button"
         >
           {t("getInTouch")}
         </PublicButton>
-        {children}
       </Card>
     </aside>
   );
 }
-import type { ReactNode } from "react";

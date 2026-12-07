@@ -85,24 +85,22 @@ export function useDeleteTours(reader: TourReader) {
   });
 }
 
-export function useWriteTour(
-  reader: TourReader,
-  id: string,
-  locale: TourLocale,
-) {
+export function useWriteTour(reader: TourReader, id: string) {
   const queryClient = useQueryClient();
 
   return useMutation({
     mutationFn: ({
+      locale,
       version,
       page,
       publish,
     }: {
+      locale: TourLocale;
       version: number;
       page: TourPage;
       publish: boolean;
     }) => toursApi.write(id, locale, version, page, publish),
-    onSuccess: async (detail, { publish }) => {
+    onSuccess: async (detail, { publish, locale }) => {
       await queryClient.cancelQueries({
         queryKey: [...keys.details(reader, id), locale],
         exact: true,

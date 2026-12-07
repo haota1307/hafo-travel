@@ -7,12 +7,9 @@ import { IntegerInput } from "@/components/shared/integer-input";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { MediaConfirmationError } from "@/features/media/media.api";
 import { useUploadMedia } from "@/features/media/media.queries";
 import { mediaUploadMaxBytes } from "@/features/media/media-file";
@@ -21,6 +18,7 @@ import type { TourImage } from "../tours.schema";
 
 export function TourTextField({
   label,
+  labelActions,
   value,
   onChange,
   multiline = false,
@@ -28,6 +26,7 @@ export function TourTextField({
   required = false,
 }: {
   label: string;
+  labelActions?: ReactNode;
   value: string;
   onChange: (value: string) => void;
   multiline?: boolean;
@@ -38,7 +37,13 @@ export function TourTextField({
   const Control = multiline ? Textarea : Input;
 
   return (
-    <Field>
+    <Field
+      className={
+        labelActions
+          ? "grid grid-cols-[minmax(0,1fr)_auto] items-center"
+          : undefined
+      }
+    >
       <FieldLabel htmlFor={id}>
         {label}
         {required && (
@@ -48,11 +53,15 @@ export function TourTextField({
         )}
       </FieldLabel>
       <Control
+        className={labelActions ? "col-span-2" : undefined}
         id={id}
         maxLength={maxLength}
         value={value}
         onChange={(event) => onChange(event.currentTarget.value)}
       />
+      {labelActions && (
+        <div className="col-start-2 row-start-1">{labelActions}</div>
+      )}
     </Field>
   );
 }
@@ -80,16 +89,21 @@ export function TourItemList<T>({
   label,
   items,
   onChange,
-  createItem,
+  addItem,
   render,
   children,
   max = 100,
 }: {
-  label: string;
+  label?: string;
   items: readonly T[];
   onChange: (items: T[]) => void;
-  createItem?: () => T;
-  render: (item: T, change: (item: T) => void, index: number) => ReactNode;
+  addItem?: { label: string; create: () => T };
+  render: (
+    item: T,
+    change: (item: T) => void,
+    index: number,
+    actions: ReactNode,
+  ) => ReactNode;
   children?: ReactNode;
   max?: number;
 }) {
@@ -102,24 +116,17 @@ export function TourItemList<T>({
   }
 
   return (
-    <section className="grid gap-2">
-      <h3 className="text-sm font-medium">{label}</h3>
-      {items.map((item, index) => (
-        <div
-          key={index}
-          className="grid gap-2 rounded-md border border-border p-3"
-        >
-          {render(
-            item,
-            (value) =>
-              onChange(
-                items.map((current, position) =>
-                  position === index ? value : current,
-                ),
-              ),
-            index,
-          )}
-          <div className="flex justify-end gap-1">
+    <section className="grid gap-3">
+      {label && <h3 className="text-sm font-medium">{label}</h3>}
+      {items.map((item, index) => {
+        const change = (value: T) =>
+          onChange(
+            items.map((current, position) =>
+              position === index ? value : current,
+            ),
+          );
+        const actions = (
+          <div className="flex shrink-0 justify-end gap-1">
             <Button
               type="button"
               size="icon-xs"
@@ -152,20 +159,26 @@ export function TourItemList<T>({
               <Trash2 />
             </Button>
           </div>
-        </div>
-      ))}
+        );
+
+        return (
+          <div key={index} className="grid min-w-0 gap-2">
+            {render(item, change, index, actions)}
+          </div>
+        );
+      })}
       {items.length < max && (
         <>
           {children}
-          {createItem && (
+          {addItem && (
             <Button
               type="button"
               size="sm"
               variant="outline"
               className="justify-self-start"
-              onClick={() => onChange([...items, createItem()])}
+              onClick={() => onChange([...items, addItem.create()])}
             >
-              <Plus /> {t("add")}
+              <Plus /> {addItem.label}
             </Button>
           )}
         </>
@@ -176,12 +189,16 @@ export function TourItemList<T>({
 
 export function TourTextList({
   label,
+  addLabel,
+  hideHeading = false,
   items,
   onChange,
   multiline = false,
   maxLength = 4000,
 }: {
   label: string;
+  addLabel: string;
+  hideHeading?: boolean;
   items: string[];
   onChange: (items: string[]) => void;
   multiline?: boolean;
@@ -189,13 +206,14 @@ export function TourTextList({
 }) {
   return (
     <TourItemList
-      label={label}
+      label={hideHeading ? undefined : label}
       items={items}
       onChange={onChange}
-      createItem={() => ""}
-      render={(item, change, index) => (
+      addItem={{ label: addLabel, create: () => "" }}
+      render={(item, change, index, actions) => (
         <TourTextField
           label={`${label} ${index + 1}`}
+          labelActions={actions}
           value={item}
           onChange={change}
           multiline={multiline}
@@ -216,7 +234,6 @@ export function TourIconSelect({
   onChange: (value: string) => void;
 }) {
   const t = useTranslations("tourManagement.icons");
-  const id = useId();
   const icons = [
     "check",
     "accomodation",
@@ -232,21 +249,21 @@ export function TourIconSelect({
   ] as const;
 
   return (
-    <Field>
-      <FieldLabel htmlFor={id}>{label}</FieldLabel>
-      <NativeSelect
-        id={id}
-        className="w-full"
-        value={value || "check"}
-        onChange={(event) => onChange(event.currentTarget.value)}
-      >
-        {icons.map((icon) => (
-          <NativeSelectOption key={icon} value={icon}>
-            {t(icon)}
-          </NativeSelectOption>
-        ))}
-      </NativeSelect>
-    </Field>
+    <FormCombobox
+      name="icon"
+      label={label}
+      options={icons.map((icon) => ({ value: icon, label: t(icon) }))}
+      selection={{
+        value: value || "check",
+        onChange: (icon) => {
+          if (icon) {
+            onChange(icon);
+          }
+        },
+        onBlur: () => {},
+        invalid: false,
+      }}
+    />
   );
 }
 
@@ -354,14 +371,27 @@ export function TourImageField({
 
   return (
     <section className="grid gap-2">
-      <h3 className="text-sm font-medium">
-        {label}
-        {required && (
-          <span aria-hidden="true" className="ms-1 text-destructive">
-            *
-          </span>
+      <div className="flex items-center justify-between gap-2">
+        <h3 className="text-sm font-medium">
+          {label}
+          {required && (
+            <span aria-hidden="true" className="ms-1 text-destructive">
+              *
+            </span>
+          )}
+        </h3>
+        {image && (
+          <Button
+            type="button"
+            size="icon-xs"
+            variant="ghost"
+            aria-label={t("remove")}
+            onClick={() => onChange(undefined)}
+          >
+            <Trash2 />
+          </Button>
         )}
-      </h3>
+      </div>
       {image && (
         <PublicImage
           src={image}
@@ -370,17 +400,6 @@ export function TourImageField({
         />
       )}
       {canUpload && <TourImageUpload onChange={onChange} onBusy={onBusy} />}
-      {image && (
-        <Button
-          type="button"
-          size="sm"
-          variant="ghost"
-          className="justify-self-start"
-          onClick={() => onChange(undefined)}
-        >
-          <Trash2 /> {t("remove")}
-        </Button>
-      )}
       {children}
     </section>
   );
@@ -399,18 +418,28 @@ export function TourImageList({
   onChange: (images: TourImage[]) => void;
   max?: number;
 }) {
+  const t = useTranslations("tourManagement");
+
   return (
     <TourItemList
       label={label}
       items={images}
       onChange={onChange}
       max={max}
-      render={(image, _, index) => (
-        <PublicImage
-          src={image}
-          alt={`${label} ${index + 1}`}
-          className="aspect-video w-full rounded-md object-cover"
-        />
+      render={(image, _, index, actions) => (
+        <>
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-sm font-medium">
+              {t("image")} {index + 1}
+            </span>
+            {actions}
+          </div>
+          <PublicImage
+            src={image}
+            alt={`${label} ${index + 1}`}
+            className="aspect-video w-full rounded-md object-cover"
+          />
+        </>
       )}
     >
       {canUpload && (

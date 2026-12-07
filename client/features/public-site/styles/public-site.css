@@ -1069,3 +1069,89 @@
   text-decoration-color: var(--brand-accent);
   text-underline-offset: 6px;
 }
+
+.public-site .retreat-hero-wide > button img,
+.public-site .retreat-hero-wide > img {
+  width: 100%;
+  aspect-ratio: 16 / 7;
+  object-fit: cover;
+  border-radius: calc(var(--site-unit) * 0.75);
+}
+
+.public-site .retreat-custom-gallery {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 8rem), 1fr));
+  gap: calc(var(--site-unit) * 0.75);
+}
+
+.public-site .retreat-custom-gallery img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: cover;
+}
+
+.public-site .retreat-custom-media img {
+  display: block;
+  width: 100%;
+  border-radius: calc(var(--site-unit) * 0.5);
+}
+
+.public-site .retreat-custom-media figcaption {
+  margin-block-start: calc(var(--site-unit) * 0.55);
+  color: var(--white-60);
+  font-size: calc(var(--site-unit) * 0.9);
+}
+
+.public-site .retreat-custom-block[data-layout]:has(> :nth-child(2)) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  align-items: start;
+  gap: calc(var(--site-unit) * 1.5);
+}
+
+.public-site .retreat-custom-block[data-layout="right"] .retreat-custom-media {
+  order: 1;
+}
+
+.public-site .retreat-rich-content {
+  display: grid;
+  gap: calc(var(--site-unit) * 0.5);
+  overflow-wrap: anywhere;
+}
+
+.public-site .retreat-rich-content h3 {
+  color: var(--foreground);
+  font-size: 1.25em;
+  font-weight: 600;
+}
+
+.public-site .retreat-rich-content p + p {
+  margin-top: 0;
+}
+
+.public-site .retreat-rich-content ul {
+  padding-inline-start: 1.4em;
+  list-style: disc;
+}
+
+.public-site .retreat-rich-content ol {
+  padding-inline-start: 1.4em;
+  list-style: decimal;
+}
+
+.public-site .retreat-rich-content a {
+  color: var(--brand-accent);
+  text-decoration: underline;
+}
+
+@media (max-width: 640px) {
+  .public-site .retreat-custom-block[data-layout]:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .public-site
+    .retreat-custom-block[data-layout="right"]
+    .retreat-custom-media {
+    order: 0;
+  }
+}

@@ -1,7 +1,18 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
-import { ArrowLeft, ArrowUpRight, LoaderCircle } from "lucide-react";
+import { useEffect, useState, useSyncExternalStore } from "react";
+import { createPortal } from "react-dom";
+import {
+  ArrowLeft,
+  ArrowUpRight,
+  Eye,
+  Layers,
+  Monitor,
+  Pencil,
+  Redo2,
+  Smartphone,
+  Undo2,
+} from "lucide-react";
 import {
   NextIntlClientProvider,
   useLocale,
@@ -9,32 +20,28 @@ import {
   type AbstractIntlMessages,
 } from "next-intl";
 import { PageError } from "@/components/shared/page-error";
-import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { RetreatPage } from "@/features/public-site/pages/retreat-page";
 import { Link, useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
-import { tourSections, type TourSection } from "../tour-sections";
+import { TourDraftSession } from "../tour-draft-session";
 import {
   usePublicTours,
   useTour,
   useWriteTour,
   type TourReader,
 } from "../tours.queries";
-import { blankTourPage, type TourLocale, type TourPage } from "../tours.schema";
-import { TourSectionEditor } from "./tour-section-editor";
+import {
+  blankTourPage,
+  getTourLayout,
+  newTourBlock,
+  type TourLocale,
+  type TourPage,
+} from "../tours.schema";
 import { TourVersionBadge } from "./tour-columns";
-
-type LocalEdits = Partial<
-  Record<TourLocale, { version: number; page: TourPage }>
->;
+import { TourCanvas } from "./tour-canvas";
 
 export function TourBuilder({
   id,
@@ -53,44 +60,43 @@ export function TourBuilder({
 }) {
   const t = useTranslations("tourManagement");
   const common = useTranslations("template");
-  const dashboard = useTranslations("dashboard");
   const uiLocale = useLocale() as TourLocale;
   const router = useRouter();
+  const { container } = useDashboardLayout();
   const [locale, setLocale] = useState(preferredLocale ?? uiLocale);
-  const [section, setSection] = useState<TourSection>("intro");
-  const [editorOpen, setEditorOpen] = useState(false);
-  const [edits, setEdits] = useState<LocalEdits>({});
-  const [conflicts, setConflicts] = useState<
-    Partial<Record<TourLocale, boolean>>
-  >({});
+  const [selected, select] = useState("intro");
+  const [inspecting, inspect] = useState(false);
+  const [structure, setStructure] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [mobilePreview, setMobilePreview] = useState(false);
   const [uploading, setUploading] = useState(false);
-  const preview = useRef<HTMLDivElement>(null);
   const canRead = permissions.includes("tour.get_all");
   const canUpdate = permissions.includes("tour.update");
   const canEdit = canUpdate && !readOnly;
   const canPublish = canEdit && permissions.includes("tour.publish");
   const detail = useTour(reader, id, locale, canRead);
   const publicTours = usePublicTours(locale, canRead);
-  const write = useWriteTour(reader, id, locale);
-  const hasConflict = Boolean(conflicts[locale]);
-  const busy =
-    uploading || write.isPending || (hasConflict && detail.isFetching);
-  const hasEdits = Boolean(edits.vi || edits.en);
+  const { mutateAsync } = useWriteTour(reader, id);
+  const [session] = useState(
+    () =>
+      new TourDraftSession(mutateAsync, (error) =>
+        error instanceof HttpError ? error.status : undefined,
+      ),
+  );
+  useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
+  const entry = session.read(locale);
+  const busy = uploading || Boolean(entry?.publishing);
+  const pending = session.hasUnsaved || uploading;
 
   useEffect(() => {
-    if (!hasEdits && !busy) {
+    session.setActive(true);
+
+    return () => session.setActive(false);
+  }, [session]);
+
+  useEffect(() => {
+    if (!pending) {
       return;
-    }
-
-    function leavesEditor(href: string) {
-      const current = window.location;
-      const destination = new URL(href, current.href);
-
-      return (
-        destination.origin === current.origin &&
-        (destination.pathname !== current.pathname ||
-          destination.search !== current.search)
-      );
     }
 
     function preventLeave(event: BeforeUnloadEvent) {
@@ -99,11 +105,10 @@ export function TourBuilder({
 
     function checkLink(event: MouseEvent) {
       if (
-        !hasEdits ||
         event.defaultPrevented ||
         event.button !== 0 ||
-        event.metaKey ||
         event.ctrlKey ||
+        event.metaKey ||
         event.shiftKey ||
         event.altKey ||
         !(event.target instanceof Element)
@@ -113,27 +118,28 @@ export function TourBuilder({
 
       const link = event.target.closest<HTMLAnchorElement>("a[href]");
 
-      if (
-        !link ||
-        (link.target && link.target !== "_self") ||
-        link.hasAttribute("download") ||
-        !leavesEditor(link.href) ||
-        window.confirm(t("discardEdits"))
-      ) {
+      if (!link || link.download || (link.target && link.target !== "_self")) {
         return;
       }
 
-      event.preventDefault();
-      event.stopPropagation();
+      const url = new URL(link.href, window.location.href);
+
+      if (
+        (url.pathname !== location.pathname ||
+          url.search !== location.search ||
+          url.origin !== location.origin) &&
+        !window.confirm(t("discardEdits"))
+      ) {
+        event.preventDefault();
+        event.stopPropagation();
+      }
     }
 
     function checkBack(event: NavigateEvent) {
       if (
-        hasEdits &&
         event.navigationType === "traverse" &&
         event.destination.sameDocument &&
         event.cancelable &&
-        leavesEditor(event.destination.url) &&
         !window.confirm(t("discardEdits"))
       ) {
         event.preventDefault();
@@ -149,82 +155,93 @@ export function TourBuilder({
       document.removeEventListener("click", checkLink, true);
       window.navigation?.removeEventListener("navigate", checkBack);
     };
-  }, [hasEdits, busy, t]);
+  }, [pending, t]);
 
   if (!canRead) {
     return <PageError status={403} />;
   }
+  if (!detail.data) {
+    if (detail.isError) {
+      return (
+        <PageError
+          status={
+            detail.error instanceof HttpError ? detail.error.status : undefined
+          }
+          onRetry={() => detail.refetch()}
+          retrying={detail.isFetching}
+        />
+      );
+    }
 
-  const tour = detail.data?.tour;
-  const draft = edits[locale];
-  const savedPage = detail.data?.page;
-  const page = draft?.page ?? savedPage ?? blankTourPage(tour?.durationDays);
-  const hasCover = Boolean(page.coverImage || page.images.length);
-  const publication = tour?.locales.find((entry) => entry.locale === locale);
-  const canSaveDraft =
-    detail.isSuccess &&
-    !busy &&
-    !hasConflict &&
-    (draft !== undefined || detail.data.version === 0);
-  const relatedOptions = (publicTours.data ?? []).filter(
-    ({ slug }) => slug !== tour?.slug,
-  );
-  const related = page.relatedSlugs.flatMap(
-    (slug) => relatedOptions.find((option) => option.slug === slug) ?? [],
-  );
-
-  function selectSection(next: TourSection) {
-    setSection(next);
-    preview.current
-      ?.querySelector(`[data-tour-section="${next}"]`)
-      ?.scrollIntoView({ block: "nearest" });
+    return (
+      <p role="status" className="p-4 text-sm text-muted-foreground">
+        {common("loading")}
+      </p>
+    );
   }
 
-  function openEditor(next: TourSection) {
-    if (busy) {
+  const { tour, version, departures, fromPriceVnd } = detail.data;
+  const page =
+    entry?.page ?? detail.data.page ?? blankTourPage(tour.durationDays);
+  const publication = tour.locales.find((item) => item.locale === locale);
+  const relatedOptions = (publicTours.data ?? []).filter(
+    (item) => item.slug !== tour.slug,
+  );
+  const publicDetail = {
+    slug: tour.slug,
+    page,
+    publishedLocales: [],
+    departures,
+    fromPriceVnd,
+  };
+
+  function edit(next: TourPage) {
+    if (!canEdit || entry?.publishing) {
       return;
     }
 
-    setSection(next);
-    setEditorOpen(true);
-  }
+    const base = { ...page, layout: getTourLayout(page) };
+    let updated = { ...next, layout: getTourLayout(next) };
 
-  function closeEditor() {
-    setEditorOpen(false);
-  }
-
-  function update<K extends keyof TourPage>(key: K, value: TourPage[K]) {
-    setEdits((current) => {
-      const previous = current[locale]?.page ?? page;
-      const next = { ...previous, [key]: value };
-
-      if (key === "title" && typeof value === "string") {
-        if (
-          previous.headline.length === 1 &&
-          previous.headline[0] === previous.title
-        ) {
-          next.headline = [value];
-        }
-        if (
-          previous.cardTitle.length === 1 &&
-          previous.cardTitle[0] === previous.title
-        ) {
-          next.cardTitle = [value];
-        }
-      }
-
-      return {
-        ...current,
-        [locale]: {
-          page: next,
-          version: current[locale]?.version ?? detail.data?.version ?? 0,
-        },
+    if (next.title !== page.title) {
+      updated = {
+        ...updated,
+        headline: next.title.trim() ? [next.title] : [],
+        cardTitle:
+          page.cardTitle.length === 1 && page.cardTitle[0] === page.title
+            ? [next.title]
+            : next.cardTitle,
       };
-    });
+    }
+
+    session.edit(locale, base, version, updated);
   }
 
-  function save(publish: boolean) {
-    if (!detail.data || busy || !canEdit || (publish && !canPublish)) {
+  function showField(id: string) {
+    setPreview(false);
+    select(id);
+    inspect(true);
+  }
+
+  async function publish() {
+    if (!canPublish || busy) {
+      return;
+    }
+
+    const layout = getTourLayout(page);
+    const about = layout.blocks.find((block) => block.kind === "about");
+    const missing = !page.title.trim()
+      ? "intro"
+      : !page.locationLabel.trim() || !(page.coverImage || page.images.length)
+        ? "summary"
+        : !about || about.hidden || !page.about.some((line) => line.trim())
+          ? "about"
+          : undefined;
+
+    if (missing) {
+      showField(missing);
+      toast.add({ type: "error", title: t("workspace.publishHelp") });
+
       return;
     }
     if (
@@ -233,161 +250,104 @@ export function TourBuilder({
         page.durationDays < 1 ||
         page.durationDays > 365)
     ) {
-      openEditor("summary");
+      showField("summary");
       toast.add({ type: "error", title: t("fieldInvalid") });
 
       return;
     }
-    if (
-      publish &&
-      (!page.title.trim() ||
-        !page.about.some((paragraph) => paragraph.trim()) ||
-        !page.locationLabel.trim() ||
-        !hasCover)
-    ) {
-      const missingSection = !page.title.trim()
-        ? "intro"
-        : !page.locationLabel.trim() || !hasCover
-          ? "summary"
-          : "about";
-
-      openEditor(missingSection);
-      toast.add({ type: "error", title: t("publishRequired") });
-
-      return;
+    if (await session.publish(locale, { ...page, layout }, version)) {
+      toast.add({ type: "success", title: t("published") });
+      router.refresh();
     }
-
-    const version = draft?.version ?? detail.data.version;
-    write.mutate(
-      { version, page, publish },
-      {
-        onSuccess: () => {
-          setEdits((current) => ({ ...current, [locale]: undefined }));
-          setConflicts((current) => ({ ...current, [locale]: false }));
-          closeEditor();
-          toast.add({
-            type: "success",
-            title: t(publish ? "published" : "draftSaved"),
-          });
-
-          if (publish) {
-            router.refresh();
-          }
-        },
-        onError: (error) => {
-          if (error instanceof HttpError && error.status === 409) {
-            setEdits((current) => ({
-              ...current,
-              [locale]: current[locale] ?? { page, version },
-            }));
-            setConflicts((current) => ({ ...current, [locale]: true }));
-          } else {
-            toast.add({ type: "error", title: t("saveFailed") });
-          }
-        },
-      },
-    );
   }
 
   async function loadLatest() {
-    if (!window.confirm(t("discardEdits"))) {
-      return;
-    }
+    if (window.confirm(t("discardEdits"))) {
+      const latest = await detail.refetch();
 
-    const latest = await detail.refetch();
-
-    if (latest.isSuccess) {
-      setEdits((current) => ({ ...current, [locale]: undefined }));
-      setConflicts((current) => ({ ...current, [locale]: false }));
+      if (latest.isSuccess) {
+        session.reset(locale);
+      }
     }
   }
 
-  const conflictNotice = hasConflict && (
+  const languages = (
     <div
-      role="alert"
-      className="flex flex-wrap items-center justify-between gap-2 rounded-lg border border-destructive p-3"
+      role="group"
+      aria-label={t("contentLanguage")}
+      className="flex gap-0.5 rounded-lg border p-0.5"
     >
-      <p className="text-sm text-destructive">{t("conflict")}</p>
-      <Button
-        type="button"
-        size="sm"
-        variant="outline"
-        disabled={busy}
-        onClick={() => void loadLatest()}
-      >
-        {t("loadLatest")}
-      </Button>
+      {(["vi", "en"] as const).map((language) => (
+        <Button
+          key={language}
+          size="xs"
+          variant={language === locale ? "default" : "ghost"}
+          disabled={busy}
+          aria-pressed={language === locale}
+          onClick={() => {
+            const url = new URL(window.location.href);
+            url.searchParams.set("language", language);
+            window.history.replaceState(window.history.state, "", url);
+            setLocale(language);
+            select("intro");
+            inspect(false);
+            setStructure(false);
+          }}
+        >
+          {language.toUpperCase()}
+          {session.read(language)?.error && " •"}
+        </Button>
+      ))}
     </div>
   );
+  const back = (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      aria-label={t("back")}
+      title={t("back")}
+      disabled={busy}
+      nativeButton={false}
+      render={<Link href="/dashboard/tours" />}
+    >
+      <ArrowLeft />
+    </Button>
+  );
 
-  return (
-    <>
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        className="self-start"
-        disabled={busy}
-        onClick={() => {
-          if (!hasEdits || window.confirm(t("discardEdits"))) {
-            router.push("/dashboard/tours");
-          }
-        }}
-      >
-        <ArrowLeft /> {t("back")}
-      </Button>
-      <PageHeading
-        title={tour?.title || t("builder")}
-        description={t(canEdit ? "builderDescription" : "viewDescription")}
-      />
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border bg-card p-3">
-        <div className="flex flex-wrap items-center gap-2">
-          <div
-            className="flex gap-1"
-            role="group"
-            aria-label={t("contentLanguage")}
-          >
-            {(["vi", "en"] as const).map((language) => (
-              <Button
-                key={language}
-                type="button"
-                size="sm"
-                variant={language === locale ? "default" : "outline"}
-                aria-pressed={language === locale}
-                disabled={busy}
-                onClick={() => setLocale(language)}
-              >
-                {language.toUpperCase()}
-              </Button>
-            ))}
-          </div>
-          {tour && <TourVersionBadge state={publication} />}
-          {draft && (
-            <span className="text-xs text-muted-foreground">
-              {t("unsaved")}
-            </span>
-          )}
+  if (!canEdit) {
+    const related = page.relatedSlugs.flatMap(
+      (slug) => relatedOptions.find((item) => item.slug === slug) ?? [],
+    );
+
+    return (
+      <>
+        <div className="flex items-center gap-3">
+          {back}
+          <h1 className="text-2xl font-bold">{tour.title}</h1>
         </div>
-        {detail.isSuccess && (
-          <div className="flex flex-wrap items-center gap-2">
-            {publication?.publishedAt && tour && (
+        <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
+          {languages}
+          <TourVersionBadge state={publication} />
+          <div className="ms-auto flex gap-2">
+            {publication?.publishedAt && (
               <Button
-                size="sm"
                 variant="ghost"
+                size="sm"
                 nativeButton={false}
                 render={
                   <Link
                     href={`/${tour.slug}`}
-                    locale={locale}
                     target="_blank"
                     rel="noopener noreferrer"
+                    locale={locale}
                   />
                 }
               >
-                {t("viewPublic")} <ArrowUpRight />
+                {t("viewPublic")}
+                <ArrowUpRight />
               </Button>
             )}
-            {readOnly && canUpdate && (
+            {canUpdate && (
               <Button
                 size="sm"
                 nativeButton={false}
@@ -403,141 +363,228 @@ export function TourBuilder({
                 {t("edit")}
               </Button>
             )}
-            {canEdit && (
-              <Button
-                type="button"
-                size="sm"
-                variant="outline"
-                disabled={!canSaveDraft}
-                onClick={() => save(false)}
-              >
-                {t("saveDraft")}
-              </Button>
-            )}
-            {canPublish && (
-              <Button
-                type="button"
-                size="sm"
-                disabled={busy || hasConflict}
-                onClick={() => save(true)}
-              >
-                {write.isPending && <LoaderCircle className="animate-spin" />}{" "}
-                {t("publish")}
-              </Button>
-            )}
           </div>
-        )}
-      </div>
-      {!editorOpen && conflictNotice}
-      {detail.isPending && (
-        <p role="status" className="p-4 text-sm text-muted-foreground">
-          {common("loading")}
-        </p>
-      )}
-      {detail.isError && !detail.data && !draft && (
-        <PageError
-          status={
-            detail.error instanceof HttpError ? detail.error.status : undefined
-          }
-          onRetry={() => detail.refetch()}
-          retrying={detail.isFetching}
-        />
-      )}
-      {tour && previewMessages && (savedPage || canEdit) && (
-        <div className="min-w-0 overflow-hidden rounded-xl border">
-          {canEdit && (
-            <nav
-              aria-label={t("sectionNavigation")}
-              className="flex grow flex-wrap gap-1.5 border-b bg-card p-2"
-            >
-              {tourSections.map((value) => (
-                <Button
-                  key={value}
-                  variant={section === value ? "secondary" : "ghost"}
-                  size="xs"
-                  type="button"
-                  aria-pressed={section === value}
-                  disabled={busy}
-                  onClick={() => selectSection(value)}
-                >
-                  {t(`sections.${value}`)}
-                </Button>
-              ))}
-            </nav>
-          )}
-          <div className="tour-preview-frame">
-            <div
-              className="public-site tour-preview"
-              ref={preview}
-              data-selected-section={canEdit ? section : undefined}
-            >
+        </div>
+        {detail.data.page && previewMessages && (
+          <div className="tour-preview-frame overflow-clip rounded-xl border">
+            <div className="public-site tour-preview">
               <NextIntlClientProvider
                 locale={locale}
                 messages={previewMessages[locale]}
               >
-                <RetreatPage
-                  tour={{
-                    slug: tour.slug,
-                    page,
-                    publishedLocales: [],
-                    departures: [],
-                  }}
-                  related={related}
-                  preview={
-                    canEdit
-                      ? {
-                          section,
-                          select: openEditor,
-                        }
-                      : undefined
-                  }
-                />
+                <RetreatPage tour={publicDetail} related={related} />
               </NextIntlClientProvider>
             </div>
           </div>
+        )}
+      </>
+    );
+  }
+
+  if (!container || !previewMessages) {
+    return null;
+  }
+
+  const layout = getTourLayout(page);
+  const about = layout.blocks.find((block) => block.kind === "about");
+  const restoreAbout =
+    inspecting && selected === "about" && (!about || about.hidden);
+  const status = entry?.error
+    ? t(entry.error)
+    : entry?.request
+      ? t("workspace.saving")
+      : entry?.dirty
+        ? t("unsaved")
+        : version === 0
+          ? t("workspace.draftEmpty")
+          : t("workspace.saved");
+
+  return createPortal(
+    <section
+      className="tour-workspace fixed inset-0 z-40 flex h-dvh min-h-0 flex-col bg-background text-foreground"
+      aria-label={t("builder")}
+    >
+      <header className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-4">
+        {back}
+        <h1 className="max-w-52 truncate text-sm font-semibold lg:max-w-80">
+          {page.title || tour.title}
+        </h1>
+        {languages}
+        <span className="hidden lg:inline-flex">
+          <TourVersionBadge state={publication} />
+        </span>
+        <span
+          role="status"
+          className="max-w-36 truncate text-xs text-muted-foreground"
+          title={status}
+        >
+          {status}
+        </span>
+        <div className="ms-auto flex items-center gap-1">
+          {publication?.publishedAt && (
+            <Button
+              size="icon-sm"
+              variant="ghost"
+              nativeButton={false}
+              aria-label={t("viewPublic")}
+              title={t("viewPublic")}
+              render={
+                <Link
+                  href={`/${tour.slug}`}
+                  locale={locale}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                />
+              }
+            >
+              <ArrowUpRight />
+            </Button>
+          )}
+          {!preview && (
+            <>
+              <Button
+                className="md:hidden"
+                size="icon-sm"
+                variant="ghost"
+                aria-label={t("workspace.outline")}
+                disabled={busy}
+                onClick={() => setStructure(true)}
+              >
+                <Layers />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title={t("workspace.undo")}
+                aria-label={t("workspace.undo")}
+                disabled={busy || !entry?.past.length}
+                onClick={() => session.history(locale, "past")}
+              >
+                <Undo2 />
+              </Button>
+              <Button
+                size="icon-sm"
+                variant="ghost"
+                title={t("workspace.redo")}
+                aria-label={t("workspace.redo")}
+                disabled={busy || !entry?.future.length}
+                onClick={() => session.history(locale, "future")}
+              >
+                <Redo2 />
+              </Button>
+            </>
+          )}
+          {preview && (
+            <>
+              {[false, true].map((mobile) => (
+                <Button
+                  key={String(mobile)}
+                  size="icon-sm"
+                  variant={mobile === mobilePreview ? "secondary" : "ghost"}
+                  aria-pressed={mobile === mobilePreview}
+                  aria-label={t(
+                    mobile ? "workspace.mobile" : "workspace.desktop",
+                  )}
+                  title={t(mobile ? "workspace.mobile" : "workspace.desktop")}
+                  onClick={() => setMobilePreview(mobile)}
+                >
+                  {mobile ? <Smartphone /> : <Monitor />}
+                </Button>
+              ))}
+            </>
+          )}
+          <Button
+            size="sm"
+            variant="outline"
+            disabled={busy}
+            onClick={() => setPreview(!preview)}
+          >
+            {preview ? <Pencil /> : <Eye />}
+            {t(preview ? "workspace.resume" : "workspace.preview")}
+          </Button>
+          {canPublish && (
+            <Button
+              size="sm"
+              disabled={busy || entry?.error === "conflict"}
+              onClick={() => void publish()}
+            >
+              {t("publish")}
+            </Button>
+          )}
+        </div>
+      </header>
+      {entry?.error && (
+        <div
+          role="alert"
+          className="flex items-center gap-3 border-b bg-card px-4 py-2 text-sm text-destructive"
+        >
+          {t(entry.error)}
+          {entry.error !== "pageTooLarge" && (
+            <Button
+              variant="outline"
+              size="xs"
+              onClick={() =>
+                entry.error === "conflict"
+                  ? void loadLatest()
+                  : entry.failedPublish
+                    ? void publish()
+                    : session.retry(locale)
+              }
+            >
+              {t(entry.error === "conflict" ? "loadLatest" : "workspace.retry")}
+            </Button>
+          )}
         </div>
       )}
-      {canEdit && editorOpen && (
-        <DashboardSheet onClose={closeEditor} pending={busy}>
-          <SheetHeader className="gap-1 border-b p-5 pe-12">
-            <SheetDescription>{t("sectionEditor")}</SheetDescription>
-            <SheetTitle className="text-xl font-semibold">
-              {t(`sections.${section}`)}
-            </SheetTitle>
-          </SheetHeader>
-          <div className="grid gap-4 px-5 pb-6">
-            {conflictNotice}
-            <fieldset disabled={busy} className="grid min-w-0 gap-4">
-              <TourSectionEditor
-                key={`${locale}-${section}`}
-                page={page}
-                section={section}
-                update={update}
-                canUpload={permissions.includes("media.upload")}
-                onBusy={setUploading}
-                relatedOptions={relatedOptions}
-              />
-            </fieldset>
-            <div className="flex justify-end gap-2 pt-4">
-              <Button
-                type="button"
-                variant="outline"
-                disabled={busy}
-                onClick={closeEditor}
-              >
-                {dashboard("cancel")}
-              </Button>
-              <Button
-                type="button"
-                disabled={!canSaveDraft}
-                onClick={() => save(false)}
-              >
-                {t("saveDraft")}
-              </Button>
-            </div>
-          </div>
-        </DashboardSheet>
+      {restoreAbout && (
+        <div className="border-b px-4 py-2">
+          <Button
+            size="sm"
+            variant="outline"
+            onClick={() => {
+              if (!about && layout.blocks.length >= 40) {
+                toast.add({ type: "error", title: t("workspace.blockLimit") });
+
+                return;
+              }
+
+              edit({
+                ...page,
+                layout: {
+                  ...layout,
+                  blocks: about
+                    ? layout.blocks.map((block) =>
+                        block === about ? { ...block, hidden: false } : block,
+                      )
+                    : [newTourBlock("about"), ...layout.blocks],
+                },
+              });
+            }}
+          >
+            {t("workspace.restoreAbout")}
+          </Button>
+        </div>
       )}
-    </>
+      <TourCanvas
+        key={locale}
+        tour={publicDetail}
+        locale={locale}
+        messages={previewMessages[locale]}
+        relatedOptions={relatedOptions}
+        canUpload={permissions.includes("media.upload")}
+        change={edit}
+        onBusy={setUploading}
+        busy={busy}
+        preview={preview}
+        mobilePreview={mobilePreview}
+        selected={selected}
+        select={select}
+        inspecting={inspecting}
+        inspect={inspect}
+        structure={structure}
+        setStructure={setStructure}
+      />
+    </section>,
+    container,
   );
 }

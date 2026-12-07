@@ -30,6 +30,94 @@ export const TourImageSchema = z.object({
 const text = z.string();
 const lines = z.array(text).default([]);
 const images = z.array(TourImageSchema).default([]);
+export const tourBodySections = [
+  "about",
+  "included",
+  "special",
+  "full-program",
+  "daily-schedule",
+  "food",
+  "team",
+  "location",
+  "excluded",
+] as const;
+
+export const repeatableBlockKinds = [
+  "text",
+  "image",
+  "gallery",
+  "image-text",
+  "itinerary",
+] as const;
+
+const richLine = z.object({
+  style: z.enum(["paragraph", "heading", "bullet", "number"]),
+  runs: z
+    .array(
+      z.object({
+        text,
+        bold: z.boolean(),
+        italic: z.boolean(),
+        href: text,
+      }),
+    )
+    .default([]),
+});
+
+const day = z.object({ title: text, description: text });
+
+const blockSchema = z.object({
+  id: text,
+  kind: z.enum([...tourBodySections, ...repeatableBlockKinds]),
+  title: text.default(""),
+  hidden: z.boolean().default(false),
+  variant: z.enum(["", "left", "right"]).default(""),
+  text: z.array(richLine).default([]),
+  images,
+  caption: text.default(""),
+  days: z.array(day).default([]),
+});
+
+const layoutSchema = z.object({
+  hero: z.enum(["mosaic", "wide"]),
+  relatedHidden: z.boolean().default(false),
+  blocks: z.array(blockSchema).default([]),
+});
+
+export type TourRichLine = z.infer<typeof richLine>;
+
+export type TourBlock = z.infer<typeof blockSchema>;
+
+export type TourLayout = z.infer<typeof layoutSchema>;
+
+export function newTourBlock(kind: TourBlock["kind"]): TourBlock {
+  return blockSchema.parse({
+    id: tourBodySections.some((section) => section === kind)
+      ? kind
+      : crypto.randomUUID(),
+    kind,
+    variant: kind === "image-text" ? "left" : "",
+  });
+}
+
+export function getTourLayout(page: TourPage): TourLayout {
+  return (
+    page.layout ?? {
+      hero: "mosaic",
+      relatedHidden: false,
+      blocks: tourBodySections.map(newTourBlock),
+    }
+  );
+}
+
+const departures = z
+  .array(
+    z.object({
+      departureDate: z.iso.date(),
+      priceVnd: z.int().nonnegative(),
+    }),
+  )
+  .default([]);
 const cardProperty = z.object({ label: text, detail: text });
 const included = z.array(
   z.object({
@@ -38,6 +126,7 @@ const included = z.array(
 );
 
 export const TourPageSchema = z.object({
+  layout: layoutSchema.optional(),
   title: text,
   description: text,
   headline: lines,
@@ -57,7 +146,7 @@ export const TourPageSchema = z.object({
     .optional(),
   schedule: z.array(z.object({ time: text, description: text })).default([]),
   scheduleDescription: lines,
-  itinerary: z.array(z.object({ title: text, description: text })).default([]),
+  itinerary: z.array(day).default([]),
   food: z
     .object({ description: lines, meals: lines, diets: lines, images })
     .optional(),
@@ -107,6 +196,8 @@ export const TourListSchema = z.object({
 });
 
 export const TourDetailSchema = z.object({
+  departures,
+  fromPriceVnd: z.int().nonnegative().optional(),
   tour: TourSummarySchema,
   locale: TourLocaleSchema,
   version: z.int().nonnegative(),
@@ -135,14 +226,7 @@ export const PublicTourDetailSchema = z.object({
   slug: z.string(),
   page: TourPageSchema,
   publishedLocales: z.array(TourLocaleSchema).default([]),
-  departures: z
-    .array(
-      z.object({
-        departureDate: z.iso.date(),
-        priceVnd: z.int().nonnegative(),
-      }),
-    )
-    .default([]),
+  departures,
   fromPriceVnd: z.int().nonnegative().optional(),
 });
 
@@ -199,6 +283,13 @@ export function toTourPageInput(page: TourPage) {
 
   return {
     ...page,
+    layout: page.layout && {
+      ...page.layout,
+      blocks: page.layout.blocks.map((block) => ({
+        ...block,
+        images: block.images.flatMap((image) => imageReference(image) ?? []),
+      })),
+    },
     coverImage: imageReference(page.coverImage),
     images: page.images.flatMap((image) => imageReference(image) ?? []),
     food: page.food && {

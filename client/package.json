@@ -7,7 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
-    "test:base": "node --test test/base.test.mjs test/public-site-i18n.test.mjs test/template-table.test.mjs",
+    "test:base": "node --test test/base.test.mjs test/public-site-i18n.test.mjs test/template-table.test.mjs test/tour-draft-session.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",
     "typecheck": "tsc --noEmit"

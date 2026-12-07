@@ -3,6 +3,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from '@bff/app';
+import { tourPageBodyParser } from '@bff/booking/middlewares/tour-page-body-parser.middleware';
 
 async function bootstrap() {
   try {
@@ -12,6 +13,7 @@ async function bootstrap() {
     const port = AppModule.CONFIGURATION.APP_CONFIG.PORT;
 
     app.setGlobalPrefix(globalPrefix);
+    app.use(tourPageBodyParser(globalPrefix));
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
     app.enableCors({
       origin: '*',

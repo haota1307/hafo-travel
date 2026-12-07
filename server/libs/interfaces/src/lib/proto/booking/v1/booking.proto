@@ -96,6 +96,36 @@ message TourMeeting {
   TourImage image = 3;
 }
 
+message TourRichRun {
+  string text = 1;
+  bool bold = 2;
+  bool italic = 3;
+  string href = 4;
+}
+
+message TourRichLine {
+  string style = 1;
+  repeated TourRichRun runs = 2;
+}
+
+message TourBlock {
+  string id = 1;
+  string kind = 2;
+  bool hidden = 3;
+  string title = 4;
+  string variant = 5;
+  repeated TourRichLine text = 6;
+  repeated TourImage images = 7;
+  string caption = 8;
+  repeated TourDay days = 9;
+}
+
+message TourLayout {
+  string hero = 1;
+  bool related_hidden = 2;
+  repeated TourBlock blocks = 3;
+}
+
 message TourPage {
   string title = 1;
   string description = 2;
@@ -120,6 +150,7 @@ message TourPage {
   TourMeeting meeting = 21;
   repeated TourTextColumn excluded = 22;
   repeated string related_slugs = 23;
+  TourLayout layout = 24;
 }
 
 message TourLocaleState {
@@ -178,6 +209,8 @@ message TourDetail {
   string locale = 2;
   uint32 version = 3;
   TourPage page = 4;
+  repeated PublicTourDeparture departures = 5;
+  optional uint32 from_price_vnd = 6;
 }
 
 message CreateTourRequest {

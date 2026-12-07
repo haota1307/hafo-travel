@@ -11,8 +11,15 @@ import {
   type CarouselApi,
 } from "@/components/ui/carousel";
 import { PublicImage } from "./public-image";
+import { TourCanvasPhoto } from "./tour-canvas-controls";
 
-export function PublicGallery({ images }: { images: TourImage[] }) {
+export function PublicGallery({
+  images,
+  onReplace,
+}: {
+  images: TourImage[];
+  onReplace?: (index: number) => void;
+}) {
   const t = useTranslations("publicSite");
   const [api, setApi] = useState<CarouselApi>();
   const subscribe = useCallback(
@@ -49,12 +56,14 @@ export function PublicGallery({ images }: { images: TourImage[] }) {
       <CarouselContent className="retreat-gallery-track ml-0">
         {images.map((src, index) => (
           <CarouselItem key={index} className="retreat-gallery-item pl-0">
-            <PublicImage
-              src={src}
-              alt={t("retreatPhoto", { number: index + 1 })}
-              className="retreat-page-intro__photo"
-              loading={index === 0 ? "eager" : "lazy"}
-            />
+            <TourCanvasPhoto onReplace={onReplace && (() => onReplace(index))}>
+              <PublicImage
+                src={src}
+                alt={t("retreatPhoto", { number: index + 1 })}
+                className="retreat-page-intro__photo"
+                loading={index === 0 ? "eager" : "lazy"}
+              />
+            </TourCanvasPhoto>
           </CarouselItem>
         ))}
       </CarouselContent>

@@ -88,18 +88,27 @@ export class TourMediaService implements OnModuleInit {
 
     const resolveOptional = (image: TourImage | undefined) =>
       image ? resolveImage(image) : undefined;
-    const [images, coverImage, food, team, meeting] = await Promise.all([
-      Promise.all(page.images.map(resolveImage)),
-      resolveOptional(page.coverImage),
-      page.food && Promise.all(page.food.images.map(resolveImage)),
-      Promise.all(
-        page.team.map(async (member) => ({
-          ...member,
-          image: await resolveOptional(member.image),
-        })),
-      ),
-      resolveOptional(page.meeting?.image),
-    ]);
+    const [images, coverImage, food, team, meeting, blocks] = await Promise.all(
+      [
+        Promise.all(page.images.map(resolveImage)),
+        resolveOptional(page.coverImage),
+        page.food && Promise.all(page.food.images.map(resolveImage)),
+        Promise.all(
+          page.team.map(async (member) => ({
+            ...member,
+            image: await resolveOptional(member.image),
+          })),
+        ),
+        resolveOptional(page.meeting?.image),
+        page.layout &&
+          Promise.all(
+            page.layout.blocks.map(async (block) => ({
+              ...block,
+              images: await Promise.all(block.images.map(resolveImage)),
+            })),
+          ),
+      ],
+    );
 
     return {
       ...page,
@@ -108,6 +117,7 @@ export class TourMediaService implements OnModuleInit {
       food: page.food && { ...page.food, images: food ?? [] },
       team,
       meeting: page.meeting && { ...page.meeting, image: meeting },
+      layout: page.layout && { ...page.layout, blocks: blocks ?? [] },
     };
   }
 

@@ -1,25 +1,18 @@
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 
-export const retreatNavigation = [
-  { id: "about", label: "aboutRetreats" },
-  { id: "full-program", label: "fullProgram" },
-  { id: "food", label: "food" },
-  { id: "team", label: "team" },
-  { id: "location", label: "location" },
-] as const;
+export type RetreatNavigationEntry = { id: string; title: string };
 
 export function RetreatNavigation({
   className,
   visible,
 }: {
   className: string;
-  visible: readonly string[];
+  visible: readonly RetreatNavigationEntry[];
 }) {
   const t = useTranslations("publicSite");
-  const sections = retreatNavigation.filter(({ id }) => visible.includes(id));
 
-  if (!sections.length) {
+  if (!visible.length) {
     return null;
   }
 
@@ -28,7 +21,7 @@ export function RetreatNavigation({
       className={"retreat-page-info__nav " + className}
       aria-label={t("retreatNavigation")}
     >
-      {sections.map(({ id, label }) => (
+      {visible.map(({ id, title }) => (
         <div className="retreat-page-info__link" key={id}>
           <Button
             variant="ghost"
@@ -36,7 +29,7 @@ export function RetreatNavigation({
             nativeButton={false}
             render={<a data-target={id} href={"#" + id} />}
           >
-            {t(label)}
+            {title}
           </Button>
         </div>
       ))}

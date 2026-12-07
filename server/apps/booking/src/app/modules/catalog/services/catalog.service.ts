@@ -43,6 +43,8 @@ import {
 } from '@booking/catalog/catalog.validation';
 import {
   CatalogRepository,
+  type TourDepartureRow,
+  type TourDetailRow,
   type TourSummaryRow,
 } from '@booking/catalog/repositories/catalog.repository';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
@@ -63,15 +65,57 @@ function mapTour(row: TourSummaryRow): TourSummary {
   };
 }
 
-function mapTourDetail(
-  row: TourSummaryRow & { draftPage: TourPage | null },
-  locale: TourLocale,
-): TourDetail {
+function mapDepartures(rows: TourDepartureRow[]) {
+  const departures = rows.map(({ departureDate, priceVnd }) => ({
+    departureDate,
+    priceVnd: Number(priceVnd),
+  }));
+  const fromPriceVnd = departures.reduce<number | undefined>(
+    (minimum, { priceVnd }) =>
+      minimum === undefined ? priceVnd : Math.min(minimum, priceVnd),
+    undefined,
+  );
+
+  return { departures, fromPriceVnd };
+}
+
+function mapTourDetail(row: TourDetailRow, locale: TourLocale): TourDetail {
   return {
     tour: mapTour(row),
     locale,
     version: Number(row[`${locale}Version`] ?? 0),
     page: row.draftPage ?? undefined,
+    ...mapDepartures(row.departures),
+  };
+}
+
+function publicTourPage(page: TourPage): TourPage {
+  const { layout } = page;
+
+  if (!layout) {
+    return page;
+  }
+
+  const blocks = layout.blocks.filter(({ hidden }) => !hidden);
+  const visible = new Set(blocks.map(({ kind }) => kind));
+
+  return {
+    ...page,
+    about: visible.has('about') ? page.about : [],
+    included: visible.has('included') ? page.included : [],
+    special: visible.has('special') ? page.special : [],
+    program: visible.has('full-program') ? page.program : undefined,
+    itinerary: visible.has('full-program') ? page.itinerary : [],
+    schedule: visible.has('daily-schedule') ? page.schedule : [],
+    scheduleDescription: visible.has('daily-schedule')
+      ? page.scheduleDescription
+      : [],
+    food: visible.has('food') ? page.food : undefined,
+    team: visible.has('team') ? page.team : [],
+    meeting: visible.has('location') ? page.meeting : undefined,
+    excluded: visible.has('excluded') ? page.excluded : [],
+    relatedSlugs: layout.relatedHidden ? [] : page.relatedSlugs,
+    layout: { ...layout, blocks },
   };
 }
 
@@ -216,7 +260,7 @@ export class CatalogService {
 
     const current = await this.get({ id, locale });
 
-    if (version !== current.version) {
+    if (version !== current.version || (current.page?.layout && !page.layout)) {
       throw new ConflictException('TOUR_PAGE_CHANGED');
     }
 
@@ -227,6 +271,10 @@ export class CatalogService {
       (!normalized.title ||
         !normalized.locationLabel ||
         !normalized.about.some(Boolean) ||
+        (normalized.layout &&
+          !normalized.layout.blocks.some(
+            ({ kind, hidden }) => kind === 'about' && !hidden,
+          )) ||
         (!normalized.coverImage && !normalized.images.length))
     ) {
       throw new BadRequestException('TOUR_PAGE_INCOMPLETE');
@@ -282,22 +330,11 @@ export class CatalogService {
       throw new NotFoundException('Tour not found');
     }
 
-    const departures = tour.departures.map(({ departureDate, priceVnd }) => ({
-      departureDate,
-      priceVnd: Number(priceVnd),
-    }));
-    const fromPriceVnd = departures.reduce<number | undefined>(
-      (min, { priceVnd }) =>
-        min === undefined ? priceVnd : Math.min(min, priceVnd),
-      undefined,
-    );
-
     return {
       slug: tour.slug,
-      page: tour.page,
+      page: publicTourPage(tour.page),
       publishedLocales: tour.publishedLocales,
-      departures,
-      fromPriceVnd,
+      ...mapDepartures(tour.departures),
     };
   }
 }

@@ -1,7 +1,18 @@
 import { BadRequestException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
-import type { TourPage } from '@common/interfaces/grpc/booking/v1/booking';
+import {
+  TOUR_BLOCK_KINDS,
+  TOUR_HERO_LAYOUTS,
+  TOUR_LAYOUT_LIMITS,
+  TOUR_RICH_LINE_STYLES,
+  TOUR_SINGLETON_BLOCK_KINDS,
+} from '@common/constants/tour.constants';
+import type {
+  TourBlock,
+  TourLayout,
+  TourPage,
+} from '@common/interfaces/grpc/booking/v1/booking';
 
 import {
   locales,
@@ -73,7 +84,7 @@ export function requireTourDuration(days: number) {
 }
 
 export function normalizeTourPage(page: TourPage): TourPage {
-  const { program, food, meeting } = page;
+  const { program, food, meeting, layout } = page;
 
   if (page.durationDays !== undefined) {
     requireTourDuration(page.durationDays);
@@ -143,7 +154,108 @@ export function normalizeTourPage(page: TourPage): TourPage {
         textItems(page.relatedSlugs).filter(Boolean).map(requireTourSlug),
       ),
     ],
+    layout: layout ? normalizeTourLayout(layout) : undefined,
   };
+}
+
+function normalizeTourLayout(layout: TourLayout): TourLayout {
+  if (!TOUR_HERO_LAYOUTS.some((hero) => hero === layout.hero)) {
+    throw new BadRequestException('TOUR_LAYOUT_INVALID');
+  }
+
+  const blocks = items(layout.blocks, TOUR_LAYOUT_LIMITS.blocks).map(
+    normalizeTourBlock,
+  );
+  const ids = new Set(blocks.map(({ id }) => id));
+
+  if (ids.size !== blocks.length) {
+    throw new BadRequestException('TOUR_LAYOUT_INVALID');
+  }
+
+  return { hero: layout.hero, relatedHidden: layout.relatedHidden, blocks };
+}
+
+function normalizeTourBlock(block: TourBlock): TourBlock {
+  const { id, kind, variant } = block;
+  const singleton = TOUR_SINGLETON_BLOCK_KINDS.some((value) => value === kind);
+  const textLimit =
+    kind === 'text' || kind === 'image-text' ? TOUR_LAYOUT_LIMITS.richLines : 0;
+  const imageLimit =
+    kind === 'gallery'
+      ? TOUR_LAYOUT_LIMITS.galleryImages
+      : Number(kind === 'image' || kind === 'image-text');
+  const dayLimit = kind === 'itinerary' ? maxTourDuration : 0;
+
+  if (
+    !TOUR_BLOCK_KINDS.some((value) => value === kind) ||
+    (singleton ? id !== kind : !isUUID(id, '4')) ||
+    (kind === 'image-text'
+      ? variant !== 'left' && variant !== 'right'
+      : variant !== '')
+  ) {
+    throw new BadRequestException('TOUR_LAYOUT_INVALID');
+  }
+
+  let textLength = 0;
+  const text = items(block.text, textLimit).map(({ style, runs }) => {
+    if (!TOUR_RICH_LINE_STYLES.some((value) => value === style)) {
+      throw new BadRequestException('TOUR_LAYOUT_INVALID');
+    }
+
+    return {
+      style,
+      runs: items(runs, TOUR_LAYOUT_LIMITS.runsPerLine).map((run) => {
+        textLength += run.text.length;
+
+        if (
+          run.text.length > TOUR_LAYOUT_LIMITS.runText ||
+          textLength > TOUR_LAYOUT_LIMITS.blockText
+        ) {
+          throw new BadRequestException('Tour text exceeds the maximum length');
+        }
+
+        return { ...run, href: normalizeRichLink(run.href) };
+      }),
+    };
+  });
+
+  return {
+    id: singleton ? id : id.toLowerCase(),
+    kind,
+    hidden: block.hidden,
+    title: normalizeTitle(block.title),
+    variant,
+    text,
+    images: items(block.images, imageLimit),
+    caption: trim(block.caption, imageLimit ? 4_000 : 0),
+    days: items(block.days, dayLimit).map(({ title, description }) => ({
+      title: normalizeTitle(title),
+      description: trim(description, 4_000),
+    })),
+  };
+}
+
+function normalizeRichLink(value: string) {
+  const href = trim(value, TOUR_LAYOUT_LIMITS.link);
+
+  if (!href) {
+    return href;
+  }
+
+  const hasInvalidCharacter = Array.from(href).some(
+    (character) =>
+      character.charCodeAt(0) <= 32 ||
+      character === '\\' ||
+      character.charCodeAt(0) === 127,
+  );
+  const isInternal = href.startsWith('/') && !href.startsWith('//');
+  const isExternal = /^https?:\/\//i.test(href) && URL.canParse(href);
+
+  if (hasInvalidCharacter || (!isInternal && !isExternal)) {
+    throw new BadRequestException('TOUR_LINK_INVALID');
+  }
+
+  return href;
 }
 
 function requireTourSlug(slug: string) {

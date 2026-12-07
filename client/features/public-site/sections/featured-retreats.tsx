@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { RetreatCard } from "@/features/public-site/components/retreat-card";
@@ -7,10 +8,12 @@ export function FeaturedRetreats({
   items,
   related = false,
   preview = false,
+  titleAction,
 }: {
   items: PublicTourCard[];
   related?: boolean;
   preview?: boolean;
+  titleAction?: ReactNode;
 }) {
   const t = useTranslations("publicSite");
 
@@ -30,6 +33,7 @@ export function FeaturedRetreats({
                             <span className="mobile-fw">{chunks}</span>
                           ),
                         })}
+                    {titleAction}
                   </h2>
                 </div>
               </div>

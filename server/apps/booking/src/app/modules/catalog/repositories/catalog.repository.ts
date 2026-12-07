@@ -49,6 +49,14 @@ const isPublished =
   '(vi.published_at IS NOT NULL OR en.published_at IS NOT NULL)';
 const matchesStatus = `($3 = '' OR ($3 = 'published' AND ${isPublished}) OR ($3 = 'draft' AND NOT ${isPublished}))`;
 const eligibleDeparture = `departure.status = 'open' AND departure.departure_date >= ${vietnamToday}`;
+const upcomingDepartures = `COALESCE((
+  SELECT jsonb_agg(jsonb_build_object(
+    'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+    'priceVnd', departure.price_vnd::text
+  ) ORDER BY departure.departure_date, departure.code_number)
+  FROM departures AS departure
+  WHERE departure.tour_id = tour.id AND ${eligibleDeparture}
+), '[]'::jsonb) AS departures`;
 
 function publicationOrder(locale: TourLocale) {
   return `CASE
@@ -91,7 +99,12 @@ export type TourSummaryRow = {
   enHasChanges: boolean;
 };
 
-type TourDetailRow = TourSummaryRow & { draftPage: TourPage | null };
+export type TourDepartureRow = { departureDate: string; priceVnd: string };
+
+export type TourDetailRow = TourSummaryRow & {
+  draftPage: TourPage | null;
+  departures: TourDepartureRow[];
+};
 
 type PublicTourCardRow = {
   slug: string;
@@ -108,13 +121,11 @@ type PublicTourCardRow = {
 };
 
 type PublicTourRow = {
-  id: string;
   slug: string;
   page: TourPage;
   publishedLocales: TourLocale[];
+  departures: TourDepartureRow[];
 };
-
-type PublicDepartureRow = { departureDate: string; priceVnd: string };
 
 @Injectable()
 export class CatalogRepository {
@@ -175,7 +186,7 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage"
+      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${upcomingDepartures}
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
       [locale, id],
     );
@@ -314,30 +325,18 @@ export class CatalogRepository {
     );
   }
 
-  getPublic(slug: string, locale: TourLocale) {
-    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
-      const [tour] = await manager.query<PublicTourRow[]>(
-        `SELECT tour.id, tour.slug, content.published_page AS page,
-          ARRAY(SELECT locale FROM tour_locales WHERE tour_id = tour.id
-            AND published_page IS NOT NULL ORDER BY locale DESC) AS "publishedLocales"
-         FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
-         WHERE content.locale = $1 AND tour.slug = $2 AND content.published_page IS NOT NULL
-           AND tour.deleted_at IS NULL`,
-        [locale, slug],
-      );
+  async getPublic(slug: string, locale: TourLocale) {
+    const [tour] = await this.dataSource.query<PublicTourRow[]>(
+      `SELECT tour.slug, content.published_page AS page,
+        ARRAY(SELECT locale FROM tour_locales WHERE tour_id = tour.id
+          AND published_page IS NOT NULL ORDER BY locale DESC) AS "publishedLocales",
+        ${upcomingDepartures}
+       FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
+       WHERE content.locale = $1 AND tour.slug = $2 AND content.published_page IS NOT NULL
+         AND tour.deleted_at IS NULL`,
+      [locale, slug],
+    );
 
-      if (!tour) {
-        return;
-      }
-
-      const departures = await manager.query<PublicDepartureRow[]>(
-        `SELECT to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate", departure.price_vnd AS "priceVnd"
-         FROM departures AS departure WHERE departure.tour_id = $1 AND ${eligibleDeparture}
-         ORDER BY departure.departure_date, departure.code_number`,
-        [tour.id],
-      );
-
-      return { ...tour, departures };
-    });
+    return tour;
   }
 }

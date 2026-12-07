@@ -18,6 +18,7 @@ function mapPage(page: TourPage): TourPage {
     meeting: page.meeting
       ? { ...page.meeting, image: page.meeting.image ?? undefined }
       : undefined,
+    layout: page.layout ?? undefined,
   };
 }
 
