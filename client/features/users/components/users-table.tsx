@@ -143,7 +143,7 @@ export function UsersTable({
     },
   ];
   const label = (id: string) =>
-    id === "email" || id === "role" || id === "status"
+    id === "email" || id === "phoneNumber" || id === "role" || id === "status"
       ? t(`fields.${id}`)
       : t("fields.name");
   const empty = query.isLoading ? (

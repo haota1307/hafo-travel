@@ -85,6 +85,7 @@ export class UserRepository {
             firstName: { $ifNull: ['$firstName', ''] },
             lastName: { $ifNull: ['$lastName', ''] },
             email: 1,
+            phoneNumber: 1,
             createdAt: 1,
             status: accountStatusExpression,
           },
@@ -126,6 +127,7 @@ export class UserRepository {
                   firstName: 1,
                   lastName: 1,
                   email: 1,
+                  phoneNumber: 1,
                   status: 1,
                   createdAt: {
                     $dateToString: {

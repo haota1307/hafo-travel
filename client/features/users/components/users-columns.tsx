@@ -32,6 +32,7 @@ export function useUsersColumns({
     const headers = {
       name: t("fields.name"),
       email: t("fields.email"),
+      phoneNumber: t("fields.phoneNumber"),
       role: t("fields.role"),
       status: t("fields.status"),
     };
@@ -85,6 +86,18 @@ export function useUsersColumns({
             </span>
           </LabeledTooltip>
         ),
+      },
+      {
+        accessorKey: "phoneNumber",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={headers.phoneNumber}
+          />
+        ),
+        cell: ({ row }) => row.original.phoneNumber || "—",
       },
       {
         id: "role",

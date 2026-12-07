@@ -14,6 +14,7 @@ export const CustomerAccountSchema = z.object({
   firstName: z.string(),
   lastName: z.string(),
   email: z.string(),
+  phoneNumber: z.string().optional(),
   status: UserStatusSchema,
   createdAt: z.iso.datetime(),
 });

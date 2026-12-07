@@ -146,6 +146,7 @@ message CustomerAccount {
   string email = 4;
   string status = 5;
   string created_at = 6;
+  optional string phone_number = 7;
 }
 
 message ListCustomersResponse {

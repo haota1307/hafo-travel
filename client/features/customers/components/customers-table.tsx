@@ -129,6 +129,18 @@ export function CustomersTable({
         ),
       },
       {
+        accessorKey: "phoneNumber",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={users("fields.phoneNumber")}
+          />
+        ),
+        cell: ({ row }) => row.original.phoneNumber || "—",
+      },
+      {
         accessorKey: "status",
         header: ({ column }) => (
           <DataTableColumnHeader

@@ -103,6 +103,7 @@ export interface CustomerAccount {
   email: string;
   status: string;
   createdAt: string;
+  phoneNumber?: string | undefined;
 }
 
 export interface ListCustomersResponse {

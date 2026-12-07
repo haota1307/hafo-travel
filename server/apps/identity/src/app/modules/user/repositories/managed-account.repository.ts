@@ -316,9 +316,9 @@ export class ManagedAccountRepository {
             userId: 1,
             firstName: { $ifNull: ['$firstName', ''] },
             lastName: { $ifNull: ['$lastName', ''] },
+            phoneNumber: 1,
             ...(typeof userId === 'string' && {
               birthDate: 1,
-              phoneNumber: 1,
               address: 1,
               avatar: 1,
             }),
