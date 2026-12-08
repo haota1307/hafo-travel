@@ -9,7 +9,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
-import { formatDateTime } from "@/lib/format-date-time";
+import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
 import { Link } from "@/i18n/navigation";
@@ -129,6 +129,7 @@ export function InquiryDetailSheet({
     </Button>
   );
   const retreat = retreatLabels.get(inquiry?.retreatSlug ?? "");
+  const departure = inquiry?.departureSelection;
 
   return (
     <DashboardSheet onClose={onClose} pending={update.isPending || deleting}>
@@ -179,6 +180,22 @@ export function InquiryDetailSheet({
                     inquiry.ownerName ||
                     (inquiry.ownerUserId ? "—" : t("unassigned")),
                 },
+                ...(departure
+                  ? [
+                      {
+                        label: t("inquiry.departure"),
+                        value: `${departure.departureCode} · ${formatDateOnly(departure.departureDate)}`,
+                      },
+                      {
+                        label: t("inquiry.guestCounts"),
+                        value: t("inquiry.guestCountSummary", {
+                          adults: departure.adultCount,
+                          children: departure.childCount,
+                          infants: departure.infantCount,
+                        }),
+                      },
+                    ]
+                  : []),
                 {
                   label: t("fields.date"),
                   value: formatDateTime(inquiry.createdAt),

@@ -15,13 +15,16 @@ import {
   INQUIRY_QUEUES,
   INQUIRY_SORT_FIELDS,
   INQUIRY_STATUSES,
+  INQUIRY_TRAVELER_COUNT_MAX,
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import type {
   BulkDeleteInquiriesRequest,
   BulkUpdateInquiriesRequest,
   CreateManagedInquiryRequest,
+  CreatePublicInquiryRequest,
   InquiryContact,
+  InquiryDepartureSelectionInput,
   InquiryProcessing,
   ListInquiriesRequest,
   UpdateInquiryRequest,
@@ -32,11 +35,22 @@ import {
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { type GrpcCallContext, requestGrpcData } from '@common/utils/rpc.util';
 
+import { locales, tourSlugPattern } from '@booking/catalog/catalog.constants';
+import { requireBookingId } from '@booking/catalog/catalog.validation';
 import { mapInquiry } from '@booking/inquiry/mappers/inquiry.mapper';
 import {
   InquiryRepository,
   type InquiryChanges,
 } from '@booking/inquiry/repositories/inquiry.repository';
+
+function validTravelerCount(value: number | undefined): value is number {
+  return (
+    value !== undefined &&
+    Number.isInteger(value) &&
+    value >= 0 &&
+    value <= INQUIRY_TRAVELER_COUNT_MAX
+  );
+}
 
 @Injectable()
 export class InquiryService implements OnModuleInit {
@@ -54,8 +68,11 @@ export class InquiryService implements OnModuleInit {
     );
   }
 
-  async createPublic(contact: InquiryContact) {
-    const { id } = await this.create(contact, {});
+  async createPublic({
+    departureSelection,
+    ...contact
+  }: CreatePublicInquiryRequest) {
+    const { id } = await this.create(contact, {}, departureSelection);
 
     return { id };
   }
@@ -213,6 +230,7 @@ export class InquiryService implements OnModuleInit {
   private async create(
     contact: InquiryContact | undefined,
     changes: InquiryChanges,
+    selection?: InquiryDepartureSelectionInput,
   ) {
     const name = contact?.name.trim();
     const email = contact?.email?.trim() || null;
@@ -234,18 +252,48 @@ export class InquiryService implements OnModuleInit {
       throw new BadRequestException('Provide an email address or phone number');
     }
 
-    return this.inquiries.create({
+    const values = {
       id: randomUUID(),
       name,
       email,
       phoneNumber,
       message,
       retreatSlug,
-      status: changes.status ?? 'new',
+      status: changes.status ?? ('new' as const),
       ownerUserId: changes.ownerUserId ?? null,
       ownerName: changes.ownerName ?? null,
       followUp: changes.followUp ?? null,
       note: changes.note ?? null,
+    };
+
+    if (!selection) {
+      return this.inquiries.create(values);
+    }
+
+    const { departureDate, locale, adultCount, childCount, infantCount } =
+      selection;
+
+    if (
+      !retreatSlug ||
+      !tourSlugPattern.test(retreatSlug) ||
+      !locales.some((supported) => supported === locale) ||
+      !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
+      !isDateString(departureDate, { strict: true }) ||
+      !validTravelerCount(adultCount) ||
+      adultCount < 1 ||
+      !validTravelerCount(childCount) ||
+      !validTravelerCount(infantCount)
+    ) {
+      throw new BadRequestException('Invalid departure selection');
+    }
+
+    return this.inquiries.createFromDeparture(values, retreatSlug, {
+      departureId: requireBookingId(selection.departureId),
+      departureDate,
+      locale,
+      adultCount,
+      childCount,
+      infantCount,
     });
   }
 

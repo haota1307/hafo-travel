@@ -2,12 +2,15 @@ import http, { HttpError } from "@/lib/http";
 import {
   BulkDeleteToursResultSchema,
   BulkDeleteToursSchema,
+  GuestAgeRulesResponseSchema,
   PublicTourDetailSchema,
   PublicTourListSchema,
   TourDetailSchema,
   TourListSchema,
+  UpdateGuestAgeRulesSchema,
   toTourPageInput,
   type CreateTourInput,
+  type GuestAgeRules,
   type TourListParams,
   type TourLocale,
   type TourPage,
@@ -57,6 +60,14 @@ export const toursApi = {
 
     return BulkDeleteToursResultSchema.parse(payload);
   },
+  async updateGuestAgeRules(id: string, guestAgeRules: GuestAgeRules | null) {
+    const { payload } = await http.patch(
+      `${tourPath(id)}/guest-age-rules`,
+      UpdateGuestAgeRulesSchema.parse({ guestAgeRules }),
+    );
+
+    return GuestAgeRulesResponseSchema.parse(payload ?? {}).guestAgeRules;
+  },
   async write(
     id: string,
     locale: TourLocale,
@@ -79,11 +90,11 @@ export const toursApi = {
 
     return PublicTourListSchema.parse(payload).items;
   },
-  async publicDetail(slug: string, locale: string) {
+  async publicDetail(slug: string, locale: string, signal?: AbortSignal) {
     try {
       const { payload } = await http.get(
         `/public/tours/${encodeURIComponent(slug)}?${new URLSearchParams({ locale })}`,
-        { cache: "no-store" },
+        { cache: "no-store", signal },
       );
 
       return PublicTourDetailSchema.parse(payload);

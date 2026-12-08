@@ -3,7 +3,7 @@ syntax = "proto3";
 package booking.v1;
 
 service InquiryService {
-  rpc CreatePublicInquiry(InquiryContact) returns (InquiryId);
+  rpc CreatePublicInquiry(CreatePublicInquiryRequest) returns (InquiryId);
   rpc CreateManagedInquiry(CreateManagedInquiryRequest) returns (Inquiry);
   rpc ListInquiries(ListInquiriesRequest) returns (ListInquiriesResponse);
   rpc DeleteInquiry(DeleteInquiryRequest) returns (InquiryId);
@@ -20,6 +20,7 @@ service CatalogService {
   rpc CreateTour(CreateTourRequest) returns (TourDetail);
   rpc SaveTourDraft(WriteTourPageRequest) returns (TourDetail);
   rpc PublishTour(WriteTourPageRequest) returns (TourDetail);
+  rpc UpdateTourGuestAgeRules(UpdateTourGuestAgeRulesRequest) returns (TourGuestAgeRulesResponse);
   rpc BulkDeleteTours(BulkDeleteToursRequest) returns (BulkDeleteToursResponse);
   rpc ListPublicTours(PublicTourListQuery) returns (PublicTourListResponse);
   rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
@@ -212,6 +213,22 @@ message TourDetail {
   TourPage page = 4;
   repeated PublicTourDeparture departures = 5;
   optional uint32 from_price_vnd = 6;
+  optional TourGuestAgeRules guest_age_rules = 7;
+}
+
+message TourGuestAgeRules {
+  uint32 child_min_age = 1;
+  uint32 adult_min_age = 2;
+}
+
+message UpdateTourGuestAgeRulesRequest {
+  string id = 1;
+  optional TourGuestAgeRules guest_age_rules = 2;
+  bool clear_guest_age_rules = 3;
+}
+
+message TourGuestAgeRulesResponse {
+  optional TourGuestAgeRules guest_age_rules = 1;
 }
 
 message CreateTourRequest {
@@ -251,6 +268,10 @@ message PublicTourListResponse {
 message PublicTourDeparture {
   string departure_date = 1;
   uint32 price_vnd = 2;
+  string id = 3;
+  string code = 4;
+  optional uint32 child_price_vnd = 5;
+  optional uint32 infant_price_vnd = 6;
 }
 
 message PublicTourDetail {
@@ -259,6 +280,7 @@ message PublicTourDetail {
   repeated string published_locales = 3;
   repeated PublicTourDeparture departures = 4;
   optional uint32 from_price_vnd = 5;
+  optional TourGuestAgeRules guest_age_rules = 6;
 }
 
 message DepartureListQuery {
@@ -317,6 +339,10 @@ message WriteDepartureRequest {
   uint32 price_vnd = 5;
   string status = 6;
   string locale = 7;
+  optional uint32 child_price_vnd = 8;
+  optional uint32 infant_price_vnd = 9;
+  optional bool clear_child_price_vnd = 10;
+  optional bool clear_infant_price_vnd = 11;
 }
 
 message Departure {
@@ -329,6 +355,35 @@ message Departure {
   uint32 price_vnd = 7;
   string status = 8;
   bool tour_deleted = 9;
+  optional uint32 child_price_vnd = 10;
+  optional uint32 infant_price_vnd = 11;
+}
+
+message CreatePublicInquiryRequest {
+  string name = 1;
+  optional string email = 2;
+  optional string phone_number = 3;
+  optional string message = 4;
+  optional string retreat_slug = 5;
+  optional InquiryDepartureSelectionInput departure_selection = 6;
+}
+
+message InquiryDepartureSelectionInput {
+  string departure_id = 1;
+  string departure_date = 2;
+  string locale = 3;
+  optional uint32 adult_count = 4;
+  optional uint32 child_count = 5;
+  optional uint32 infant_count = 6;
+}
+
+message InquiryDepartureSelection {
+  string departure_id = 1;
+  string departure_code = 2;
+  string departure_date = 3;
+  uint32 adult_count = 4;
+  uint32 child_count = 5;
+  uint32 infant_count = 6;
 }
 
 message InquiryContact {
@@ -377,6 +432,7 @@ message Inquiry {
   optional string follow_up = 10;
   optional string note = 11;
   string created_at = 12;
+  optional InquiryDepartureSelection departure_selection = 13;
 }
 
 message CreateManagedInquiryRequest {

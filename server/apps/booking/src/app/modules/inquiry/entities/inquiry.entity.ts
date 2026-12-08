@@ -7,6 +7,7 @@ import {
 } from 'typeorm';
 
 import type { InquiryStatus } from '@common/constants/inquiry.constants';
+import type { InquiryDepartureSelection } from '@common/interfaces/grpc/booking/v1/booking';
 
 @Entity('inquiries')
 export class InquiryEntity {
@@ -32,6 +33,14 @@ export class InquiryEntity {
     nullable: true,
   })
   retreatSlug: string | null;
+
+  @Column({
+    name: 'departure_selection',
+    type: 'jsonb',
+    nullable: true,
+    update: false,
+  })
+  departureSelection: InquiryDepartureSelection | null;
 
   @Column({ type: 'varchar', length: 10, default: 'new' })
   status: InquiryStatus;

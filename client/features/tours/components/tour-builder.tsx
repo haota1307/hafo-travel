@@ -30,6 +30,7 @@ import { TourDraftSession } from "../tour-draft-session";
 import {
   usePublicTours,
   useTour,
+  useUpdateGuestAgeRules,
   useWriteTour,
   type TourReader,
 } from "../tours.queries";
@@ -37,6 +38,7 @@ import {
   blankTourPage,
   getTourLayout,
   newTourBlock,
+  type GuestAgeRules,
   type TourLocale,
   type TourPage,
 } from "../tours.schema";
@@ -77,6 +79,7 @@ export function TourBuilder({
   const detail = useTour(reader, id, locale, canRead);
   const publicTours = usePublicTours(locale, canRead);
   const { mutateAsync } = useWriteTour(reader, id);
+  const updateGuestAgeRules = useUpdateGuestAgeRules(reader, id);
   const [session] = useState(
     () =>
       new TourDraftSession(mutateAsync, (error) =>
@@ -180,7 +183,8 @@ export function TourBuilder({
     );
   }
 
-  const { tour, version, departures, fromPriceVnd } = detail.data;
+  const { tour, version, departures, fromPriceVnd, guestAgeRules } =
+    detail.data;
   const page =
     entry?.page ?? detail.data.page ?? blankTourPage(tour.durationDays);
   const publication = tour.locales.find((item) => item.locale === locale);
@@ -193,7 +197,17 @@ export function TourBuilder({
     publishedLocales: [],
     departures,
     fromPriceVnd,
+    guestAgeRules,
   };
+
+  function saveGuestAgeRules(rules: GuestAgeRules | null) {
+    updateGuestAgeRules.mutate(rules, {
+      onSuccess: () =>
+        toast.add({ type: "success", title: t("guestAgeRules.saved") }),
+      onError: () =>
+        toast.add({ type: "error", title: t("guestAgeRules.saveFailed") }),
+    });
+  }
 
   function edit(next: TourPage) {
     if (!canEdit || entry?.publishing) {
@@ -372,7 +386,11 @@ export function TourBuilder({
                 locale={locale}
                 messages={previewMessages[locale]}
               >
-                <RetreatPage tour={publicDetail} related={related} />
+                <RetreatPage
+                  tour={publicDetail}
+                  related={related}
+                  canSubmitInquiry={false}
+                />
               </NextIntlClientProvider>
             </div>
           </div>
@@ -568,6 +586,8 @@ export function TourBuilder({
       <TourCanvas
         key={locale}
         tour={publicDetail}
+        onSaveGuestAgeRules={canPublish ? saveGuestAgeRules : undefined}
+        savingGuestAgeRules={updateGuestAgeRules.isPending}
         locale={locale}
         messages={previewMessages[locale]}
         relatedOptions={relatedOptions}

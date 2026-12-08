@@ -14,7 +14,11 @@ import type {
 
 import type { TourLocale } from '@booking/catalog/catalog.constants';
 import { TourEntity } from '@booking/catalog/entities/tour.entity';
-import { vietnamToday } from '@booking/departure/departure.constants';
+import {
+  departureCode,
+  departureDateText,
+  vietnamToday,
+} from '@booking/departure/departure.constants';
 import { DepartureEntity } from '@booking/departure/entities/departure.entity';
 
 const tourLabels = `
@@ -22,21 +26,20 @@ const tourLabels = `
   LEFT JOIN tour_locales AS vi ON vi.tour_id = tour.id AND vi.locale = 'vi'`;
 
 const tourTitle = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(vi.draft_page->>'title', ''), tour.slug)`;
-const code = `('KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0'))`;
-const formattedDate = `to_char(departure.departure_date, 'YYYY-MM-DD')`;
-
 const departureRows = `
   FROM departures AS departure JOIN tours AS tour ON tour.id = departure.tour_id
   ${tourLabels}`;
 
 const departureFields = `
   departure.id,
-  ${code} AS code,
+  ${departureCode} AS code,
   departure.tour_id AS "tourId",
   ${tourTitle} AS "tourTitle",
-  ${formattedDate} AS "departureDate",
+  ${departureDateText} AS "departureDate",
   departure.capacity,
   departure.price_vnd AS "priceVnd",
+  departure.child_price_vnd AS "childPriceVnd",
+  departure.infant_price_vnd AS "infantPriceVnd",
   departure.status,
   (tour.deleted_at IS NOT NULL) AS "tourDeleted"`;
 
@@ -48,12 +51,23 @@ const departureSortColumns = {
   status: 'departure.status',
 } satisfies Record<DepartureSortField, string>;
 
-type DepartureRow = Omit<Departure, 'priceVnd'> & { priceVnd: string };
+export type DepartureRow = Omit<
+  Departure,
+  'priceVnd' | 'childPriceVnd' | 'infantPriceVnd'
+> & {
+  priceVnd: string;
+  childPriceVnd: string | null;
+  infantPriceVnd: string | null;
+};
 
 export type DepartureValues = Pick<
   Departure,
   'tourId' | 'departureDate' | 'capacity' | 'priceVnd'
-> & { status: DepartureStatus };
+> & {
+  status: DepartureStatus;
+  childPriceVnd?: number | null;
+  infantPriceVnd?: number | null;
+};
 
 type DepartureListOptions = {
   locale: TourLocale;
@@ -85,9 +99,9 @@ export class DepartureRepository {
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const filter = `
         WHERE departure.deleted_at IS NULL
-        AND ($2 = '' OR strpos(lower(${code}), lower($2)) > 0
+        AND ($2 = '' OR strpos(lower(${departureCode}), lower($2)) > 0
           OR strpos(lower(${tourTitle}), lower($2)) > 0
-          OR strpos(${formattedDate}, $2) > 0
+          OR strpos(${departureDateText}, $2) > 0
           OR strpos(to_char(departure.departure_date, 'DD/MM/YYYY'), $2) > 0)
         AND ($3 = '' OR departure.status = $3)
         AND (NOT $4::boolean OR (tour.deleted_at IS NULL AND departure.departure_date >= ${vietnamToday}))`;
@@ -173,7 +187,19 @@ export class DepartureRepository {
         throw new NotFoundException('Tour not found');
       }
 
-      const data = { ...values, priceVnd: String(values.priceVnd) };
+      const { childPriceVnd, infantPriceVnd, ...details } = values;
+      const data = {
+        ...details,
+        priceVnd: String(details.priceVnd),
+        childPriceVnd:
+          typeof childPriceVnd === 'number'
+            ? String(childPriceVnd)
+            : childPriceVnd,
+        infantPriceVnd:
+          typeof infantPriceVnd === 'number'
+            ? String(infantPriceVnd)
+            : infantPriceVnd,
+      };
 
       if (id) {
         const result = await manager.update(

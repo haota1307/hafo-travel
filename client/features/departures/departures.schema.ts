@@ -19,11 +19,15 @@ const departureDateSchema = z.iso
   .date()
   .refine((date) => !date.startsWith("0000"));
 
+const departurePriceSchema = z.int().min(0).max(0xffffffff);
+
 export const WriteDepartureSchema = z.object({
   tourId: z.uuidv4(),
   departureDate: departureDateSchema,
   capacity: z.int().min(1).max(0x7fffffff),
-  priceVnd: z.int().min(0).max(0xffffffff),
+  priceVnd: departurePriceSchema,
+  childPriceVnd: departurePriceSchema.nullish(),
+  infantPriceVnd: departurePriceSchema.nullish(),
   status: DepartureStatusSchema,
 });
 
@@ -32,6 +36,17 @@ export const DepartureSchema = WriteDepartureSchema.extend({
   code: z.string().min(1),
   tourTitle: z.string(),
   tourDeleted: z.boolean().default(false),
+  childPriceVnd: departurePriceSchema.optional(),
+  infantPriceVnd: departurePriceSchema.optional(),
+});
+
+export const TourDepartureSchema = DepartureSchema.pick({
+  id: true,
+  code: true,
+  departureDate: true,
+  priceVnd: true,
+  childPriceVnd: true,
+  infantPriceVnd: true,
 });
 
 export const DepartureListSchema = z.object({
@@ -60,6 +75,7 @@ export const UpdateDepartureStatusResultSchema = z.object({
 });
 
 export type Departure = z.infer<typeof DepartureSchema>;
+export type TourDeparture = z.infer<typeof TourDepartureSchema>;
 
 export type DepartureStatus = z.infer<typeof DepartureStatusSchema>;
 

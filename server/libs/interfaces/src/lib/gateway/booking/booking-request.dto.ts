@@ -18,6 +18,7 @@ import {
   Max,
   MaxLength,
   Min,
+  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -202,6 +203,30 @@ export class WriteTourPageDto {
   page: TourPageDto;
 }
 
+class TourGuestAgeRulesDto {
+  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  childMinAge: number;
+
+  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  adultMinAge: number;
+}
+
+export class UpdateTourGuestAgeRulesDto {
+  @ApiProperty({ type: TourGuestAgeRulesDto, nullable: true })
+  @ValidateIf((_object, value) => value !== null)
+  @IsDefined()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TourGuestAgeRulesDto)
+  guestAgeRules: TourGuestAgeRulesDto | null;
+}
+
 export class WriteDepartureDto {
   @ApiProperty({ format: 'uuid' })
   @IsUUID('4')
@@ -224,6 +249,20 @@ export class WriteDepartureDto {
   @Min(0)
   @Max(0xffffffff)
   priceVnd: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 0xffffffff, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  childPriceVnd?: number | null;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 0xffffffff, nullable: true })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  infantPriceVnd?: number | null;
 
   @ApiProperty({ enum: DEPARTURE_STATUSES })
   @IsIn(DEPARTURE_STATUSES)

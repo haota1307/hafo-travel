@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toursApi } from "./tours.api";
 import type {
   CreateTourInput,
+  GuestAgeRules,
+  TourDetail,
   TourListParams,
   TourLocale,
   TourPage,
@@ -48,6 +50,18 @@ export function usePublicTours(locale: TourLocale, enabled = true) {
     queryKey: [...keys.public, locale],
     queryFn: ({ signal }) => toursApi.publicList(locale, signal),
     enabled,
+  });
+}
+
+export function usePublicTour(
+  slug: string | undefined,
+  locale: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [...keys.public, "detail", slug, locale],
+    queryFn: ({ signal }) => toursApi.publicDetail(slug ?? "", locale, signal),
+    enabled: Boolean(slug) && enabled,
   });
 }
 
@@ -106,21 +120,42 @@ export function useWriteTour(reader: TourReader, id: string) {
         exact: true,
       });
 
-      for (const language of ["vi", "en"] as const) {
-        const key = [...keys.details(reader, id), language];
-
-        if (language === locale) {
-          queryClient.setQueryData(key, detail);
-        } else {
-          void queryClient.invalidateQueries({ queryKey: key });
-        }
-      }
+      queryClient.setQueryData<TourDetail>(
+        [...keys.details(reader, id), locale],
+        (current) =>
+          current
+            ? { ...detail, guestAgeRules: current.guestAgeRules }
+            : detail,
+      );
+      void queryClient.invalidateQueries({
+        queryKey: [...keys.details(reader, id), locale === "vi" ? "en" : "vi"],
+      });
 
       void queryClient.invalidateQueries({ queryKey: keys.lists(reader) });
 
       if (publish) {
         void queryClient.invalidateQueries({ queryKey: keys.public });
       }
+    },
+  });
+}
+
+export function useUpdateGuestAgeRules(reader: TourReader, id: string) {
+  const queryClient = useQueryClient();
+  const queryKey = keys.details(reader, id);
+
+  return useMutation({
+    mutationFn: (rules: GuestAgeRules | null) =>
+      toursApi.updateGuestAgeRules(id, rules),
+    onSuccess: async (rules) => {
+      await queryClient.cancelQueries({ queryKey });
+
+      queryClient.setQueriesData<TourDetail>(
+        { queryKey },
+        (current) =>
+          current && { ...current, guestAgeRules: rules ?? undefined },
+      );
+      await queryClient.invalidateQueries({ queryKey });
     },
   });
 }

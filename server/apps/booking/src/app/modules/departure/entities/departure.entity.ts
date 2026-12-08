@@ -27,6 +27,12 @@ export class DepartureEntity {
   @Column({ name: 'price_vnd', type: 'bigint' })
   priceVnd: string;
 
+  @Column({ name: 'child_price_vnd', type: 'bigint', nullable: true })
+  childPriceVnd: string | null;
+
+  @Column({ name: 'infant_price_vnd', type: 'bigint', nullable: true })
+  infantPriceVnd: string | null;
+
   @Column({ type: 'varchar', length: 6, default: 'closed' })
   status: DepartureStatus;
 

@@ -853,10 +853,8 @@
 }
 
 .public-site .retreat-page-team__column {
-  grid-column-gap: calc(var(--site-unit) * 2);
-  grid-row-gap: calc(var(--site-unit) * 2);
+  gap: var(--site-unit);
   flex-flow: column;
-  justify-content: space-between;
   padding: calc(var(--site-unit) * 2);
   display: flex;
 }
@@ -1863,7 +1861,6 @@
   }
 
   .public-site .retreat-page-intro.padding-global {
-    border-bottom: 1px solid var(--white-10);
     padding-top: calc(var(--site-unit) * 3);
     padding-bottom: calc(var(--site-unit) * 2.5);
   }
@@ -1917,8 +1914,6 @@
   }
 
   .public-site .retreat-page-team__column {
-    grid-column-gap: calc(var(--site-unit) * 1);
-    grid-row-gap: calc(var(--site-unit) * 1);
     padding: calc(var(--site-unit) * 1) 0;
   }
 

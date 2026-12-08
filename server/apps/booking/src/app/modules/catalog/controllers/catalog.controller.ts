@@ -12,6 +12,7 @@ import {
   type TourDetail,
   type TourListQuery,
   type TourLocaleRequest,
+  type UpdateTourGuestAgeRulesRequest,
   type WriteTourPageRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import { grpcCallContext } from '@common/utils/rpc.util';
@@ -35,6 +36,14 @@ export class CatalogController {
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.CREATE_TOUR)
   createTour(request: CreateTourRequest) {
     return this.catalog.create(request);
+  }
+
+  @GrpcMethod(
+    CATALOG_SERVICE_NAME,
+    CATALOG_SERVICE_METHODS.UPDATE_TOUR_GUEST_AGE_RULES,
+  )
+  updateTourGuestAgeRules(request: UpdateTourGuestAgeRulesRequest) {
+    return this.catalog.updateGuestAgeRules(request);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.BULK_DELETE_TOURS)

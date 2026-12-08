@@ -182,6 +182,22 @@ export interface TourDetail {
   page?: TourPage | undefined;
   departures: PublicTourDeparture[];
   fromPriceVnd?: number | undefined;
+  guestAgeRules?: TourGuestAgeRules | undefined;
+}
+
+export interface TourGuestAgeRules {
+  childMinAge: number;
+  adultMinAge: number;
+}
+
+export interface UpdateTourGuestAgeRulesRequest {
+  id: string;
+  guestAgeRules?: TourGuestAgeRules | undefined;
+  clearGuestAgeRules: boolean;
+}
+
+export interface TourGuestAgeRulesResponse {
+  guestAgeRules?: TourGuestAgeRules | undefined;
 }
 
 export interface CreateTourRequest {
@@ -221,6 +237,10 @@ export interface PublicTourListResponse {
 export interface PublicTourDeparture {
   departureDate: string;
   priceVnd: number;
+  id: string;
+  code: string;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
 }
 
 export interface PublicTourDetail {
@@ -229,6 +249,7 @@ export interface PublicTourDetail {
   publishedLocales: string[];
   departures: PublicTourDeparture[];
   fromPriceVnd?: number | undefined;
+  guestAgeRules?: TourGuestAgeRules | undefined;
 }
 
 export interface DepartureListQuery {
@@ -287,6 +308,10 @@ export interface WriteDepartureRequest {
   priceVnd: number;
   status: string;
   locale: string;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+  clearChildPriceVnd?: boolean | undefined;
+  clearInfantPriceVnd?: boolean | undefined;
 }
 
 export interface Departure {
@@ -299,6 +324,35 @@ export interface Departure {
   priceVnd: number;
   status: string;
   tourDeleted: boolean;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+}
+
+export interface CreatePublicInquiryRequest {
+  name: string;
+  email?: string | undefined;
+  phoneNumber?: string | undefined;
+  message?: string | undefined;
+  retreatSlug?: string | undefined;
+  departureSelection?: InquiryDepartureSelectionInput | undefined;
+}
+
+export interface InquiryDepartureSelectionInput {
+  departureId: string;
+  departureDate: string;
+  locale: string;
+  adultCount?: number | undefined;
+  childCount?: number | undefined;
+  infantCount?: number | undefined;
+}
+
+export interface InquiryDepartureSelection {
+  departureId: string;
+  departureCode: string;
+  departureDate: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
 }
 
 export interface InquiryContact {
@@ -347,6 +401,7 @@ export interface Inquiry {
   followUp?: string | undefined;
   note?: string | undefined;
   createdAt: string;
+  departureSelection?: InquiryDepartureSelection | undefined;
 }
 
 export interface CreateManagedInquiryRequest {
@@ -411,7 +466,7 @@ export const BOOKING_V1_PACKAGE_NAME = 'booking.v1';
 
 export interface InquiryServiceClient {
   createPublicInquiry(
-    request: InquiryContact,
+    request: CreatePublicInquiryRequest,
     metadata?: Metadata,
   ): Observable<InquiryId>;
   createManagedInquiry(
@@ -447,7 +502,7 @@ export interface InquiryServiceClient {
 
 export interface InquiryServiceController {
   createPublicInquiry(
-    request: InquiryContact,
+    request: CreatePublicInquiryRequest,
     metadata?: Metadata,
   ): Promise<InquiryId> | Observable<InquiryId> | InquiryId;
   createManagedInquiry(
@@ -516,6 +571,10 @@ export interface CatalogServiceClient {
     request: WriteTourPageRequest,
     metadata?: Metadata,
   ): Observable<TourDetail>;
+  updateTourGuestAgeRules(
+    request: UpdateTourGuestAgeRulesRequest,
+    metadata?: Metadata,
+  ): Observable<TourGuestAgeRulesResponse>;
   bulkDeleteTours(
     request: BulkDeleteToursRequest,
     metadata?: Metadata,
@@ -552,6 +611,13 @@ export interface CatalogServiceController {
     request: WriteTourPageRequest,
     metadata?: Metadata,
   ): Promise<TourDetail> | Observable<TourDetail> | TourDetail;
+  updateTourGuestAgeRules(
+    request: UpdateTourGuestAgeRulesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<TourGuestAgeRulesResponse>
+    | Observable<TourGuestAgeRulesResponse>
+    | TourGuestAgeRulesResponse;
   bulkDeleteTours(
     request: BulkDeleteToursRequest,
     metadata?: Metadata,
@@ -669,6 +735,7 @@ export const CATALOG_SERVICE_METHODS = {
   CREATE_TOUR: 'CreateTour',
   SAVE_TOUR_DRAFT: 'SaveTourDraft',
   PUBLISH_TOUR: 'PublishTour',
+  UPDATE_TOUR_GUEST_AGE_RULES: 'UpdateTourGuestAgeRules',
   BULK_DELETE_TOURS: 'BulkDeleteTours',
   LIST_PUBLIC_TOURS: 'ListPublicTours',
   GET_PUBLIC_TOUR: 'GetPublicTour',

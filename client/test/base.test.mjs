@@ -51,6 +51,75 @@ const {
 const { getApiValidationErrors, getApiErrorMessage, getApiErrorCode } =
   await import(moduleUrl("api-error"));
 
+test("departure estimates distinguish a free fare from an unpublished fare", async () => {
+  const { getDepartureTotal } = await import(
+    moduleUrl("features/departures/departure-selection")
+  );
+  const trip = {
+    id: "06aa7744-8a48-42ab-b271-f6db2604d5e1",
+    code: "KH-001",
+    departureDate: "2030-01-30",
+    priceVnd: 3_200_000,
+    childPriceVnd: 2_400_000,
+  };
+  const guests = { adultCount: 2, childCount: 1, infantCount: 0 };
+
+  assert.equal(getDepartureTotal(trip, guests), 8_800_000n);
+  assert.equal(
+    getDepartureTotal(trip, { ...guests, infantCount: 1 }),
+    undefined,
+  );
+  assert.equal(
+    getDepartureTotal(
+      { ...trip, infantPriceVnd: 0 },
+      { ...guests, infantCount: 1 },
+    ),
+    8_800_000n,
+  );
+  assert.equal(
+    getDepartureTotal(
+      { ...trip, priceVnd: 0xffffffff },
+      { ...guests, adultCount: 0x7fffffff },
+    ),
+    0xffffffffn * 0x7fffffffn + 2_400_000n,
+  );
+});
+
+test("departure inquiry selection requires valid counts and a specific trip", async () => {
+  const { DepartureChoiceSchema, DepartureSnapshotSchema, readGuestCount } =
+    await import(moduleUrl("features/departures/departure-selection"));
+  const selection = {
+    departureId: "06aa7744-8a48-42ab-b271-f6db2604d5e1",
+    departureDate: "2030-01-30",
+    adultCount: 1,
+    childCount: 0,
+    infantCount: 0,
+  };
+
+  assert.equal(DepartureChoiceSchema.safeParse(selection).success, true);
+  assert.equal(
+    DepartureChoiceSchema.safeParse({ ...selection, adultCount: 0 }).success,
+    false,
+  );
+  const withoutAdult = { ...selection, adultCount: 0, childCount: 1 };
+  assert.equal(DepartureChoiceSchema.safeParse(withoutAdult).success, false);
+  assert.equal(
+    DepartureSnapshotSchema.safeParse({
+      ...withoutAdult,
+      departureCode: "KH-001",
+    }).success,
+    true,
+  );
+  assert.equal(
+    DepartureChoiceSchema.safeParse({ ...selection, departureId: "2030-01-30" })
+      .success,
+    false,
+  );
+  assert.equal(readGuestCount("0"), 0);
+  assert.equal(readGuestCount("2147483648"), undefined);
+  assert.equal(readGuestCount(["1", "2"]), undefined);
+});
+
 test("direct connections use the socket address for backend calls", async () => {
   const { registerRequestAddress, clientAddressHeaders } = await import(
     moduleUrl("lib/request-address")

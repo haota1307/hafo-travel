@@ -30,6 +30,7 @@ import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { vndFormatOptions } from "@/lib/utils";
 import {
   useDeleteDepartures,
   useDepartures,
@@ -204,6 +205,8 @@ function DepartureList({
       departureDate: t("departure.date"),
       capacity: t("departure.capacity"),
       priceVnd: t("departure.price"),
+      childPriceVnd: t("departure.childPrice"),
+      infantPriceVnd: t("departure.infantPrice"),
       status: t("status"),
     };
     const columns: ColumnDef<Departure>[] = [
@@ -270,12 +273,27 @@ function DepartureList({
           />
         ),
         cell: ({ row }) =>
-          format.number(row.original.priceVnd, {
-            style: "currency",
-            currency: "VND",
-            maximumFractionDigits: 0,
-          }),
+          format.number(row.original.priceVnd, vndFormatOptions),
       },
+      ...(["childPriceVnd", "infantPriceVnd"] as const).map(
+        (accessorKey): ColumnDef<Departure> => ({
+          accessorKey,
+          header: columnLabels[accessorKey],
+          enableSorting: false,
+          cell: ({ row: { original } }) => {
+            const value = original[accessorKey];
+
+            if (value === undefined) {
+              return t("departure.priceUnset");
+            }
+            if (value === 0) {
+              return t("departure.priceFree");
+            }
+
+            return format.number(value, vndFormatOptions);
+          },
+        }),
+      ),
       {
         accessorKey: "status",
         header: ({ column }) => (
@@ -408,13 +426,30 @@ function DepartureList({
       { id: "capacity", get: (row: Departure) => String(row.capacity) },
       { id: "priceVnd", get: (row: Departure) => String(row.priceVnd) },
       {
+        id: "childPriceVnd",
+        get: (row: Departure) => row.childPriceVnd?.toString() ?? "",
+      },
+      {
+        id: "infantPriceVnd",
+        get: (row: Departure) => row.infantPriceVnd?.toString() ?? "",
+      },
+      {
         id: "status",
         get: (row: Departure) => t(`departure.statuses.${row.status}`),
       },
-    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
+    ].filter(
+      ({ id }) =>
+        ["priceVnd", "childPriceVnd", "infantPriceVnd"].includes(id) ||
+        table.getColumn(id)?.getIsVisible(),
+    );
+    const exportLabels: Record<string, string> = {
+      ...columnLabels,
+      childPriceVnd: t("departure.childPriceVnd"),
+      infantPriceVnd: t("departure.infantPriceVnd"),
+    };
 
     downloadCsv("departures", [
-      ["ID", ...fields.map(({ id }) => columnLabels[id])],
+      ["ID", ...fields.map(({ id }) => exportLabels[id])],
       ...selected.map((row) => [row.id, ...fields.map(({ get }) => get(row))]),
     ]);
     table.resetRowSelection();
@@ -627,9 +662,9 @@ function DepartureList({
         <ConfirmDialog
           portalContainer={container}
           title={t("departure.delete")}
-          subject={deletion.length === 1 ? deletion[0].code : undefined}
           description={t("departure.deleteDescription", {
             count: deletion.length,
+            code: deletion[0].code,
           })}
           cancelLabel={common("cancel")}
           confirmLabel={t("departure.delete")}

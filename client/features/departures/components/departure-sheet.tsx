@@ -19,6 +19,7 @@ import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { vndFormatOptions } from "@/lib/utils";
 import {
   useDeparture,
   useDepartureTours,
@@ -62,26 +63,55 @@ function DepartureForm({
   const {
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { dirtyFields, errors },
   } = useForm<WriteDeparture>({
     resolver: zodResolver(WriteDepartureSchema),
     defaultValues: record
-      ? { ...record, tourId: tourAvailable ? record.tourId : "" }
+      ? {
+          ...record,
+          tourId: tourAvailable ? record.tourId : "",
+          childPriceVnd: record.childPriceVnd ?? null,
+          infantPriceVnd: record.infantPriceVnd ?? null,
+        }
       : {
           tourId: "",
           departureDate: "",
           capacity: Number.NaN,
           priceVnd: Number.NaN,
+          childPriceVnd: null,
+          infantPriceVnd: null,
           status: "closed",
         },
   });
   const fields = [
-    { name: "capacity", label: t("departure.capacity") },
-    { name: "priceVnd", label: t("departure.priceVnd") },
+    { name: "capacity", label: t("departure.capacity"), required: true },
+    { name: "priceVnd", label: t("departure.priceVnd"), required: true },
+    {
+      name: "childPriceVnd",
+      label: t("departure.childPriceVnd"),
+      required: false,
+    },
+    {
+      name: "infantPriceVnd",
+      label: t("departure.infantPriceVnd"),
+      required: false,
+    },
   ] as const;
 
+  function submit(values: WriteDeparture) {
+    onSave({
+      ...values,
+      childPriceVnd:
+        !record || dirtyFields.childPriceVnd ? values.childPriceVnd : undefined,
+      infantPriceVnd:
+        !record || dirtyFields.infantPriceVnd
+          ? values.infantPriceVnd
+          : undefined,
+    });
+  }
+
   return (
-    <form className="grid gap-4" noValidate onSubmit={handleSubmit(onSave)}>
+    <form className="grid gap-4" noValidate onSubmit={handleSubmit(submit)}>
       {!tourAvailable && tourOptions.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("departure.chooseActiveTour")}
@@ -148,7 +178,7 @@ function DepartureForm({
           </Field>
         )}
       />
-      {fields.map(({ name, label }) => {
+      {fields.map(({ name, label, required }) => {
         const id = `departure-${name}`;
         const invalid = Boolean(errors[name]);
 
@@ -156,9 +186,11 @@ function DepartureForm({
           <Field key={name} data-invalid={invalid}>
             <FieldLabel htmlFor={id}>
               {label}
-              <span aria-hidden="true" className="text-destructive">
-                *
-              </span>
+              {required && (
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              )}
             </FieldLabel>
             <Controller
               name={name}
@@ -167,17 +199,24 @@ function DepartureForm({
                 <IntegerInput
                   {...field}
                   id={id}
-                  required
+                  value={field.value ?? undefined}
+                  required={required}
                   disabled={pending}
                   aria-invalid={invalid}
                   aria-describedby={invalid ? `${id}-error` : undefined}
-                  onValueChange={(value) => onChange(value ?? Number.NaN)}
+                  onValueChange={(value) =>
+                    onChange(value ?? (required ? Number.NaN : null))
+                  }
                 />
               )}
             />
             {invalid && (
               <FieldError id={`${id}-error`}>
-                {t(`departure.errors.${name}`)}
+                {t(
+                  name === "capacity"
+                    ? "departure.errors.capacity"
+                    : "departure.errors.priceVnd",
+                )}
               </FieldError>
             )}
           </Field>
@@ -254,6 +293,17 @@ export function DepartureSheet({
   const loadingDetail = Boolean(id) && detail.isPending;
   const ready = !loadingDetail && !detail.isError;
   const title = id ? (record?.tourTitle ?? t("detail")) : t("departure.add");
+
+  function price(value: number | undefined) {
+    if (value === undefined) {
+      return t("departure.priceUnset");
+    }
+    if (value === 0) {
+      return t("departure.priceFree");
+    }
+
+    return format.number(value, vndFormatOptions);
+  }
 
   function submit(input: WriteDeparture) {
     save.mutate(input, {
@@ -333,14 +383,9 @@ export function DepartureSheet({
                 </time>,
               ],
               [t("departure.capacity"), format.number(record.capacity)],
-              [
-                t("departure.priceVnd"),
-                format.number(record.priceVnd, {
-                  style: "currency",
-                  currency: "VND",
-                  maximumFractionDigits: 0,
-                }),
-              ],
+              [t("departure.priceVnd"), price(record.priceVnd)],
+              [t("departure.childPriceVnd"), price(record.childPriceVnd)],
+              [t("departure.infantPriceVnd"), price(record.infantPriceVnd)],
               [
                 t("status"),
                 <DepartureStatusBadge key="status" status={record.status} />,

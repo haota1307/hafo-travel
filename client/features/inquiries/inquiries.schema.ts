@@ -1,14 +1,25 @@
 import { z } from "zod";
+import {
+  DepartureChoiceSchema,
+  DepartureSnapshotSchema,
+} from "@/features/departures/departure-selection";
+import { TourLocaleSchema } from "@/features/tours/tours.schema";
 import { isPhoneNumber } from "@/lib/phone-number";
 
 export const InquiryStatusSchema = z.enum(["new", "working", "closed"]);
 
-export const SubmitInquirySchema = z.object({
+const InquiryContactSchema = z.object({
   name: z.string().trim().min(1).max(256),
   email: z.string().trim().pipe(z.email().max(254)).optional(),
   phoneNumber: z.string().trim().refine(isPhoneNumber).optional(),
   message: z.string().trim().max(5000).optional(),
   retreatSlug: z.string().trim().max(120).optional(),
+});
+
+export const SubmitInquirySchema = InquiryContactSchema.extend({
+  departureSelection: DepartureChoiceSchema.safeExtend({
+    locale: TourLocaleSchema,
+  }).optional(),
 });
 
 export type SubmitInquiryInput = z.infer<typeof SubmitInquirySchema>;
@@ -22,7 +33,8 @@ export const InquiryProcessingSchema = z.object({
 
 export type InquiryProcessingInput = z.infer<typeof InquiryProcessingSchema>;
 
-export type CreateInquiryInput = SubmitInquiryInput & InquiryProcessingInput;
+export type CreateInquiryInput = z.infer<typeof InquiryContactSchema> &
+  InquiryProcessingInput;
 
 export type UpdateInquiriesInput = { ids: string[] } & (
   { status: z.infer<typeof InquiryStatusSchema> } | { ownerUserId: string }
@@ -35,6 +47,7 @@ export const InquirySchema = z.object({
   phoneNumber: z.string().optional(),
   message: z.string().optional(),
   retreatSlug: z.string().optional(),
+  departureSelection: DepartureSnapshotSchema.optional(),
   status: InquiryStatusSchema,
   ownerUserId: z.string().optional(),
   ownerName: z.string().optional(),

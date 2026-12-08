@@ -300,6 +300,13 @@
   margin-block-start: 1rem;
 }
 
+@media (max-width: 479px) {
+  .public-site .retreat-page-info {
+    gap: 1rem;
+    padding: 1rem;
+  }
+}
+
 .public-site .retreat-page-intro__photo {
   display: block;
   object-fit: cover;

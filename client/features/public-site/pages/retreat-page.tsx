@@ -324,10 +324,12 @@ export function RetreatPage({
   tour,
   related,
   preview,
+  canSubmitInquiry = true,
 }: {
   tour: PublicTourDetail;
   related: PublicTourCard[];
   preview?: TourPreview;
+  canSubmitInquiry?: boolean;
 }) {
   const t = useTranslations("publicSite");
   const { page } = tour;
@@ -816,8 +818,8 @@ export function RetreatPage({
             </div>
             <RetreatSummary
               tour={tour}
-              visible={visibleNavigation}
               preview={preview}
+              canSubmitInquiry={canSubmitInquiry}
               titleAction={<TourCanvasAction id="summary" preview={preview} />}
             />
           </div>

@@ -1,6 +1,7 @@
 import type { useTranslations } from "next-intl";
 import { getRetreats } from "@/features/public-site/data/retreats";
 import type { PublicContentReader } from "@/features/public-site/data/localized-content";
+import { vndFormatOptions } from "@/lib/utils";
 import {
   bookings,
   contentPages,
@@ -71,10 +72,7 @@ export function buildRecords(
   locale: string,
   changes: SampleChanges,
 ): DashboardData {
-  const money = new Intl.NumberFormat(locale, {
-    style: "currency",
-    currency: "VND",
-  });
+  const money = new Intl.NumberFormat(locale, vndFormatOptions);
   const catalog = getRetreats(publicT);
   const owner = (id: string) =>
     staff.find((person) => person.id === id)?.name ?? t("unassigned");

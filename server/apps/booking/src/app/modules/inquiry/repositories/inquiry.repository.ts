@@ -1,18 +1,31 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { Brackets, In, IsNull, type Repository } from 'typeorm';
 
 import {
+  DEPARTURE_UNAVAILABLE,
   INQUIRY_UNASSIGNED_OWNER,
   type InquiryQueue,
   type InquirySortField,
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import type {
+  InquiryDepartureSelection,
+  InquiryDepartureSelectionInput,
   InquiryOwnerCount,
   InquiryStatusCount,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { TourEntity } from '@booking/catalog/entities/tour.entity';
+import {
+  departureCode,
+  departureDateText,
+  eligiblePublicDeparture,
+} from '@booking/departure/departure.constants';
 import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
 
 const followUpToday =
@@ -42,6 +55,11 @@ export type InquiryChanges = {
   note?: string | null;
 };
 
+type InquiryCreateValues = Omit<
+  InquiryEntity,
+  'createdAt' | 'deletedAt' | 'deletedBy' | 'departureSelection'
+>;
+
 @Injectable()
 export class InquiryRepository {
   constructor(
@@ -49,8 +67,67 @@ export class InquiryRepository {
     private readonly inquiries: Repository<InquiryEntity>,
   ) {}
 
-  create(values: Omit<InquiryEntity, 'createdAt' | 'deletedAt' | 'deletedBy'>) {
+  create(values: InquiryCreateValues) {
     return this.inquiries.save(this.inquiries.create(values));
+  }
+
+  createFromDeparture(
+    values: InquiryCreateValues,
+    retreatSlug: string,
+    {
+      departureId,
+      departureDate,
+      locale,
+      adultCount,
+      childCount,
+      infantCount,
+    }: Required<InquiryDepartureSelectionInput>,
+  ) {
+    return this.inquiries.manager.transaction(async (manager) => {
+      const tour = await manager.findOne(TourEntity, {
+        select: { id: true },
+        where: { slug: retreatSlug },
+        lock: { mode: 'pessimistic_read' },
+      });
+
+      if (!tour) {
+        throw new ConflictException(DEPARTURE_UNAVAILABLE);
+      }
+
+      const [departure] = await manager.query<
+        Pick<
+          InquiryDepartureSelection,
+          'departureId' | 'departureCode' | 'departureDate'
+        >[]
+      >(
+        `SELECT departure.id AS "departureId", ${departureCode} AS "departureCode",
+          ${departureDateText} AS "departureDate"
+         FROM departures AS departure
+         JOIN tour_locales AS content ON content.tour_id = departure.tour_id AND content.locale = $4
+         WHERE departure.id = $1 AND departure.tour_id = $2 AND departure.departure_date = $3::date
+          AND content.published_page IS NOT NULL AND ${eligiblePublicDeparture}
+         FOR SHARE OF departure, content`,
+        [departureId, tour.id, departureDate, locale],
+      );
+
+      if (!departure) {
+        throw new ConflictException(DEPARTURE_UNAVAILABLE);
+      }
+
+      const inquiries = manager.getRepository(InquiryEntity);
+
+      return inquiries.save(
+        inquiries.create({
+          ...values,
+          departureSelection: {
+            ...departure,
+            adultCount,
+            childCount,
+            infantCount,
+          },
+        }),
+      );
+    });
   }
 
   find(id: string) {

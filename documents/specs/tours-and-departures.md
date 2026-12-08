@@ -10,8 +10,10 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 - Xem chi tiết mở bản xem trước trong dashboard. Sửa hành trình mở editor toàn màn hình, với cấu trúc trang, canvas sửa trực tiếp và bảng thuộc tính. Đầu trang cho chọn ảnh ghép hoặc ảnh rộng. Phần thân cho thêm, di chuyển và ẩn khối. Văn bản định dạng, ảnh, gallery, ảnh kèm chữ và lịch trình cho phép nhân bản độc lập. Khung giá và tư vấn lấy dữ liệu từ lịch khởi hành. Tour liên quan nằm cuối trang.
 - VI/EN tự lưu nháp sau khoảng một giây ngừng sửa. Hoàn tác và làm lại giữ lịch sử riêng cho mỗi ngôn ngữ trong phiên. Bản xem trước desktop/mobile và trang công khai dùng chung renderer, ẩn khối trống và khối đã ẩn. Mở trang cũ chỉ ánh xạ bố cục trong bộ nhớ.
 - VI và EN có bản nháp và bản đã đăng riêng. Lưu nháp giữ nội dung để chỉnh tiếp. Đăng chuyển đúng nội dung đang chỉnh sang bản công khai của ngôn ngữ đó. Cần tên, điểm đến, giới thiệu và ảnh đại diện để đăng. Xung đột phiên bản giữ nội dung trên form để người dùng xử lý.
-- Một hành trình có nhiều chuyến. Chuyến có ngày đi, tổng số chỗ, giá VND mỗi khách và trạng thái Mở hoặc Đóng. Form mặc định Đóng, cho chọn cả hành trình nháp. Nghiệp vụ đặt chỗ hiện hiển thị qua yêu cầu tư vấn.
-- Trang đã đăng lấy các chuyến Mở từ hôm nay theo ngày Việt Nam và xếp theo ngày đi. Giá Từ là giá thấp nhất trong các chuyến này. Khi danh sách trống, hiển thị Liên hệ báo giá. Form tư vấn nhận slug hành trình.
+- Một hành trình có nhiều chuyến. Chuyến có ngày đi, tổng số chỗ, trạng thái Mở hoặc Đóng và giá VND theo nhóm khách. Giá người lớn là bắt buộc. Giá trẻ em và em bé có thể để trống khi chưa công bố. Giá `0` là miễn phí. Form mặc định Đóng, cho chọn cả hành trình nháp. Chi tiết và CSV hiển thị đủ ba mức giá. Bảng lịch sắp xếp theo giá người lớn.
+- Mốc tuổi trẻ em và người lớn là hai số nguyên dương theo thứ tự tăng dần. Tuổi tính vào ngày khởi hành. Em bé dưới mốc trẻ em, trẻ em từ mốc trẻ em đến dưới mốc người lớn. Nhân viên lưu hoặc xóa cả cặp mốc trong bảng thuộc tính của khung giá. Thay đổi áp dụng ngay cho cả hai ngôn ngữ đã đăng, độc lập với bản nháp nội dung. Hành trình chưa có mốc chỉ hiện tên nhóm khách.
+- Trang đã đăng lấy các chuyến Mở từ hôm nay theo ngày Việt Nam và xếp theo ngày đi. Giá Từ là giá người lớn thấp nhất trong các chuyến này. Khung giá mặc định chọn chuyến đầu và một người lớn. Mỗi chuyến có một thẻ ghi ngày dạng `dd/MM/yyyy` và giá người lớn. Thẻ thêm thứ tự chuyến khi trùng ngày. Khách chọn theo ID và giữ số khách khi đổi ngày. Nếu nhóm có khách chưa có giá, hiển thị Liên hệ báo giá và vẫn cho gửi tư vấn. Nếu chưa có chuyến, dùng luồng tư vấn hành trình. Bản xem trước dùng chung khung giá và vô hiệu hóa nút gửi tư vấn.
+- Luồng tư vấn chuyến chuyển sang trang Liên hệ cùng hành trình, chuyến, ngày và số khách theo nhóm. Trang đọc lại chuyến trước khi hiển thị. Booking xác nhận chuyến còn hợp lệ khi ghi phiếu, lưu mã, ngày và số khách để nhân viên tra cứu kể cả sau khi lịch thay đổi. Tổng tạm tính chỉ hiển thị cho khách. Khi chuyến không còn hợp lệ, khách có thể chọn lại hoặc chủ động gửi tư vấn chung và giữ thông tin đã nhập.
 - Seed sáu hành trình công khai hiện có ở cả VI và EN, gồm URL, thẻ danh mục, ảnh, nội dung và thứ tự. Chạy lại seed giữ được dữ liệu đã chỉnh sửa. Lịch khởi hành bắt đầu từ dữ liệu người dùng nhập.
 - Danh sách hành trình dùng menu thao tác, checkbox và bộ lọc trạng thái chung của dashboard. Có thể xem, sửa, xuất CSV các dòng đã chọn và xác nhận xóa một hoặc nhiều hành trình theo quyền.
 - Hai danh sách hỗ trợ sắp xếp ở tiêu đề cột trên toàn bộ kết quả lọc trước khi phân trang. Ngày khởi hành trong dashboard hiển thị `dd/MM/yyyy`.
@@ -23,6 +25,9 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 
 - Dashboard dùng quyền `UI:dashboard/tours` và `UI:dashboard/departures` cùng quyền đọc, tạo, sửa và đăng tương ứng trên API. Chọn hành trình từ màn lịch chỉ cần quyền đọc lịch. Upload dùng quyền Media hiện có.
 - HTTP quản trị dùng `/tours`, `/tours/:id`, `/tours/:id/drafts/:locale`, `/tours/:id/publish/:locale`, `/departures`, `/departures/:id` và `/departures/tours`. HTTP công khai đọc `/public/tours` và `/public/tours/:slug` theo locale.
+- `PATCH /tours/:id/guest-age-rules` dùng quyền `UI:dashboard/tours`, `tour.update` và `tour.publish`. Request nhận `guestAgeRules` gồm `childMinAge`, `adultMinAge` hoặc `null` để xóa cả cặp. Chi tiết quản trị và công khai trả mốc tuổi ngoài `TourPage`.
+- `priceVnd` là giá người lớn. `childPriceVnd` và `infantPriceVnd` là giá tùy chọn. Payload cập nhật thiếu trường giữ giá hiện có, `null` xóa giá và `0` đặt giá miễn phí. Chuyến trong chi tiết hành trình trả ID, mã, ngày và các mức giá để chọn chuyến.
+- `POST /inquiries` nhận `departureSelection` tùy chọn gồm ID chuyến, ngày đã chọn, locale và ba số lượng khách. Booking yêu cầu chuyến đúng hành trình, đúng ngày, còn Mở, chưa qua ngày và hành trình đã đăng ở locale tương ứng. Khi chuyến hết điều kiện, API trả `409` với mã `DEPARTURE_UNAVAILABLE`. Khách có thể chọn lại và gửi mà không phải chờ hết giới hạn gửi của request bị từ chối.
 - `POST /tours/bulk-delete` dùng quyền `tour.delete` và áp dụng cùng một lần cập nhật Booking cho các ID đã chọn.
 - `POST /departures/bulk-delete` dùng quyền `departure.delete` và xóa mềm tối đa 100 chuyến bằng một lần cập nhật Booking. Menu từng chuyến dùng cùng endpoint với một ID.
 - `GET /tours` và `GET /departures` nhận `sortBy` và `sortOrder`. `PATCH /departures/bulk-status` dùng quyền `departure.update` và cập nhật trạng thái trong một thao tác Booking.
@@ -32,6 +37,7 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 
 ## Tiêu chí nghiệm thu
 
+- [ ] Mỗi yêu cầu tư vấn theo chuyến có ít nhất một người lớn. Nút giảm dừng ở một người lớn. Nếu nhập thiếu hoặc nhập `0`, form báo lỗi và không gửi. API từ chối nhóm khách không có người lớn.
 - [ ] Một lần tạo sinh đúng một hành trình và bản nháp VI. Mở lại builder thấy nội dung đã lưu.
 - [ ] Lưu nháp giữ bản công khai hiện thời. Đăng VI và EN độc lập. URL của bản chưa đăng trả 404.
 - [ ] Xung đột phiên bản và thao tác thiếu quyền bị từ chối. Không mất nội dung người dùng đang sửa.
@@ -41,3 +47,7 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 - [ ] Lọc theo trạng thái áp dụng trên toàn bộ dữ liệu khớp từ khóa. Có thể chọn hành trình qua nhiều trang và xóa bằng một request. Trang công khai của hành trình đã xóa trả 404.
 - [ ] Sắp xếp đổi thứ tự trên nhiều trang kết quả. Mở hoặc đóng lịch đã chọn bằng một request. Ngày khởi hành hiển thị đủ ngày, tháng và năm ở bảng, sheet và CSV.
 - [ ] Menu từng chuyến đóng hoặc mở lại bằng API trạng thái hiện có. Xóa các chuyến đã chọn qua nhiều trang bằng một request. Chuyến đã xóa không xuất hiện trong danh sách, không mở được chi tiết và không tính vào giá Từ.
+- [ ] Chuyến cũ giữ giá người lớn. Giá trống, miễn phí và thao tác xóa giá đi đúng qua HTTP, gRPC, PostgreSQL, sheet và CSV. Cập nhật bằng payload cũ giữ hai giá tùy chọn đã lưu.
+- [ ] Lưu mốc tuổi áp dụng cho cả VI/EN. Người thiếu quyền đăng chỉ xem mốc. Tự lưu nội dung và đổi ngôn ngữ giữ mốc mới nhất.
+- [ ] Hai chuyến cùng ngày chọn được độc lập. Đổi chuyến giữ số khách và cập nhật tổng tạm tính. Nhóm chưa có giá vẫn gửi tư vấn được. Tour chưa mở lịch dùng form tư vấn hành trình.
+- [ ] Phiếu lưu đúng chuyến và số khách, giữ nội dung lịch đã gửi sau khi chỉnh hoặc xóa chuyến. Chuyến đổi ngày hoặc đóng giữa lúc gửi trả lỗi, form giữ dữ liệu và cho gửi lại. Form Liên hệ chung vẫn hoạt động.

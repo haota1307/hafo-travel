@@ -31,6 +31,7 @@ import {
   tourBodySections,
   type PublicTourCard,
   type PublicTourDetail,
+  type GuestAgeRules,
   type TourBlock,
   type TourImage,
   type TourLocale,
@@ -39,6 +40,7 @@ import {
 import { TourBlockProperties } from "./tour-block-properties";
 import { TourOutline } from "./tour-outline";
 import { TourDevicePreview } from "./tour-device-preview";
+import { TourGuestAgeRules } from "./tour-guest-age-rules";
 
 type InsertPoint = { anchor?: string; afterDay?: number };
 
@@ -50,6 +52,8 @@ export function TourCanvas({
   canUpload,
   change,
   onBusy,
+  onSaveGuestAgeRules,
+  savingGuestAgeRules,
   busy,
   preview,
   mobilePreview,
@@ -67,6 +71,8 @@ export function TourCanvas({
   canUpload: boolean;
   change: (page: TourPage) => void;
   onBusy: (value: boolean) => void;
+  onSaveGuestAgeRules?: (rules: GuestAgeRules | null) => void;
+  savingGuestAgeRules: boolean;
   busy: boolean;
   preview: boolean;
   mobilePreview: boolean;
@@ -357,6 +363,7 @@ export function TourCanvas({
         tour={tour}
         related={related}
         preview={preview ? undefined : actions}
+        canSubmitInquiry={false}
       />
     </NextIntlClientProvider>
   );
@@ -424,15 +431,24 @@ export function TourCanvas({
     );
   } else if (inspecting) {
     panel = (
-      <TourBlockProperties
-        key={selection}
-        id={selection}
-        page={page}
-        change={change}
-        canUpload={canUpload}
-        onBusy={onBusy}
-        relatedOptions={relatedOptions}
-      />
+      <div className="grid gap-5" key={selection}>
+        {selection === "summary" && (
+          <TourGuestAgeRules
+            key={`${tour.guestAgeRules?.childMinAge}-${tour.guestAgeRules?.adultMinAge}`}
+            rules={tour.guestAgeRules}
+            onSave={onSaveGuestAgeRules}
+            pending={savingGuestAgeRules}
+          />
+        )}
+        <TourBlockProperties
+          id={selection}
+          page={page}
+          change={change}
+          canUpload={canUpload}
+          onBusy={onBusy}
+          relatedOptions={relatedOptions}
+        />
+      </div>
     );
   }
 

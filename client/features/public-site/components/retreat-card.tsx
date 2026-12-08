@@ -1,4 +1,3 @@
-import { publicSiteConfig } from "../site.config";
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { Fragment } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -6,6 +5,7 @@ import { CalendarDays, MapPin, Sparkles, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PublicImage } from "./public-image";
 import type { PublicTourCard } from "@/features/tours/tours.schema";
+import { vndFormatOptions } from "@/lib/utils";
 
 const propertyIcons = [MapPin, CalendarDays, Users];
 
@@ -53,11 +53,7 @@ export function RetreatCard({
             <div className="body-lg-semibold">
               {retreat.fromPriceVnd === undefined
                 ? t("priceOnRequest")
-                : format.number(retreat.fromPriceVnd, {
-                    style: "currency",
-                    currency: publicSiteConfig.currency,
-                    maximumFractionDigits: 0,
-                  })}
+                : format.number(retreat.fromPriceVnd, vndFormatOptions)}
             </div>
           </div>
         </CardHeader>

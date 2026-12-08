@@ -2,36 +2,25 @@ import type { ReactNode } from "react";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { Separator } from "@/components/ui/separator";
 import type { PublicTourDetail } from "@/features/tours/tours.schema";
 import type { TourPreview } from "@/features/tours/tour-sections";
-import { publicSiteConfig } from "../site.config";
-import { PublicButton } from "./public-button";
-import {
-  RetreatNavigation,
-  type RetreatNavigationEntry,
-} from "./retreat-navigation";
+import { vndFormatOptions } from "@/lib/utils";
+import { RetreatDepartureQuote } from "./retreat-departure-quote";
 
 export function RetreatSummary({
   tour,
-  visible,
   preview,
   titleAction,
+  canSubmitInquiry,
 }: {
   tour: PublicTourDetail;
-  visible: readonly RetreatNavigationEntry[];
   preview?: TourPreview;
   titleAction?: ReactNode;
+  canSubmitInquiry: boolean;
 }) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
-  const { slug, page, departures, fromPriceVnd } = tour;
-  const price = (value: number) =>
-    format.number(value, {
-      style: "currency",
-      currency: publicSiteConfig.currency,
-      maximumFractionDigits: 0,
-    });
+  const { slug, page, departures, fromPriceVnd, guestAgeRules } = tour;
   const details = [
     { icon: MapPin, value: page.locationLabel },
     {
@@ -55,11 +44,13 @@ export function RetreatSummary({
       >
         <CardHeader className="p-0">
           <CardTitle className="retreat-price">
-            <span>{t("from")}</span>
+            {fromPriceVnd !== undefined && (
+              <span>{t("departureQuote.fromAdult")}</span>
+            )}
             <strong>
               {fromPriceVnd === undefined
                 ? t("priceOnRequest")
-                : price(fromPriceVnd)}
+                : format.number(fromPriceVnd, vndFormatOptions)}
             </strong>
             {titleAction}
           </CardTitle>
@@ -74,40 +65,13 @@ export function RetreatSummary({
             ))}
           </ul>
         </CardContent>
-        {departures.length > 0 && (
-          <section className="retreat-departures">
-            <h2 className="body-lg">{t("tourDepartures")}</h2>
-            <ul className="retreat-summary-details">
-              {departures.map(({ departureDate, priceVnd }, index) => (
-                <li
-                  key={`${departureDate}-${index}`}
-                  className="justify-between"
-                >
-                  <time dateTime={departureDate}>
-                    {format.dateTime(new Date(`${departureDate}T00:00:00Z`), {
-                      dateStyle: "medium",
-                      timeZone: "UTC",
-                    })}
-                  </time>
-                  <strong>{price(priceVnd)}</strong>
-                </li>
-              ))}
-            </ul>
-          </section>
-        )}
-        <Separator />
-        <RetreatNavigation className="mobile-hidden" visible={visible} />
-        <PublicButton
-          href={
-            preview
-              ? undefined
-              : { pathname: "/contacts", query: { retreat: slug } }
-          }
-          disabled={Boolean(preview)}
-          type="button"
-        >
-          {t("getInTouch")}
-        </PublicButton>
+        <RetreatDepartureQuote
+          slug={slug}
+          departures={departures}
+          guestAgeRules={guestAgeRules}
+          canSubmitInquiry={canSubmitInquiry}
+          editing={Boolean(preview)}
+        />
       </Card>
     </aside>
   );

@@ -10,6 +10,7 @@ export function mapInquiry(inquiry: InquiryEntity): Inquiry {
     phoneNumber: inquiry.phoneNumber ?? undefined,
     message: inquiry.message ?? undefined,
     retreatSlug: inquiry.retreatSlug ?? undefined,
+    departureSelection: inquiry.departureSelection ?? undefined,
     status: inquiry.status,
     ownerUserId: inquiry.ownerUserId ?? undefined,
     ownerName: inquiry.ownerName ?? undefined,

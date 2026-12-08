@@ -2,13 +2,12 @@ import { publicImages } from "../data/image-assets";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
-import { ContactForm } from "@/features/public-site/components/contact-form";
+import {
+  ContactForm,
+  type ContactFormProps,
+} from "@/features/public-site/components/contact-form";
 
-export function ContactsPage({
-  retreat,
-}: {
-  retreat?: { slug: string; title: string };
-}) {
+export function ContactsPage({ retreat, selectedDeparture }: ContactFormProps) {
   const t = useTranslations("publicSite");
 
   return (
@@ -52,9 +51,9 @@ export function ContactsPage({
                   </div>
                 </div>
                 <ContactForm
-                  key={retreat?.slug ?? "general"}
-                  retreatSlug={retreat?.slug}
-                  retreatName={retreat?.title}
+                  key={JSON.stringify([retreat?.slug, selectedDeparture])}
+                  retreat={retreat}
+                  selectedDeparture={selectedDeparture}
                 />
               </div>
             </div>

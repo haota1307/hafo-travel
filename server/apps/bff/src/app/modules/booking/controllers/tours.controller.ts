@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -30,6 +31,7 @@ import {
   CreateTourDto,
   TourListDto,
   TourLocalePathDto,
+  UpdateTourGuestAgeRulesDto,
   WriteTourPageDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
@@ -53,6 +55,38 @@ export class ToursController implements OnModuleInit {
   onModuleInit() {
     this.catalog =
       this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+  }
+
+  @Patch(':id/guest-age-rules')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_TOURS,
+    PERMISSION.TOUR_UPDATE,
+    PERMISSION.TOUR_PUBLISH,
+  ])
+  @ApiOperation({ summary: 'Update the guest age rules for both languages' })
+  updateGuestAgeRules(
+    @Param() { id }: CatalogIdDto,
+    @Body() { guestAgeRules }: UpdateTourGuestAgeRulesDto,
+    @ProcessId() processId: string,
+  ) {
+    if (
+      guestAgeRules &&
+      guestAgeRules.childMinAge >= guestAgeRules.adultMinAge
+    ) {
+      throw new BadRequestException('Invalid tour guest age rules');
+    }
+
+    return requestGrpc(
+      this.catalog.updateTourGuestAgeRules,
+      {
+        id,
+        guestAgeRules: guestAgeRules ?? undefined,
+        clearGuestAgeRules: guestAgeRules === null,
+      },
+      { processId },
+    ).pipe(
+      map((response) => ({ guestAgeRules: response.guestAgeRules ?? null })),
+    );
   }
 
   @Get()

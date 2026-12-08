@@ -11,6 +11,12 @@ export class TourEntity {
   @Column({ name: 'sort_order', type: 'integer', insert: false, update: false })
   sortOrder: number;
 
+  @Column({ name: 'child_min_age', type: 'integer', nullable: true })
+  childMinAge: number | null;
+
+  @Column({ name: 'adult_min_age', type: 'integer', nullable: true })
+  adultMinAge: number | null;
+
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
   deletedAt: Date | null;
 

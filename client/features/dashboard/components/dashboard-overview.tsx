@@ -11,6 +11,7 @@ import {
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
 import { formatDateOnly } from "@/lib/format-date-time";
+import { vndFormatOptions } from "@/lib/utils";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button, buttonVariants } from "@/components/ui/button";
 import {
@@ -299,11 +300,7 @@ export function DashboardOverview({
                     </time>
                   </span>
                   <span className="text-sm tabular-nums">
-                    {format.number(item.priceVnd, {
-                      style: "currency",
-                      currency: "VND",
-                      maximumFractionDigits: 0,
-                    })}
+                    {format.number(item.priceVnd, vndFormatOptions)}
                   </span>
                 </OverviewLink>
               ))}

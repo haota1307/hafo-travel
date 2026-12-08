@@ -9,9 +9,9 @@ import {
   type BulkUpdateInquiriesRequest,
   type BulkUpdateInquiriesResponse,
   type CreateManagedInquiryRequest,
+  type CreatePublicInquiryRequest,
   type DeleteInquiryRequest,
   type Inquiry,
-  type InquiryContact,
   type InquiryId,
   type ListInquiriesRequest,
   type UpdateInquiryRequest,
@@ -28,7 +28,7 @@ export class InquiryController {
     INQUIRY_SERVICE_NAME,
     INQUIRY_SERVICE_METHODS.CREATE_PUBLIC_INQUIRY,
   )
-  createPublicInquiry(request: InquiryContact) {
+  createPublicInquiry(request: CreatePublicInquiryRequest) {
     return this.inquiries.createPublic(request);
   }
 

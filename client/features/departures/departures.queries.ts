@@ -121,6 +121,7 @@ export function useSaveDeparture(
         client.invalidateQueries({
           queryKey: [...departureQueryKeys.details(reader), departure.id],
         }),
+        client.invalidateQueries({ queryKey: ["tours"] }),
       ]);
     },
   });

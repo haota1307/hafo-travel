@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { TourDepartureSchema } from "@/features/departures/departures.schema";
 
 export const TourLocaleSchema = z.enum(["vi", "en"]);
 
@@ -110,14 +111,26 @@ export function getTourLayout(page: TourPage): TourLayout {
   );
 }
 
-const departures = z
-  .array(
-    z.object({
-      departureDate: z.iso.date(),
-      priceVnd: z.int().nonnegative(),
-    }),
-  )
-  .default([]);
+const departures = z.array(TourDepartureSchema).default([]);
+
+const guestAgeSchema = z.int().min(1).max(0x7fffffff);
+
+export const GuestAgeRulesSchema = z
+  .object({ childMinAge: guestAgeSchema, adultMinAge: guestAgeSchema })
+  .refine(({ childMinAge, adultMinAge }) => childMinAge < adultMinAge, {
+    path: ["adultMinAge"],
+  });
+
+export const UpdateGuestAgeRulesSchema = z.object({
+  guestAgeRules: GuestAgeRulesSchema.nullable(),
+});
+
+export const GuestAgeRulesResponseSchema = UpdateGuestAgeRulesSchema.extend({
+  guestAgeRules: GuestAgeRulesSchema.nullable().default(null),
+});
+
+export type GuestAgeRules = z.infer<typeof GuestAgeRulesSchema>;
+
 const cardProperty = z.object({ label: text, detail: text });
 const included = z.array(
   z.object({
@@ -198,6 +211,7 @@ export const TourListSchema = z.object({
 export const TourDetailSchema = z.object({
   departures,
   fromPriceVnd: z.int().nonnegative().optional(),
+  guestAgeRules: GuestAgeRulesSchema.optional(),
   tour: TourSummarySchema,
   locale: TourLocaleSchema,
   version: z.int().nonnegative(),
@@ -228,6 +242,7 @@ export const PublicTourDetailSchema = z.object({
   publishedLocales: z.array(TourLocaleSchema).default([]),
   departures,
   fromPriceVnd: z.int().nonnegative().optional(),
+  guestAgeRules: GuestAgeRulesSchema.optional(),
 });
 
 export type TourLocale = z.infer<typeof TourLocaleSchema>;

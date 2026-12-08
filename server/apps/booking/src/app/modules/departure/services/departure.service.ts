@@ -28,12 +28,34 @@ import {
   requireTourLocale,
 } from '@booking/catalog/catalog.validation';
 import { maxDepartureCapacity } from '@booking/departure/departure.constants';
-import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
+import {
+  DepartureRepository,
+  type DepartureRow,
+} from '@booking/departure/repositories/departure.repository';
 
-function mapDeparture(
-  value: Omit<Departure, 'priceVnd'> & { priceVnd: string },
-): Departure {
-  return { ...value, priceVnd: Number(value.priceVnd) };
+function mapDeparture(value: DepartureRow): Departure {
+  return {
+    ...value,
+    priceVnd: Number(value.priceVnd),
+    childPriceVnd:
+      value.childPriceVnd === null ? undefined : Number(value.childPriceVnd),
+    infantPriceVnd:
+      value.infantPriceVnd === null ? undefined : Number(value.infantPriceVnd),
+  };
+}
+
+function requireFareChange(value: number | undefined, clear = false) {
+  if (
+    value !== undefined &&
+    (clear ||
+      !Number.isInteger(value) ||
+      value < 0 ||
+      value > maxUnsignedInteger)
+  ) {
+    throw new BadRequestException('Invalid departure fare');
+  }
+
+  return clear ? null : value;
 }
 
 function requireDepartureIds(ids: string[]) {
@@ -157,6 +179,10 @@ export class DepartureService {
     departureDate,
     capacity,
     priceVnd,
+    childPriceVnd,
+    infantPriceVnd,
+    clearChildPriceVnd,
+    clearInfantPriceVnd,
     status,
   }: WriteDepartureRequest) {
     const tourId = requireBookingId(value);
@@ -187,6 +213,8 @@ export class DepartureService {
         departureDate,
         capacity,
         priceVnd,
+        childPriceVnd: requireFareChange(childPriceVnd, clearChildPriceVnd),
+        infantPriceVnd: requireFareChange(infantPriceVnd, clearInfantPriceVnd),
         status: departureStatus,
       },
     );

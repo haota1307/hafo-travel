@@ -17,3 +17,7 @@ export const INQUIRY_SORT_FIELDS = [
 export type InquirySortField = (typeof INQUIRY_SORT_FIELDS)[number];
 
 export const INQUIRY_UNASSIGNED_OWNER = '__unassigned__';
+
+export const INQUIRY_TRAVELER_COUNT_MAX = 0x7fffffff;
+
+export const DEPARTURE_UNAVAILABLE = 'DEPARTURE_UNAVAILABLE';

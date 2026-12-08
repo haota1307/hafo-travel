@@ -12,7 +12,10 @@ import {
   type TourSortField,
   type TourStatus,
 } from '@common/constants/tour.constants';
-import type { TourPage } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  TourGuestAgeRules,
+  TourPage,
+} from '@common/interfaces/grpc/booking/v1/booking';
 
 import {
   maxTourSlugLength,
@@ -22,7 +25,11 @@ import {
 } from '@booking/catalog/catalog.constants';
 import { TourLocaleEntity } from '@booking/catalog/entities/tour-locale.entity';
 import { TourEntity } from '@booking/catalog/entities/tour.entity';
-import { vietnamToday } from '@booking/departure/departure.constants';
+import {
+  departureCode,
+  departureDateText,
+  eligiblePublicDeparture,
+} from '@booking/departure/departure.constants';
 
 const tourSummaries = `
   FROM tours AS tour
@@ -48,15 +55,18 @@ const summaryFields = `
 const isPublished =
   '(vi.published_at IS NOT NULL OR en.published_at IS NOT NULL)';
 const matchesStatus = `($3 = '' OR ($3 = 'published' AND ${isPublished}) OR ($3 = 'draft' AND NOT ${isPublished}))`;
-const eligibleDeparture = `departure.deleted_at IS NULL
-  AND departure.status = 'open' AND departure.departure_date >= ${vietnamToday}`;
+const guestAgeFields = `tour.child_min_age AS "childMinAge", tour.adult_min_age AS "adultMinAge"`;
 const upcomingDepartures = `COALESCE((
   SELECT jsonb_agg(jsonb_build_object(
-    'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
-    'priceVnd', departure.price_vnd::text
+    'id', departure.id,
+    'code', ${departureCode},
+    'departureDate', ${departureDateText},
+    'priceVnd', departure.price_vnd::text,
+    'childPriceVnd', departure.child_price_vnd::text,
+    'infantPriceVnd', departure.infant_price_vnd::text
   ) ORDER BY departure.departure_date, departure.code_number)
   FROM departures AS departure
-  WHERE departure.tour_id = tour.id AND ${eligibleDeparture}
+  WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
 ), '[]'::jsonb) AS departures`;
 
 function publicationOrder(locale: TourLocale) {
@@ -100,12 +110,22 @@ export type TourSummaryRow = {
   enHasChanges: boolean;
 };
 
-export type TourDepartureRow = { departureDate: string; priceVnd: string };
-
-export type TourDetailRow = TourSummaryRow & {
-  draftPage: TourPage | null;
-  departures: TourDepartureRow[];
+export type TourDepartureRow = {
+  id: string;
+  code: string;
+  departureDate: string;
+  priceVnd: string;
+  childPriceVnd: string | null;
+  infantPriceVnd: string | null;
 };
+
+type GuestAgeRow = Pick<TourEntity, 'childMinAge' | 'adultMinAge'>;
+
+export type TourDetailRow = TourSummaryRow &
+  GuestAgeRow & {
+    draftPage: TourPage | null;
+    departures: TourDepartureRow[];
+  };
 
 type PublicTourCardRow = {
   slug: string;
@@ -121,7 +141,7 @@ type PublicTourCardRow = {
   fromPriceVnd: string | null;
 };
 
-type PublicTourRow = {
+type PublicTourRow = GuestAgeRow & {
   slug: string;
   page: TourPage;
   publishedLocales: TourLocale[];
@@ -187,12 +207,27 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${upcomingDepartures}
+      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures}
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
       [locale, id],
     );
 
     return tour;
+  }
+
+  async updateGuestAgeRules(id: string, rules: TourGuestAgeRules | null) {
+    const result = await this.dataSource.manager.update(
+      TourEntity,
+      { id, deletedAt: IsNull() },
+      {
+        childMinAge: rules?.childMinAge ?? null,
+        adultMinAge: rules?.adultMinAge ?? null,
+      },
+    );
+
+    if (result.affected !== 1) {
+      throw new NotFoundException('Tour not found');
+    }
   }
 
   async softDeleteMany(ids: string[], deletedBy: string) {
@@ -317,7 +352,7 @@ export class CatalogRepository {
          'coverImage', content.published_page->'coverImage'
        ) AS page, (
          SELECT min(departure.price_vnd) FROM departures AS departure
-         WHERE departure.tour_id = tour.id AND ${eligibleDeparture}
+         WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
        ) AS "fromPriceVnd"
        FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
        WHERE content.locale = $1 AND content.published_page IS NOT NULL AND tour.deleted_at IS NULL
@@ -328,7 +363,7 @@ export class CatalogRepository {
 
   async getPublic(slug: string, locale: TourLocale) {
     const [tour] = await this.dataSource.query<PublicTourRow[]>(
-      `SELECT tour.slug, content.published_page AS page,
+      `SELECT tour.slug, content.published_page AS page, ${guestAgeFields},
         ARRAY(SELECT locale FROM tour_locales WHERE tour_id = tour.id
           AND published_page IS NOT NULL ORDER BY locale DESC) AS "publishedLocales",
         ${upcomingDepartures}

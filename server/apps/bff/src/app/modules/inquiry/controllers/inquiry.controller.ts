@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Delete,
@@ -12,7 +13,7 @@ import {
   Patch,
   Post,
   Query,
-  UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -26,8 +27,8 @@ import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   BulkUpdateInquiriesRequestDto,
-  CreateInquiryRequestDto,
   CreateManagedInquiryRequestDto,
+  CreatePublicInquiryRequestDto,
   InquiryIdDto,
   InquiryIdsDto,
   ListInquiriesRequestDto,
@@ -42,7 +43,7 @@ import {
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { requestGrpc } from '@common/utils/rpc.util';
-import { InquiryCooldownGuard } from '@bff/inquiry/guards/inquiry-cooldown.guard';
+import { InquiryCooldownInterceptor } from '@bff/inquiry/interceptors/inquiry-cooldown.interceptor';
 
 @ApiTags('Inquiries')
 @Authorization({ secured: true })
@@ -67,18 +68,56 @@ export class InquiryController implements OnModuleInit {
   }
 
   @Post()
-  @UseGuards(InquiryCooldownGuard)
+  @UseInterceptors(InquiryCooldownInterceptor)
   @Authorization({ secured: false })
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a public consultation inquiry' })
   create(
     @Body()
-    { name, email, phoneNumber, message, retreatSlug }: CreateInquiryRequestDto,
+    {
+      name,
+      email,
+      phoneNumber,
+      message,
+      retreatSlug,
+      departureSelection,
+    }: CreatePublicInquiryRequestDto,
     @ProcessId() processId: string,
   ) {
+    const contact = { name, email, phoneNumber, message, retreatSlug };
+
+    if (!departureSelection) {
+      return requestGrpc(this.inquiries.createPublicInquiry, contact, {
+        processId,
+      });
+    }
+
+    const {
+      departureId,
+      departureDate,
+      locale,
+      adultCount,
+      childCount,
+      infantCount,
+    } = departureSelection;
+
+    if (!retreatSlug || adultCount + childCount + infantCount === 0) {
+      throw new BadRequestException('Invalid departure selection');
+    }
+
     return requestGrpc(
       this.inquiries.createPublicInquiry,
-      { name, email, phoneNumber, message, retreatSlug },
+      {
+        ...contact,
+        departureSelection: {
+          departureId,
+          departureDate,
+          locale,
+          adultCount,
+          childCount,
+          infantCount,
+        },
+      },
       { processId },
     );
   }

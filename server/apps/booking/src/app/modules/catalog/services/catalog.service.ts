@@ -17,10 +17,12 @@ import type {
   PublicTourListResponse,
   PublicTourRequest,
   TourDetail,
+  TourGuestAgeRules,
   TourListQuery,
   TourLocaleRequest,
   TourPage,
   TourSummary,
+  UpdateTourGuestAgeRulesRequest,
   WriteTourPageRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
@@ -66,10 +68,15 @@ function mapTour(row: TourSummaryRow): TourSummary {
 }
 
 function mapDepartures(rows: TourDepartureRow[]) {
-  const departures = rows.map(({ departureDate, priceVnd }) => ({
-    departureDate,
-    priceVnd: Number(priceVnd),
-  }));
+  const departures = rows.map(
+    ({ priceVnd, childPriceVnd, infantPriceVnd, ...departure }) => ({
+      ...departure,
+      priceVnd: Number(priceVnd),
+      childPriceVnd: childPriceVnd === null ? undefined : Number(childPriceVnd),
+      infantPriceVnd:
+        infantPriceVnd === null ? undefined : Number(infantPriceVnd),
+    }),
+  );
   const fromPriceVnd = departures.reduce<number | undefined>(
     (minimum, { priceVnd }) =>
       minimum === undefined ? priceVnd : Math.min(minimum, priceVnd),
@@ -79,12 +86,25 @@ function mapDepartures(rows: TourDepartureRow[]) {
   return { departures, fromPriceVnd };
 }
 
+function mapGuestAgeRules({
+  childMinAge,
+  adultMinAge,
+}: Pick<TourDetailRow, 'childMinAge' | 'adultMinAge'>):
+  TourGuestAgeRules | undefined {
+  if (childMinAge === null || adultMinAge === null) {
+    return undefined;
+  }
+
+  return { childMinAge, adultMinAge };
+}
+
 function mapTourDetail(row: TourDetailRow, locale: TourLocale): TourDetail {
   return {
     tour: mapTour(row),
     locale,
     version: Number(row[`${locale}Version`] ?? 0),
     page: row.draftPage ?? undefined,
+    guestAgeRules: mapGuestAgeRules(row),
     ...mapDepartures(row.departures),
   };
 }
@@ -163,6 +183,38 @@ export class CatalogService {
     }
 
     return mapTourDetail(tour, locale);
+  }
+
+  async updateGuestAgeRules({
+    id,
+    guestAgeRules,
+    clearGuestAgeRules,
+  }: UpdateTourGuestAgeRulesRequest) {
+    if (
+      (guestAgeRules && clearGuestAgeRules) ||
+      (!guestAgeRules && !clearGuestAgeRules)
+    ) {
+      throw new BadRequestException(
+        'Provide tour guest age rules or clear them',
+      );
+    }
+    if (
+      guestAgeRules &&
+      (!Number.isInteger(guestAgeRules.childMinAge) ||
+        !Number.isInteger(guestAgeRules.adultMinAge) ||
+        guestAgeRules.childMinAge < 1 ||
+        guestAgeRules.adultMinAge <= guestAgeRules.childMinAge ||
+        guestAgeRules.adultMinAge > 0x7fffffff)
+    ) {
+      throw new BadRequestException('Invalid tour guest age rules');
+    }
+
+    await this.catalog.updateGuestAgeRules(
+      requireBookingId(id),
+      guestAgeRules ?? null,
+    );
+
+    return { guestAgeRules };
   }
 
   async bulkDelete({ ids = [], actorUserId }: BulkDeleteToursRequest) {
@@ -334,6 +386,7 @@ export class CatalogService {
       slug: tour.slug,
       page: publicTourPage(tour.page),
       publishedLocales: tour.publishedLocales,
+      guestAgeRules: mapGuestAgeRules(tour),
       ...mapDepartures(tour.departures),
     };
   }

@@ -14,6 +14,7 @@ import {
   IsIn,
   IsInt,
   IsNotEmpty,
+  IsObject,
   IsString,
   IsUUID,
   Matches,
@@ -21,12 +22,14 @@ import {
   MaxLength,
   Min,
   ValidateIf,
+  ValidateNested,
 } from 'class-validator';
 
 import {
   INQUIRY_QUEUES,
   INQUIRY_SORT_FIELDS,
   INQUIRY_STATUSES,
+  INQUIRY_TRAVELER_COUNT_MAX,
   type InquiryQueue,
   type InquirySortField,
   type InquiryStatus,
@@ -91,6 +94,49 @@ export class CreateInquiryRequestDto {
   @MaxLength(120)
   @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
   retreatSlug?: string;
+}
+
+class InquiryDepartureSelectionDto {
+  @ApiProperty({ format: 'uuid' })
+  @IsUUID('4')
+  departureId: string;
+
+  @ApiProperty({ format: 'date' })
+  @IsString()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  departureDate: string;
+
+  @ApiProperty({ enum: ['vi', 'en'] })
+  @IsIn(['vi', 'en'])
+  locale: 'vi' | 'en';
+
+  @ApiProperty({ minimum: 1, maximum: INQUIRY_TRAVELER_COUNT_MAX })
+  @IsInt()
+  @Min(1)
+  @Max(INQUIRY_TRAVELER_COUNT_MAX)
+  adultCount: number;
+
+  @ApiProperty({ minimum: 0, maximum: INQUIRY_TRAVELER_COUNT_MAX })
+  @IsInt()
+  @Min(0)
+  @Max(INQUIRY_TRAVELER_COUNT_MAX)
+  childCount: number;
+
+  @ApiProperty({ minimum: 0, maximum: INQUIRY_TRAVELER_COUNT_MAX })
+  @IsInt()
+  @Min(0)
+  @Max(INQUIRY_TRAVELER_COUNT_MAX)
+  infantCount: number;
+}
+
+export class CreatePublicInquiryRequestDto extends CreateInquiryRequestDto {
+  @ApiPropertyOptional({ type: InquiryDepartureSelectionDto })
+  @ValidateIf(isProvided)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => InquiryDepartureSelectionDto)
+  departureSelection?: InquiryDepartureSelectionDto;
 }
 
 export class UpdateInquiryRequestDto {

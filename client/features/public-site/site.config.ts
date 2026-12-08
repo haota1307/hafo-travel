@@ -4,7 +4,6 @@ export const publicSiteConfig = {
   descriptionKey: "metadata.description",
   email: "haodev1307@gmail.com",
   phone: "0947055644",
-  currency: "VND",
   regions: 3,
   brand: {
     logo: "/public-site/brand/logo.svg",

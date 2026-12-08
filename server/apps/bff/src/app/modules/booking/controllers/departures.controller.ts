@@ -36,6 +36,28 @@ import {
 } from '@common/interfaces/grpc/booking/v1/booking';
 import { requestGrpc } from '@common/utils/rpc.util';
 
+function mapDepartureWrite({
+  tourId,
+  departureDate,
+  capacity,
+  priceVnd,
+  status,
+  childPriceVnd,
+  infantPriceVnd,
+}: WriteDepartureDto) {
+  return {
+    tourId,
+    departureDate,
+    capacity,
+    priceVnd,
+    status,
+    childPriceVnd: childPriceVnd ?? undefined,
+    infantPriceVnd: infantPriceVnd ?? undefined,
+    clearChildPriceVnd: childPriceVnd === null,
+    clearInfantPriceVnd: infantPriceVnd === null,
+  };
+}
+
 @ApiTags('Departures')
 @Authorization({ secured: true })
 @Controller('departures')
@@ -135,13 +157,12 @@ export class DeparturesController implements OnModuleInit {
   @ApiOperation({ summary: 'Schedule a departure' })
   create(
     @Query() { locale }: CatalogLocaleQueryDto,
-    @Body()
-    { tourId, departureDate, capacity, priceVnd, status }: WriteDepartureDto,
+    @Body() body: WriteDepartureDto,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.departures.createDeparture,
-      { tourId, departureDate, capacity, priceVnd, status, locale },
+      { ...mapDepartureWrite(body), locale },
       { processId },
     );
   }
@@ -191,13 +212,12 @@ export class DeparturesController implements OnModuleInit {
   update(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @Body()
-    { tourId, departureDate, capacity, priceVnd, status }: WriteDepartureDto,
+    @Body() body: WriteDepartureDto,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.departures.updateDeparture,
-      { id, tourId, departureDate, capacity, priceVnd, status, locale },
+      { ...mapDepartureWrite(body), id, locale },
       { processId },
     );
   }

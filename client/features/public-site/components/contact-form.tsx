@@ -1,13 +1,24 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import type { z } from "zod";
 import { useGetSession } from "@/features/auth/auth.queries";
+import {
+  getGuestCounts,
+  GuestCountsSchema,
+  type GuestCounts,
+} from "@/features/departures/departure-selection";
+import type { TourDeparture } from "@/features/departures/departures.schema";
 import { getInquiryContactSchema } from "@/features/inquiries/inquiry-contact.schema";
 import { useSubmitInquiry } from "@/features/inquiries/inquiries.queries";
+import { usePublicTour } from "@/features/tours/tours.queries";
+import {
+  TourLocaleSchema,
+  type GuestAgeRules,
+} from "@/features/tours/tours.schema";
 import { getUserName } from "@/features/users/users-ui";
 import {
   Field,
@@ -18,18 +29,37 @@ import {
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
+import { Button } from "@/components/ui/button";
+import { getApiErrorCode } from "@/lib/api-error";
 import { HttpError } from "@/lib/http";
+import { DepartureSelectionFields } from "./departure-selection-fields";
 import { PublicButton } from "./public-button";
 
+export type ContactFormProps = {
+  retreat?: {
+    slug: string;
+    title: string;
+    departures: TourDeparture[];
+    guestAgeRules?: GuestAgeRules;
+  };
+  selectedDeparture?: { id?: string; counts: GuestCounts };
+};
+
 export function ContactForm({
-  retreatSlug,
-  retreatName,
-}: {
-  retreatSlug?: string;
-  retreatName?: string;
-}) {
+  retreat: initialRetreat,
+  selectedDeparture,
+}: ContactFormProps) {
   const t = useTranslations("publicSite");
   const locale = useLocale();
+  const [retreat, setRetreat] = useState(initialRetreat);
+  const [withDeparture, setWithDeparture] = useState(
+    Boolean(selectedDeparture),
+  );
+  const [departureId, setDepartureId] = useState(selectedDeparture?.id);
+  const [counts, setCounts] = useState<Partial<GuestCounts>>(
+    selectedDeparture?.counts ?? {},
+  );
+  const departureLookup = usePublicTour(initialRetreat?.slug, locale, false);
   const { data: session } = useGetSession();
   const submission = useSubmitInquiry();
   const edited = useRef(new Set<string>());
@@ -44,6 +74,39 @@ export function ContactForm({
     resolver: zodResolver(ContactSchema),
     defaultValues: { name: "", email: "", phoneNumber: "", message: "" },
   });
+  const departure = retreat?.departures.find(({ id }) => id === departureId);
+  const guests = GuestCountsSchema.safeParse(getGuestCounts(counts));
+  const refreshing = departureLookup.isFetching;
+  const busy = submission.isPending || refreshing;
+  const canSubmit =
+    !busy && (!withDeparture || Boolean(departure && guests.success));
+
+  async function refreshDepartures() {
+    if (!retreat || refreshing) {
+      return;
+    }
+
+    setDepartureId(undefined);
+
+    try {
+      const { data: tour } = await departureLookup.refetch({
+        throwOnError: true,
+      });
+
+      setRetreat(
+        tour
+          ? {
+              slug: tour.slug,
+              title: tour.page.title,
+              departures: tour.departures,
+              guestAgeRules: tour.guestAgeRules,
+            }
+          : undefined,
+      );
+    } catch {
+      setRetreat({ ...retreat, departures: [] });
+    }
+  }
 
   useEffect(() => {
     const user = session?.user;
@@ -71,12 +134,27 @@ export function ContactForm({
         }
       }}
       onSubmit={handleSubmit((values) => {
+        if (!canSubmit) {
+          return;
+        }
+
+        const departureSelection =
+          withDeparture && departure && guests.success
+            ? {
+                departureId: departure.id,
+                departureDate: departure.departureDate,
+                locale: TourLocaleSchema.parse(locale),
+                ...guests.data,
+              }
+            : undefined;
+
         submission.mutate(
           {
             ...values,
             email: values.email || undefined,
             phoneNumber: values.phoneNumber || undefined,
-            retreatSlug,
+            retreatSlug: retreat?.slug,
+            departureSelection,
           },
           {
             onSuccess: () => {
@@ -86,7 +164,17 @@ export function ContactForm({
 
               toast.add({ type: "success", title: t("contactSent") });
             },
-            onError: (error) =>
+            onError: (error) => {
+              if (
+                error instanceof HttpError &&
+                error.status === 409 &&
+                getApiErrorCode(error) === "DEPARTURE_UNAVAILABLE"
+              ) {
+                void refreshDepartures();
+
+                return;
+              }
+
               toast.add({
                 type: "error",
                 title: t(
@@ -94,13 +182,60 @@ export function ContactForm({
                     ? "contactRateLimited"
                     : "contactFailed",
                 ),
-              }),
+              });
+            },
           },
         );
       })}
     >
       <FieldGroup>
-        {retreatName && <p>{t("inquiryRetreat", { name: retreatName })}</p>}
+        {retreat && <p>{t("inquiryRetreat", { name: retreat.title })}</p>}
+        {withDeparture && (
+          <div className="grid gap-3 rounded-lg border p-4">
+            {!departure && (
+              <div className="grid gap-2" role="status">
+                <p>
+                  {t(
+                    refreshing
+                      ? "departureQuote.refreshing"
+                      : "departureQuote.unavailable",
+                  )}
+                </p>
+                {departureLookup.isError && !refreshing && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    className="justify-self-start"
+                    onClick={() => void refreshDepartures()}
+                  >
+                    {t("departureQuote.retry")}
+                  </Button>
+                )}
+              </div>
+            )}
+            {retreat && retreat.departures.length > 0 && (
+              <DepartureSelectionFields
+                departures={retreat.departures}
+                departure={departure}
+                guestAgeRules={retreat.guestAgeRules}
+                counts={counts}
+                onDepartureChange={setDepartureId}
+                onCountsChange={setCounts}
+                disabled={busy}
+              />
+            )}
+            {!departure && !refreshing && (
+              <Button
+                type="button"
+                variant="outline"
+                className="justify-self-start"
+                onClick={() => setWithDeparture(false)}
+              >
+                {t("departureQuote.generalInquiry")}
+              </Button>
+            )}
+          </div>
+        )}
         <Field data-invalid={Boolean(errors.name)}>
           <FieldLabel htmlFor="public-name">
             {t("name")}{" "}
@@ -170,7 +305,7 @@ export function ContactForm({
         <PublicButton
           type="submit"
           className="self-start"
-          disabled={submission.isPending}
+          disabled={!canSubmit}
         >
           {t(submission.isPending ? "contactSending" : "submit")}
         </PublicButton>

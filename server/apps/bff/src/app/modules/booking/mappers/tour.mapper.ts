@@ -23,11 +23,19 @@ function mapPage(page: TourPage): TourPage {
 }
 
 export function mapTourDetail(tour: TourDetail): TourDetail {
-  return { ...tour, page: tour.page ? mapPage(tour.page) : undefined };
+  return {
+    ...tour,
+    page: tour.page ? mapPage(tour.page) : undefined,
+    guestAgeRules: tour.guestAgeRules ?? undefined,
+  };
 }
 
 export function mapPublicTourDetail(tour: PublicTourDetail): PublicTourDetail {
-  return { ...tour, page: tour.page ? mapPage(tour.page) : undefined };
+  return {
+    ...tour,
+    page: tour.page ? mapPage(tour.page) : undefined,
+    guestAgeRules: tour.guestAgeRules ?? undefined,
+  };
 }
 
 export function mapPublicTourList(

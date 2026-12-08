@@ -9,6 +9,13 @@ export function normalizePath(path: string) {
   return path.replace(/^\/+|\/+$/g, "");
 }
 
+export const vndFormatOptions = {
+  style: "currency",
+  currency: "VND",
+  currencyDisplay: "code",
+  maximumFractionDigits: 0,
+} satisfies Intl.NumberFormatOptions;
+
 const moneyInputFormatters = {
   "en-US": new Intl.NumberFormat("en-US", {
     maximumFractionDigits: 0,
