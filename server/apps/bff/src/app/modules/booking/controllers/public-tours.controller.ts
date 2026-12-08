@@ -16,6 +16,7 @@ import { Authorization } from '@common/decorators/authorization.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   CatalogLocaleQueryDto,
+  PublicTourIdPathDto,
   PublicTourPathDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
@@ -73,6 +74,21 @@ export class PublicToursController implements OnModuleInit {
     return requestGrpc(
       this.catalog.getPublicTour,
       { slug, locale },
+      { processId },
+    ).pipe(map(mapPublicTourDetail));
+  }
+
+  @Get('by-id/:publicId')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read a published tour by public ID' })
+  getByPublicId(
+    @Param() { publicId }: PublicTourIdPathDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.catalog.getPublicTour,
+      { slug: '', publicId, locale },
       { processId },
     ).pipe(map(mapPublicTourDetail));
   }

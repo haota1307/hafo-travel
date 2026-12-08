@@ -123,12 +123,15 @@ type GuestAgeRow = Pick<TourEntity, 'childMinAge' | 'adultMinAge'>;
 
 export type TourDetailRow = TourSummaryRow &
   GuestAgeRow & {
+    publicId: number;
+    publishedTitle: string | null;
     draftPage: TourPage | null;
     departures: TourDepartureRow[];
   };
 
 type PublicTourCardRow = {
   slug: string;
+  publicId: number;
   page: Pick<
     TourPage,
     | 'title'
@@ -143,8 +146,9 @@ type PublicTourCardRow = {
 
 type PublicTourRow = GuestAgeRow & {
   slug: string;
+  publicId: number;
   page: TourPage;
-  publishedLocales: TourLocale[];
+  publishedTitles: Partial<Record<TourLocale, string | null>>;
   departures: TourDepartureRow[];
 };
 
@@ -207,7 +211,9 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures}
+      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures},
+        tour.public_id AS "publicId",
+        (CASE WHEN $1 = 'en' THEN en.published_page ELSE vi.published_page END)->>'title' AS "publishedTitle"
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
       [locale, id],
     );
@@ -343,7 +349,7 @@ export class CatalogRepository {
 
   listPublic(locale: TourLocale) {
     return this.dataSource.query<PublicTourCardRow[]>(
-      `SELECT tour.slug, jsonb_build_object(
+      `SELECT tour.slug, tour.public_id AS "publicId", jsonb_build_object(
          'title', content.published_page->'title',
          'locationLabel', content.published_page->'locationLabel',
          'cardTitle', content.published_page->'cardTitle',
@@ -361,16 +367,17 @@ export class CatalogRepository {
     );
   }
 
-  async getPublic(slug: string, locale: TourLocale) {
+  async getPublic(identifier: string | number, locale: TourLocale) {
+    const field = typeof identifier === 'number' ? 'public_id' : 'slug';
     const [tour] = await this.dataSource.query<PublicTourRow[]>(
-      `SELECT tour.slug, content.published_page AS page, ${guestAgeFields},
-        ARRAY(SELECT locale FROM tour_locales WHERE tour_id = tour.id
-          AND published_page IS NOT NULL ORDER BY locale DESC) AS "publishedLocales",
+      `SELECT tour.slug, tour.public_id AS "publicId", content.published_page AS page, ${guestAgeFields},
+        (SELECT jsonb_object_agg(locale, published_page->>'title')
+         FROM tour_locales WHERE tour_id = tour.id AND published_page IS NOT NULL) AS "publishedTitles",
         ${upcomingDepartures}
        FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
-       WHERE content.locale = $1 AND tour.slug = $2 AND content.published_page IS NOT NULL
+       WHERE content.locale = $1 AND tour.${field} = $2 AND content.published_page IS NOT NULL
          AND tour.deleted_at IS NULL`,
-      [locale, slug],
+      [locale, identifier],
     );
 
     return tour;

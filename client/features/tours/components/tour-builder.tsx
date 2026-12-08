@@ -183,7 +183,7 @@ export function TourBuilder({
     );
   }
 
-  const { tour, version, departures, fromPriceVnd, guestAgeRules } =
+  const { tour, version, departures, fromPriceVnd, guestAgeRules, publicPath } =
     detail.data;
   const page =
     entry?.page ?? detail.data.page ?? blankTourPage(tour.durationDays);
@@ -194,7 +194,6 @@ export function TourBuilder({
   const publicDetail = {
     slug: tour.slug,
     page,
-    publishedLocales: [],
     departures,
     fromPriceVnd,
     guestAgeRules,
@@ -343,14 +342,14 @@ export function TourBuilder({
           {languages}
           <TourVersionBadge state={publication} />
           <div className="ms-auto flex gap-2">
-            {publication?.publishedAt && (
+            {publicPath && (
               <Button
                 variant="ghost"
                 size="sm"
                 nativeButton={false}
                 render={
                   <Link
-                    href={`/${tour.slug}`}
+                    href={publicPath}
                     target="_blank"
                     rel="noopener noreferrer"
                     locale={locale}
@@ -439,7 +438,7 @@ export function TourBuilder({
           {status}
         </span>
         <div className="ms-auto flex items-center gap-1">
-          {publication?.publishedAt && (
+          {publicPath && (
             <Button
               size="icon-sm"
               variant="ghost"
@@ -448,7 +447,7 @@ export function TourBuilder({
               title={t("viewPublic")}
               render={
                 <Link
-                  href={`/${tour.slug}`}
+                  href={publicPath}
                   locale={locale}
                   target="_blank"
                   rel="noopener noreferrer"

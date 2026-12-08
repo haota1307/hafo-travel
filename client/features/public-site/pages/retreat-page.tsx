@@ -19,7 +19,7 @@ import type { TourPreview } from "@/features/tours/tour-sections";
 import {
   getTourLayout,
   type PublicTourCard,
-  type PublicTourDetail,
+  type TourPageContent,
   type TourBlock,
 } from "@/features/tours/tours.schema";
 
@@ -326,7 +326,7 @@ export function RetreatPage({
   preview,
   canSubmitInquiry = true,
 }: {
-  tour: PublicTourDetail;
+  tour: TourPageContent;
   related: PublicTourCard[];
   preview?: TourPreview;
   canSubmitInquiry?: boolean;

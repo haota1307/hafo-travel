@@ -15,7 +15,10 @@ import { mountReveals } from "./public-reveal";
 import { mountSectionNavigation } from "./public-section-navigation";
 
 const PublicPortalContext = createContext<HTMLElement | null>(null);
-type RouteLocales = { pathname: string; locales: readonly Locale[] };
+type RouteLocales = {
+  pathname: string;
+  paths: Partial<Record<Locale, string>>;
+};
 export const PublicRouteLocalesContext = createContext<{
   route: RouteLocales | null;
   setRoute: (route: RouteLocales | null) => void;

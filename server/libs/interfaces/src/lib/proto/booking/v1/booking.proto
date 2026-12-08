@@ -214,6 +214,7 @@ message TourDetail {
   repeated PublicTourDeparture departures = 5;
   optional uint32 from_price_vnd = 6;
   optional TourGuestAgeRules guest_age_rules = 7;
+  optional string public_path = 8;
 }
 
 message TourGuestAgeRules {
@@ -251,6 +252,7 @@ message PublicTourListQuery {
 message PublicTourRequest {
   string slug = 1;
   string locale = 2;
+  optional uint32 public_id = 3;
 }
 
 message PublicTourCard {
@@ -259,6 +261,7 @@ message PublicTourCard {
   repeated TourCardProperty properties = 3;
   TourImage image = 4;
   optional uint32 from_price_vnd = 5;
+  optional string public_path = 6;
 }
 
 message PublicTourListResponse {
@@ -281,6 +284,8 @@ message PublicTourDetail {
   repeated PublicTourDeparture departures = 4;
   optional uint32 from_price_vnd = 5;
   optional TourGuestAgeRules guest_age_rules = 6;
+  optional string public_path = 7;
+  map<string, string> public_paths = 8;
 }
 
 message DepartureListQuery {

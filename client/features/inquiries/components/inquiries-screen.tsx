@@ -35,7 +35,11 @@ import {
 } from "../inquiries.schema";
 import { InquiryBulkActions } from "./inquiry-bulk-actions";
 import { useInquiryColumns } from "./inquiry-columns";
-import { CreateInquirySheet, InquiryDetailSheet } from "./inquiry-sheet";
+import {
+  CreateInquirySheet,
+  InquiryDetailSheet,
+  type InquiryRetreat,
+} from "./inquiry-sheet";
 
 const emptyRows: Inquiry[] = [];
 const unassignedValue = "__unassigned__";
@@ -52,11 +56,11 @@ const sortFields = [
 export function InquiriesScreen({
   reader,
   permissions,
-  retreatNames,
+  retreats,
 }: {
   reader: InquiryReader;
   permissions: string[];
-  retreatNames: Record<string, string>;
+  retreats: InquiryRetreat[];
 }) {
   const t = useTranslations("dashboard");
   const canRead = permissions.includes("inquiry.get_all");
@@ -77,7 +81,7 @@ export function InquiriesScreen({
           canCreate={permissions.includes("inquiry.create")}
           canEdit={permissions.includes("inquiry.update")}
           canDelete={permissions.includes("inquiry.delete")}
-          retreatNames={retreatNames}
+          retreats={retreats}
         />
       )}
     </>
@@ -89,13 +93,13 @@ function InquiriesWorkspace({
   canCreate,
   canEdit,
   canDelete,
-  retreatNames,
+  retreats,
 }: {
   reader: InquiryReader;
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
-  retreatNames: Record<string, string>;
+  retreats: InquiryRetreat[];
 }) {
   const t = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -148,8 +152,8 @@ function InquiriesWorkspace({
     JSON.stringify([search.trim(), status, owner.toSorted(), queue]),
   );
   const retreatLabels = useMemo(
-    () => new Map(Object.entries(retreatNames)),
-    [retreatNames],
+    () => new Map(retreats.map(({ slug, title }) => [slug, title])),
+    [retreats],
   );
   const ownerOptions =
     ownersQuery.data?.map(({ userId, name }) => ({
@@ -374,7 +378,7 @@ function InquiriesWorkspace({
           id={recordId}
           reader={reader}
           canEdit={canEdit}
-          retreatLabels={retreatLabels}
+          retreats={retreats}
           canDelete={canDelete}
           editing={canEdit && params.get("mode") === "edit"}
           onEdit={() => openRecord(recordId, "edit")}

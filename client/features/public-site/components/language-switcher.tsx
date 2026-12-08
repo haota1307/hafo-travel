@@ -7,15 +7,19 @@ import { usePathname, useRouter } from "@/i18n/navigation";
 import { routing, type Locale } from "@/i18n/routing";
 import { PublicRouteLocalesContext } from "./public-experience";
 
-export function PublishedTourLocales({ locales }: { locales: Locale[] }) {
+export function PublishedTourLocales({
+  paths,
+}: {
+  paths: Partial<Record<Locale, string>>;
+}) {
   const pathname = usePathname();
   const setRoute = useContext(PublicRouteLocalesContext)?.setRoute;
 
   useEffect(() => {
-    setRoute?.({ pathname, locales });
+    setRoute?.({ pathname, paths });
 
     return () => setRoute?.(null);
-  }, [locales, pathname, setRoute]);
+  }, [paths, pathname, setRoute]);
 
   return null;
 }
@@ -25,17 +29,18 @@ export function LanguageSwitcher() {
   const locale = useLocale();
   const pathname = usePathname();
   const route = useContext(PublicRouteLocalesContext)?.route;
-  const availableLocales =
-    route?.pathname === pathname ? route.locales : routing.locales;
+  const localizedPaths = route?.pathname === pathname ? route.paths : undefined;
   const router = useRouter();
   const [isPending, startTransition] = useTransition();
 
   function switchLocale(nextLocale: Locale) {
-    if (nextLocale === locale || isPending) {
+    const nextPath = localizedPaths ? localizedPaths[nextLocale] : pathname;
+
+    if (nextLocale === locale || isPending || nextPath === undefined) {
       return;
     }
 
-    const href = `${pathname}${window.location.search}${window.location.hash}`;
+    const href = `${nextPath}${window.location.search}${window.location.hash}`;
 
     startTransition(() => {
       router.replace(href, { locale: nextLocale, scroll: false });
@@ -57,7 +62,10 @@ export function LanguageSwitcher() {
           lang={value}
           aria-label={t("switchTo", { language: t(value) })}
           aria-pressed={value === locale}
-          disabled={isPending || !availableLocales.includes(value)}
+          disabled={
+            isPending ||
+            (localizedPaths !== undefined && !localizedPaths[value])
+          }
           onClick={() => switchLocale(value)}
         >
           {value.toUpperCase()}

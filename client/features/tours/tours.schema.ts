@@ -208,6 +208,10 @@ export const TourListSchema = z.object({
     .default([]),
 });
 
+const publicTourPath = z
+  .string()
+  .regex(/^\/retreats\/[a-z0-9]+(?:-[a-z0-9]+)*-[1-9]\d*$/);
+
 export const TourDetailSchema = z.object({
   departures,
   fromPriceVnd: z.int().nonnegative().optional(),
@@ -216,6 +220,7 @@ export const TourDetailSchema = z.object({
   locale: TourLocaleSchema,
   version: z.int().nonnegative(),
   page: TourPageSchema.optional(),
+  publicPath: publicTourPath.optional(),
 });
 
 export const CreateTourSchema = z.object({
@@ -226,6 +231,7 @@ export const CreateTourSchema = z.object({
 
 export const PublicTourCardSchema = z.object({
   slug: z.string(),
+  publicPath: publicTourPath,
   title: lines,
   properties: z.array(cardProperty).default([]),
   image: TourImageSchema.optional(),
@@ -236,13 +242,18 @@ export const PublicTourListSchema = z.object({
   items: z.array(PublicTourCardSchema).default([]),
 });
 
-export const PublicTourDetailSchema = z.object({
+const TourPageContentSchema = z.object({
   slug: z.string(),
   page: TourPageSchema,
-  publishedLocales: z.array(TourLocaleSchema).default([]),
   departures,
   fromPriceVnd: z.int().nonnegative().optional(),
   guestAgeRules: GuestAgeRulesSchema.optional(),
+});
+
+export const PublicTourDetailSchema = TourPageContentSchema.extend({
+  publicPath: publicTourPath,
+  publicPaths: z.partialRecord(TourLocaleSchema, publicTourPath),
+  publishedLocales: z.array(TourLocaleSchema).default([]),
 });
 
 export type TourLocale = z.infer<typeof TourLocaleSchema>;
@@ -253,7 +264,7 @@ export type TourLocaleState = z.infer<typeof TourLocaleStateSchema>;
 export type TourDetail = z.infer<typeof TourDetailSchema>;
 export type CreateTourInput = z.infer<typeof CreateTourSchema>;
 export type PublicTourCard = z.infer<typeof PublicTourCardSchema>;
-export type PublicTourDetail = z.infer<typeof PublicTourDetailSchema>;
+export type TourPageContent = z.infer<typeof TourPageContentSchema>;
 export type TourListParams = {
   locale: TourLocale;
   page: number;

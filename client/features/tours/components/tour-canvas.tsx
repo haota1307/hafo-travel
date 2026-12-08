@@ -30,7 +30,7 @@ import {
   repeatableBlockKinds,
   tourBodySections,
   type PublicTourCard,
-  type PublicTourDetail,
+  type TourPageContent,
   type GuestAgeRules,
   type TourBlock,
   type TourImage,
@@ -64,7 +64,7 @@ export function TourCanvas({
   structure,
   setStructure,
 }: {
-  tour: PublicTourDetail;
+  tour: TourPageContent;
   locale: TourLocale;
   messages: AbstractIntlMessages;
   relatedOptions: PublicTourCard[];

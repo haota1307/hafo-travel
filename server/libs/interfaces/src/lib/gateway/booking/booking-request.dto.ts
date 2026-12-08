@@ -73,6 +73,15 @@ export class PublicTourPathDto {
   slug: string;
 }
 
+export class PublicTourIdPathDto {
+  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  publicId: number;
+}
+
 class CatalogListDto extends CatalogLocaleQueryDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @Type(() => Number)

@@ -23,9 +23,14 @@ import {
 } from "../inquiries.queries";
 import { InquiryForm } from "./inquiry-form";
 
+export type InquiryRetreat = {
+  slug: string;
+  title: string;
+  publicPath: string;
+};
+
 type InquirySheetProps = {
   reader: InquiryReader;
-  retreatLabels: ReadonlyMap<string, string>;
   onClose: () => void;
 };
 
@@ -47,7 +52,7 @@ export function CreateInquirySheet({
   reader,
   retreatLabels,
   onClose,
-}: InquirySheetProps) {
+}: InquirySheetProps & { retreatLabels: ReadonlyMap<string, string> }) {
   const t = useTranslations("dashboard");
   const owners = useGetInquiryOwners(reader);
   const create = useCreateInquiry(reader);
@@ -100,10 +105,11 @@ export function InquiryDetailSheet({
   onEdit,
   onDelete,
   deleting,
-  retreatLabels,
+  retreats,
   onClose,
 }: InquirySheetProps & {
   id: string;
+  retreats: InquiryRetreat[];
   canEdit: boolean;
   canDelete: boolean;
   editing: boolean;
@@ -128,7 +134,7 @@ export function InquiryDetailSheet({
       {t("inquiry.delete")}
     </Button>
   );
-  const retreat = retreatLabels.get(inquiry?.retreatSlug ?? "");
+  const retreat = retreats.find(({ slug }) => slug === inquiry?.retreatSlug);
   const departure = inquiry?.departureSelection;
 
   return (
@@ -162,17 +168,16 @@ export function InquiryDetailSheet({
                 { label: t("fields.phoneNumber"), value: inquiry.phoneNumber },
                 {
                   label: t("fields.tour"),
-                  value:
-                    retreat && inquiry.retreatSlug ? (
-                      <Link
-                        className="text-primary underline-offset-2 hover:underline"
-                        href={`/${inquiry.retreatSlug}`}
-                      >
-                        {retreat}
-                      </Link>
-                    ) : (
-                      inquiry.retreatSlug
-                    ),
+                  value: retreat ? (
+                    <Link
+                      className="text-primary underline-offset-2 hover:underline"
+                      href={retreat.publicPath}
+                    >
+                      {retreat.title}
+                    </Link>
+                  ) : (
+                    inquiry.retreatSlug
+                  ),
                 },
                 {
                   label: t("fields.owner"),

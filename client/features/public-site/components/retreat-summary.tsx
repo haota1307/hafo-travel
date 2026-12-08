@@ -2,7 +2,7 @@ import type { ReactNode } from "react";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import type { PublicTourDetail } from "@/features/tours/tours.schema";
+import type { TourPageContent } from "@/features/tours/tours.schema";
 import type { TourPreview } from "@/features/tours/tour-sections";
 import { vndFormatOptions } from "@/lib/utils";
 import { RetreatDepartureQuote } from "./retreat-departure-quote";
@@ -13,7 +13,7 @@ export function RetreatSummary({
   titleAction,
   canSubmitInquiry,
 }: {
-  tour: PublicTourDetail;
+  tour: TourPageContent;
   preview?: TourPreview;
   titleAction?: ReactNode;
   canSubmitInquiry: boolean;

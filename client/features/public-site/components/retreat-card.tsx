@@ -99,7 +99,7 @@ export function RetreatCard({
             className="featured-item__button"
           >
             <PublicButton
-              href={preview ? undefined : `/${retreat.slug}`}
+              href={preview ? undefined : retreat.publicPath}
               disabled={preview}
               type="button"
               variant="secondary"

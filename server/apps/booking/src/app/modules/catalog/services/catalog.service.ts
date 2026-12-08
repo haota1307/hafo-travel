@@ -51,6 +51,24 @@ import {
 } from '@booking/catalog/repositories/catalog.repository';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 
+function toTourSlug(title: string) {
+  return title
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .toLowerCase()
+    .replaceAll('đ', 'd')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '');
+}
+
+function publicTourPath(publicId: number, slug: string, title: string | null) {
+  const localizedSlug = toTourSlug(title ?? '')
+    .slice(0, maxTourSlugLength)
+    .replace(/-+$/, '');
+
+  return `/retreats/${localizedSlug || slug}-${publicId}`;
+}
+
 function mapTour(row: TourSummaryRow): TourSummary {
   return {
     id: row.id,
@@ -104,6 +122,9 @@ function mapTourDetail(row: TourDetailRow, locale: TourLocale): TourDetail {
     locale,
     version: Number(row[`${locale}Version`] ?? 0),
     page: row.draftPage ?? undefined,
+    publicPath: row[`${locale}PublishedAt`]
+      ? publicTourPath(row.publicId, row.slug, row.publishedTitle)
+      : undefined,
     guestAgeRules: mapGuestAgeRules(row),
     ...mapDepartures(row.departures),
   };
@@ -251,14 +272,7 @@ export class CatalogService {
       throw new BadRequestException('Provide a tour title and destination');
     }
 
-    const baseSlug =
-      title
-        .normalize('NFD')
-        .replace(/\p{M}/gu, '')
-        .toLowerCase()
-        .replaceAll('đ', 'd')
-        .replace(/[^a-z0-9]+/g, '-')
-        .replace(/^-+|-+$/g, '') || 'hanh-trinh';
+    const baseSlug = toTourSlug(title) || 'hanh-trinh';
     const introduction = `Gợi ý hành trình ${days} ngày khám phá ${locationLabel}. Lịch trình và trải nghiệm sẽ được trao đổi theo nhu cầu của bạn.`;
     const draft: TourPage = {
       title,
@@ -350,8 +364,9 @@ export class CatalogService {
     const items = await this.catalog.listPublic(requireTourLocale(locale));
 
     return {
-      items: items.map(({ slug, page, fromPriceVnd }) => ({
+      items: items.map(({ slug, publicId, page, fromPriceVnd }) => ({
         slug,
+        publicPath: publicTourPath(publicId, slug, page.title),
         title: page.cardTitle?.some(Boolean) ? page.cardTitle : [page.title],
         properties: page.cardProperties?.some(
           ({ label, detail }) => label || detail,
@@ -366,26 +381,46 @@ export class CatalogService {
 
   async getPublic({
     slug,
-    locale,
+    publicId,
+    locale: requestedLocale,
   }: PublicTourRequest): Promise<PublicTourDetail> {
     if (
-      !slug ||
-      slug.length > maxTourSlugLength ||
-      !tourSlugPattern.test(slug)
+      publicId === undefined
+        ? !slug ||
+          slug.length > maxTourSlugLength ||
+          !tourSlugPattern.test(slug)
+        : !Number.isInteger(publicId) || publicId < 1 || publicId > 0x7fffffff
     ) {
       throw new NotFoundException('Tour not found');
     }
 
-    const tour = await this.catalog.getPublic(slug, requireTourLocale(locale));
+    const locale = requireTourLocale(requestedLocale);
+    const tour = await this.catalog.getPublic(publicId ?? slug, locale);
 
     if (!tour) {
       throw new NotFoundException('Tour not found');
     }
 
+    const publishedLocales = locales.filter(
+      (value) => tour.publishedTitles[value] !== undefined,
+    );
+    const publicPaths = Object.fromEntries(
+      publishedLocales.map((value) => [
+        value,
+        publicTourPath(
+          tour.publicId,
+          tour.slug,
+          tour.publishedTitles[value] ?? null,
+        ),
+      ]),
+    );
+
     return {
       slug: tour.slug,
       page: publicTourPage(tour.page),
-      publishedLocales: tour.publishedLocales,
+      publishedLocales,
+      publicPath: publicPaths[locale],
+      publicPaths,
       guestAgeRules: mapGuestAgeRules(tour),
       ...mapDepartures(tour.departures),
     };

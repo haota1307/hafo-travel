@@ -183,6 +183,7 @@ export interface TourDetail {
   departures: PublicTourDeparture[];
   fromPriceVnd?: number | undefined;
   guestAgeRules?: TourGuestAgeRules | undefined;
+  publicPath?: string | undefined;
 }
 
 export interface TourGuestAgeRules {
@@ -220,6 +221,7 @@ export interface PublicTourListQuery {
 export interface PublicTourRequest {
   slug: string;
   locale: string;
+  publicId?: number | undefined;
 }
 
 export interface PublicTourCard {
@@ -228,6 +230,7 @@ export interface PublicTourCard {
   properties: TourCardProperty[];
   image?: TourImage | undefined;
   fromPriceVnd?: number | undefined;
+  publicPath?: string | undefined;
 }
 
 export interface PublicTourListResponse {
@@ -250,6 +253,15 @@ export interface PublicTourDetail {
   departures: PublicTourDeparture[];
   fromPriceVnd?: number | undefined;
   guestAgeRules?: TourGuestAgeRules | undefined;
+  publicPath?: string | undefined;
+  publicPaths: {
+    [key: string]: string;
+  };
+}
+
+export interface PublicTourDetail_PublicPathsEntry {
+  key: string;
+  value: string;
 }
 
 export interface DepartureListQuery {

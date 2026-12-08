@@ -90,10 +90,19 @@ export const toursApi = {
 
     return PublicTourListSchema.parse(payload).items;
   },
-  async publicDetail(slug: string, locale: string, signal?: AbortSignal) {
+  async publicDetail(
+    identifier: string | number,
+    locale: string,
+    signal?: AbortSignal,
+  ) {
+    const path =
+      typeof identifier === "number"
+        ? `by-id/${identifier}`
+        : encodeURIComponent(identifier);
+
     try {
       const { payload } = await http.get(
-        `/public/tours/${encodeURIComponent(slug)}?${new URLSearchParams({ locale })}`,
+        `/public/tours/${path}?${new URLSearchParams({ locale })}`,
         { cache: "no-store", signal },
       );
 

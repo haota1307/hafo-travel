@@ -3,6 +3,7 @@ import { getTranslations } from "next-intl/server";
 import { mediaImageMimeType } from "@/features/media/media-file";
 import type { SiteSettings } from "@/features/site-settings/site-settings.schema";
 import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
+import { routing, type Locale } from "@/i18n/routing";
 import { publicSiteConfig } from "./site.config";
 
 type PublicMetadataOptions = {
@@ -10,7 +11,7 @@ type PublicMetadataOptions = {
   title?: string;
   description?: string;
   path?: string;
-  availableLocales?: readonly string[];
+  localizedPaths?: Partial<Record<Locale, string>>;
 };
 
 export function createSiteIcons(
@@ -37,7 +38,7 @@ export async function createPublicMetadata({
   title,
   description,
   path = "",
-  availableLocales = ["vi", "en"],
+  localizedPaths,
 }: PublicMetadataOptions): Promise<Metadata> {
   const origin = process.env.NEXT_PUBLIC_SITE_URL;
   const { values, favicon, sharingImage } = await getPublicSiteSettings();
@@ -73,7 +74,15 @@ export async function createPublicMetadata({
           alternates: {
             canonical: `/${locale}${path}`,
             languages: Object.fromEntries(
-              availableLocales.map((value) => [value, `/${value}${path}`]),
+              routing.locales.flatMap((value) => {
+                const localizedPath = localizedPaths
+                  ? localizedPaths[value]
+                  : path;
+
+                return localizedPath === undefined
+                  ? []
+                  : [[value, `/${value}${localizedPath}`]];
+              }),
             ),
           },
         }

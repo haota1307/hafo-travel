@@ -8,6 +8,9 @@ export class TourEntity {
   @Column({ type: 'varchar', length: 120, unique: true })
   slug: string;
 
+  @Column({ name: 'public_id', type: 'integer', insert: false, update: false })
+  publicId: number;
+
   @Column({ name: 'sort_order', type: 'integer', insert: false, update: false })
   sortOrder: number;
 
