@@ -20,8 +20,7 @@ describe('internal account invitations', () => {
   const context = { processId: 'process-invitation' };
   const user = {
     userId: 'user-invitation',
-    firstName: 'Invitation',
-    lastName: 'User',
+    fullName: 'Invitation User',
     email: 'invited@example.test',
     role: { id: 'role-id', name: 'operations' },
     status: 'pending',
@@ -30,8 +29,7 @@ describe('internal account invitations', () => {
     updatedAt: '2026-01-01T00:00:00.000Z',
   } satisfies InternalUser;
   const create = {
-    firstName: user.firstName,
-    lastName: user.lastName,
+    fullName: user.fullName,
     email: user.email,
     roles: [user.role.id],
     actorUserId: 'actor-user',
@@ -132,8 +130,7 @@ describe('internal account invitations', () => {
       {
         audience: 'customer',
         request: {
-          firstName: create.firstName,
-          lastName: create.lastName,
+          fullName: create.fullName,
           email: create.email,
           actorUserId: create.actorUserId,
           locale: create.locale,

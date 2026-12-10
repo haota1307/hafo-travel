@@ -102,7 +102,16 @@ describe('Google sign-in', () => {
     expect(startSession).toHaveBeenCalledWith(registered, expect.any(Number));
   });
 
-  it('creates a client for a new email and uses the subject on later logins', async () => {
+  it('uses the complete Google name for new clients and the subject on later logins', async () => {
+    jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation(
+      async () =>
+        new LoginTicket(undefined, {
+          ...profile,
+          name: ' Nguyễn An ',
+          given_name: 'An',
+          family_name: 'Nguyễn',
+        }),
+    );
     accounts.create.mockResolvedValue(registered);
     await login();
     accounts.byGoogleSubject.mockResolvedValue(registered);
@@ -113,6 +122,7 @@ describe('Google sign-in', () => {
       expect.objectContaining({
         email: 'guest@gmail.com',
         googleSubject: profile.sub,
+        fullName: 'Nguyễn An',
         roles: [clientRoleId],
         emailVerifiedAt: expect.any(Date),
       }),
@@ -120,6 +130,27 @@ describe('Google sign-in', () => {
     expect(accounts.linkRegisteredAccount).not.toHaveBeenCalled();
     expect(startSession).toHaveBeenCalledTimes(2);
   });
+
+  it.each([
+    [{ name: ' ', given_name: ' An ', family_name: ' Nguyễn ' }, 'An Nguyễn'],
+    [{}, 'guest'],
+  ])(
+    'uses the available name fields for a new Google profile',
+    async (names, fullName) => {
+      jest
+        .spyOn(OAuth2Client.prototype, 'verifyIdToken')
+        .mockImplementation(
+          async () => new LoginTicket(undefined, { ...profile, ...names }),
+        );
+      accounts.create.mockResolvedValue(registered);
+
+      await login();
+
+      expect(accounts.create).toHaveBeenCalledWith(
+        expect.objectContaining({ fullName }),
+      );
+    },
+  );
 
   it('keeps an ineligible or already linked account intact', async () => {
     accounts.existingEmail.mockResolvedValue(true);

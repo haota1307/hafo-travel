@@ -6,20 +6,20 @@ import type {
   AuditTextChange,
 } from '@common/interfaces/grpc/audit/v1/audit';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
+import {
+  getAccountFullName,
+  type AccountName,
+} from '@common/utils/account-name.util';
 
 import type { AuditMutation } from '@identity/audit-outbox/services/audit-outbox.service';
 import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
-
-type AccountName = { firstName?: string; lastName?: string };
 
 type AuditAccount = AccountName & { userId: string };
 
 type AuditRole = Pick<Role, '_id' | 'name'> & RoleDisplayNames;
 
-export function auditAccountName({ firstName, lastName }: AccountName) {
-  return (
-    [lastName?.trim(), firstName?.trim()].filter(Boolean).join(' ') || undefined
-  );
+export function auditAccountName(account: AccountName) {
+  return getAccountFullName(account) || undefined;
 }
 
 export function auditRoleCreated(role: Role): AuditMutation {
@@ -127,12 +127,8 @@ export function auditUserUpdated(
   before: ManagedAccountRecord,
   after: ManagedAccountRecord,
 ): AuditMutation | undefined {
-  const firstName = textChange(before.firstName ?? '', after.firstName ?? '');
-  const lastName = textChange(before.lastName ?? '', after.lastName ?? '');
-
   const userUpdated = {
-    firstName,
-    lastName,
+    fullName: textChange(getAccountFullName(before), getAccountFullName(after)),
     avatarChanged:
       before.avatar?.mediaId !== after.avatar?.mediaId || undefined,
     birthDateChanged: before.birthDate !== after.birthDate || undefined,

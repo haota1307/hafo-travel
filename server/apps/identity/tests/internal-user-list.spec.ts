@@ -7,8 +7,7 @@ const role = { _id: new Types.ObjectId(), name: 'administrator' };
 const account = {
   _id: new Types.ObjectId(),
   userId: 'account-a',
-  firstName: 'Zed',
-  lastName: 'An',
+  fullName: 'An Zed',
   email: 'user2@example.test',
   role,
   status: 'active',
@@ -22,8 +21,7 @@ const users: ManagedAccountRecord[] = [
     ...account,
     _id: new Types.ObjectId(),
     userId: 'account-b',
-    firstName: 'An',
-    lastName: 'Trần',
+    fullName: 'Trần An',
     email: 'user10@example.test',
     role: { ...role, name: 'operator', displayName: 'Điều hành' },
     status: 'pending',
@@ -39,7 +37,7 @@ it('sorts internal accounts by displayed names, statuses and email addresses', (
   ).toEqual([administrator, operator]);
   expect(
     sortInternalUsers(users, { field: 'name', locale: 'en', direction: 1 }),
-  ).toEqual([operator, administrator]);
+  ).toEqual([administrator, operator]);
   expect(
     sortInternalUsers(users, { field: 'role', locale: 'vi', direction: -1 }),
   ).toEqual([administrator, operator]);

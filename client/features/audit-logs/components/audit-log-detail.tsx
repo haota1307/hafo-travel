@@ -229,6 +229,10 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
           <TextComparisons
             fields={[
               {
+                label: users("fields.fullName"),
+                change: changes.userUpdated.fullName,
+              },
+              {
                 label: users("fields.lastName"),
                 change: changes.userUpdated.lastName,
               },

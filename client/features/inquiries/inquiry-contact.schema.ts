@@ -2,6 +2,12 @@ import type { useTranslations } from "next-intl";
 import { z } from "zod";
 import { isPhoneNumber } from "@/lib/phone-number";
 
+export const inquiryContactNameMaxLength = 256;
+
+export function isInquiryContactNameLengthValid(name: string) {
+  return [...name].length <= inquiryContactNameMaxLength;
+}
+
 export function getInquiryContactSchema(
   t: ReturnType<typeof useTranslations<"publicSite">>,
 ) {
@@ -11,7 +17,10 @@ export function getInquiryContactSchema(
         .string()
         .trim()
         .min(1, t("nameRequired"))
-        .max(256, t("nameTooLong", { max: 256 })),
+        .refine(
+          isInquiryContactNameLengthValid,
+          t("nameTooLong", { max: inquiryContactNameMaxLength }),
+        ),
       email: z
         .string()
         .trim()

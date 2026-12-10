@@ -1,5 +1,7 @@
 import type { PipelineStage } from 'mongoose';
 
+import { accountFullNameExpression } from '@common/utils/account-name.util';
+
 export function supportStaffLookup(collection: string): PipelineStage.Lookup {
   return {
     $lookup: {
@@ -12,8 +14,7 @@ export function supportStaffLookup(collection: string): PipelineStage.Lookup {
           $project: {
             _id: 0,
             userId: 1,
-            firstName: { $ifNull: ['$firstName', ''] },
-            lastName: { $ifNull: ['$lastName', ''] },
+            fullName: accountFullNameExpression,
           },
         },
         { $limit: 1 },

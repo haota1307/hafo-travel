@@ -5,11 +5,12 @@ import {
 } from "@/features/departures/departure-selection";
 import { TourLocaleSchema } from "@/features/tours/tours.schema";
 import { isPhoneNumber } from "@/lib/phone-number";
+import { isInquiryContactNameLengthValid } from "./inquiry-contact.schema";
 
 export const InquiryStatusSchema = z.enum(["new", "working", "closed"]);
 
 const InquiryContactSchema = z.object({
-  name: z.string().trim().min(1).max(256),
+  name: z.string().trim().min(1).refine(isInquiryContactNameLengthValid),
   email: z.string().trim().pipe(z.email().max(254)).optional(),
   phoneNumber: z.string().trim().refine(isPhoneNumber).optional(),
   message: z.string().trim().max(5000).optional(),

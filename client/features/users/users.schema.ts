@@ -2,11 +2,10 @@ import { z } from "zod";
 
 import { MediaImageSchema } from "@/features/media/media.schema";
 import { routing } from "@/i18n/routing";
+import { FullNameSchema } from "@/lib/full-name";
 import { isPhoneNumber } from "@/lib/phone-number";
 
 import { RoleIdSchema, RoleSummarySchema } from "@/features/roles/roles.schema";
-
-const NameSchema = z.string().trim().min(1).max(100);
 
 export const UserIdSchema = z.string().regex(/^[a-z\d_-]{1,128}$/i);
 
@@ -20,8 +19,7 @@ export const AccountBatchResultSchema = z.object({
 
 export const CustomerSupportStaffSchema = z.object({
   userId: UserIdSchema,
-  firstName: z.string(),
-  lastName: z.string(),
+  fullName: z.string(),
 });
 
 export const SupportStaffAssignmentSchema = z.object({
@@ -31,8 +29,7 @@ export const SupportStaffAssignmentSchema = z.object({
 
 export const InternalUserSchema = z.object({
   userId: UserIdSchema,
-  firstName: z.string(),
-  lastName: z.string(),
+  fullName: z.string(),
   email: z.string(),
   avatar: MediaImageSchema.nullish().transform((image) => image ?? undefined),
   birthDate: z.iso.date().optional(),
@@ -61,23 +58,16 @@ export const UserInvitationResultSchema = z.object({
   invitationDelivery: z.enum(["sent", "unconfirmed"]),
 });
 
-export const UserNameSchema = z.object({
-  firstName: NameSchema,
-  lastName: NameSchema,
+export const UserProfileFormSchema = z.object({
+  fullName: FullNameSchema,
+  birthDate: z.iso
+    .date()
+    .refine((date) => date <= todayForBirthDate())
+    .or(z.literal("")),
+  phoneNumber: z.string().trim().refine(isPhoneNumber).or(z.literal("")),
+  address: z.string().trim().max(500),
+  supportStaffId: UserIdSchema.or(z.literal("")),
 });
-
-export function getProfileFormSchema(hasLastName: boolean) {
-  return UserNameSchema.extend({
-    lastName: hasLastName ? NameSchema : NameSchema.or(z.literal("")),
-    birthDate: z.iso
-      .date()
-      .refine((date) => date <= todayForBirthDate())
-      .or(z.literal("")),
-    phoneNumber: z.string().trim().refine(isPhoneNumber).or(z.literal("")),
-    address: z.string().trim().max(500),
-    supportStaffId: UserIdSchema.or(z.literal("")),
-  });
-}
 
 export function todayForBirthDate() {
   return new Intl.DateTimeFormat("sv-SE", {
@@ -87,21 +77,20 @@ export function todayForBirthDate() {
 
 export const UserRoleFormSchema = z.object({ roleId: RoleIdSchema });
 
-export const InviteUserFormSchema = UserNameSchema.extend({
+export const InviteUserFormSchema = z.object({
+  fullName: FullNameSchema,
   email: z.string().trim().pipe(z.email().max(254)),
   ...UserRoleFormSchema.shape,
 });
 
 export type AccountRow = Pick<
   InternalUser,
-  "userId" | "firstName" | "lastName" | "email" | "status"
+  "userId" | "fullName" | "email" | "status"
 > & { accessProtected?: boolean; avatar?: InternalUser["avatar"] };
 
 export type InternalUser = z.infer<typeof InternalUserSchema>;
 
-export type UserProfileUpdate = Partial<
-  z.infer<ReturnType<typeof getProfileFormSchema>>
->;
+export type UserProfileUpdate = Partial<z.infer<typeof UserProfileFormSchema>>;
 
 export type InviteUserForm = z.infer<typeof InviteUserFormSchema>;
 

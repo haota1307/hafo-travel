@@ -18,6 +18,7 @@ import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 import { isEmail, isDateString } from 'class-validator';
 import { type ClientSession, Types } from 'mongoose';
 
+import { isAccountFullNameValid } from '@common/constants/account-name.constants';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
 import {
@@ -105,21 +106,14 @@ export class ManagedAccountService implements OnModuleInit {
     const users = await this.managedAccounts.listActiveInternal(userId);
 
     return users
-      .map(({ userId, lastName, firstName }) => ({
-        userId,
-        name: [lastName, firstName].filter(Boolean).join(' '),
-      }))
+      .map(({ userId, fullName }) => ({ userId, name: fullName }))
       .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
   }
 
   async listCustomerSupportStaff() {
     const users = await this.managedAccounts.listActiveInternal();
 
-    return users.map(({ userId, firstName, lastName }) => ({
-      userId,
-      firstName,
-      lastName,
-    }));
+    return users.map(({ userId, fullName }) => ({ userId, fullName }));
   }
 
   async get(
@@ -134,9 +128,12 @@ export class ManagedAccountService implements OnModuleInit {
 
   async createInvitation(invitation: AccountInvitation, processId?: string) {
     const input = invitation.request;
-    const name = this.validateName(input);
+    const fullName = input.fullName?.trim() ?? '';
     const email = input.email.trim().toLowerCase();
 
+    if (!isAccountFullNameValid(fullName)) {
+      throw new BadRequestException('Invalid account name');
+    }
     if (!isEmail(email) || email.length > 254) {
       throw new BadRequestException('Invalid email');
     }
@@ -163,7 +160,7 @@ export class ManagedAccountService implements OnModuleInit {
 
             const user = await this.users.create(
               {
-                ...name,
+                fullName,
                 email,
                 userId,
                 roles,
@@ -173,7 +170,7 @@ export class ManagedAccountService implements OnModuleInit {
             );
             const profile = internalUserProfileMapper(
               {
-                ...name,
+                fullName,
                 _id: user._id,
                 email,
                 userId,
@@ -188,7 +185,7 @@ export class ManagedAccountService implements OnModuleInit {
 
             return {
               value: profile,
-              event: auditUserCreated({ ...name, userId }, currentRole),
+              event: auditUserCreated({ fullName, userId }, currentRole),
             };
           },
         );
@@ -278,11 +275,13 @@ export class ManagedAccountService implements OnModuleInit {
   ) {
     const { processId } = context;
     const { birthDate, supportStaffId } = input;
-    const firstName = input.firstName?.trim();
-    const lastName = input.lastName?.trim();
+    const fullName = input.fullName?.trim();
     const phoneNumber = input.phoneNumber?.trim();
     const address = input.address?.trim();
 
+    if (fullName !== undefined && !isAccountFullNameValid(fullName)) {
+      throw new BadRequestException('Invalid account name');
+    }
     if (input.avatarMediaId !== undefined && audience !== 'internal') {
       throw new BadRequestException('Expected an internal profile');
     }
@@ -307,8 +306,7 @@ export class ManagedAccountService implements OnModuleInit {
     }
 
     const profile = {
-      firstName,
-      lastName,
+      fullName,
       birthDate,
       phoneNumber,
       address,
@@ -318,13 +316,6 @@ export class ManagedAccountService implements OnModuleInit {
 
     if (Object.values(profile).every((value) => value === undefined)) {
       throw new BadRequestException('Expected a profile field');
-    }
-    if (
-      [firstName, lastName].some(
-        (name) => name !== undefined && (!name || name.length > 100),
-      )
-    ) {
-      throw new BadRequestException('Invalid account name');
     }
     if (
       birthDate &&
@@ -754,22 +745,6 @@ export class ManagedAccountService implements OnModuleInit {
 
       return operation(user);
     });
-  }
-
-  private validateName(input: { firstName: string; lastName: string }) {
-    const firstName = input.firstName.trim();
-    const lastName = input.lastName.trim();
-
-    if (
-      !firstName ||
-      !lastName ||
-      firstName.length > 100 ||
-      lastName.length > 100
-    ) {
-      throw new BadRequestException('Invalid account name');
-    }
-
-    return { firstName, lastName };
   }
 
   private requireDashboardRole(permissions: typeof DASHBOARD_PERMISSIONS) {

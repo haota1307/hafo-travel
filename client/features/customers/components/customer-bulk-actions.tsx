@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { Download, LockKeyhole, LockKeyholeOpen } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
@@ -34,7 +34,6 @@ export function CustomerBulkActions({
   const t = useTranslations("customers");
   const users = useTranslations("users");
   const dashboard = useTranslations("dashboard");
-  const locale = useLocale();
   const { container } = useDashboardLayout();
   const mutation = useUpdateAccountStatuses(actorId, customerAccountQueries);
   const [confirmation, setConfirmation] = useState<{
@@ -49,8 +48,8 @@ export function CustomerBulkActions({
     const fields = [
       {
         id: "name",
-        label: users("fields.name"),
-        value: (row: CustomerAccount) => getUserName(row, locale),
+        label: users("fields.fullName"),
+        value: getUserName,
       },
       {
         id: "email",

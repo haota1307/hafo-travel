@@ -1,6 +1,6 @@
 "use client";
 
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
@@ -35,7 +35,6 @@ export function UserActionsMenu({
   onAction,
 }: UserActionProps & { user: AccountRow }) {
   const t = useTranslations("users");
-  const locale = useLocale();
   const { container } = useDashboardLayout();
   const protectedAccess = user.accessProtected || user.userId === actorId;
   const actions: UserAction[] = ["viewDetails"];
@@ -59,7 +58,7 @@ export function UserActionsMenu({
   return (
     <DataTableRowActionsMenu
       container={container}
-      label={t("actionsFor", { name: getUserName(user, locale) })}
+      label={t("actionsFor", { name: getUserName(user) })}
       actions={actions.map((action) => ({
         id: action,
         label: t(action),
@@ -130,7 +129,6 @@ export function UserStatusDialog({
   onClose: () => void;
 }) {
   const t = useTranslations("users");
-  const locale = useLocale();
   const { container } = useDashboardLayout();
   const mutation = useUpdateAccountStatus(actorId, user.userId, accounts);
   const locking = action === "lock";
@@ -154,7 +152,7 @@ export function UserStatusDialog({
       portalContainer={container}
       title={t(action)}
       description={t(locking ? "lockDescription" : "unlockDescription", {
-        name: getUserName(user, locale),
+        name: getUserName(user),
       })}
       cancelLabel={t("cancel")}
       confirmLabel={t(action)}

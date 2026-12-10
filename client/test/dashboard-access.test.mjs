@@ -125,8 +125,7 @@ test("dashboard and guest pages follow the current role across locales", async (
           user: {
             userId: "staff",
             email: "staff@example.test",
-            firstName: "Test",
-            lastName: "User",
+            fullName: "Test User",
             roles: [{ id: role.id, name: sessionRoleName }],
           },
         },

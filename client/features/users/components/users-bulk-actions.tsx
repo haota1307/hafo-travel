@@ -86,7 +86,7 @@ export function UsersBulkActions({
 
   function exportSelected() {
     const fields = [
-      { id: "name", get: (user: InternalUser) => getUserName(user, locale) },
+      { id: "name", get: getUserName },
       { id: "email", get: (user: InternalUser) => user.email },
       {
         id: "role",
@@ -101,7 +101,12 @@ export function UsersBulkActions({
       table.getColumn(id)?.getIsVisible(),
     );
     downloadCsv("users", [
-      ["ID", ...visible.map(({ id }) => t(`fields.${id}`))],
+      [
+        "ID",
+        ...visible.map(({ id }) =>
+          t(`fields.${id === "name" ? "fullName" : id}`),
+        ),
+      ],
       ...selected.map((user) => [
         user.userId,
         ...visible.map(({ get }) => get(user)),

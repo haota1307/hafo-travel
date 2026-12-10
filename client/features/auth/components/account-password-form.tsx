@@ -14,6 +14,7 @@ import {
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { Link } from "@/i18n/navigation";
+import { fullNameMaxLength } from "@/lib/full-name";
 import { HttpError } from "@/lib/http";
 
 import { useAccountAction } from "../auth.queries";
@@ -39,8 +40,7 @@ export function AccountPasswordForm({
   const mutation = useAccountAction();
   const schema = z
     .object({
-      firstName: verify ? VerifyEmailSchema.shape.firstName : z.string(),
-      lastName: verify ? VerifyEmailSchema.shape.lastName : z.string(),
+      fullName: verify ? VerifyEmailSchema.shape.fullName : z.string(),
       password: z.string().min(1).pipe(ResetPasswordSchema.shape.password),
       confirmPassword: z.string().min(1),
     })
@@ -50,8 +50,7 @@ export function AccountPasswordForm({
   const form = useForm({
     resolver: zodResolver(schema),
     defaultValues: {
-      firstName: "",
-      lastName: "",
+      fullName: "",
       password: "",
       confirmPassword: "",
     },
@@ -61,7 +60,7 @@ export function AccountPasswordForm({
   const invalidLink = errorStatus === 400 || !!form.formState.errors.root;
 
   const submit = form.handleSubmit(
-    ({ firstName, lastName, password }) => {
+    ({ fullName, password }) => {
       const token = window.location.hash.slice(1);
 
       if (!token || token.length > 4096) {
@@ -74,7 +73,7 @@ export function AccountPasswordForm({
       const command = verify
         ? ({
             action,
-            body: { token, firstName, lastName, password },
+            body: { token, fullName, password },
           } as const)
         : ({ action, body: { token, password } } as const);
       mutation.mutate(command, {
@@ -91,8 +90,8 @@ export function AccountPasswordForm({
     (errors) => {
       const messages = [];
 
-      if (errors.firstName || errors.lastName) {
-        messages.push(t("nameRule"));
+      if (errors.fullName) {
+        messages.push(t("nameRule", { max: fullNameMaxLength }));
       }
       if (errors.password && errors.password.type !== "too_small") {
         messages.push(t("passwordRule"));
@@ -117,21 +116,23 @@ export function AccountPasswordForm({
   return (
     <form noValidate onSubmit={submit}>
       <FieldGroup>
-        {verify &&
-          (["lastName", "firstName"] as const).map((name) => (
-            <Field key={name}>
-              <FieldLabel htmlFor={name}>{t(name)}</FieldLabel>
-              <Input
-                id={name}
-                autoComplete={
-                  name === "firstName" ? "given-name" : "family-name"
-                }
-                maxLength={100}
-                aria-invalid={!!form.formState.errors[name]}
-                {...form.register(name)}
-              />
-            </Field>
-          ))}
+        {verify && (
+          <Field data-invalid={Boolean(form.formState.errors.fullName)}>
+            <FieldLabel htmlFor="fullName">
+              {t("fullName")}
+              <span aria-hidden="true" className="text-destructive">
+                *
+              </span>
+            </FieldLabel>
+            <Input
+              id="fullName"
+              autoComplete="name"
+              required
+              aria-invalid={Boolean(form.formState.errors.fullName)}
+              {...form.register("fullName")}
+            />
+          </Field>
+        )}
         <Field>
           <FieldLabel htmlFor="password">{t("newPassword")}</FieldLabel>
           <Input

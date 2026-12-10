@@ -12,7 +12,10 @@ import {
   type GuestCounts,
 } from "@/features/departures/departure-selection";
 import type { TourDeparture } from "@/features/departures/departures.schema";
-import { getInquiryContactSchema } from "@/features/inquiries/inquiry-contact.schema";
+import {
+  getInquiryContactSchema,
+  inquiryContactNameMaxLength,
+} from "@/features/inquiries/inquiry-contact.schema";
 import { useSubmitInquiry } from "@/features/inquiries/inquiries.queries";
 import { usePublicTour } from "@/features/tours/tours.queries";
 import {
@@ -111,7 +114,7 @@ export function ContactForm({
   useEffect(() => {
     const user = session?.user;
     const defaults = {
-      name: user ? getUserName(user, locale) : "",
+      name: user ? getUserName(user) : "",
       email: user?.email ?? "",
       phoneNumber: user?.phoneNumber ?? "",
     };
@@ -121,7 +124,7 @@ export function ContactForm({
         resetField(key, { defaultValue: defaults[key] });
       }
     }
-  }, [session, locale, resetField]);
+  }, [session, resetField]);
 
   return (
     <form
@@ -247,7 +250,7 @@ export function ContactForm({
             id="public-name"
             autoComplete="name"
             required
-            maxLength={256}
+            maxLength={inquiryContactNameMaxLength * 2}
             placeholder={t("name")}
             aria-invalid={Boolean(errors.name)}
             aria-describedby={errors.name ? "public-name-error" : undefined}

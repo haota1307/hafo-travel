@@ -5,6 +5,13 @@ const { ObjectId } = require('mongoose').mongo;
 
 const { data: roleSeeds } = require('../apps/identity/src/seeds/role.json');
 const {
+  ACCOUNT_FULL_NAME_MAX_LENGTH,
+  isAccountFullNameValid,
+} = require('../libs/constants/src/lib/account-name.constants.ts');
+const {
+  getAccountFullName,
+} = require('../libs/utils/src/lib/account-name.util.ts');
+const {
   MIN_PROVISIONED_PASSWORD_LENGTH,
   hashPassword,
   isPasswordHash,
@@ -143,12 +150,15 @@ async function provisionProfile(db) {
 async function provisionAdministrator(db) {
   const email = process.env.ADMIN_ACCOUNT?.trim();
   const password = getPassword('ADMIN_PASSWORD');
-  const firstName = process.env.ADMIN_FIRST_NAME?.trim();
-  const lastName = process.env.ADMIN_LAST_NAME?.trim();
+  const fullName = getAccountFullName({
+    fullName: process.env.ADMIN_FULL_NAME,
+    firstName: process.env.ADMIN_FIRST_NAME,
+    lastName: process.env.ADMIN_LAST_NAME,
+  });
 
-  if (!isLoginEmail(email) || !firstName || !lastName) {
+  if (!isLoginEmail(email) || !isAccountFullNameValid(fullName)) {
     throw new AuthToolError(
-      'Set a valid ADMIN_ACCOUNT email, ADMIN_FIRST_NAME and ADMIN_LAST_NAME.',
+      `Set a valid ADMIN_ACCOUNT email and ADMIN_FULL_NAME with at most ${ACCOUNT_FULL_NAME_MAX_LENGTH} characters.`,
     );
   }
 
@@ -183,8 +193,7 @@ async function provisionAdministrator(db) {
   try {
     await users.insertOne({
       email,
-      firstName,
-      lastName,
+      fullName,
       userId: randomUUID(),
       roles: [roleId],
       initialAdministrator: true,

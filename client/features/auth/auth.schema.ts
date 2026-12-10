@@ -2,6 +2,8 @@ import { z } from "zod";
 
 import { MediaImageSchema } from "@/features/media/media.schema";
 import { withSystemDashboardPermissions } from "@/features/dashboard/sections";
+import { FullNameSchema } from "@/lib/full-name";
+import { isPhoneNumber } from "@/lib/phone-number";
 
 export const LoginSchema = z.object({
   email: z.string().trim().min(1).max(254).includes("@"),
@@ -26,8 +28,7 @@ export const ResetPasswordSchema = z.object({
 });
 
 export const VerifyEmailSchema = ResetPasswordSchema.extend({
-  firstName: z.string().trim().min(1).max(100),
-  lastName: z.string().trim().min(1).max(100),
+  fullName: FullNameSchema,
 });
 
 export const GoogleLoginSchema = z.object({
@@ -62,17 +63,38 @@ export function isAccountAction(action: string): action is AccountAction {
   return Object.hasOwn(accountActionSchemas, action);
 }
 
+export const CustomerProfileSchema = z.object({
+  fullName: z.string(),
+  phoneNumber: z.string().optional(),
+});
+
+export const UpdateCustomerProfileSchema = z
+  .strictObject({
+    fullName: FullNameSchema.optional(),
+    phoneNumber: z
+      .string()
+      .trim()
+      .refine((value) => value === "" || isPhoneNumber(value))
+      .optional(),
+  })
+  .refine(
+    ({ fullName, phoneNumber }) =>
+      fullName !== undefined || phoneNumber !== undefined,
+  );
+
+export type UpdateCustomerProfileInput = z.infer<
+  typeof UpdateCustomerProfileSchema
+>;
+
 export const SessionSchema = z
   .object({
     user: z.object({
       userId: z.string().min(1),
       email: z.string(),
-      firstName: z.string(),
-      lastName: z.string(),
+      ...CustomerProfileSchema.shape,
       avatar: MediaImageSchema.nullish().transform(
         (image) => image ?? undefined,
       ),
-      phoneNumber: z.string().optional(),
       roles: z.array(z.object({ id: z.string(), name: z.string() })).length(1),
     }),
     permissions: z.array(z.string()),
@@ -84,3 +106,5 @@ export const SessionSchema = z
       session.permissions,
     ),
   }));
+
+export type Session = z.infer<typeof SessionSchema>;

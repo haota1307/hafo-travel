@@ -13,6 +13,10 @@ import { ConfigService } from '@nestjs/config';
 import { isEmail } from 'class-validator';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 
+import {
+  ACCOUNT_FULL_NAME_MAX_LENGTH,
+  isAccountFullNameValid,
+} from '@common/constants/account-name.constants';
 import { ROLE } from '@common/constants/enum/role.enum';
 import type {
   EmailActionRequest,
@@ -135,20 +139,13 @@ export class AccountService {
     return {};
   }
 
-  async verifyEmail({
-    token,
-    password,
-    firstName,
-    lastName,
-  }: VerifyEmailRequest) {
+  async verifyEmail({ token, password, fullName }: VerifyEmailRequest) {
     const { sub: email } = await this.tokens.read('verify-email', token);
+    const name = fullName?.trim() ?? '';
 
     if (
       !isProvisioningPasswordValid(password) ||
-      !firstName.trim() ||
-      !lastName.trim() ||
-      firstName.length > 100 ||
-      lastName.length > 100
+      !isAccountFullNameValid(name)
     ) {
       throw new BadRequestException('Invalid account details');
     }
@@ -159,8 +156,7 @@ export class AccountService {
     try {
       await this.createClientAccount({
         email,
-        firstName: firstName.trim(),
-        lastName: lastName.trim(),
+        fullName: name,
         passwordHash: await hashPassword(password),
       });
     } catch (error) {
@@ -302,11 +298,22 @@ export class AccountService {
   ): Promise<UserWithRoles> {
     try {
       if (!(await this.accounts.existingEmail(email))) {
+        const nameParts = [profile.given_name, profile.family_name]
+          .map((part) => part?.trim())
+          .filter(Boolean);
+        const name =
+          profile.name?.trim() ||
+          nameParts.join(' ') ||
+          email.slice(0, email.lastIndexOf('@'));
+        const fullName = [...name]
+          .slice(0, ACCOUNT_FULL_NAME_MAX_LENGTH)
+          .join('')
+          .trimEnd();
+
         return await this.createClientAccount({
           email,
           googleSubject: profile.sub,
-          firstName: profile.given_name || profile.name || email.split('@')[0],
-          lastName: profile.family_name || '',
+          fullName,
         });
       }
     } catch (error) {

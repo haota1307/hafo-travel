@@ -1,4 +1,4 @@
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, IntersectionType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import {
   IsEmail,
@@ -12,6 +12,8 @@ import {
 } from 'class-validator';
 
 import { REFRESH_TOKEN_MAX_LENGTH } from '@common/constants/access-token.constants';
+
+import { AccountNameRequestDto } from '../user/user-request.dto';
 
 export class LoginRequestDto {
   @ApiProperty()
@@ -55,19 +57,10 @@ export class ResetPasswordRequestDto {
   password: string;
 }
 
-export class VerifyEmailRequestDto extends ResetPasswordRequestDto {
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  firstName: string;
-
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  lastName: string;
-}
+export class VerifyEmailRequestDto extends IntersectionType(
+  ResetPasswordRequestDto,
+  AccountNameRequestDto,
+) {}
 
 export class GoogleLoginRequestDto {
   @ApiProperty({ writeOnly: true })

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Trash2, Upload } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import {
   SheetDescription,
   SheetHeader,
@@ -47,7 +47,6 @@ export function ProfileSheetHeader({
 }) {
   const t = useTranslations("users");
   const images = useTranslations("siteSettings.images");
-  const locale = useLocale();
   const picker = useRef<HTMLInputElement>(null);
   const image = preview === null ? undefined : user?.avatar;
   const avatar = (
@@ -123,7 +122,7 @@ export function ProfileSheetHeader({
           {t(editing ? "editProfile" : "detail")}
         </SheetDescription>
         <SheetTitle className="break-words text-xl font-semibold">
-          {user ? getUserName(user, locale) : t("account")}
+          {user ? getUserName(user) : t("account")}
         </SheetTitle>
       </div>
     </SheetHeader>

@@ -2,12 +2,15 @@ import { withSessionLock } from "@/lib/browser-session";
 import http, { HttpError } from "@/lib/http";
 import {
   accountActionSchemas,
+  CustomerProfileSchema,
   GoogleLoginSchema,
   type GoogleLoginInput,
   type AccountCommand,
   LoginSchema,
   SessionSchema,
   type LoginInput,
+  UpdateCustomerProfileSchema,
+  type UpdateCustomerProfileInput,
 } from "./auth.schema";
 
 const internal = { baseUrl: "" };
@@ -49,5 +52,29 @@ export const authApiRequest = {
 
       throw error;
     }
+  },
+
+  async updateCustomerProfile(
+    userId: string,
+    changes: UpdateCustomerProfileInput,
+  ) {
+    const body = UpdateCustomerProfileSchema.parse(changes);
+    const save = () => http.patch("/user/me/profile", body);
+
+    const { payload } = await save().catch(async (error: unknown) => {
+      if (!(error instanceof HttpError) || error.status !== 401) {
+        throw error;
+      }
+
+      const session = await authApiRequest.session();
+
+      if (session?.user.userId !== userId) {
+        throw error;
+      }
+
+      return save();
+    });
+
+    return CustomerProfileSchema.parse(payload);
   },
 };

@@ -11,7 +11,10 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
-import { getInquiryContactSchema } from "../inquiry-contact.schema";
+import {
+  getInquiryContactSchema,
+  inquiryContactNameMaxLength,
+} from "../inquiry-contact.schema";
 import {
   InquiryStatusSchema,
   InquiryProcessingSchema,
@@ -193,7 +196,7 @@ export function InquiryForm(props: InquiryFormProps) {
                 name: "name",
                 label: t("fields.guest"),
                 autoComplete: "name",
-                maxLength: 256,
+                maxLength: inquiryContactNameMaxLength * 2,
                 required: true,
               },
               {

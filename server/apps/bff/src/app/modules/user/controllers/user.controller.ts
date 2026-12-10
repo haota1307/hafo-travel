@@ -1,6 +1,9 @@
 import {
+  BadGatewayException,
+  BadRequestException,
   Body,
   Controller,
+  ForbiddenException,
   Inject,
   type OnModuleInit,
   Post,
@@ -11,13 +14,14 @@ import {
   Param,
   Query,
   UnauthorizedException,
+  ValidationPipe,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { map } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
@@ -33,6 +37,7 @@ import {
   InternalUserStatusRequestDto,
   InviteCustomerRequestDto,
   SetUserRolesRequestDto,
+  UpdateOwnCustomerProfileRequestDto,
 } from '@common/interfaces/gateway/user/user-request.dto';
 import {
   IDENTITY_SERVICE_NAME,
@@ -233,14 +238,57 @@ export class UserController implements OnModuleInit {
         return {
           user: {
             userId: user.userId,
-            firstName: user.firstName,
-            lastName: user.lastName,
+            fullName: user.fullName,
             email: user.email,
             phoneNumber: user.phoneNumber,
             avatar: user.avatar,
             roles: [actor.role],
           },
           permissions: actor.permissions,
+        };
+      }),
+    );
+  }
+
+  @Patch('me/profile')
+  @ApiOperation({ summary: 'Update the current customer profile' })
+  updateOwnProfile(
+    @Body(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    )
+    { fullName, phoneNumber }: UpdateOwnCustomerProfileRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    if (actor.role.name !== ROLE.CLIENT) {
+      throw new ForbiddenException('Expected a customer account');
+    }
+    if (fullName === undefined && phoneNumber === undefined) {
+      throw new BadRequestException('Expected a profile field');
+    }
+
+    return requestGrpc(
+      this.users.updateCustomer,
+      {
+        userId: actor.userId,
+        actorUserId: actor.userId,
+        fullName,
+        phoneNumber,
+      },
+      { processId },
+    ).pipe(
+      map(({ user }) => {
+        if (!user) {
+          throw new BadGatewayException('Expected a customer profile');
+        }
+
+        return {
+          fullName: user.fullName,
+          phoneNumber: user.phoneNumber || undefined,
         };
       }),
     );

@@ -86,7 +86,7 @@ export function UsersTable({
     globalFilterFn: (row, _columnId, value) =>
       normalizeSearch(
         [
-          getUserName(row.original, locale),
+          getUserName(row.original),
           row.original.email,
           getRoleName(row.original.role, roleLabels, locale),
           row.original.role.name,
@@ -145,7 +145,7 @@ export function UsersTable({
   const label = (id: string) =>
     id === "email" || id === "phoneNumber" || id === "role" || id === "status"
       ? t(`fields.${id}`)
-      : t("fields.name");
+      : t("fields.fullName");
   const empty = query.isLoading ? (
     <p role="status">{t("loading")}</p>
   ) : rows.length ? (

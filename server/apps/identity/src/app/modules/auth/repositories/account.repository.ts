@@ -12,8 +12,9 @@ import {
 
 export type NewAccount = Pick<
   User,
-  'email' | 'firstName' | 'lastName' | 'googleSubject' | 'passwordHash'
+  'email' | 'googleSubject' | 'passwordHash'
 > & {
+  fullName: string;
   userId: string;
   roles: User['roles'];
   emailVerifiedAt: Date;

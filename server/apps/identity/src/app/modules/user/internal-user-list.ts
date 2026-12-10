@@ -1,7 +1,4 @@
-import type {
-  INTERNAL_USER_LIST_SORT_FIELDS,
-  ListSortLocale,
-} from '@common/constants/identity-list-sort.constants';
+import type { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
 import type { ListOrder } from '@common/utils/list-sort.util';
 
 import { getLocalizedRoleName } from '@identity/role/role-list';
@@ -11,15 +8,6 @@ const statusLabels = {
   vi: { pending: 'Chờ kích hoạt', active: 'Hoạt động', locked: 'Đã khóa' },
   en: { pending: 'Pending activation', active: 'Active', locked: 'Locked' },
 };
-
-function getUserName(user: ManagedAccountRecord, locale: ListSortLocale) {
-  const names =
-    locale === 'vi'
-      ? [user.lastName, user.firstName]
-      : [user.firstName, user.lastName];
-
-  return names.filter(Boolean).join(' ') || user.email;
-}
 
 export function sortInternalUsers(
   users: ManagedAccountRecord[],
@@ -35,7 +23,7 @@ export function sortInternalUsers(
   );
   const getValue: Record<typeof field, (user: ManagedAccountRecord) => string> =
     {
-      name: (user) => getUserName(user, locale),
+      name: (user) => user.fullName || user.email,
       email: (user) => user.email,
       role: (user) => getLocalizedRoleName(user.role, locale),
       status: (user) => statusLabels[locale][user.status],

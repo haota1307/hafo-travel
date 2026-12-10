@@ -40,6 +40,7 @@ export function OwnProfileSheet({
         )}
         {detail.isSuccess && (
           <UserProfileForm
+            actorId={actorId}
             hasAvatarChange={
               avatar.file === null
                 ? Boolean(detail.data?.avatar)

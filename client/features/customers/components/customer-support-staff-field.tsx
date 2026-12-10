@@ -22,7 +22,7 @@ export function CustomerSupportStaffField({
   const available = (staff.data ?? [])
     .map((member) => ({
       value: member.userId,
-      label: getUserName(member, locale),
+      label: getUserName(member),
     }))
     .sort((left, right) => left.label.localeCompare(right.label, locale));
   const options = [
@@ -37,7 +37,7 @@ export function CustomerSupportStaffField({
     options.push({
       value: user.supportStaffId,
       label: user.supportStaff
-        ? getUserName(user.supportStaff, locale)
+        ? getUserName(user.supportStaff)
         : t("unavailableSupportStaff"),
     });
   }

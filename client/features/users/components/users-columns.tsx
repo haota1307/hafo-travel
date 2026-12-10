@@ -30,7 +30,7 @@ export function useUsersColumns({
     const roleLabel = (user: InternalUser) =>
       getRoleName(user.role, roles, locale);
     const headers = {
-      name: t("fields.name"),
+      name: t("fields.fullName"),
       email: t("fields.email"),
       phoneNumber: t("fields.phoneNumber"),
       role: t("fields.role"),
@@ -39,11 +39,11 @@ export function useUsersColumns({
     const columns: ColumnDef<InternalUser>[] = [
       createSelectionColumn<InternalUser>(
         common("selectAll"),
-        (user) => common("selectRow") + " · " + getUserName(user, locale),
+        (user) => common("selectRow") + " · " + getUserName(user),
       ),
       {
         id: "name",
-        accessorFn: (user) => getUserName(user, locale),
+        accessorFn: getUserName,
         enableHiding: false,
         header: ({ column }) => (
           <DataTableColumnHeader

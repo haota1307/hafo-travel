@@ -27,6 +27,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
+import { ACCOUNT_FULL_NAME_MAX_LENGTH } from '@common/constants/account-name.constants';
 import {
   ACCOUNT_BATCH_LIMIT,
   ACCOUNT_ID_PATTERN,
@@ -67,10 +68,10 @@ export class ListCustomersQueryDto extends ListSortQueryDto {
   @Max(50)
   limit = 10;
 
-  @ApiPropertyOptional({ maxLength: 100 })
+  @ApiPropertyOptional({ maxLength: ACCOUNT_FULL_NAME_MAX_LENGTH })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  @MaxLength(ACCOUNT_FULL_NAME_MAX_LENGTH)
   search?: string;
 }
 
@@ -81,17 +82,18 @@ export class ListInternalUsersQueryDto extends ListSortQueryDto {
   sortBy?: string;
 }
 
-export class CreateUserRequestDto {
-  @ApiProperty()
+export class AccountNameRequestDto {
+  @ApiProperty({ minLength: 1, maxLength: ACCOUNT_FULL_NAME_MAX_LENGTH })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
   @IsString()
   @IsNotEmpty()
-  firstName: string;
+  @MaxLength(ACCOUNT_FULL_NAME_MAX_LENGTH)
+  fullName: string;
+}
 
-  @ApiProperty()
-  @IsString()
-  @IsNotEmpty()
-  lastName: string;
-
+export class CreateUserRequestDto extends AccountNameRequestDto {
   @ApiProperty()
   @IsEmail()
   @IsNotEmpty()
@@ -114,28 +116,8 @@ export class SetUserRolesRequestDto {
   roles: string[];
 }
 
-export class InternalUserNameRequestDto {
-  @ApiProperty()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  firstName: string;
-
-  @ApiProperty()
-  @Transform(({ value }: { value: unknown }) =>
-    typeof value === 'string' ? value.trim() : value,
-  )
-  @IsString()
-  @IsNotEmpty()
-  @MaxLength(100)
-  lastName: string;
-}
-
 export class UpdateUserProfileRequestDto extends PartialType(
-  InternalUserNameRequestDto,
+  AccountNameRequestDto,
   { skipNullProperties: false },
 ) {
   @ApiPropertyOptional({ maxLength: 10 })
@@ -176,6 +158,20 @@ export class UpdateCustomerProfileRequestDto extends UpdateUserProfileRequestDto
   supportStaffId?: string;
 }
 
+export class UpdateOwnCustomerProfileRequestDto extends PartialType(
+  AccountNameRequestDto,
+  { skipNullProperties: false },
+) {
+  @ApiPropertyOptional({ maxLength: 32 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? value.trim() : value,
+  )
+  @ValidateIf((_, value: unknown) => value !== undefined)
+  @IsString()
+  @MaxLength(32)
+  phoneNumber?: string;
+}
+
 export class InternalUserInvitationLocaleRequestDto {
   @ApiProperty({ required: false, enum: ['vi', 'en'] })
   @IsOptional()
@@ -184,7 +180,7 @@ export class InternalUserInvitationLocaleRequestDto {
 }
 
 export class InviteInternalUserRequestDto extends IntersectionType(
-  InternalUserNameRequestDto,
+  AccountNameRequestDto,
   SetUserRolesRequestDto,
   InternalUserInvitationLocaleRequestDto,
 ) {

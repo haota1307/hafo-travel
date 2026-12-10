@@ -36,15 +36,9 @@ export type UserAction =
   | "resendInvitation";
 
 export function getUserName(
-  user: Pick<InternalUser, "firstName" | "lastName"> & { email?: string },
-  locale: string,
+  user: Pick<InternalUser, "fullName"> & { email?: string },
 ) {
-  const names =
-    locale === "vi"
-      ? [user.lastName, user.firstName]
-      : [user.firstName, user.lastName];
-
-  return names.filter(Boolean).join(" ") || user.email || "";
+  return user.fullName || user.email || "";
 }
 
 export function getUserErrorKey(error: unknown) {

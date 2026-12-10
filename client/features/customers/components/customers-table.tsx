@@ -29,6 +29,7 @@ import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { getUserName } from "@/features/users/users-ui";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { Link } from "@/i18n/navigation";
+import { fullNameMaxLength } from "@/lib/full-name";
 import { HttpError } from "@/lib/http";
 
 import { useGetCustomers } from "../customers.queries";
@@ -98,16 +99,16 @@ export function CustomersTable({
     () => [
       createSelectionColumn<CustomerAccount>(
         common("selectAll"),
-        (row) => common("selectRow") + " · " + getUserName(row, locale),
+        (row) => common("selectRow") + " · " + getUserName(row),
       ),
       {
         id: "name",
-        accessorFn: (row) => getUserName(row, locale),
+        accessorFn: getUserName,
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
             container={container}
-            title={users("fields.name")}
+            title={users("fields.fullName")}
           />
         ),
         enableHiding: false,
@@ -161,7 +162,7 @@ export function CustomersTable({
             return supportStaffId ? t("unavailableSupportStaff") : "—";
           }
 
-          const name = getUserName(supportStaff, locale);
+          const name = getUserName(supportStaff);
 
           return canViewSupportStaff ? (
             <Link
@@ -215,7 +216,6 @@ export function CustomersTable({
       },
     ],
     [
-      locale,
       common,
       t,
       users,
@@ -262,7 +262,15 @@ export function CustomersTable({
       },
     },
     pagination: { state: pagination, onChange: setPagination },
-    globalFilter: { state: search, onChange: setSearch },
+    globalFilter: {
+      state: search,
+      onChange: (update) =>
+        setSearch((current) => {
+          const value = typeof update === "function" ? update(current) : update;
+
+          return [...value].slice(0, fullNameMaxLength).join("");
+        }),
+    },
   });
 
   if (query.isError && !searching) {
@@ -294,7 +302,9 @@ export function CustomersTable({
         table={table}
         container={container}
         label={(id) =>
-          id === "createdAt" ? t("registeredAt") : users(`fields.${id}`)
+          id === "createdAt"
+            ? t("registeredAt")
+            : users(`fields.${id === "name" ? "fullName" : id}`)
         }
         searchPlaceholder={dashboard("filterSearch")}
         filters={[
@@ -313,7 +323,6 @@ export function CustomersTable({
             })),
           },
         ]}
-        searchMaxLength={100}
       />
       <DataTableGrid table={table} empty={empty} />
       <DataTablePagination

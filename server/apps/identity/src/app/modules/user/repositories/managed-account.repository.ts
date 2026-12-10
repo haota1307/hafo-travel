@@ -15,6 +15,7 @@ import {
   type UserModel,
   UserModelName,
 } from '@common/schemas/user.schema';
+import { accountFullNameExpression } from '@common/utils/account-name.util';
 
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
 import { supportStaffLookup } from '@identity/user/repositories/support-staff.lookup';
@@ -22,14 +23,8 @@ import type { AccountAudience } from '@identity/user/user-access';
 
 export type AccountProfile = Pick<
   User,
-  | 'firstName'
-  | 'lastName'
-  | 'birthDate'
-  | 'phoneNumber'
-  | 'address'
-  | 'avatar'
-  | 'supportStaffId'
->;
+  'birthDate' | 'phoneNumber' | 'address' | 'avatar' | 'supportStaffId'
+> & { fullName: string };
 
 export type ManagedAccountRecord = AccountProfile &
   Pick<User, '_id' | 'email' | 'createdAt' | 'updatedAt'> & {
@@ -110,9 +105,11 @@ export class ManagedAccountRepository {
     const unset: Partial<Record<keyof AccountProfile, 1>> =
       profile.avatar === null ? { avatar: 1 } : {};
 
+    if (profile.fullName !== undefined) {
+      set.fullName = profile.fullName;
+    }
+
     for (const field of [
-      'firstName',
-      'lastName',
       'birthDate',
       'phoneNumber',
       'address',
@@ -335,8 +332,7 @@ export class ManagedAccountRepository {
         {
           $project: {
             userId: 1,
-            firstName: { $ifNull: ['$firstName', ''] },
-            lastName: { $ifNull: ['$lastName', ''] },
+            fullName: accountFullNameExpression,
             phoneNumber: 1,
             ...(typeof userId === 'string' && {
               birthDate: 1,

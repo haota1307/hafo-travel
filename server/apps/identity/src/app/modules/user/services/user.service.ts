@@ -8,6 +8,10 @@ import {
 import type { Types } from 'mongoose';
 
 import {
+  ACCOUNT_FULL_NAME_MAX_LENGTH,
+  isAccountFullNameValid,
+} from '@common/constants/account-name.constants';
+import {
   ACCOUNT_STATUSES,
   CUSTOMER_LIST_SORT_FIELDS,
 } from '@common/constants/identity-list-sort.constants';
@@ -40,6 +44,12 @@ export class UserService {
   ) {}
 
   async create(data: CreateUserRequest, processId: string) {
+    const fullName = data.fullName?.trim() ?? '';
+
+    if (!isAccountFullNameValid(fullName)) {
+      throw new BadRequestException('Invalid account name');
+    }
+
     const existingUser = await this.userRepository.exists(data.email);
 
     if (existingUser) {
@@ -48,7 +58,11 @@ export class UserService {
 
     return this.roleService.withRoleAssignment(data.roles, (roles, role) => {
       const userId = randomUUID();
-      const input = createUserRequestMapper(data, userId, roles);
+      const input = createUserRequestMapper(
+        { ...data, fullName },
+        userId,
+        roles,
+      );
 
       return this.audit.transact(
         { actorUserId: data.actorUserId, processId },
@@ -61,10 +75,7 @@ export class UserService {
 
           return {
             value: user,
-            event: auditUserCreated(
-              { userId, firstName: user.firstName, lastName: user.lastName },
-              currentRole,
-            ),
+            event: auditUserCreated({ userId, fullName }, currentRole),
           };
         },
       );
@@ -84,7 +95,7 @@ export class UserService {
       !Number.isInteger(limit) ||
       limit < 1 ||
       limit > 50 ||
-      search.length > 100 ||
+      [...search].length > ACCOUNT_FULL_NAME_MAX_LENGTH ||
       statuses.some(
         (status) => !ACCOUNT_STATUSES.some((value) => value === status),
       )

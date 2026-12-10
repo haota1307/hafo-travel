@@ -70,6 +70,7 @@ message AuditUserUpdate {
   optional bool address_changed = 5;
   optional bool avatar_changed = 6;
   optional bool support_staff_changed = 7;
+  AuditTextChange full_name = 8;
 }
 
 message AuditUserStatusChange {

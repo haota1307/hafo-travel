@@ -4,10 +4,7 @@ import { BaseResponseDto } from '../common/base-response.dto';
 
 export class UserResponseDto extends BaseResponseDto {
   @ApiProperty()
-  firstName: string;
-
-  @ApiProperty()
-  lastName: string;
+  fullName: string;
 
   @ApiProperty()
   email: string;

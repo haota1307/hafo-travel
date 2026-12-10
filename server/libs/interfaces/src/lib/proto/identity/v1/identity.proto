@@ -48,13 +48,12 @@ service IdentityService {
 }
 
 message CreateUserRequest {
-  string first_name = 1;
-  string last_name = 2;
+  reserved 1, 2, 5;
+  reserved "first_name", "last_name", "password";
   string email = 3;
   repeated string roles = 4;
-  reserved 5;
-  reserved "password";
   optional string actor_user_id = 6;
+  string full_name = 7;
 }
 
 message CreateUserResponse {
@@ -76,14 +75,15 @@ message GetUserByIdResponse {
 message UserProfile {
   string id = 1;
   string user_id = 2;
-  string first_name = 3;
-  string last_name = 4;
+  reserved 3, 4;
+  reserved "first_name", "last_name";
   string email = 5;
   repeated RoleProfile roles = 6;
   string created_at = 7;
   string updated_at = 8;
   optional string phone_number = 9;
   media.v1.MediaImage avatar = 10;
+  string full_name = 11;
 }
 
 message ListInquiryOwnersRequest {
@@ -128,11 +128,12 @@ message ListCustomersRequest {
 }
 
 message InviteCustomerRequest {
-  string first_name = 1;
-  string last_name = 2;
+  reserved 1, 2;
+  reserved "first_name", "last_name";
   string email = 3;
   string locale = 4;
   string actor_user_id = 5;
+  string full_name = 6;
 }
 
 message CustomerStatusCount {
@@ -142,20 +143,22 @@ message CustomerStatusCount {
 
 message CustomerAccount {
   string user_id = 1;
-  string first_name = 2;
-  string last_name = 3;
+  reserved 2, 3;
+  reserved "first_name", "last_name";
   string email = 4;
   string status = 5;
   string created_at = 6;
   optional string phone_number = 7;
   optional string support_staff_id = 8;
   CustomerSupportStaff support_staff = 9;
+  string full_name = 10;
 }
 
 message CustomerSupportStaff {
   string user_id = 1;
-  string first_name = 2;
-  string last_name = 3;
+  reserved 2, 3;
+  reserved "first_name", "last_name";
+  string full_name = 4;
 }
 
 message ListCustomerSupportStaffRequest {}
@@ -180,8 +183,8 @@ message InternalUserRole {
 
 message InternalUser {
   string user_id = 1;
-  string first_name = 2;
-  string last_name = 3;
+  reserved 2, 3;
+  reserved "first_name", "last_name";
   string email = 4;
   InternalUserRole role = 5;
   string status = 6;
@@ -194,6 +197,7 @@ message InternalUser {
   media.v1.MediaImage avatar = 13;
   optional string support_staff_id = 14;
   CustomerSupportStaff support_staff = 15;
+  string full_name = 16;
 }
 
 message ListSortOptions {
@@ -223,24 +227,25 @@ message InternalUserResponse {
 message UpdateInternalUserRequest {
   string user_id = 1;
   string actor_user_id = 2;
-  optional string first_name = 3;
-  optional string last_name = 4;
+  reserved 3, 4;
+  reserved "first_name", "last_name";
   optional string birth_date = 5;
   optional string phone_number = 6;
   optional string address = 7;
   optional string avatar_media_id = 8;
+  optional string full_name = 9;
 }
 
 message UpdateCustomerRequest {
   string user_id = 1;
   string actor_user_id = 2;
-  optional string first_name = 3;
-  optional string last_name = 4;
+  reserved 3, 4, 8;
+  reserved "first_name", "last_name";
   optional string birth_date = 5;
   optional string phone_number = 6;
   optional string address = 7;
-  reserved 8;
   optional string support_staff_id = 9;
+  optional string full_name = 10;
 }
 
 message SetInternalUserRoleRequest {
@@ -277,12 +282,13 @@ message AccountBulkResult {
 }
 
 message InviteInternalUserRequest {
-  string first_name = 1;
-  string last_name = 2;
+  reserved 1, 2;
+  reserved "first_name", "last_name";
   string email = 3;
   repeated string roles = 4;
   string locale = 5;
   string actor_user_id = 6;
+  string full_name = 7;
 }
 
 message ResendInternalUserInvitationRequest {
@@ -368,9 +374,10 @@ message EmailActionRequest {
 
 message VerifyEmailRequest {
   string token = 1;
-  string first_name = 2;
-  string last_name = 3;
+  reserved 2, 3;
+  reserved "first_name", "last_name";
   string password = 4;
+  string full_name = 5;
 }
 
 message ResetPasswordRequest {

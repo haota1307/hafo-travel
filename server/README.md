@@ -34,8 +34,10 @@ Chạy công cụ từ `server` bằng Node trong phiên bản dự án. Hai bi�
 
 1. Chạy `node tools/auth-storage.cjs migrate` trước khi khởi động phiên bản mới. Migration tạo collection phiên, các index tra cứu token, thu hồi theo `profileId`, TTL và index bảo đảm một tài khoản bootstrap. Có thể chạy lại. Nếu có xung đột index hoặc email trùng, công cụ dừng để người vận hành đối chiếu dữ liệu.
 2. Trên DB mới, chạy `npx nx run identity:seed` để tạo role administrator. Với DB đang sử dụng, kiểm tra role đã tồn tại trước khi seed.
-3. Để tạo tài khoản quản trị đầu tiên, đặt `ADMIN_ACCOUNT` (email), `ADMIN_PASSWORD`, `ADMIN_FIRST_NAME`, `ADMIN_LAST_NAME` rồi chạy `node tools/provision-credentials.cjs administrator`. Email phải chưa thuộc hồ sơ khác. Lần chạy lại cùng tài khoản giữ nguyên mật khẩu.
+3. Để tạo tài khoản quản trị đầu tiên, đặt `ADMIN_ACCOUNT` (email), `ADMIN_PASSWORD`, `ADMIN_FULL_NAME` rồi chạy `node tools/provision-credentials.cjs administrator`. Email phải chưa thuộc hồ sơ khác. Lần chạy lại cùng tài khoản giữ nguyên mật khẩu.
 4. Để cấp mật khẩu lần đầu cho hồ sơ có sẵn, đặt `AUTH_PROFILE_ID` bằng MongoDB `_id` và `AUTH_PROFILE_PASSWORD`, chạy `node tools/provision-credentials.cjs profile`. Công cụ giữ nguyên role và mật khẩu đã cấp. Hồ sơ cần có email hợp lệ, `userId` và đúng một role tồn tại. Mật khẩu mới cho cả quản trị viên và người dùng cần ít nhất 8 ký tự và tối đa 1.024 byte UTF-8.
+
+Với cơ sở dữ liệu Identity đã có tài khoản, chạy `node tools/account-names.cjs migrate` từ thư mục `server` để điền `fullName` từ họ và tên cũ. Công cụ dùng cấu hình `MONGODB_URL` và `IDENTITY_MONGODB_DB_NAME` hiện có, giữ nguyên các tên đã được chuyển đổi hoặc nhập mới và có thể chạy lại. Ứng dụng vẫn đọc được hồ sơ cũ trước khi chạy lệnh.
 
 ## Dịch vụ và cấu hình tùy chọn
 

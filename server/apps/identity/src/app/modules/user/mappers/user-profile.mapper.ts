@@ -3,6 +3,7 @@ import type {
   UserProfile,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { UserWithRoles } from '@common/schemas/user.schema';
+import { getAccountFullName } from '@common/utils/account-name.util';
 
 import {
   roleDisplayNamesMapper,
@@ -15,8 +16,7 @@ export function userProfileMapper(user: UserWithRoles): UserProfile {
   return {
     id: user.id,
     userId: user.userId,
-    firstName: user.firstName,
-    lastName: user.lastName,
+    fullName: getAccountFullName(user),
     email: user.email,
     phoneNumber: user.phoneNumber,
     avatar: user.avatar,
@@ -32,8 +32,7 @@ export function internalUserProfileMapper(
 ): InternalUser {
   return {
     userId: user.userId,
-    firstName: user.firstName,
-    lastName: user.lastName,
+    fullName: user.fullName,
     email: user.email,
     birthDate: user.birthDate,
     phoneNumber: user.phoneNumber,

@@ -259,7 +259,7 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
 
   const normalized: UserUpdate = {};
 
-  for (const field of ['firstName', 'lastName'] as const) {
+  for (const field of ['fullName', 'firstName', 'lastName'] as const) {
     const change = update[field];
 
     if (change !== undefined) {

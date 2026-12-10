@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "next-intl";
 import { getPathname } from "@/i18n/navigation";
 import { authApiRequest } from "./auth.api";
+import type { Session, UpdateCustomerProfileInput } from "./auth.schema";
 
 export const authQueryKeys = { session: ["auth", "session"] as const };
 
@@ -40,6 +41,47 @@ export function useGoogleLogin() {
 
 export function useAccountAction() {
   return useMutation({ mutationFn: authApiRequest.accountAction });
+}
+
+export function useUpdateCustomerProfile(userId: string) {
+  const client = useQueryClient();
+  const queryKey = authQueryKeys.session;
+
+  return useMutation({
+    mutationFn: (changes: UpdateCustomerProfileInput) =>
+      authApiRequest.updateCustomerProfile(userId, changes),
+    onSuccess: async (profile) => {
+      if (
+        client.getQueryData<Session | null>(queryKey)?.user.userId !== userId
+      ) {
+        return;
+      }
+
+      await client.cancelQueries({ queryKey });
+
+      const session = client.setQueryData<Session | null>(
+        queryKey,
+        (current) => {
+          if (current?.user.userId !== userId) {
+            return undefined;
+          }
+
+          return {
+            ...current,
+            user: {
+              ...current.user,
+              ...profile,
+              phoneNumber: profile.phoneNumber,
+            },
+          };
+        },
+      );
+
+      if (session?.user.userId === userId) {
+        void client.invalidateQueries({ queryKey });
+      }
+    },
+  });
 }
 
 export function useLogout() {

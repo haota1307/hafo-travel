@@ -15,6 +15,7 @@ import {
   type UserModel,
   UserModelName,
 } from '@common/schemas/user.schema';
+import { accountFullNameExpression } from '@common/utils/account-name.util';
 import type { ListOrder } from '@common/utils/list-sort.util';
 
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
@@ -50,29 +51,21 @@ export class UserRepository {
       return { customers: [], total: 0, statusCounts: [] };
     }
 
-    const terms = search.split(/\s+/).filter(Boolean);
     const filter = {
       deletedAt: null,
       roles: { $size: 1 },
       'roles.0': role._id,
       userId: { $type: 'string', $ne: '' },
-      ...(terms.length > 0 && {
-        $and: terms.map((term) => {
-          const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-          const match = { $regex: literal, $options: 'i' };
-
-          return {
-            $or: [{ firstName: match }, { lastName: match }, { email: match }],
-          };
-        }),
-      }),
     };
+    const terms = search.split(/\s+/).filter(Boolean);
+    const searchFilter = terms.map((term) => {
+      const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const match = { $regex: literal, $options: 'i' };
+
+      return { $or: [{ fullName: match }, { email: match }] };
+    });
 
     const locale = order?.locale ?? 'vi';
-    const nameParts =
-      locale === 'vi'
-        ? ['$lastName', '$firstName']
-        : ['$firstName', '$lastName'];
     const statusFilter = statuses.length
       ? [{ $match: { status: { $in: statuses } } }]
       : [];
@@ -83,8 +76,7 @@ export class UserRepository {
           $project: {
             _id: 0,
             userId: 1,
-            firstName: { $ifNull: ['$firstName', ''] },
-            lastName: { $ifNull: ['$lastName', ''] },
+            fullName: accountFullNameExpression,
             email: 1,
             phoneNumber: 1,
             supportStaffId: 1,
@@ -92,17 +84,13 @@ export class UserRepository {
             status: accountStatusExpression,
           },
         },
+        ...(searchFilter.length ? [{ $match: { $and: searchFilter } }] : []),
         {
           $facet: {
             customers: [
               ...statusFilter,
               {
                 $set: {
-                  name: {
-                    $trim: {
-                      input: { $concat: [nameParts[0], ' ', nameParts[1]] },
-                    },
-                  },
                   statusOrder: {
                     $indexOfArray: [
                       locale === 'vi'
@@ -117,7 +105,9 @@ export class UserRepository {
                 $sort: {
                   [order?.field === 'status'
                     ? 'statusOrder'
-                    : (order?.field ?? 'createdAt')]: order?.direction ?? -1,
+                    : order?.field === 'name'
+                      ? 'fullName'
+                      : (order?.field ?? 'createdAt')]: order?.direction ?? -1,
                   userId: 1,
                 },
               },
@@ -127,8 +117,7 @@ export class UserRepository {
               {
                 $project: {
                   userId: 1,
-                  firstName: 1,
-                  lastName: 1,
+                  fullName: 1,
                   email: 1,
                   phoneNumber: 1,
                   supportStaffId: 1,
@@ -215,7 +204,7 @@ export class UserRepository {
   getAccessTarget(userId: string, session: ClientSession) {
     return this.userModel
       .findOne({ userId, deletedAt: null })
-      .select('userId firstName lastName roles +initialAdministrator')
+      .select('userId fullName firstName lastName roles +initialAdministrator')
       .session(session)
       .populate({
         path: 'roles',
@@ -225,7 +214,11 @@ export class UserRepository {
       .lean<
         | (Pick<
             User,
-            'userId' | 'firstName' | 'lastName' | 'initialAdministrator'
+            | 'userId'
+            | 'fullName'
+            | 'firstName'
+            | 'lastName'
+            | 'initialAdministrator'
           > & {
             roles: (Role | null)[];
           })

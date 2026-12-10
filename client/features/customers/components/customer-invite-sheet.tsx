@@ -12,10 +12,7 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
-import {
-  UserNameFields,
-  UserTextField,
-} from "@/features/users/components/user-fields";
+import { UserTextField } from "@/features/users/components/user-fields";
 import { showInvitationResult } from "@/features/users/components/user-forms";
 import { getUserErrorKey } from "@/features/users/users-ui";
 import { HttpError } from "@/lib/http";
@@ -36,7 +33,7 @@ export function CustomerInviteSheet({
   const mutation = useInviteCustomer(actorId);
   const form = useForm({
     resolver: zodResolver(InviteCustomerSchema),
-    defaultValues: { firstName: "", lastName: "", email: "" },
+    defaultValues: { fullName: "", email: "" },
   });
   const { errors } = form.formState;
 
@@ -72,14 +69,11 @@ export function CustomerInviteSheet({
       </SheetHeader>
       <div className="px-5 pb-6">
         <form noValidate className="grid gap-4" onSubmit={submit}>
-          <UserNameFields
-            firstName={{
-              registration: form.register("firstName"),
-              invalid: !!errors.firstName,
-            }}
-            lastName={{
-              registration: form.register("lastName"),
-              invalid: !!errors.lastName,
+          <UserTextField
+            name="fullName"
+            field={{
+              registration: form.register("fullName"),
+              invalid: !!errors.fullName,
             }}
             disabled={mutation.isPending}
           />

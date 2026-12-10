@@ -9,8 +9,7 @@ export const createUserRequestMapper = (
   roles: [Types.ObjectId],
 ): Partial<User> => {
   return {
-    firstName: data.firstName,
-    lastName: data.lastName,
+    fullName: data.fullName,
     email: data.email,
     userId,
     roles,

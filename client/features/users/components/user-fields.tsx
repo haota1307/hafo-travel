@@ -13,18 +13,11 @@ import { useGetRoles } from "@/features/roles/roles.queries";
 import { getRoleOptionLabel } from "@/features/roles/roles-ui";
 
 const fieldOptions = {
-  firstName: {
+  fullName: {
     type: "text",
-    autoComplete: "given-name",
-    maxLength: 100,
-    error: "name",
-    required: true,
-  },
-  lastName: {
-    type: "text",
-    autoComplete: "family-name",
-    maxLength: 100,
-    error: "name",
+    autoComplete: "name",
+    maxLength: undefined,
+    error: "fullName",
     required: true,
   },
   email: {
@@ -56,10 +49,8 @@ export function UserTextField({
   name,
   disabled,
   field,
-  required = fieldOptions[name].required,
 }: {
   name: keyof typeof fieldOptions;
-  required?: boolean;
   disabled: boolean;
   field: TextField;
 }) {
@@ -72,7 +63,7 @@ export function UserTextField({
       <FieldLabel htmlFor={id}>
         <span>
           {t(`fields.${name}`)}
-          {required && (
+          {options.required && (
             <span aria-hidden="true" className="ms-1 text-destructive">
               *
             </span>
@@ -85,7 +76,7 @@ export function UserTextField({
         autoComplete={options.autoComplete}
         maxLength={options.maxLength}
         disabled={disabled}
-        required={required}
+        required={options.required}
         aria-invalid={field.invalid}
         aria-describedby={field.invalid ? id + "-error" : undefined}
         {...field.registration}
@@ -97,34 +88,6 @@ export function UserTextField({
       )}
     </Field>
   );
-}
-
-export function UserNameFields({
-  firstName,
-  lastName,
-  lastNameRequired = true,
-  disabled,
-}: {
-  firstName: TextField;
-  lastName: TextField;
-  lastNameRequired?: boolean;
-  disabled: boolean;
-}) {
-  const locale = useLocale();
-  const names =
-    locale === "vi"
-      ? (["lastName", "firstName"] as const)
-      : (["firstName", "lastName"] as const);
-
-  return names.map((name) => (
-    <UserTextField
-      key={name}
-      name={name}
-      field={name === "firstName" ? firstName : lastName}
-      required={name === "firstName" || lastNameRequired}
-      disabled={disabled}
-    />
-  ));
 }
 
 export function useInternalRoleOptions(actorId: string) {

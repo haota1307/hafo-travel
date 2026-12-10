@@ -13,8 +13,7 @@ export type InviteCustomerForm = z.infer<typeof InviteCustomerSchema>;
 
 export const CustomerAccountSchema = z.object({
   userId: z.string().min(1),
-  firstName: z.string(),
-  lastName: z.string(),
+  fullName: z.string(),
   email: z.string(),
   phoneNumber: z.string().optional(),
   ...SupportStaffAssignmentSchema.shape,

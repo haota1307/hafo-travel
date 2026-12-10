@@ -56,6 +56,7 @@ type UserRoleChange = {
 };
 
 export type UserUpdate = {
+  fullName?: TextChange;
   firstName?: TextChange;
   lastName?: TextChange;
   avatarChanged?: boolean;

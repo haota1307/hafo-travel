@@ -8,11 +8,10 @@ export const protobufPackage = 'identity.v1';
 export const protobufFileName = 'identity/v1/identity.proto';
 
 export interface CreateUserRequest {
-  firstName: string;
-  lastName: string;
   email: string;
   roles: string[];
   actorUserId?: string | undefined;
+  fullName: string;
 }
 
 export interface CreateUserResponse {
@@ -32,14 +31,13 @@ export interface GetUserByIdResponse {
 export interface UserProfile {
   id: string;
   userId: string;
-  firstName: string;
-  lastName: string;
   email: string;
   roles: RoleProfile[];
   createdAt: string;
   updatedAt: string;
   phoneNumber?: string | undefined;
   avatar?: MediaImage | undefined;
+  fullName: string;
 }
 
 export interface ListInquiryOwnersRequest {
@@ -84,11 +82,10 @@ export interface ListCustomersRequest {
 }
 
 export interface InviteCustomerRequest {
-  firstName: string;
-  lastName: string;
   email: string;
   locale: string;
   actorUserId: string;
+  fullName: string;
 }
 
 export interface CustomerStatusCount {
@@ -98,20 +95,18 @@ export interface CustomerStatusCount {
 
 export interface CustomerAccount {
   userId: string;
-  firstName: string;
-  lastName: string;
   email: string;
   status: string;
   createdAt: string;
   phoneNumber?: string | undefined;
   supportStaffId?: string | undefined;
   supportStaff?: CustomerSupportStaff | undefined;
+  fullName: string;
 }
 
 export interface CustomerSupportStaff {
   userId: string;
-  firstName: string;
-  lastName: string;
+  fullName: string;
 }
 
 export type ListCustomerSupportStaffRequest = Record<string, never>;
@@ -136,8 +131,6 @@ export interface InternalUserRole {
 
 export interface InternalUser {
   userId: string;
-  firstName: string;
-  lastName: string;
   email: string;
   role?: InternalUserRole | undefined;
   status: string;
@@ -150,6 +143,7 @@ export interface InternalUser {
   avatar?: MediaImage | undefined;
   supportStaffId?: string | undefined;
   supportStaff?: CustomerSupportStaff | undefined;
+  fullName: string;
 }
 
 export interface ListSortOptions {
@@ -179,23 +173,21 @@ export interface InternalUserResponse {
 export interface UpdateInternalUserRequest {
   userId: string;
   actorUserId: string;
-  firstName?: string | undefined;
-  lastName?: string | undefined;
   birthDate?: string | undefined;
   phoneNumber?: string | undefined;
   address?: string | undefined;
   avatarMediaId?: string | undefined;
+  fullName?: string | undefined;
 }
 
 export interface UpdateCustomerRequest {
   userId: string;
   actorUserId: string;
-  firstName?: string | undefined;
-  lastName?: string | undefined;
   birthDate?: string | undefined;
   phoneNumber?: string | undefined;
   address?: string | undefined;
   supportStaffId?: string | undefined;
+  fullName?: string | undefined;
 }
 
 export interface SetInternalUserRoleRequest {
@@ -232,12 +224,11 @@ export interface AccountBulkResult {
 }
 
 export interface InviteInternalUserRequest {
-  firstName: string;
-  lastName: string;
   email: string;
   roles: string[];
   locale: string;
   actorUserId: string;
+  fullName: string;
 }
 
 export interface ResendInternalUserInvitationRequest {
@@ -323,9 +314,8 @@ export interface EmailActionRequest {
 
 export interface VerifyEmailRequest {
   token: string;
-  firstName: string;
-  lastName: string;
   password: string;
+  fullName: string;
 }
 
 export interface ResetPasswordRequest {

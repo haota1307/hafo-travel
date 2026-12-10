@@ -36,10 +36,7 @@ export function DashboardShell({
   siteName: string;
   logo: MediaImage | null;
   initialPreferences: DashboardPreferences;
-  user: Pick<
-    AccountRow,
-    "firstName" | "lastName" | "email" | "userId" | "avatar"
-  >;
+  user: Pick<AccountRow, "fullName" | "email" | "userId" | "avatar">;
   sidebarOpen: boolean;
   children: ReactNode;
 }) {

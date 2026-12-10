@@ -157,10 +157,7 @@ export function DashboardSidebar({
 }: {
   siteName: string;
   logo: MediaImage | null;
-  user: Pick<
-    AccountRow,
-    "userId" | "firstName" | "lastName" | "email" | "avatar"
-  >;
+  user: Pick<AccountRow, "userId" | "fullName" | "email" | "avatar">;
   preferences: DashboardPreferences;
   onOpen: (panel: "profile" | "settings") => void;
 }) {
@@ -172,7 +169,7 @@ export function DashboardSidebar({
   const locale = useLocale();
   const common = useTranslations("template");
   const logout = useLogout();
-  const name = getUserName(user, locale);
+  const name = getUserName(user);
   const identity = (
     <>
       <ProfileAvatar image={user.avatar} />

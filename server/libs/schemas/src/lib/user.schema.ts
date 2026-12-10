@@ -1,6 +1,8 @@
 import { Prop, Schema } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
+import { isAccountFullNameValid } from '@common/constants/account-name.constants';
+
 import { BaseSchema, createSchema } from './base.schema';
 import { Role } from './role.schema';
 
@@ -14,16 +16,21 @@ export class User extends BaseSchema {
   @Prop({ type: mediaImageSchema })
   avatar?: StoredMediaImage;
 
-  @Prop({ type: String, required: true })
-  firstName: string;
-
   @Prop({
     type: String,
+    trim: true,
     required: function (this: User) {
-      return !this.googleSubject;
+      return !this.firstName?.trim() && !this.lastName?.trim();
     },
+    validate: isAccountFullNameValid,
   })
-  lastName: string;
+  fullName?: string;
+
+  @Prop({ type: String })
+  firstName?: string;
+
+  @Prop({ type: String })
+  lastName?: string;
 
   @Prop({ type: String, select: false })
   birthDate?: string;

@@ -3,6 +3,7 @@ import { createServer, type AddressInfo } from 'node:net';
 
 import type { Metadata } from '@grpc/grpc-js';
 import {
+  BadRequestException,
   ConflictException,
   Controller,
   ForbiddenException,
@@ -140,8 +141,7 @@ class AuditRpcFixture {
 
 const internalUser = {
   userId: 'pending-user',
-  firstName: 'Internal',
-  lastName: 'User',
+  fullName: 'Internal User',
   email: 'internal@example.test',
   role: {
     id: new Types.ObjectId().toHexString(),
@@ -165,9 +165,7 @@ const updateAccountProfile = jest.fn((request: UpdateInternalUserRequest) => ({
   ...request,
 }));
 
-const supportStaff = [
-  { userId: 'employee-1', firstName: 'An', lastName: 'Nguyen' },
-];
+const supportStaff = [{ userId: 'employee-1', fullName: 'Nguyễn An' }];
 
 const listCustomerSupportStaff = jest.fn().mockResolvedValue(supportStaff);
 
@@ -238,7 +236,7 @@ class InternalUserRpcFixture {
     return {
       user: {
         ...internalUser,
-        firstName: request.firstName,
+        fullName: request.fullName,
         email: request.email,
       },
       invitationDelivery: 'unconfirmed',
@@ -320,13 +318,19 @@ describe('BFF HTTP over real gRPC services', () => {
         id: string,
       ): Promise<
         | (Pick<UserWithRoles, 'userId' | 'initialAdministrator'> &
-            Partial<Pick<UserWithRoles, 'firstName' | 'lastName' | 'roles'>>)
+            Partial<
+              Pick<
+                UserWithRoles,
+                'fullName' | 'firstName' | 'lastName' | 'roles'
+              >
+            >)
         | null
       > =>
         id === fixture.userId
           ? {
               userId: id,
               initialAdministrator: fixture.initialAdministrator,
+              fullName: fixture.fullName,
               firstName: fixture.firstName,
               lastName: fixture.lastName,
               roles: fixture.roles,
@@ -983,8 +987,7 @@ describe('BFF HTTP over real gRPC services', () => {
     expect(data).toEqual({
       user: {
         userId: fixture.userId,
-        firstName: fixture.firstName,
-        lastName: fixture.lastName,
+        fullName: 'Last First',
         email: fixture.email,
         phoneNumber: '+84 901 234 567',
         avatar: null,
@@ -993,6 +996,104 @@ describe('BFF HTTP over real gRPC services', () => {
       permissions: [],
     });
     expect(repository.getByUserId).toHaveBeenCalledTimes(2);
+  });
+
+  describe('PATCH /user/me/profile', () => {
+    const path = 'user/me/profile';
+
+    it('requires a customer session before updating a profile', async () => {
+      const profile = { fullName: 'An' };
+      const unsigned = await fetch(`${baseUrl}/api/${path}`, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json', Connection: 'close' },
+        body: JSON.stringify(profile),
+      });
+
+      expect(unsigned.status).toBe(401);
+      expect((await writeProtected('PATCH', path, profile)).status).toBe(403);
+      expect(updateAccountProfile).not.toHaveBeenCalled();
+    });
+
+    it('rejects invalid and unexpected profile fields before calling Identity', async () => {
+      fixture.roles = [clientRole];
+
+      for (const profile of [
+        {},
+        { fullName: '  ' },
+        { fullName: null },
+        { fullName: 'a'.repeat(202) },
+        { firstName: 'An', lastName: 'Nguyễn' },
+        { phoneNumber: null },
+        { phoneNumber: 1234567 },
+        { phoneNumber: '0'.repeat(33) },
+        { fullName: 'An', email: 'other@example.com' },
+        { fullName: 'An', supportStaffId: '' },
+        { fullName: 'An', userId: 'other-user' },
+        { fullName: 'An', actorUserId: 'other-user' },
+      ]) {
+        expect((await writeProtected('PATCH', path, profile)).status).toBe(400);
+      }
+
+      expect(updateAccountProfile).not.toHaveBeenCalled();
+    });
+
+    it('forwards phone validation errors from Identity', async () => {
+      fixture.roles = [clientRole];
+      updateAccountProfile.mockImplementationOnce(() => {
+        throw new BadRequestException('Invalid phone number');
+      });
+
+      const response = await writeProtected('PATCH', path, {
+        phoneNumber: 'invalid',
+      });
+
+      expect(response.status).toBe(400);
+      expect(updateAccountProfile).toHaveBeenCalledTimes(1);
+    });
+
+    it('binds both user IDs to the session and returns only editable fields', async () => {
+      fixture.roles = [clientRole];
+      const profile = {
+        fullName: 'Nguyễn An',
+        phoneNumber: '+84 901 234 567',
+      };
+      const response = await writeProtected('PATCH', path, {
+        fullName: ' Nguyễn An ',
+        phoneNumber: ' +84 901 234 567 ',
+      });
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as ResponseDto<unknown>;
+      expect(body.data).toEqual(profile);
+      expect(updateAccountProfile).toHaveBeenCalledWith(
+        { userId: fixture.userId, actorUserId: fixture.userId, ...profile },
+        { processId: body.processId },
+        'customer',
+      );
+    });
+
+    it('clears the phone without changing a one-word name', async () => {
+      fixture.roles = [clientRole];
+      updateAccountProfile.mockImplementationOnce((request) => ({
+        ...internalUser,
+        ...request,
+        fullName: 'An',
+        phoneNumber: undefined,
+      }));
+
+      const response = await writeProtected('PATCH', path, { phoneNumber: '' });
+
+      expect(response.status).toBe(200);
+      const body = (await response.json()) as ResponseDto<unknown>;
+      expect(body.data).toEqual({
+        fullName: 'An',
+      });
+      expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+        userId: fixture.userId,
+        actorUserId: fixture.userId,
+        phoneNumber: '',
+      });
+    });
   });
 
   it('returns flat internal profiles and enforces read and invite permissions independently', async () => {
@@ -1012,8 +1113,7 @@ describe('BFF HTTP over real gRPC services', () => {
         body: JSON.stringify(body),
       });
     const body = {
-      firstName: ' Internal ',
-      lastName: internalUser.lastName,
+      fullName: ` ${internalUser.fullName} `,
       email: internalUser.email,
       roles: [internalUser.role.id],
       locale: 'vi',
@@ -1094,12 +1194,14 @@ describe('BFF HTTP over real gRPC services', () => {
         actorUserId: fixture.userId,
         phoneNumber: '',
       });
-      expect((await patch({ firstName: 'An' })).status).toBe(200);
+      expect((await patch({ fullName: ' An ' })).status).toBe(200);
       expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
         userId: internalUser.userId,
         actorUserId: fixture.userId,
-        firstName: 'An',
+        fullName: 'An',
       });
+      expect((await patch({ fullName: '  ' })).status).toBe(400);
+      expect((await patch({ fullName: null })).status).toBe(400);
       expect((await patch({ birthDate: null })).status).toBe(400);
 
       if (group === 'internal') {
@@ -1350,8 +1452,7 @@ describe('BFF HTTP over real gRPC services', () => {
 
   it('creates profiles with a local user ID and exactly one existing role', async () => {
     const input = {
-      firstName: 'New',
-      lastName: 'User',
+      fullName: 'New User',
       email: 'new@example.com',
       roles: [administrator.id],
     };
@@ -1754,8 +1855,7 @@ describe('BFF HTTP over real gRPC services', () => {
     expect(profile).toEqual({
       user: {
         userId: fixture.userId,
-        firstName: fixture.firstName,
-        lastName: fixture.lastName,
+        fullName: 'Last First',
         email: fixture.email,
         phoneNumber: '+84 901 234 567',
         avatar: null,
@@ -1896,12 +1996,7 @@ describe('BFF HTTP over real gRPC services', () => {
       components: {
         schemas: {
           CreateUserRequestDto: {
-            required: expect.arrayContaining([
-              'firstName',
-              'lastName',
-              'email',
-              'roles',
-            ]),
+            required: expect.arrayContaining(['fullName', 'email', 'roles']),
           },
         },
       },

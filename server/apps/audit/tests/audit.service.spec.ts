@@ -123,6 +123,14 @@ describe('AuditService', () => {
   it.each<Pick<AuditEventInput, 'action' | 'changes'>>([
     {
       action: 'user.update',
+      changes: {
+        userUpdated: {
+          fullName: { before: 'Trần An', after: 'Nguyễn Minh An' },
+        },
+      },
+    },
+    {
+      action: 'user.update',
       changes: { userUpdated: { firstName: { before: '', after: 'An' } } },
     },
     {

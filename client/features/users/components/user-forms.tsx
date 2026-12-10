@@ -18,14 +18,13 @@ import type { useInviteUser } from "../users.queries";
 import {
   todayForBirthDate,
   InviteUserFormSchema,
-  getProfileFormSchema,
+  UserProfileFormSchema,
   type UserProfileUpdate,
   UserRoleFormSchema,
   type InternalUser,
   type UserInvitationResult,
 } from "../users.schema";
 import {
-  UserNameFields,
   UserRoleField,
   UserTextField,
   useInternalRoleOptions,
@@ -60,7 +59,7 @@ export function InviteUserForm({
   const roles = useInternalRoleOptions(actorId);
   const form = useForm({
     resolver: zodResolver(InviteUserFormSchema),
-    defaultValues: { firstName: "", lastName: "", email: "", roleId: "" },
+    defaultValues: { fullName: "", email: "", roleId: "" },
   });
   const { errors } = form.formState;
 
@@ -88,14 +87,11 @@ export function InviteUserForm({
 
   return (
     <form noValidate className="grid gap-4" onSubmit={submit}>
-      <UserNameFields
-        firstName={{
-          registration: form.register("firstName"),
-          invalid: !!errors.firstName,
-        }}
-        lastName={{
-          registration: form.register("lastName"),
-          invalid: !!errors.lastName,
+      <UserTextField
+        name="fullName"
+        field={{
+          registration: form.register("fullName"),
+          invalid: !!errors.fullName,
         }}
         disabled={mutation.isPending}
       />
@@ -168,10 +164,9 @@ export function UserProfileForm({
 }) {
   const t = useTranslations("users");
   const form = useForm({
-    resolver: zodResolver(getProfileFormSchema(Boolean(user.lastName))),
+    resolver: zodResolver(UserProfileFormSchema),
     defaultValues: {
-      firstName: user.firstName,
-      lastName: user.lastName,
+      fullName: user.fullName,
       birthDate: user.birthDate ?? "",
       phoneNumber: user.phoneNumber ?? "",
       address: user.address ?? "",
@@ -184,8 +179,7 @@ export function UserProfileForm({
     const changes: UserProfileUpdate = {};
 
     for (const field of [
-      "firstName",
-      "lastName",
+      "fullName",
       "birthDate",
       "phoneNumber",
       "address",
@@ -208,17 +202,13 @@ export function UserProfileForm({
 
   return (
     <form noValidate className="grid gap-4" onSubmit={submit}>
-      <UserNameFields
-        firstName={{
-          registration: form.register("firstName"),
-          invalid: !!errors.firstName,
-        }}
-        lastName={{
-          registration: form.register("lastName"),
-          invalid: !!errors.lastName,
+      <UserTextField
+        name="fullName"
+        field={{
+          registration: form.register("fullName"),
+          invalid: !!errors.fullName,
         }}
         disabled={mutation.isPending}
-        lastNameRequired={Boolean(user.lastName)}
       />
       <Controller
         control={form.control}

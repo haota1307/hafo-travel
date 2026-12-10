@@ -24,7 +24,7 @@ export class AuditOutboxRepository {
   getActor(userId: string, session: ClientSession) {
     return this.users
       .findOne({ userId })
-      .select('firstName lastName')
+      .select('fullName firstName lastName')
       .session(session)
       .lean()
       .exec();

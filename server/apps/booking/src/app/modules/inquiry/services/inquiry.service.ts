@@ -240,7 +240,7 @@ export class InquiryService implements OnModuleInit {
 
     if (
       !name ||
-      name.length > 256 ||
+      [...name].length > 256 ||
       (email && email.length > 254) ||
       (phoneNumber && phoneNumber.length > 32) ||
       (message && message.length > 5000) ||
