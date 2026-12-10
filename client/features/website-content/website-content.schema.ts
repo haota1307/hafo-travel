@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { Experience } from "@/features/public-site/data/experiences";
 
 export const ContentLocaleSchema = z.enum(["vi", "en"]);
 
@@ -105,3 +106,17 @@ export type ContentListParams = {
   ownerId?: string | string[];
   archived?: boolean;
 } & Partial<z.infer<typeof ContentSortSchema>>;
+
+export function experienceItems(
+  block?: ContentBlock,
+): Experience[] | undefined {
+  return block?.items.map((item) => ({
+    name: item.name || "",
+    specialty: item.specialty || "",
+    location: item.location || "",
+    setting: item.setting || "",
+    pace: item.pace || "",
+    image: item.image || "",
+    bio: (item.bio || "").split("\n\n").filter(Boolean),
+  }));
+}

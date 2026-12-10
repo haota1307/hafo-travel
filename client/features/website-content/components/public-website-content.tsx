@@ -5,7 +5,6 @@ import { getPublicSiteSettings } from "@/features/site-settings/site-settings.se
 import type { PublicTourCard } from "@/features/tours/tours.schema";
 import type { PublicContent } from "../website-content.schema";
 import { WebsiteContentView } from "./website-content-view";
-export { experienceItems } from "./website-content-view";
 
 export async function PublicWebsiteContent({
   content,

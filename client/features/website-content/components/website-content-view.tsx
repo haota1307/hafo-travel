@@ -1,7 +1,10 @@
+"use client";
+
 import {
   NextIntlClientProvider,
   useMessages,
   useTranslations,
+  type AbstractIntlMessages,
 } from "next-intl";
 import type { ReactNode } from "react";
 import { WebsiteContentRenderer } from "@/features/website-content/components/website-content-renderer";
@@ -19,21 +22,11 @@ import { DestinationSection } from "@/features/public-site/sections/destination-
 import { HowItWorksSection } from "@/features/public-site/sections/how-it-works-section";
 import { ExperiencesSection } from "@/features/public-site/sections/experiences-section";
 import type { PublicTourCard } from "@/features/tours/tours.schema";
-import type { ContentBlock, PublicContent } from "../website-content.schema";
-
-export function experienceItems(
-  block?: ContentBlock,
-): Experience[] | undefined {
-  return block?.items.map((item) => ({
-    name: item.name || "",
-    specialty: item.specialty || "",
-    location: item.location || "",
-    setting: item.setting || "",
-    pace: item.pace || "",
-    image: item.image || "",
-    bio: (item.bio || "").split("\n\n").filter(Boolean),
-  }));
-}
+import {
+  experienceItems,
+  type ContentBlock,
+  type PublicContent,
+} from "../website-content.schema";
 
 export function WebsiteContentView({
   content,
@@ -52,20 +45,26 @@ export function WebsiteContentView({
 }) {
   const t = useTranslations("publicSite");
   const messages = useMessages();
+  const publicMessages = messages.publicSite as AbstractIntlMessages;
+
   const scope = (
     block: ContentBlock,
     namespace: string,
     children: ReactNode,
+    titleKey = "headline",
+    textKey = "description",
   ) => (
     <NextIntlClientProvider
+      locale={content.locale}
       messages={{
         ...messages,
         publicSite: {
-          ...(messages.publicSite as object),
+          ...publicMessages,
           [namespace]: {
+            ...(publicMessages[namespace] as AbstractIntlMessages),
             ...block.fields,
-            headline: block.title,
-            description: block.text,
+            [titleKey]: block.title,
+            [textKey]: block.text,
           },
         },
       }}
@@ -116,23 +115,14 @@ export function WebsiteContentView({
       scope(block, "practitioners", <ExperiencesSection items={experiences} />),
     "experiences-intro": (block: ContentBlock) =>
       scope(block, "experiencesPage", <ExperiencesPage mode="intro" />),
-    "experiences-values": (block: ContentBlock) => (
-      <NextIntlClientProvider
-        messages={{
-          ...messages,
-          publicSite: {
-            ...(messages.publicSite as object),
-            experiencesPage: {
-              ...block.fields,
-              valuesTitle: block.title,
-              valuesDescription: block.text,
-            },
-          },
-        }}
-      >
-        <ExperiencesPage mode="values" />
-      </NextIntlClientProvider>
-    ),
+    "experiences-values": (block: ContentBlock) =>
+      scope(
+        block,
+        "experiencesPage",
+        <ExperiencesPage mode="values" />,
+        "valuesTitle",
+        "valuesDescription",
+      ),
     "experience-cards": (block: ContentBlock) => (
       <div className="page-padding">
         <section className="experiences-section padding-global">

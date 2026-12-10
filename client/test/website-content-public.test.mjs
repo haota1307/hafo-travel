@@ -4,7 +4,7 @@ import { createServer } from "node:http";
 import { test } from "node:test";
 import next from "next";
 
-test("public pages use the matching published language and follow current link destinations", async (t) => {
+test("public pages render published edits, language variants and current link destinations", async (t) => {
   let destination;
   const path = "/pages/about";
   const block = {
@@ -17,6 +17,18 @@ test("public pages use the matching published language and follow current link d
     fields: {},
     items: [],
     links: [{ label: "Shared destination", href: "", pageId: "destination" }],
+  };
+  const builtins = {
+    home: {
+      path: "",
+      type: "home-hero",
+      title: "Edited homepage hero",
+    },
+    experiences: {
+      path: "/experiences",
+      type: "experiences-values",
+      title: "Tiêu đề giá trị trải nghiệm đã sửa",
+    },
   };
   const bff = createServer((request, response) => {
     const url = new URL(request.url, "http://127.0.0.1");
@@ -32,8 +44,38 @@ test("public pages use the matching published language and follow current link d
       return;
     }
 
+    if (url.pathname === "/public/tours") {
+      reply(200, { items: [] });
+
+      return;
+    }
+
     if (url.pathname === "/public/website-content/links") {
       reply(200, destination ? { destination } : {});
+
+      return;
+    }
+
+    const key = url.pathname.split("/").at(-1);
+    const builtin = url.searchParams.get("kind") === "builtin" && builtins[key];
+
+    if (builtin) {
+      reply(200, {
+        id: key,
+        key,
+        locale,
+        page: {
+          title: key,
+          description: "",
+          slug: "",
+          blocks: [
+            { ...block, type: builtin.type, title: builtin.title, links: [] },
+          ],
+        },
+        path: builtin.path,
+        localizedPaths: { vi: builtin.path, en: builtin.path },
+        redirect: false,
+      });
 
       return;
     }
@@ -86,6 +128,16 @@ test("public pages use the matching published language and follow current link d
   t.after(() => app.close());
   await app.prepare();
   server.on("request", app.getRequestHandler());
+
+  for (const [route, title] of [
+    ["/en", builtins.home.title],
+    ["/vi/experiences", builtins.experiences.title],
+  ]) {
+    const page = await fetch(`${origin}${route}`);
+
+    assert.equal(page.status, 200);
+    assert.match(await page.text(), new RegExp(`>${title}<`));
+  }
 
   const vi = await fetch(`${origin}/vi${path}`);
   assert.equal(vi.status, 200);

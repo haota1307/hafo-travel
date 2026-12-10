@@ -6,11 +6,11 @@ import {
   getPublicWebsiteContent,
   getPublicWebsiteLinks,
 } from "@/features/website-content/website-content.server";
+import { PublicWebsiteContent } from "@/features/website-content/components/public-website-content";
 import {
   experienceItems,
-  PublicWebsiteContent,
-} from "@/features/website-content/components/public-website-content";
-import type { ContentLocale } from "@/features/website-content/website-content.schema";
+  type ContentLocale,
+} from "@/features/website-content/website-content.schema";
 
 export async function generateMetadata({
   params,

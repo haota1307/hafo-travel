@@ -33,12 +33,13 @@ import {
   useWriteWebsiteContent,
   type ContentReader,
 } from "../website-content.queries";
-import type {
-  ContentBlock,
-  ContentData,
-  ContentLocale,
+import {
+  experienceItems,
+  type ContentBlock,
+  type ContentData,
+  type ContentLocale,
 } from "../website-content.schema";
-import { WebsiteContentView, experienceItems } from "./website-content-view";
+import { WebsiteContentView } from "./website-content-view";
 import { DraftSession } from "@/features/dashboard/draft-session";
 
 const strings = {
