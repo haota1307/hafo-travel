@@ -3,7 +3,11 @@ import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
 
-export function RetreatCategories() {
+export function RetreatCategories({
+  images,
+}: {
+  images?: Record<string, string>;
+}) {
   const t = useTranslations("publicSite");
 
   return (
@@ -53,7 +57,7 @@ export function RetreatCategories() {
               </div>
               <div className="statistic-item__visual">
                 <PublicImage
-                  src={publicImages.coast}
+                  src={images?.coast || publicImages.coast}
                   loading="lazy"
                   data-anim="statistic-item-illustration"
                   alt=""
@@ -82,7 +86,7 @@ export function RetreatCategories() {
               </div>
               <div className="statistic-item__visual">
                 <PublicImage
-                  src={publicImages.nature}
+                  src={images?.nature || publicImages.nature}
                   loading="lazy"
                   data-anim="statistic-item-illustration"
                   alt=""
@@ -111,7 +115,7 @@ export function RetreatCategories() {
               </div>
               <div className="statistic-item__visual">
                 <PublicImage
-                  src={publicImages.slow}
+                  src={images?.slow || publicImages.slow}
                   loading="lazy"
                   data-anim="statistic-item-illustration"
                   alt=""

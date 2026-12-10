@@ -1,3 +1,9 @@
+import {
+  getPublicWebsiteContent,
+  getPublicWebsiteLinks,
+} from "@/features/website-content/website-content.server";
+import { PublicWebsiteContent } from "@/features/website-content/components/public-website-content";
+import type { ContentLocale } from "@/features/website-content/website-content.schema";
 import { createPublicMetadata } from "@/features/public-site/metadata";
 import { ContactsPage } from "@/features/public-site/pages/contacts-page";
 import { getLocale, getTranslations } from "next-intl/server";
@@ -15,12 +21,18 @@ export async function generateMetadata({
 }) {
   const { locale } = await params;
   const t = await getTranslations({ locale, namespace: "publicSite" });
+  const content = await getPublicWebsiteContent(
+    "contact",
+    locale as ContentLocale,
+    "builtin",
+  );
 
   return createPublicMetadata({
     locale,
-    title: t("contacts"),
-    description: t("metadata.contactsDescription"),
+    title: content?.page.title || t("contacts"),
+    description: content?.page.description || t("metadata.contactsDescription"),
     path: "/contacts",
+    localizedPaths: content?.localizedPaths,
   });
 }
 
@@ -58,30 +70,36 @@ export default async function Page({
       )
     : undefined;
 
-  return (
-    <ContactsPage
-      retreat={
-        tour
-          ? {
-              slug: tour.slug,
-              title: tour.page.title,
-              departures: tour.departures,
-              guestAgeRules: tour.guestAgeRules,
-            }
-          : undefined
-      }
-      selectedDeparture={
-        hasSelection
-          ? {
-              id: selectedTrip?.id,
-              counts: {
-                adultCount: counts.adultCount ?? 1,
-                childCount: counts.childCount ?? 0,
-                infantCount: counts.infantCount ?? 0,
-              },
-            }
-          : undefined
-      }
-    />
-  );
+  const locale = (await getLocale()) as ContentLocale;
+  const content = await getPublicWebsiteContent("contact", locale, "builtin");
+  const contact = {
+    retreat: tour
+      ? {
+          slug: tour.slug,
+          title: tour.page.title,
+          departures: tour.departures,
+          guestAgeRules: tour.guestAgeRules,
+        }
+      : undefined,
+    selectedDeparture: hasSelection
+      ? {
+          id: selectedTrip?.id,
+          counts: {
+            adultCount: counts.adultCount ?? 1,
+            childCount: counts.childCount ?? 0,
+            infantCount: counts.infantCount ?? 0,
+          },
+        }
+      : undefined,
+  };
+
+  if (content) {
+    const links = await getPublicWebsiteLinks(locale);
+
+    return (
+      <PublicWebsiteContent content={content} links={links} contact={contact} />
+    );
+  }
+
+  return <ContactsPage {...contact} />;
 }

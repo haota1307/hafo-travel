@@ -24,7 +24,6 @@ import { useDashboardColumns } from "./dashboard-columns";
 const facetFields: Partial<Record<SampleSection, Column>> = {
   bookings: "tour",
   payments: "method",
-  content: "owner",
 };
 
 export function DashboardList({

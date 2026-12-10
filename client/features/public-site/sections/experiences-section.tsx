@@ -3,22 +3,27 @@ import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
 import { ExperienceCard } from "@/features/public-site/components/experience-card";
-import { getExperiences } from "@/features/public-site/data/experiences";
+import {
+  getExperiences,
+  type Experience,
+} from "@/features/public-site/data/experiences";
 
-export function ExperiencesSection() {
+export function ExperiencesSection({ items }: { items?: Experience[] }) {
   const t = useTranslations("publicSite");
-  const experiences = getExperiences(t);
+  const experiences = items ?? getExperiences(t);
 
   return (
     <section className="practitioners-section padding-global">
       <div className="practitioners">
         <div className="practitioners__list">
-          {[0, 3, 7, 11].map((index) => (
-            <ExperienceCard
-              key={experiences[index].name}
-              experience={experiences[index]}
-            />
-          ))}
+          {[0, 3, 7, 11]
+            .filter((index) => experiences[index])
+            .map((index) => (
+              <ExperienceCard
+                key={experiences[index].name}
+                experience={experiences[index]}
+              />
+            ))}
         </div>
         <div className="practitioners__text">
           <div className="practitioners__row">

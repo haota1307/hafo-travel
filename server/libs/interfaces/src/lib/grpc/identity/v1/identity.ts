@@ -7,6 +7,173 @@ export const protobufPackage = 'identity.v1';
 
 export const protobufFileName = 'identity/v1/identity.proto';
 
+export interface WebsitePageListRequest {
+  locale: string;
+  page: number;
+  limit: number;
+  search?: string | undefined;
+  viStatus: string[];
+  enStatus: string[];
+  ownerIds: string[];
+  archived: boolean;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface WebsitePageTarget {
+  id: string;
+  locale: string;
+}
+
+export interface CreateWebsitePageRequest {
+  title: string;
+}
+
+export interface WriteWebsitePageRequest {
+  id: string;
+  locale: string;
+  version: number;
+  page?: WebsitePageContent | undefined;
+  publish: boolean;
+}
+
+export interface ArchiveWebsitePageRequest {
+  id: string;
+  archived: boolean;
+}
+
+export interface SetWebsitePageOwnerRequest {
+  id: string;
+  ownerId?: string | undefined;
+}
+
+export type ListWebsitePageOwnersRequest = Record<string, never>;
+
+export interface PublicWebsitePageRequest {
+  key: string;
+  locale: string;
+  kind: string;
+}
+
+export interface WebsiteLocaleRequest {
+  locale: string;
+}
+
+export interface WebsiteContentResult {
+  ok: boolean;
+}
+
+export interface WebsiteContentFields {
+  values: {
+    [key: string]: string;
+  };
+}
+
+export interface WebsiteContentFields_ValuesEntry {
+  key: string;
+  value: string;
+}
+
+export interface WebsiteContentLink {
+  label: string;
+  href: string;
+  pageId: string;
+}
+
+export interface WebsiteContentBlock {
+  id: string;
+  type: string;
+  hidden: boolean;
+  title: string;
+  text: string;
+  image: string;
+  fields: {
+    [key: string]: string;
+  };
+  items: WebsiteContentFields[];
+  links: WebsiteContentLink[];
+}
+
+export interface WebsiteContentBlock_FieldsEntry {
+  key: string;
+  value: string;
+}
+
+export interface WebsitePageContent {
+  title: string;
+  slug: string;
+  description: string;
+  blocks: WebsiteContentBlock[];
+}
+
+export interface WebsitePageLocaleState {
+  locale: string;
+  version: number;
+  publishedVersion?: number | undefined;
+}
+
+export interface WebsitePageSummary {
+  id: string;
+  key: string;
+  kind: string;
+  title: string;
+  path: string;
+  ownerId?: string | undefined;
+  ownerName?: string | undefined;
+  archived: boolean;
+  locales: WebsitePageLocaleState[];
+  updatedAt: string;
+}
+
+export interface WebsitePageDetail {
+  summary?: WebsitePageSummary | undefined;
+  locale: string;
+  version: number;
+  page?: WebsitePageContent | undefined;
+}
+
+export interface WebsitePageListResponse {
+  items: WebsitePageSummary[];
+  total: number;
+}
+
+export interface WebsitePageOwner {
+  id: string;
+  name: string;
+}
+
+export interface WebsitePageOwners {
+  items: WebsitePageOwner[];
+}
+
+export interface PublicWebsitePage {
+  id: string;
+  key: string;
+  locale: string;
+  page?: WebsitePageContent | undefined;
+  path: string;
+  localizedPaths: {
+    [key: string]: string;
+  };
+  redirect: boolean;
+}
+
+export interface PublicWebsitePage_LocalizedPathsEntry {
+  key: string;
+  value: string;
+}
+
+export interface WebsitePublicLinks {
+  paths: {
+    [key: string]: string;
+  };
+}
+
+export interface WebsitePublicLinks_PathsEntry {
+  key: string;
+  value: string;
+}
+
 export interface CreateUserRequest {
   email: string;
   roles: string[];
@@ -392,6 +559,124 @@ export interface UpdateSiteSettingsRequest {
 }
 
 export const IDENTITY_V1_PACKAGE_NAME = 'identity.v1';
+
+export interface WebsiteContentServiceClient {
+  listWebsitePages(
+    request: WebsitePageListRequest,
+    metadata?: Metadata,
+  ): Observable<WebsitePageListResponse>;
+  getWebsitePage(
+    request: WebsitePageTarget,
+    metadata?: Metadata,
+  ): Observable<WebsitePageDetail>;
+  createWebsitePage(
+    request: CreateWebsitePageRequest,
+    metadata?: Metadata,
+  ): Observable<WebsitePageDetail>;
+  writeWebsitePage(
+    request: WriteWebsitePageRequest,
+    metadata?: Metadata,
+  ): Observable<WebsitePageDetail>;
+  unpublishWebsitePage(
+    request: WebsitePageTarget,
+    metadata?: Metadata,
+  ): Observable<WebsiteContentResult>;
+  archiveWebsitePage(
+    request: ArchiveWebsitePageRequest,
+    metadata?: Metadata,
+  ): Observable<WebsiteContentResult>;
+  setWebsitePageOwner(
+    request: SetWebsitePageOwnerRequest,
+    metadata?: Metadata,
+  ): Observable<WebsiteContentResult>;
+  listWebsitePageOwners(
+    request: ListWebsitePageOwnersRequest,
+    metadata?: Metadata,
+  ): Observable<WebsitePageOwners>;
+  getPublicWebsitePage(
+    request: PublicWebsitePageRequest,
+    metadata?: Metadata,
+  ): Observable<PublicWebsitePage>;
+  listPublicWebsiteLinks(
+    request: WebsiteLocaleRequest,
+    metadata?: Metadata,
+  ): Observable<WebsitePublicLinks>;
+}
+
+export interface WebsiteContentServiceController {
+  listWebsitePages(
+    request: WebsitePageListRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePageListResponse>
+    | Observable<WebsitePageListResponse>
+    | WebsitePageListResponse;
+  getWebsitePage(
+    request: WebsitePageTarget,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePageDetail>
+    | Observable<WebsitePageDetail>
+    | WebsitePageDetail;
+  createWebsitePage(
+    request: CreateWebsitePageRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePageDetail>
+    | Observable<WebsitePageDetail>
+    | WebsitePageDetail;
+  writeWebsitePage(
+    request: WriteWebsitePageRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePageDetail>
+    | Observable<WebsitePageDetail>
+    | WebsitePageDetail;
+  unpublishWebsitePage(
+    request: WebsitePageTarget,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsiteContentResult>
+    | Observable<WebsiteContentResult>
+    | WebsiteContentResult;
+  archiveWebsitePage(
+    request: ArchiveWebsitePageRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsiteContentResult>
+    | Observable<WebsiteContentResult>
+    | WebsiteContentResult;
+  setWebsitePageOwner(
+    request: SetWebsitePageOwnerRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsiteContentResult>
+    | Observable<WebsiteContentResult>
+    | WebsiteContentResult;
+  listWebsitePageOwners(
+    request: ListWebsitePageOwnersRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePageOwners>
+    | Observable<WebsitePageOwners>
+    | WebsitePageOwners;
+  getPublicWebsitePage(
+    request: PublicWebsitePageRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<PublicWebsitePage>
+    | Observable<PublicWebsitePage>
+    | PublicWebsitePage;
+  listPublicWebsiteLinks(
+    request: WebsiteLocaleRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<WebsitePublicLinks>
+    | Observable<WebsitePublicLinks>
+    | WebsitePublicLinks;
+}
+
+export const WEBSITE_CONTENT_SERVICE_NAME = 'WebsiteContentService';
 
 export interface IdentityServiceClient {
   createUser(
@@ -810,6 +1095,19 @@ export interface IdentityServiceController {
 }
 
 export const IDENTITY_SERVICE_NAME = 'IdentityService';
+
+export const WEBSITE_CONTENT_SERVICE_METHODS = {
+  LIST_WEBSITE_PAGES: 'ListWebsitePages',
+  GET_WEBSITE_PAGE: 'GetWebsitePage',
+  CREATE_WEBSITE_PAGE: 'CreateWebsitePage',
+  WRITE_WEBSITE_PAGE: 'WriteWebsitePage',
+  UNPUBLISH_WEBSITE_PAGE: 'UnpublishWebsitePage',
+  ARCHIVE_WEBSITE_PAGE: 'ArchiveWebsitePage',
+  SET_WEBSITE_PAGE_OWNER: 'SetWebsitePageOwner',
+  LIST_WEBSITE_PAGE_OWNERS: 'ListWebsitePageOwners',
+  GET_PUBLIC_WEBSITE_PAGE: 'GetPublicWebsitePage',
+  LIST_PUBLIC_WEBSITE_LINKS: 'ListPublicWebsiteLinks',
+} as const;
 
 export const IDENTITY_SERVICE_METHODS = {
   CREATE_USER: 'CreateUser',

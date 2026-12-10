@@ -8,6 +8,7 @@ import { CONFIGURATION, TConfiguration } from '@identity/config';
 import { RoleModule } from '@identity/role/role.module';
 import { SiteSettingsModule } from '@identity/site-settings/site-settings.module';
 import { UserModule } from '@identity/user/user.module';
+import { WebsiteContentModule } from '@identity/website-content/website-content.module';
 
 @Module({
   imports: [
@@ -17,6 +18,7 @@ import { UserModule } from '@identity/user/user.module';
     RoleModule,
     SiteSettingsModule,
     UserModule,
+    WebsiteContentModule,
   ],
   controllers: [],
   providers: [],

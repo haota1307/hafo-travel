@@ -1,4 +1,26 @@
 {
+  "websiteContent": {
+    "title": "Tên trang",
+    "titleVi": "Tên trang (VI)",
+    "create": "Thêm trang",
+    "createDescription": "Tạo một bản nháp tiếng Việt để bắt đầu biên tập.",
+    "edit": "Sửa trang",
+    "assign": "Giao người phụ trách",
+    "archive": "Lưu trữ trang",
+    "archived": "Đã lưu trữ",
+    "restore": "Khôi phục trang",
+    "restored": "Đã khôi phục về bản nháp",
+    "archiveDescription": "Cả hai bản ngôn ngữ sẽ được gỡ khỏi website.",
+    "restoreDescription": "Nội dung sẽ trở về bản nháp để có thể đăng lại.",
+    "viStatus": "Trạng thái VI",
+    "enStatus": "Trạng thái EN",
+    "missing": "Chưa có bản dịch",
+    "draft": "Bản nháp",
+    "published": "Đã đăng",
+    "publishedWithDraft": "Đã đăng · có bản nháp mới",
+    "actionsFor": "Thao tác cho {title}",
+    "failed": "Không thể thực hiện thao tác. Vui lòng thử lại."
+  },
   "tourManagement": {
     "pageTooLarge": "Nội dung trang vượt quá 1 MiB. Hãy rút gọn một số khối để tiếp tục tự lưu.",
     "guestAgeRules": {
@@ -489,6 +511,7 @@
       "client": "Khách hàng"
     },
     "permissionControls": {
+      "archive": "Lưu trữ",
       "view": "Xem",
       "create": "Tạo",
       "edit": "Sửa",
@@ -506,6 +529,11 @@
       "saveFailed": "Chưa lưu được quyền của {role}"
     },
     "permissionNames": {
+      "website-content_read": "Xem nội dung website",
+      "website-content_create": "Tạo trang nội dung",
+      "website-content_update": "Sửa trang nội dung",
+      "website-content_publish": "Đăng và gỡ đăng nội dung",
+      "website-content_archive": "Lưu trữ và khôi phục nội dung",
       "dashboard": "Tổng quan",
       "dashboard_inquiries": "Yêu cầu tư vấn",
       "inquiry_get_all": "Xem yêu cầu tư vấn",

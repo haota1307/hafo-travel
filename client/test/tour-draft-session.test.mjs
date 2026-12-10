@@ -4,7 +4,7 @@ import { test } from "node:test";
 import ts from "typescript";
 
 const source = readFileSync(
-  new URL("../features/tours/tour-draft-session.ts", import.meta.url),
+  new URL("../features/dashboard/draft-session.ts", import.meta.url),
   "utf8",
 );
 const { outputText } = ts.transpileModule(source, {
@@ -13,14 +13,14 @@ const { outputText } = ts.transpileModule(source, {
     module: ts.ModuleKind.ESNext,
   },
 });
-const { TourDraftSession } = await import(
+const { DraftSession } = await import(
   `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
 );
 
 function setup(t) {
   t.mock.timers.enable({ apis: ["setTimeout"] });
   const requests = [];
-  const session = new TourDraftSession(
+  const session = new DraftSession(
     (input) =>
       new Promise((resolve, reject) =>
         requests.push({ input, resolve, reject }),

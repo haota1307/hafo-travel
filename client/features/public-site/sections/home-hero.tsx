@@ -3,13 +3,13 @@ import { PublicButton } from "../components/public-button";
 import { PublicImage } from "../components/public-image";
 import { publicImages } from "../data/image-assets";
 
-export function HomeHero() {
+export function HomeHero({ image }: { image?: string }) {
   const t = useTranslations("publicSite");
 
   return (
     <section className="intro">
       <PublicImage
-        src={publicImages.hero}
+        src={image || publicImages.hero}
         alt=""
         decorative
         loading="eager"
@@ -52,7 +52,7 @@ export function HomeHero() {
         </div>
       </div>
       <PublicImage
-        src={publicImages.hero}
+        src={image || publicImages.hero}
         alt=""
         decorative
         sizes="100vw"

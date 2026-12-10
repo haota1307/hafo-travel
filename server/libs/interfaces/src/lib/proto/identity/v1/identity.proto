@@ -4,6 +4,158 @@ package identity.v1;
 
 import "media/v1/media.proto";
 
+service WebsiteContentService {
+  rpc ListWebsitePages(WebsitePageListRequest) returns (WebsitePageListResponse);
+  rpc GetWebsitePage(WebsitePageTarget) returns (WebsitePageDetail);
+  rpc CreateWebsitePage(CreateWebsitePageRequest) returns (WebsitePageDetail);
+  rpc WriteWebsitePage(WriteWebsitePageRequest) returns (WebsitePageDetail);
+  rpc UnpublishWebsitePage(WebsitePageTarget) returns (WebsiteContentResult);
+  rpc ArchiveWebsitePage(ArchiveWebsitePageRequest) returns (WebsiteContentResult);
+  rpc SetWebsitePageOwner(SetWebsitePageOwnerRequest) returns (WebsiteContentResult);
+  rpc ListWebsitePageOwners(ListWebsitePageOwnersRequest) returns (WebsitePageOwners);
+  rpc GetPublicWebsitePage(PublicWebsitePageRequest) returns (PublicWebsitePage);
+  rpc ListPublicWebsiteLinks(WebsiteLocaleRequest) returns (WebsitePublicLinks);
+}
+
+message WebsitePageListRequest {
+  string locale = 1;
+  uint32 page = 2;
+  uint32 limit = 3;
+  optional string search = 4;
+  repeated string vi_status = 5;
+  repeated string en_status = 6;
+  repeated string owner_ids = 7;
+  bool archived = 8;
+  optional string sort_by = 9;
+  optional string sort_order = 10;
+}
+
+message WebsitePageTarget {
+  string id = 1;
+  string locale = 2;
+}
+
+message CreateWebsitePageRequest {
+  string title = 1;
+}
+
+message WriteWebsitePageRequest {
+  string id = 1;
+  string locale = 2;
+  uint32 version = 3;
+  WebsitePageContent page = 4;
+  bool publish = 5;
+}
+
+message ArchiveWebsitePageRequest {
+  string id = 1;
+  bool archived = 2;
+}
+
+message SetWebsitePageOwnerRequest {
+  string id = 1;
+  optional string owner_id = 2;
+}
+
+message ListWebsitePageOwnersRequest {}
+
+message PublicWebsitePageRequest {
+  string key = 1;
+  string locale = 2;
+  string kind = 3;
+}
+
+message WebsiteLocaleRequest {
+  string locale = 1;
+}
+
+message WebsiteContentResult {
+  bool ok = 1;
+}
+
+message WebsiteContentFields {
+  map<string, string> values = 1;
+}
+
+message WebsiteContentLink {
+  string label = 1;
+  string href = 2;
+  string page_id = 3;
+}
+
+message WebsiteContentBlock {
+  string id = 1;
+  string type = 2;
+  bool hidden = 3;
+  string title = 4;
+  string text = 5;
+  string image = 6;
+  map<string, string> fields = 7;
+  repeated WebsiteContentFields items = 8;
+  repeated WebsiteContentLink links = 9;
+}
+
+message WebsitePageContent {
+  string title = 1;
+  string slug = 2;
+  string description = 3;
+  repeated WebsiteContentBlock blocks = 4;
+}
+
+message WebsitePageLocaleState {
+  string locale = 1;
+  uint32 version = 2;
+  optional uint32 published_version = 3;
+}
+
+message WebsitePageSummary {
+  string id = 1;
+  string key = 2;
+  string kind = 3;
+  string title = 4;
+  string path = 5;
+  optional string owner_id = 6;
+  optional string owner_name = 7;
+  bool archived = 8;
+  repeated WebsitePageLocaleState locales = 9;
+  string updated_at = 10;
+}
+
+message WebsitePageDetail {
+  WebsitePageSummary summary = 1;
+  string locale = 2;
+  uint32 version = 3;
+  WebsitePageContent page = 4;
+}
+
+message WebsitePageListResponse {
+  repeated WebsitePageSummary items = 1;
+  uint32 total = 2;
+}
+
+message WebsitePageOwner {
+  string id = 1;
+  string name = 2;
+}
+
+message WebsitePageOwners {
+  repeated WebsitePageOwner items = 1;
+}
+
+message PublicWebsitePage {
+  string id = 1;
+  string key = 2;
+  string locale = 3;
+  WebsitePageContent page = 4;
+  string path = 5;
+  map<string, string> localized_paths = 6;
+  bool redirect = 7;
+}
+
+message WebsitePublicLinks {
+  map<string, string> paths = 1;
+}
+
 service IdentityService {
   rpc CreateUser(CreateUserRequest) returns (CreateUserResponse);
   rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);

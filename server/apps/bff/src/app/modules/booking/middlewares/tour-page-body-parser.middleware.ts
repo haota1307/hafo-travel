@@ -2,7 +2,8 @@ import { json, type RequestHandler } from 'express';
 
 import { TOUR_PAGE_REQUEST_MAX_BYTES } from '@common/constants/tour.constants';
 
-const tourPageWritePath = /^\/tours\/[^/]+\/(drafts|publish)\/[^/]+\/?$/;
+const pageWritePath =
+  /^\/(?:tours|website-content)\/[^/]+\/(drafts|publish)\/[^/]+\/?$/;
 
 export function tourPageBodyParser(globalPrefix: string): RequestHandler {
   const prefix = globalPrefix.replace(/^\/+|\/+$/g, '').toLowerCase();
@@ -12,7 +13,7 @@ export function tourPageBodyParser(globalPrefix: string): RequestHandler {
   return function parseTourPageRequest(request, response, next) {
     const path = request.path.toLowerCase();
     const action = path.startsWith(pathPrefix)
-      ? tourPageWritePath.exec(path.slice(pathPrefix.length))?.[1]
+      ? pageWritePath.exec(path.slice(pathPrefix.length))?.[1]
       : undefined;
 
     if (

@@ -5,7 +5,11 @@ import { publicImages } from "../data/image-assets";
 
 const regions = ["north", "central", "south"] as const;
 
-export function DestinationSection() {
+export function DestinationSection({
+  images,
+}: {
+  images?: Record<string, string>;
+}) {
   const t = useTranslations("publicSite");
 
   return (
@@ -56,7 +60,7 @@ export function DestinationSection() {
                 </div>
                 <div className="destination-mobile-item__visual">
                   <PublicImage
-                    src={publicImages[region]}
+                    src={images?.[region] || publicImages[region]}
                     alt=""
                     className="destination-mobile-item__illustration"
                     sizes="(max-width: 479px) 90vw, 32vw"

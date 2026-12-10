@@ -80,7 +80,30 @@ test("dashboard and guest pages follow the current role across locales", async (
       return;
     }
 
-    assert.equal(request.headers.authorization, "Bearer test.access.token");
+    const url = new URL(request.url, "https://local.invalid");
+
+    if (request.method === "GET" && url.pathname === "/public/tours") {
+      response.writeHead(200, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ statusCode: 200, data: { items: [] } }));
+
+      return;
+    }
+
+    if (
+      request.method === "GET" &&
+      url.pathname.startsWith("/public/website-content/pages/")
+    ) {
+      response.writeHead(404, { "Content-Type": "application/json" });
+      response.end(JSON.stringify({ statusCode: 404, message: "Not found" }));
+
+      return;
+    }
+
+    assert.equal(
+      request.headers.authorization,
+      "Bearer test.access.token",
+      `${request.method} ${url.pathname}`,
+    );
     response.setHeader("Content-Type", "application/json");
 
     if (request.method === "GET" && request.url === "/role") {
@@ -97,8 +120,6 @@ test("dashboard and guest pages follow the current role across locales", async (
 
       return;
     }
-
-    const url = new URL(request.url, "https://local.invalid");
 
     if (request.method === "GET" && url.pathname === "/audit/events") {
       if (!permissions.includes("audit.get_all")) {

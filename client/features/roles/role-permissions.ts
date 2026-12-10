@@ -9,6 +9,7 @@ export const permissionActions = [
   "create",
   "edit",
   "publish",
+  "archive",
   "delete",
 ] as const;
 
@@ -27,6 +28,12 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
     edit: ["tour.update"],
     publish: ["tour.publish"],
     delete: ["tour.delete"],
+  },
+  content: {
+    create: ["website-content.create"],
+    edit: ["website-content.update"],
+    publish: ["website-content.publish"],
+    archive: ["website-content.archive"],
   },
   departures: {
     create: ["departure.create"],
@@ -53,8 +60,10 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
 const requiredPermissions = new Map([
   [dashboardPermission("inquiries"), ["inquiry.get_all"]],
   [dashboardPermission("tours"), ["tour.get_all"]],
+  [dashboardPermission("content"), ["website-content.read"]],
   [dashboardPermission("departures"), ["departure.get_all"]],
   ["tour.publish", ["tour.update"]],
+  ["website-content.publish", ["website-content.update"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
   [dashboardPermission("permissions"), ["role.get_all"]],
   [dashboardPermission("customers"), ["customer.get_all"]],

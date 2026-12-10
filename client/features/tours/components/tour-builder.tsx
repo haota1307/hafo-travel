@@ -26,7 +26,7 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { RetreatPage } from "@/features/public-site/pages/retreat-page";
 import { Link, useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
-import { TourDraftSession } from "../tour-draft-session";
+import { DraftSession } from "@/features/dashboard/draft-session";
 import {
   usePublicTours,
   useTour,
@@ -82,7 +82,7 @@ export function TourBuilder({
   const updateGuestAgeRules = useUpdateGuestAgeRules(reader, id);
   const [session] = useState(
     () =>
-      new TourDraftSession(mutateAsync, (error) =>
+      new DraftSession(mutateAsync, (error) =>
         error instanceof HttpError ? error.status : undefined,
       ),
   );

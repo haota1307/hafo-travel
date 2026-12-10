@@ -24,7 +24,18 @@ export function PublicImage({
 
   if (!source || !dimensions) {
     if (typeof src === "string") {
-      throw new Error(`Unknown public image: ${src}`);
+      return (
+        <Image
+          {...props}
+          src={src}
+          width={1600}
+          height={900}
+          alt={decorative ? "" : alt}
+          sizes={sizes}
+          style={style}
+          unoptimized
+        />
+      );
     }
     if (!remote?.url || !remote.width || !remote.height) {
       return null;

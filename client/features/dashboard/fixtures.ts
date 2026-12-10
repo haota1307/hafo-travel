@@ -1,41 +1,3 @@
-export const staff = [
-  {
-    id: "NV-001",
-    name: "Trần Minh Anh",
-    email: "minhanh@example.com",
-    role: "admin",
-    status: "active",
-  },
-  {
-    id: "NV-002",
-    name: "Lê Gia Hân",
-    email: "giahan@example.com",
-    role: "advisor",
-    status: "active",
-  },
-  {
-    id: "NV-003",
-    name: "Phạm Quốc Bảo",
-    email: "quocbao@example.com",
-    role: "operator",
-    status: "active",
-  },
-  {
-    id: "NV-004",
-    name: "Nguyễn Thu Hà",
-    email: "thuha@example.com",
-    role: "editor",
-    status: "active",
-  },
-  {
-    id: "NV-005",
-    name: "Đỗ Quang Huy",
-    email: "quanghuy@example.com",
-    role: "advisor",
-    status: "invited",
-  },
-];
-
 export const guests = [
   ["Nguyễn Mai Linh", "mailinh"],
   ["Trần Đức Anh", "ducanh"],
@@ -120,27 +82,4 @@ export const transactions = [
   { id: "GD-403", booking: "DT-303", status: "paid", method: "transfer" },
   { id: "GD-402", booking: "DT-302", status: "paid", method: "card" },
   { id: "GD-401", booking: "DT-301", status: "refunded", method: "card" },
-];
-
-export const contentPages = [
-  { id: "home", path: "/", owner: "NV-004", status: "published" },
-  {
-    id: "experiences",
-    path: "/experiences",
-    owner: "NV-004",
-    status: "review",
-  },
-  { id: "contact", path: "/contacts", owner: "NV-001", status: "published" },
-  {
-    id: "terms",
-    path: "/terms-and-conditions",
-    owner: "NV-001",
-    status: "draft",
-  },
-  {
-    id: "privacy",
-    path: "/privacy-policy",
-    owner: "NV-001",
-    status: "published",
-  },
 ];

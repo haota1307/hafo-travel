@@ -4,7 +4,13 @@ import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "@/features/public-site/components/public-image";
 
-export function AboutSection({ tourCount }: { tourCount: number }) {
+export function AboutSection({
+  tourCount,
+  image,
+}: {
+  tourCount: number;
+  image?: string;
+}) {
   const t = useTranslations("publicSite");
 
   return (
@@ -37,7 +43,7 @@ export function AboutSection({ tourCount }: { tourCount: number }) {
           <div className="about">
             <div className="about__visual">
               <PublicImage
-                src={publicImages.about}
+                src={image || publicImages.about}
                 loading="lazy"
                 data-animation="about-illustration"
                 alt=""
