@@ -24,6 +24,7 @@ import { MediaModule } from '@bff/media/media.module';
 import { RoleModule } from '@bff/role/role.module';
 import { SiteSettingsModule } from '@bff/site-settings/site-settings.module';
 import { UserModule } from '@bff/user/user.module';
+import { WebsiteContentModule } from '@bff/website-content/website-content.module';
 import { CONFIGURATION, TConfiguration } from '@bff/config';
 
 @Module({
@@ -36,6 +37,7 @@ import { CONFIGURATION, TConfiguration } from '@bff/config';
     InquiryModule,
     MediaModule,
     SiteSettingsModule,
+    WebsiteContentModule,
     UserModule,
     RoleModule,
     ThrottlerProvider,

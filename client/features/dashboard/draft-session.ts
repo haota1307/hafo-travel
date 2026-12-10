@@ -1,17 +1,15 @@
-import type { TourDetail, TourLocale, TourPage } from "./tours.schema";
-
-type SaveInput = {
-  locale: TourLocale;
+type SaveInput<Locale, Page> = {
+  locale: Locale;
   version: number;
-  page: TourPage;
+  page: Page;
   publish: boolean;
 };
 
-type Entry = {
-  page: TourPage;
+type Entry<Page> = {
+  page: Page;
   version: number;
-  past: TourPage[];
-  future: TourPage[];
+  past: Page[];
+  future: Page[];
   dirty: boolean;
   publishing: boolean;
   error?: "conflict" | "saveFailed" | "pageTooLarge";
@@ -20,14 +18,16 @@ type Entry = {
   request?: Promise<boolean>;
 };
 
-export class TourDraftSession {
-  private entries = new Map<TourLocale, Entry>();
+export class DraftSession<Locale, Page extends object> {
+  private entries = new Map<Locale, Entry<Page>>();
   private revision = 0;
   private listeners = new Set<() => void>();
   private active = true;
 
   constructor(
-    private readonly write: (input: SaveInput) => Promise<TourDetail>,
+    private readonly write: (
+      input: SaveInput<Locale, Page>,
+    ) => Promise<{ version: number }>,
     private readonly errorStatus: (error: unknown) => number | undefined,
   ) {}
 
@@ -44,7 +44,7 @@ export class TourDraftSession {
     this.listeners.forEach((listener) => listener());
   }
 
-  read(locale: TourLocale) {
+  read(locale: Locale) {
     return this.entries.get(locale);
   }
 
@@ -54,7 +54,7 @@ export class TourDraftSession {
     );
   }
 
-  private ensure(locale: TourLocale, page: TourPage, version: number) {
+  private ensure(locale: Locale, page: Page, version: number) {
     let entry = this.entries.get(locale);
 
     if (!entry) {
@@ -72,7 +72,7 @@ export class TourDraftSession {
     return entry;
   }
 
-  edit(locale: TourLocale, base: TourPage, version: number, next: TourPage) {
+  edit(locale: Locale, base: Page, version: number, next: Page) {
     const entry = this.ensure(locale, base, version);
 
     if (entry.publishing || entry.page === next) {
@@ -84,7 +84,7 @@ export class TourDraftSession {
     this.setPage(locale, entry, next);
   }
 
-  history(locale: TourLocale, direction: "past" | "future") {
+  history(locale: Locale, direction: "past" | "future") {
     const entry = this.read(locale);
     const next = entry?.[direction].at(-1);
 
@@ -97,7 +97,7 @@ export class TourDraftSession {
     this.setPage(locale, entry, next);
   }
 
-  private setPage(locale: TourLocale, entry: Entry, next: TourPage) {
+  private setPage(locale: Locale, entry: Entry<Page>, next: Page) {
     entry.page = next;
     entry.dirty = true;
 
@@ -110,7 +110,7 @@ export class TourDraftSession {
     this.notify();
   }
 
-  private schedule(locale: TourLocale, entry: Entry) {
+  private schedule(locale: Locale, entry: Entry<Page>) {
     clearTimeout(entry.timer);
 
     if (
@@ -128,8 +128,8 @@ export class TourDraftSession {
   }
 
   private send(
-    locale: TourLocale,
-    entry: Entry,
+    locale: Locale,
+    entry: Entry<Page>,
     publish: boolean,
   ): Promise<boolean> {
     clearTimeout(entry.timer);
@@ -171,7 +171,7 @@ export class TourDraftSession {
     return request;
   }
 
-  async publish(locale: TourLocale, base: TourPage, version: number) {
+  async publish(locale: Locale, base: Page, version: number) {
     const entry = this.ensure(locale, base, version);
 
     if (entry.error === "conflict" || entry.publishing) {
@@ -194,7 +194,7 @@ export class TourDraftSession {
     }
   }
 
-  retry(locale: TourLocale) {
+  retry(locale: Locale) {
     const entry = this.read(locale);
 
     if (entry?.error === "saveFailed") {
@@ -208,7 +208,7 @@ export class TourDraftSession {
     }
   }
 
-  reset(locale: TourLocale) {
+  reset(locale: Locale) {
     clearTimeout(this.read(locale)?.timer);
     this.entries.delete(locale);
     this.notify();

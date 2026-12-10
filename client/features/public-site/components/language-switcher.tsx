@@ -64,7 +64,8 @@ export function LanguageSwitcher() {
           aria-pressed={value === locale}
           disabled={
             isPending ||
-            (localizedPaths !== undefined && !localizedPaths[value])
+            (localizedPaths !== undefined &&
+              localizedPaths[value] === undefined)
           }
           onClick={() => switchLocale(value)}
         >

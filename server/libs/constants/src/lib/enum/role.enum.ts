@@ -48,6 +48,11 @@ export enum PERMISSION {
   MEDIA_UPLOAD = 'media.upload',
   MEDIA_GET_BY_ID = 'media.get_by_id',
   SITE_SETTINGS_UPDATE = 'site-settings.update',
+  WEBSITE_CONTENT_READ = 'website-content.read',
+  WEBSITE_CONTENT_CREATE = 'website-content.create',
+  WEBSITE_CONTENT_UPDATE = 'website-content.update',
+  WEBSITE_CONTENT_PUBLISH = 'website-content.publish',
+  WEBSITE_CONTENT_ARCHIVE = 'website-content.archive',
 }
 
 export const DASHBOARD_PERMISSIONS = Object.values(PERMISSION).filter(

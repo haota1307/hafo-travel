@@ -1,4 +1,26 @@
 {
+  "websiteContent": {
+    "title": "Page title",
+    "titleVi": "Page title (VI)",
+    "create": "Add page",
+    "createDescription": "Create a Vietnamese draft to start editing.",
+    "edit": "Edit page",
+    "assign": "Assign owner",
+    "archive": "Archive page",
+    "archived": "Archived",
+    "restore": "Restore page",
+    "restored": "Restored as a draft",
+    "archiveDescription": "Both language versions will be taken offline.",
+    "restoreDescription": "The content will return to drafts and can be published again.",
+    "viStatus": "VI status",
+    "enStatus": "EN status",
+    "missing": "No translation",
+    "draft": "Draft",
+    "published": "Published",
+    "publishedWithDraft": "Published · draft changes",
+    "actionsFor": "Actions for {title}",
+    "failed": "The action could not be completed. Try again."
+  },
   "tourManagement": {
     "pageTooLarge": "This page exceeds 1 MiB. Shorten some of its blocks to resume autosaving.",
     "guestAgeRules": {
@@ -489,6 +511,7 @@
       "client": "Customer"
     },
     "permissionControls": {
+      "archive": "Archive",
       "view": "View",
       "create": "Create",
       "edit": "Edit",
@@ -506,6 +529,11 @@
       "saveFailed": "Could not save permissions for {role}"
     },
     "permissionNames": {
+      "website-content_read": "View website content",
+      "website-content_create": "Create content pages",
+      "website-content_update": "Edit content pages",
+      "website-content_publish": "Publish and unpublish content",
+      "website-content_archive": "Archive and restore content",
       "dashboard": "Overview",
       "dashboard_inquiries": "Inquiries",
       "dashboard_tours": "Tours",

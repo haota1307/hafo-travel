@@ -1,0 +1,169 @@
+import { ValidationPipe } from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { Test } from '@nestjs/testing';
+import type { RequestHandler } from 'express';
+import { of } from 'rxjs';
+
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { MetadataKeys } from '@common/constants/common.constants';
+import { PERMISSION } from '@common/constants/enum/role.enum';
+import { PermissionGuard } from '@common/guards/permissions.guard';
+import type {
+  PublicWebsitePageRequest,
+  WriteWebsitePageRequest,
+} from '@common/interfaces/grpc/identity/v1/identity';
+
+import {
+  PublicWebsiteContentController,
+  WebsiteContentController,
+} from '@bff/website-content/website-content.controller';
+
+describe('Website content HTTP', () => {
+  it('validates a write and keeps the public links endpoint distinct from a page slug', async () => {
+    const summary = {
+      id: 'page-1',
+      key: 'page-1',
+      kind: 'page',
+      title: 'Links',
+      path: '/pages/links',
+      archived: false,
+      locales: [{ locale: 'vi', version: 2 }],
+      updatedAt: '2026-12-10T00:00:00.000Z',
+    };
+    const page = {
+      title: 'Links',
+      slug: 'links',
+      description: '',
+      blocks: [
+        {
+          id: 'text',
+          type: 'text',
+          title: '',
+          text: 'See this page',
+          image: '',
+          hidden: false,
+          fields: {},
+          items: [{ title: 'Example' }],
+          links: [{ label: 'Homepage', pageId: 'home', href: '' }],
+        },
+      ],
+    };
+    const writeWebsitePage = jest.fn(
+      ({ locale, version, page: contents }: WriteWebsitePageRequest) =>
+        of({ summary, locale, version, page: contents }),
+    );
+    const getPublicWebsitePage = jest.fn(
+      ({ locale }: PublicWebsitePageRequest) =>
+        of({
+          id: 'page-1',
+          key: 'page-1',
+          locale,
+          path: '/pages/links',
+          localizedPaths: { vi: '/pages/links' },
+          redirect: false,
+          page: { ...page, blocks: [] },
+        }),
+    );
+    const listPublicWebsiteLinks = jest.fn(() =>
+      of({ paths: { 'page-1': '/pages/links' } }),
+    );
+    const module = await Test.createTestingModule({
+      controllers: [WebsiteContentController, PublicWebsiteContentController],
+      providers: [
+        {
+          provide: GRPC_SERVICES.IDENTITY_SERVICE,
+          useValue: {
+            getService: () => ({
+              writeWebsitePage,
+              getPublicWebsitePage,
+              listPublicWebsiteLinks,
+            }),
+          },
+        },
+      ],
+    }).compile();
+    const app = module.createNestApplication({ logger: false });
+    const setPermissions: RequestHandler = (request, _response, next) => {
+      Reflect.set(request, MetadataKeys.USER_DATA, {
+        permissions: [
+          PERMISSION.UI_DASHBOARD_CONTENT,
+          PERMISSION.WEBSITE_CONTENT_READ,
+          ...(request.get('x-test-content-write')
+            ? [PERMISSION.WEBSITE_CONTENT_UPDATE]
+            : []),
+        ],
+      });
+      next();
+    };
+    app.use(setPermissions);
+    app.useGlobalGuards(new PermissionGuard(app.get(Reflector)));
+    app.useGlobalPipes(new ValidationPipe({ transform: true }));
+
+    try {
+      await app.listen(0, '127.0.0.1');
+      const base = await app.getUrl();
+      const write = (version: number, canWrite = true) =>
+        fetch(`${base}/website-content/page-1/drafts/vi`, {
+          method: 'PATCH',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(canWrite && { 'x-test-content-write': 'true' }),
+          },
+          body: JSON.stringify({ version, page }),
+        });
+
+      expect((await write(2, false)).status).toBe(403);
+      expect((await write(-1)).status).toBe(400);
+      expect(writeWebsitePage).not.toHaveBeenCalled();
+      expect(await (await write(2)).json()).toEqual({
+        summary: {
+          ...summary,
+          ownerId: null,
+          ownerName: null,
+          locales: [{ locale: 'vi', version: 2, publishedVersion: null }],
+        },
+        locale: 'vi',
+        version: 2,
+        page,
+      });
+      expect(writeWebsitePage).toHaveBeenCalledWith(
+        expect.objectContaining({
+          id: 'page-1',
+          publish: false,
+          page: expect.objectContaining({
+            blocks: [
+              expect.objectContaining({
+                items: [{ values: { title: 'Example' } }],
+              }),
+            ],
+          }),
+        }),
+        expect.anything(),
+        expect.anything(),
+      );
+
+      const response = await fetch(
+        `${base}/public/website-content/pages/links?locale=vi&kind=page`,
+      );
+      expect(getPublicWebsitePage).toHaveBeenCalledWith(
+        {
+          key: 'links',
+          locale: 'vi',
+          kind: 'page',
+        },
+        expect.anything(),
+        expect.anything(),
+      );
+      expect(await response.json()).toMatchObject({
+        id: 'page-1',
+        path: '/pages/links',
+      });
+      const links = await fetch(
+        `${base}/public/website-content/links?locale=vi`,
+      );
+      expect(await links.json()).toEqual({ 'page-1': '/pages/links' });
+    } finally {
+      await app.close();
+    }
+  });
+});

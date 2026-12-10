@@ -4,10 +4,8 @@ import type { PublicContentReader } from "@/features/public-site/data/localized-
 import { vndFormatOptions } from "@/lib/utils";
 import {
   bookings,
-  contentPages,
   departures,
   guests,
-  staff,
   tourSamples,
   transactions,
 } from "./fixtures";
@@ -50,11 +48,6 @@ export type DashboardData = Record<SampleSection, DashboardRecord[]>;
 export const listColumns: Record<SampleSection, Column[]> = {
   bookings: ["tour", "date", "guests", "amount"],
   payments: ["booking", "guest", "method", "amount"],
-  content: ["path", "language", "owner"],
-};
-
-export type SampleChanges = {
-  publication?: Record<string, string>;
 };
 
 export function formatDate(value: string, locale: string) {
@@ -70,12 +63,9 @@ export function buildRecords(
   t: Labels,
   publicT: PublicContentReader,
   locale: string,
-  changes: SampleChanges,
 ): DashboardData {
   const money = new Intl.NumberFormat(locale, vndFormatOptions);
   const catalog = getRetreats(publicT);
-  const owner = (id: string) =>
-    staff.find((person) => person.id === id)?.name ?? t("unassigned");
   const nameOf = (slug: string) =>
     catalog.find((item) => item.slug === slug)?.title.join(" ") ?? slug;
   const departureOf = (id: string) =>
@@ -118,15 +108,5 @@ export function buildRecords(
         links: { booking: { section: "bookings", id: booking.id } },
       };
     }),
-    content: contentPages.map((item) => ({
-      id: item.id,
-      title: t(`pages.${item.id}`),
-      status: changes.publication?.[item.id] ?? item.status,
-      values: {
-        path: item.path,
-        language: "VI / EN",
-        owner: owner(item.owner),
-      },
-    })),
   };
 }

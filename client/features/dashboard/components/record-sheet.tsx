@@ -4,8 +4,6 @@ import Image from "next/image";
 import { useTranslations } from "next-intl";
 import { ArrowUpRight } from "lucide-react";
 import { Link } from "@/i18n/navigation";
-import { Button } from "@/components/ui/button";
-import { FormCombobox } from "./form-combobox";
 import {
   SheetDescription,
   SheetHeader,
@@ -29,8 +27,7 @@ export function RecordSheet({
 }) {
   const t = useTranslations("dashboard");
   const { destinations } = useDashboardLayout();
-  const { data, changePublication } = useDashboardSampleData();
-  const publicPath = section === "content" ? row?.values.path : undefined;
+  const { data } = useDashboardSampleData();
   const relatedPayments =
     section === "bookings" && destinations.includes("payments")
       ? data.payments.filter((item) => item.values.booking === row?.id)
@@ -102,15 +99,6 @@ export function RecordSheet({
                 </p>
               </div>
             )}
-            {publicPath && (
-              <Link
-                href={publicPath}
-                className="inline-flex items-center gap-1 font-medium text-primary hover:underline"
-              >
-                {t("previewPage")}
-                <ArrowUpRight className="size-4" />
-              </Link>
-            )}
             {relatedPayments.map((item) => (
               <Link
                 key={item.id}
@@ -122,34 +110,6 @@ export function RecordSheet({
               </Link>
             ))}
           </>
-        )}
-        {row && section === "content" && (
-          <form
-            key={row.id}
-            className="grid gap-3 border-t pt-4"
-            onSubmit={(event) => {
-              event.preventDefault();
-              const choice = String(
-                new FormData(event.currentTarget).get("choice"),
-              );
-              changePublication([row.id], choice);
-              onClose();
-            }}
-          >
-            <FormCombobox
-              name="choice"
-              required
-              label={t("status")}
-              defaultValue={row.status}
-              options={["draft", "review", "published"].map((value) => ({
-                value,
-                label: t(`statuses.${value}`),
-              }))}
-            />
-            <Button type="submit" className="justify-self-end">
-              {t("save")}
-            </Button>
-          </form>
         )}
       </div>
     </DashboardSheet>

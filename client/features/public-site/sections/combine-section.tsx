@@ -1,7 +1,7 @@
 import { PublicImage } from "../components/public-image";
 import { publicImages } from "../data/image-assets";
 import { useTranslations } from "next-intl";
-export function CombineSection() {
+export function CombineSection({ image }: { image?: string }) {
   const t = useTranslations("publicSite");
 
   return (
@@ -9,7 +9,7 @@ export function CombineSection() {
       <section className="combine-section">
         <div className="combine site-inverse">
           <PublicImage
-            src={publicImages.combine}
+            src={image || publicImages.combine}
             alt=""
             decorative
             sizes="100vw"

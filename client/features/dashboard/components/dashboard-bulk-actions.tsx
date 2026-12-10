@@ -1,7 +1,7 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { CircleArrowUp, Download } from "lucide-react";
+import { Download } from "lucide-react";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
@@ -9,9 +9,7 @@ import { Button } from "@/components/ui/button";
 import { downloadCsv } from "@/lib/download-csv";
 import { listColumns, type DashboardRecord } from "../records";
 import type { SampleSection } from "../sections";
-import { BulkChoiceMenu } from "./bulk-choice-menu";
 import { useDashboardLayout } from "./dashboard-layout-context";
-import { useDashboardSampleData } from "./dashboard-sample-data";
 
 export function DashboardBulkActions({
   section,
@@ -21,14 +19,11 @@ export function DashboardBulkActions({
   table: Table<DashboardRecord>;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
   const { container } = useDashboardLayout();
-  const { changePublication } = useDashboardSampleData();
   const records = table
     .getFilteredSelectedRowModel()
     .rows.map((row) => row.original);
-  const ids = records.map((row) => row.id);
-  const publication = section === "content";
+
   function clear() {
     table.resetRowSelection();
   }
@@ -62,20 +57,6 @@ export function DashboardBulkActions({
       entity={t("bulkEntity", { section, count: records.length })}
       onClear={clear}
     >
-      {publication && (
-        <BulkChoiceMenu
-          label={common("updateStatus")}
-          icon={<CircleArrowUp />}
-          choices={["draft", "review", "published"].map((value) => ({
-            value,
-            label: t(`statuses.${value}`),
-          }))}
-          onSelect={(value) => {
-            changePublication(ids, value);
-            clear();
-          }}
-        />
-      )}
       <LabeledTooltip label={t("exportSelected")} portalContainer={container}>
         <Button
           variant="outline"

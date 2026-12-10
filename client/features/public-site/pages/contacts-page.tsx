@@ -7,7 +7,13 @@ import {
   type ContactFormProps,
 } from "@/features/public-site/components/contact-form";
 
-export function ContactsPage({ retreat, selectedDeparture }: ContactFormProps) {
+export function ContactsPage({
+  retreat,
+  selectedDeparture,
+  content,
+}: ContactFormProps & {
+  content?: { title: string; text: string; image: string; label: string };
+}) {
   const t = useTranslations("publicSite");
 
   return (
@@ -18,7 +24,7 @@ export function ContactsPage({ retreat, selectedDeparture }: ContactFormProps) {
             <div className="contact-us__column">
               <div className="contact-us__visual">
                 <PublicImage
-                  src={publicImages.contact}
+                  src={content?.image || publicImages.contact}
                   loading="eager"
                   alt=""
                   className="contact-us__illustration"
@@ -32,20 +38,22 @@ export function ContactsPage({ retreat, selectedDeparture }: ContactFormProps) {
                   <div className="head head--column-gap-24">
                     <div data-anim="contacts-head" className="head__title">
                       <SiteMark className="logo-mini" />
-                      <div className="body-md">{t("contacts")}</div>
+                      <div className="body-md">
+                        {content?.label || t("contacts")}
+                      </div>
                     </div>
                     <h1
                       data-anim="contacts-title"
                       className="h2 mobile-font-size-36"
                     >
-                      {t("getInTouch")}
+                      {content?.title || t("getInTouch")}
                     </h1>
                     <div className="mobile-margin-top-minus-8">
                       <div
                         data-anim="contacts-description"
                         className="body-lg color-white-60"
                       >
-                        {t("contactsPage.description")}
+                        {content?.text || t("contactsPage.description")}
                       </div>
                     </div>
                   </div>
