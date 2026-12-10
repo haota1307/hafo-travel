@@ -8,3 +8,9 @@
 4. **Chọn cách điều phối.** Dùng lựa chọn người dùng đã nêu cho tính năng. Nếu chưa có, agent chính hỏi một lần trước khi giao việc, đưa phương án tự làm hoặc dùng subagent và giải thích đề xuất. Với phương án dùng subagent, nêu số lượng, phần việc và model cho từng agent. Người dùng có thể chọn cùng model với agent chính hoặc một model khác có trong phiên.
 5. **Triển khai.** Chỉ khởi chạy subagent sau khi người dùng chọn. Chốt contract chung trước khi giao các phần phụ thuộc vào contract và phân rõ phạm vi file mỗi agent được sửa. Nếu người dùng đổi yêu cầu, cập nhật spec cùng thay đổi tương ứng.
 6. **Nghiệm thu.** Agent chính tích hợp kết quả, rà diff và đối chiếu từng tiêu chí nghiệm thu với luồng hoàn chỉnh.
+
+## Dùng skill trong quy trình
+
+- `grill-with-docs` giúp chốt các câu hỏi nghiệp vụ còn mở. `to-spec` ghi các quyết định đã thống nhất vào spec theo mẫu của dự án.
+- Dùng `to-tickets` khi người dùng yêu cầu chia việc. Mỗi ticket mô tả một phần hành vi có thể nghiệm thu và ghi rõ ticket nào cần hoàn tất trước. Xem [quy ước lưu spec và ticket](../agents/issue-tracker.md).
+- Dùng `implement` để triển khai từ spec hoặc ticket. Khi người dùng đã chọn cách điều phối bằng subagent, có thể dùng `implement-spec` cho cả nhóm ticket. Khi tự triển khai, agent chính tự rà quy ước code và tiêu chí nghiệm thu. Áp dụng TDD cho hành vi cần kiểm thử trong phạm vi thay đổi.
