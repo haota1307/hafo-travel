@@ -48,7 +48,7 @@ export function useInquiryColumns({
         cell: ({ row }) => (
           <button
             type="button"
-            className="text-start font-medium"
+            className="text-start font-medium hover:text-table-action focus-visible:text-table-action"
             onClick={() => openRecord(row.original.id)}
           >
             {row.original.name}

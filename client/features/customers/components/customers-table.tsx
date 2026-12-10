@@ -114,7 +114,7 @@ export function CustomersTable({
         cell: ({ row, getValue }) => (
           <button
             type="button"
-            className="block max-w-80 truncate text-start font-medium"
+            className="block max-w-80 truncate text-start font-medium hover:text-table-action focus-visible:text-table-action"
             onClick={() => onAction("viewDetails", row.original)}
           >
             {String(getValue())}
@@ -166,7 +166,7 @@ export function CustomersTable({
           return canViewSupportStaff ? (
             <Link
               href={dashboardPath("users", supportStaff.userId)}
-              className="text-primary"
+              className="hover:text-table-action focus-visible:text-table-action"
             >
               {name}
             </Link>

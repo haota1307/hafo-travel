@@ -73,7 +73,7 @@ export function useTourColumns({
       cell: ({ row }) => (
         <button
           type="button"
-          className="block max-w-80 truncate text-start font-medium"
+          className="block max-w-80 truncate text-start font-medium hover:text-table-action focus-visible:text-table-action"
           onClick={() => onAction("view", row.original)}
         >
           {row.original.title}

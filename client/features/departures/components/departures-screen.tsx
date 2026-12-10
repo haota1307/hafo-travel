@@ -227,7 +227,7 @@ function DepartureList({
         cell: ({ row: { original } }) => (
           <button
             type="button"
-            className="inline-flex max-w-80 items-baseline gap-2 text-start"
+            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
             onClick={() => openRecord(original.id)}
           >
             <span className="shrink-0 font-medium">{original.code}</span>

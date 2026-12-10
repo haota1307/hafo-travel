@@ -222,7 +222,10 @@ export function DashboardOverview({
                 {overview?.recent.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="py-3 ps-5">
-                      <OverviewLink href={dashboardPath("inquiries", row.id)}>
+                      <OverviewLink
+                        href={dashboardPath("inquiries", row.id)}
+                        className="hover:[&:any-link]:text-table-action focus-visible:text-table-action"
+                      >
                         <InquiryIdentity row={row} />
                       </OverviewLink>
                     </TableCell>
