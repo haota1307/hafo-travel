@@ -169,6 +169,13 @@ export class UpdateInternalProfileRequestDto extends UpdateUserProfileRequestDto
   avatarMediaId?: string;
 }
 
+export class UpdateCustomerProfileRequestDto extends UpdateUserProfileRequestDto {
+  @ApiPropertyOptional({ maxLength: 128 })
+  @ValidateIf((_, value: unknown) => value !== undefined && value !== '')
+  @Matches(ACCOUNT_ID_PATTERN)
+  supportStaffId?: string;
+}
+
 export class InternalUserInvitationLocaleRequestDto {
   @ApiProperty({ required: false, enum: ['vi', 'en'] })
   @IsOptional()

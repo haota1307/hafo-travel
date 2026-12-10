@@ -9,7 +9,8 @@ service IdentityService {
   rpc GetUserById(GetUserByIdRequest) returns (GetUserByIdResponse);
   rpc SetUserRoles(SetUserRolesRequest) returns (GetUserByIdResponse);
   rpc GetCustomer(InternalUserTarget) returns (InternalUserResponse);
-  rpc UpdateCustomer(UpdateInternalUserRequest) returns (InternalUserResponse);
+  rpc UpdateCustomer(UpdateCustomerRequest) returns (InternalUserResponse);
+  rpc ListCustomerSupportStaff(ListCustomerSupportStaffRequest) returns (ListCustomerSupportStaffResponse);
   rpc SetCustomerStatus(SetInternalUserStatusRequest) returns (InternalUserResponse);
   rpc SetCustomersStatus(SetAccountsStatusRequest) returns (AccountBulkResult);
   rpc InviteCustomer(InviteCustomerRequest) returns (InternalUserInvitationResponse);
@@ -147,6 +148,20 @@ message CustomerAccount {
   string status = 5;
   string created_at = 6;
   optional string phone_number = 7;
+  optional string support_staff_id = 8;
+  CustomerSupportStaff support_staff = 9;
+}
+
+message CustomerSupportStaff {
+  string user_id = 1;
+  string first_name = 2;
+  string last_name = 3;
+}
+
+message ListCustomerSupportStaffRequest {}
+
+message ListCustomerSupportStaffResponse {
+  repeated CustomerSupportStaff items = 1;
 }
 
 message ListCustomersResponse {
@@ -177,6 +192,8 @@ message InternalUser {
   optional string phone_number = 11;
   optional string address = 12;
   media.v1.MediaImage avatar = 13;
+  optional string support_staff_id = 14;
+  CustomerSupportStaff support_staff = 15;
 }
 
 message ListSortOptions {
@@ -212,6 +229,18 @@ message UpdateInternalUserRequest {
   optional string phone_number = 6;
   optional string address = 7;
   optional string avatar_media_id = 8;
+}
+
+message UpdateCustomerRequest {
+  string user_id = 1;
+  string actor_user_id = 2;
+  optional string first_name = 3;
+  optional string last_name = 4;
+  optional string birth_date = 5;
+  optional string phone_number = 6;
+  optional string address = 7;
+  reserved 8;
+  optional string support_staff_id = 9;
 }
 
 message SetInternalUserRoleRequest {

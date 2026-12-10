@@ -104,6 +104,20 @@ export interface CustomerAccount {
   status: string;
   createdAt: string;
   phoneNumber?: string | undefined;
+  supportStaffId?: string | undefined;
+  supportStaff?: CustomerSupportStaff | undefined;
+}
+
+export interface CustomerSupportStaff {
+  userId: string;
+  firstName: string;
+  lastName: string;
+}
+
+export type ListCustomerSupportStaffRequest = Record<string, never>;
+
+export interface ListCustomerSupportStaffResponse {
+  items: CustomerSupportStaff[];
 }
 
 export interface ListCustomersResponse {
@@ -134,6 +148,8 @@ export interface InternalUser {
   phoneNumber?: string | undefined;
   address?: string | undefined;
   avatar?: MediaImage | undefined;
+  supportStaffId?: string | undefined;
+  supportStaff?: CustomerSupportStaff | undefined;
 }
 
 export interface ListSortOptions {
@@ -169,6 +185,17 @@ export interface UpdateInternalUserRequest {
   phoneNumber?: string | undefined;
   address?: string | undefined;
   avatarMediaId?: string | undefined;
+}
+
+export interface UpdateCustomerRequest {
+  userId: string;
+  actorUserId: string;
+  firstName?: string | undefined;
+  lastName?: string | undefined;
+  birthDate?: string | undefined;
+  phoneNumber?: string | undefined;
+  address?: string | undefined;
+  supportStaffId?: string | undefined;
 }
 
 export interface SetInternalUserRoleRequest {
@@ -394,9 +421,13 @@ export interface IdentityServiceClient {
     metadata?: Metadata,
   ): Observable<InternalUserResponse>;
   updateCustomer(
-    request: UpdateInternalUserRequest,
+    request: UpdateCustomerRequest,
     metadata?: Metadata,
   ): Observable<InternalUserResponse>;
+  listCustomerSupportStaff(
+    request: ListCustomerSupportStaffRequest,
+    metadata?: Metadata,
+  ): Observable<ListCustomerSupportStaffResponse>;
   setCustomerStatus(
     request: SetInternalUserStatusRequest,
     metadata?: Metadata,
@@ -562,12 +593,19 @@ export interface IdentityServiceController {
     | Observable<InternalUserResponse>
     | InternalUserResponse;
   updateCustomer(
-    request: UpdateInternalUserRequest,
+    request: UpdateCustomerRequest,
     metadata?: Metadata,
   ):
     | Promise<InternalUserResponse>
     | Observable<InternalUserResponse>
     | InternalUserResponse;
+  listCustomerSupportStaff(
+    request: ListCustomerSupportStaffRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListCustomerSupportStaffResponse>
+    | Observable<ListCustomerSupportStaffResponse>
+    | ListCustomerSupportStaffResponse;
   setCustomerStatus(
     request: SetInternalUserStatusRequest,
     metadata?: Metadata,
@@ -789,6 +827,7 @@ export const IDENTITY_SERVICE_METHODS = {
   SET_USER_ROLES: 'SetUserRoles',
   GET_CUSTOMER: 'GetCustomer',
   UPDATE_CUSTOMER: 'UpdateCustomer',
+  LIST_CUSTOMER_SUPPORT_STAFF: 'ListCustomerSupportStaff',
   SET_CUSTOMER_STATUS: 'SetCustomerStatus',
   SET_CUSTOMERS_STATUS: 'SetCustomersStatus',
   INVITE_CUSTOMER: 'InviteCustomer',

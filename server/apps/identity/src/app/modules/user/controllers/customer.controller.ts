@@ -8,11 +8,12 @@ import {
   type AccountBulkResult,
   type InternalUserResponse,
   type InternalUserTarget,
+  type ListCustomerSupportStaffResponse,
   type ListCustomersRequest,
   type ListCustomersResponse,
   type SetAccountsStatusRequest,
   type SetInternalUserStatusRequest,
-  type UpdateInternalUserRequest,
+  type UpdateCustomerRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
@@ -30,6 +31,14 @@ export class CustomerController {
     return this.userService.listCustomers(request);
   }
 
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.LIST_CUSTOMER_SUPPORT_STAFF,
+  )
+  async listCustomerSupportStaff(): Promise<ListCustomerSupportStaffResponse> {
+    return { items: await this.accounts.listCustomerSupportStaff() };
+  }
+
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_CUSTOMER)
   async getCustomer(
     request: InternalUserTarget,
@@ -39,7 +48,7 @@ export class CustomerController {
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.UPDATE_CUSTOMER)
   async updateCustomer(
-    @Payload() request: UpdateInternalUserRequest,
+    @Payload() request: UpdateCustomerRequest,
     @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
     return {

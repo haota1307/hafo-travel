@@ -83,7 +83,7 @@ export function useDashboardColumns(
         cell: ({ row }) => (
           <button
             onClick={() => openRecord(row.original.id)}
-            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:underline"
+            className="inline-flex max-w-80 items-baseline gap-2 text-start"
           >
             <span className="truncate font-medium">{row.original.title}</span>
             {row.original.subtitle && (

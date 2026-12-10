@@ -57,7 +57,7 @@ export function useUsersColumns({
             <button
               type="button"
               onClick={() => onAction("viewDetails", row.original)}
-              className="block max-w-80 truncate text-start font-medium hover:underline"
+              className="block max-w-80 truncate text-start font-medium"
             >
               {String(getValue())}
             </button>

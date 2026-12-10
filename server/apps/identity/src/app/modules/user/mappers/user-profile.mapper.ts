@@ -39,6 +39,8 @@ export function internalUserProfileMapper(
     phoneNumber: user.phoneNumber,
     avatar: user.avatar,
     address: user.address,
+    supportStaffId: user.supportStaffId,
+    supportStaff: user.supportStaff,
     role: {
       id: user.role._id.toHexString(),
       name: user.role.name,

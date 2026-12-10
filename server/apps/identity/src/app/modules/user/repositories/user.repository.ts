@@ -18,6 +18,7 @@ import {
 import type { ListOrder } from '@common/utils/list-sort.util';
 
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
+import { supportStaffLookup } from '@identity/user/repositories/support-staff.lookup';
 
 @Injectable()
 export class UserRepository {
@@ -86,6 +87,7 @@ export class UserRepository {
             lastName: { $ifNull: ['$lastName', ''] },
             email: 1,
             phoneNumber: 1,
+            supportStaffId: 1,
             createdAt: 1,
             status: accountStatusExpression,
           },
@@ -121,6 +123,7 @@ export class UserRepository {
               },
               { $skip: (page - 1) * limit },
               { $limit: limit },
+              supportStaffLookup(this.userModel.collection.name),
               {
                 $project: {
                   userId: 1,
@@ -128,6 +131,8 @@ export class UserRepository {
                   lastName: 1,
                   email: 1,
                   phoneNumber: 1,
+                  supportStaffId: 1,
+                  supportStaff: { $first: '$supportStaff' },
                   status: 1,
                   createdAt: {
                     $dateToString: {

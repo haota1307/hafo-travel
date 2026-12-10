@@ -28,7 +28,7 @@ import { CreateUserRequestDto } from '@common/interfaces/gateway/user';
 import {
   ListCustomersQueryDto,
   InternalUserInvitationLocaleRequestDto,
-  UpdateUserProfileRequestDto,
+  UpdateCustomerProfileRequestDto,
   AccountsStatusRequestDto,
   InternalUserStatusRequestDto,
   InviteCustomerRequestDto,
@@ -105,6 +105,14 @@ export class UserController implements OnModuleInit {
     );
   }
 
+  @Get('customers/support-staff')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.CUSTOMER_UPDATE])
+  @ApiOperation({ summary: 'List staff eligible to support customers' })
+  listCustomerSupportStaff(@ProcessId() processId: string) {
+    return requestGrpc(this.users.listCustomerSupportStaff, {}, { processId });
+  }
+
   @Get('customers/:userId')
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.CUSTOMER_GET_ALL])
@@ -142,7 +150,7 @@ export class UserController implements OnModuleInit {
   @ApiOperation({ summary: 'Update the profile of a customer account' })
   update(
     @Param('userId') userId: string,
-    @Body() body: UpdateUserProfileRequestDto,
+    @Body() body: UpdateCustomerProfileRequestDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {

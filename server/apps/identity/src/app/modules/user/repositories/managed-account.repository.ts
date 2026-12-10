@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Types } from 'mongoose';
 
 import { DASHBOARD_PERMISSIONS, ROLE } from '@common/constants/enum/role.enum';
+import type { CustomerSupportStaff } from '@common/interfaces/grpc/identity/v1/identity';
 import {
   type Role,
   type RoleDisplayNames,
@@ -16,11 +17,18 @@ import {
 } from '@common/schemas/user.schema';
 
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
+import { supportStaffLookup } from '@identity/user/repositories/support-staff.lookup';
 import type { AccountAudience } from '@identity/user/user-access';
 
 export type AccountProfile = Pick<
   User,
-  'firstName' | 'lastName' | 'birthDate' | 'phoneNumber' | 'address' | 'avatar'
+  | 'firstName'
+  | 'lastName'
+  | 'birthDate'
+  | 'phoneNumber'
+  | 'address'
+  | 'avatar'
+  | 'supportStaffId'
 >;
 
 export type ManagedAccountRecord = AccountProfile &
@@ -29,6 +37,7 @@ export type ManagedAccountRecord = AccountProfile &
     role: Pick<Role, '_id' | 'name' | 'disabledAt'> & RoleDisplayNames;
     status: 'pending' | 'active' | 'locked';
     initialAdministrator: boolean;
+    supportStaff?: CustomerSupportStaff;
   };
 
 const pendingAccess = {
@@ -59,6 +68,14 @@ export class ManagedAccountRepository {
 
   list(userId?: string) {
     return this.find(userId);
+  }
+
+  async listActiveInternal(userId?: string, session?: ClientSession) {
+    const users = await this.find(userId, session);
+
+    return users.filter(
+      (user) => user.status === 'active' && !user.role.disabledAt,
+    );
   }
 
   listByIds(
@@ -99,6 +116,7 @@ export class ManagedAccountRepository {
       'birthDate',
       'phoneNumber',
       'address',
+      'supportStaffId',
     ] as const) {
       const value = profile[field];
 
@@ -311,6 +329,9 @@ export class ManagedAccountRepository {
           },
         },
         { $unwind: '$role' },
+        ...(audience === 'customer' && typeof userId === 'string'
+          ? [supportStaffLookup(this.users.collection.name)]
+          : []),
         {
           $project: {
             userId: 1,
@@ -322,6 +343,11 @@ export class ManagedAccountRepository {
               address: 1,
               avatar: 1,
             }),
+            ...(audience === 'customer' &&
+              typeof userId === 'string' && {
+                supportStaffId: 1,
+                supportStaff: { $first: '$supportStaff' },
+              }),
             email: 1,
             role: 1,
             createdAt: 1,

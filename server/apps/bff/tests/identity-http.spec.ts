@@ -165,6 +165,12 @@ const updateAccountProfile = jest.fn((request: UpdateInternalUserRequest) => ({
   ...request,
 }));
 
+const supportStaff = [
+  { userId: 'employee-1', firstName: 'An', lastName: 'Nguyen' },
+];
+
+const listCustomerSupportStaff = jest.fn().mockResolvedValue(supportStaff);
+
 const setManyStatuses = jest.fn((request: SetAccountsStatusRequest) => ({
   updatedCount: request.userIds.length,
 }));
@@ -609,6 +615,7 @@ describe('BFF HTTP over real gRPC services', () => {
           provide: ManagedAccountService,
           useValue: {
             updateProfile: updateAccountProfile,
+            listCustomerSupportStaff,
             setManyStatus: setManyStatuses,
           },
         },
@@ -1113,9 +1120,39 @@ describe('BFF HTTP over real gRPC services', () => {
 
         administrator.permissions = [PERMISSION.USER_GET_BY_ID];
         expect((await patch({ avatarMediaId })).status).toBe(403);
+      } else {
+        for (const supportStaffId of [supportStaff[0].userId, '']) {
+          expect((await patch({ supportStaffId })).status).toBe(200);
+          expect(updateAccountProfile.mock.lastCall?.[0]).toEqual({
+            userId: internalUser.userId,
+            actorUserId: fixture.userId,
+            supportStaffId,
+          });
+        }
+
+        expect((await patch({ supportStaffId: null })).status).toBe(400);
+        expect(
+          (await patch({ supportStaffId: 'invalid staff ID' })).status,
+        ).toBe(400);
       }
     },
   );
+
+  it('lists support staff using only the customer update permission', async () => {
+    const path = 'user/customers/support-staff';
+    administrator.permissions = [PERMISSION.CUSTOMER_GET_ALL];
+
+    expect((await getProtected(path)).status).toBe(403);
+    expect(listCustomerSupportStaff).not.toHaveBeenCalled();
+
+    administrator.permissions = [PERMISSION.CUSTOMER_UPDATE];
+    const response = await getProtected(path);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: { items: supportStaff },
+    });
+  });
 
   it('requires independent customer read access and forwards the paginated search', async () => {
     administrator.permissions = [PERMISSION.USER_GET_ALL];

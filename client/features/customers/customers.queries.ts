@@ -19,6 +19,13 @@ export const customerAccountQueries = {
   keys: customersQueryKeys,
 };
 
+export function useGetCustomerSupportStaff(actorId: string) {
+  return useQuery({
+    queryKey: ["customers", actorId, "support-staff"],
+    queryFn: ({ signal }) => customersApiRequest.listSupportStaff(signal),
+  });
+}
+
 export function useGetCustomers(
   readerId: string,
   roleId: string,

@@ -29,7 +29,10 @@ import {
   type AccountQueries,
 } from "../account-queries";
 import { UserDetailSheet } from "./user-detail-sheet";
-import { showInvitationResult } from "./user-forms";
+import {
+  showInvitationResult,
+  type SupportStaffFieldProps,
+} from "./user-forms";
 import {
   UserDeleteDialog,
   UserStatusDialog,
@@ -43,6 +46,7 @@ export function AccountScreen({
   accounts,
   inviteLabel,
   InviteSheet,
+  SupportStaffField,
   renderTable,
 }: {
   actorId: string;
@@ -51,6 +55,7 @@ export function AccountScreen({
   accounts: AccountQueries;
   inviteLabel: string;
   InviteSheet: ComponentType<{ actorId: string; onClose: () => void }>;
+  SupportStaffField?: ComponentType<SupportStaffFieldProps>;
   renderTable: (
     props: UserActionProps & { onUsersDeleted: (userIds: string[]) => void },
   ) => ReactNode;
@@ -178,6 +183,7 @@ export function AccountScreen({
             actorId={actorId}
             recordId={recordId}
             access={access}
+            SupportStaffField={SupportStaffField}
             editAction={
               edit && edit.userId === recordId ? edit.action : undefined
             }

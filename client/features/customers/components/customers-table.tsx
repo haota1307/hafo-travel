@@ -24,9 +24,11 @@ import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
 import { PageError } from "@/components/shared/page-error";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { dashboardPath } from "@/features/dashboard/sections";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 import { getUserName } from "@/features/users/users-ui";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
+import { Link } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 
 import { useGetCustomers } from "../customers.queries";
@@ -40,10 +42,11 @@ const emptyRows: CustomerAccount[] = [];
 export function CustomersTable({
   actorId,
   roleId,
+  canViewSupportStaff,
   access,
   onAction,
   resendingInvitation,
-}: UserActionProps & { roleId: string }) {
+}: UserActionProps & { roleId: string; canViewSupportStaff: boolean }) {
   const t = useTranslations("customers");
   const users = useTranslations("users");
   const dashboard = useTranslations("dashboard");
@@ -111,7 +114,7 @@ export function CustomersTable({
         cell: ({ row, getValue }) => (
           <button
             type="button"
-            className="block max-w-80 truncate text-start font-medium hover:underline"
+            className="block max-w-80 truncate text-start font-medium"
             onClick={() => onAction("viewDetails", row.original)}
           >
             {String(getValue())}
@@ -139,6 +142,38 @@ export function CustomersTable({
           />
         ),
         cell: ({ row }) => row.original.phoneNumber || "—",
+      },
+      {
+        id: "supportStaff",
+        accessorKey: "supportStaffId",
+        enableSorting: false,
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={users("fields.supportStaff")}
+          />
+        ),
+        cell: ({ row: { original } }) => {
+          const { supportStaff, supportStaffId } = original;
+
+          if (!supportStaff) {
+            return supportStaffId ? t("unavailableSupportStaff") : "—";
+          }
+
+          const name = getUserName(supportStaff, locale);
+
+          return canViewSupportStaff ? (
+            <Link
+              href={dashboardPath("users", supportStaff.userId)}
+              className="text-primary"
+            >
+              {name}
+            </Link>
+          ) : (
+            name
+          );
+        },
       },
       {
         accessorKey: "status",
@@ -186,6 +221,7 @@ export function CustomersTable({
       users,
       container,
       actorId,
+      canViewSupportStaff,
       access,
       onAction,
       resendingInvitation,

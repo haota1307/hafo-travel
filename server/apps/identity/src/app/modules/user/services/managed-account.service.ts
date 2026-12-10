@@ -35,6 +35,7 @@ import type {
   SetInternalUserRoleRequest,
   SetInternalUserStatusRequest,
   SetInternalUsersRoleRequest,
+  UpdateCustomerRequest,
   UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role } from '@common/schemas/role.schema';
@@ -101,15 +102,24 @@ export class ManagedAccountService implements OnModuleInit {
   }
 
   async listInquiryOwners(userId?: string) {
-    const users = await this.managedAccounts.list(userId);
+    const users = await this.managedAccounts.listActiveInternal(userId);
 
     return users
-      .filter((user) => user.status === 'active' && !user.role.disabledAt)
       .map(({ userId, lastName, firstName }) => ({
         userId,
         name: [lastName, firstName].filter(Boolean).join(' '),
       }))
       .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+  }
+
+  async listCustomerSupportStaff() {
+    const users = await this.managedAccounts.listActiveInternal();
+
+    return users.map(({ userId, firstName, lastName }) => ({
+      userId,
+      firstName,
+      lastName,
+    }));
   }
 
   async get(
@@ -261,12 +271,13 @@ export class ManagedAccountService implements OnModuleInit {
   }
 
   async updateProfile(
-    input: UpdateInternalUserRequest,
+    input: UpdateInternalUserRequest &
+      Pick<UpdateCustomerRequest, 'supportStaffId'>,
     context: GrpcCallContext,
     audience: AccountAudience = 'internal',
   ) {
     const { processId } = context;
-    const { birthDate } = input;
+    const { birthDate, supportStaffId } = input;
     const firstName = input.firstName?.trim();
     const lastName = input.lastName?.trim();
     const phoneNumber = input.phoneNumber?.trim();
@@ -274,6 +285,13 @@ export class ManagedAccountService implements OnModuleInit {
 
     if (input.avatarMediaId !== undefined && audience !== 'internal') {
       throw new BadRequestException('Expected an internal profile');
+    }
+    if (
+      supportStaffId !== undefined &&
+      (audience !== 'customer' ||
+        (supportStaffId !== '' && !ACCOUNT_ID_PATTERN.test(supportStaffId)))
+    ) {
+      throw new BadRequestException('Invalid support staff ID');
     }
 
     const avatar = input.avatarMediaId
@@ -294,6 +312,7 @@ export class ManagedAccountService implements OnModuleInit {
       birthDate,
       phoneNumber,
       address,
+      supportStaffId,
       avatar: input.avatarMediaId === '' ? null : avatar,
     };
 
@@ -336,13 +355,27 @@ export class ManagedAccountService implements OnModuleInit {
         this.writeChange(
           current,
           { actorUserId: input.actorUserId, processId },
-          (session) =>
-            this.managedAccounts.updateProfile(
+          async (session) => {
+            if (supportStaffId) {
+              const [staff] = await this.managedAccounts.listActiveInternal(
+                supportStaffId,
+                session,
+              );
+
+              if (!staff) {
+                throw new ConflictException(
+                  CODE_ERROR.CUSTOMER_SUPPORT_STAFF_UNAVAILABLE,
+                );
+              }
+            }
+
+            return this.managedAccounts.updateProfile(
               current.userId,
               current.role._id,
               profile,
               session,
-            ),
+            );
+          },
           auditUserUpdated,
           audience,
         ),

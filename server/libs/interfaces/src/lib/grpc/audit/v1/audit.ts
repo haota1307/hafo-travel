@@ -67,6 +67,7 @@ export interface AuditUserUpdate {
   phoneNumberChanged?: boolean | undefined;
   addressChanged?: boolean | undefined;
   avatarChanged?: boolean | undefined;
+  supportStaffChanged?: boolean | undefined;
 }
 
 export interface AuditUserStatusChange {

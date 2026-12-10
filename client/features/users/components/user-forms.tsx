@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
+import type { ComponentType } from "react";
 import { Controller, useForm } from "react-hook-form";
 
 import { parseISO } from "date-fns";
@@ -138,16 +139,32 @@ export function InviteUserForm({
   );
 }
 
+export type SupportStaffFieldProps = {
+  actorId: string;
+  user: InternalUser;
+  disabled: boolean;
+  selection: {
+    value: string;
+    onChange: (value: string) => void;
+    onBlur: () => void;
+    invalid: boolean;
+  };
+};
+
 export function UserProfileForm({
+  actorId,
   hasAvatarChange = false,
   user,
   mutation,
   onDone,
+  SupportStaffField,
 }: {
+  actorId: string;
   user: InternalUser;
   hasAvatarChange?: boolean;
   mutation: ReturnType<typeof useUpdateAccountProfile>;
   onDone: () => void;
+  SupportStaffField?: ComponentType<SupportStaffFieldProps>;
 }) {
   const t = useTranslations("users");
   const form = useForm({
@@ -158,6 +175,7 @@ export function UserProfileForm({
       birthDate: user.birthDate ?? "",
       phoneNumber: user.phoneNumber ?? "",
       address: user.address ?? "",
+      supportStaffId: user.supportStaffId ?? "",
     },
   });
   const { errors, dirtyFields, isDirty } = form.formState;
@@ -171,6 +189,7 @@ export function UserProfileForm({
       "birthDate",
       "phoneNumber",
       "address",
+      "supportStaffId",
     ] as const) {
       if (dirtyFields[field]) {
         changes[field] = values[field];
@@ -233,6 +252,20 @@ export function UserProfileForm({
           disabled={mutation.isPending}
         />
       ))}
+      {SupportStaffField && (
+        <Controller
+          control={form.control}
+          name="supportStaffId"
+          render={({ field, fieldState }) => (
+            <SupportStaffField
+              actorId={actorId}
+              user={user}
+              disabled={mutation.isPending}
+              selection={{ ...field, invalid: fieldState.invalid }}
+            />
+          )}
+        />
+      )}
       <div className="flex justify-end gap-2">
         <Button
           type="button"

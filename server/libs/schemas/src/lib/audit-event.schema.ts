@@ -62,6 +62,7 @@ export type UserUpdate = {
   birthDateChanged?: boolean;
   phoneNumberChanged?: boolean;
   addressChanged?: boolean;
+  supportStaffChanged?: boolean;
 };
 
 export type UserStatusChange = {

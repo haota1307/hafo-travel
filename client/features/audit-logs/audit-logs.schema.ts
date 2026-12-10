@@ -120,6 +120,7 @@ const AuditEventSchema = z.discriminatedUnion("action", [
         birthDateChanged: z.boolean().optional(),
         phoneNumberChanged: z.boolean().optional(),
         addressChanged: z.boolean().optional(),
+        supportStaffChanged: z.boolean().optional(),
       }),
     }),
   }),

@@ -276,6 +276,7 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
     'birthDateChanged',
     'phoneNumberChanged',
     'addressChanged',
+    'supportStaffChanged',
   ] as const) {
     if (update[field] === true) {
       normalized[field] = true;

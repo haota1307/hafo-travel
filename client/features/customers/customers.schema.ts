@@ -1,7 +1,9 @@
 import { z } from "zod";
 
 import {
+  CustomerSupportStaffSchema,
   InviteUserFormSchema,
+  SupportStaffAssignmentSchema,
   UserStatusSchema,
 } from "@/features/users/users.schema";
 
@@ -15,8 +17,13 @@ export const CustomerAccountSchema = z.object({
   lastName: z.string(),
   email: z.string(),
   phoneNumber: z.string().optional(),
+  ...SupportStaffAssignmentSchema.shape,
   status: UserStatusSchema,
   createdAt: z.iso.datetime(),
+});
+
+export const CustomerSupportStaffListSchema = z.object({
+  items: z.array(CustomerSupportStaffSchema),
 });
 
 export const CustomerListSchema = z.object({

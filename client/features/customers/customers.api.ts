@@ -3,6 +3,7 @@ import { createAccountApi } from "@/features/users/account-api";
 import http from "@/lib/http";
 import {
   CustomerListSchema,
+  CustomerSupportStaffListSchema,
   type CustomerListParams,
   type InviteCustomerForm,
 } from "./customers.schema";
@@ -11,6 +12,15 @@ const customersPath = "/user/customers";
 
 export const customersApiRequest = {
   ...createAccountApi(customersPath),
+
+  async listSupportStaff(signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(
+      `${customersPath}/support-staff`,
+      { signal },
+    );
+
+    return CustomerSupportStaffListSchema.parse(payload).items;
+  },
 
   async invite(form: InviteCustomerForm, locale: string) {
     const { payload } = await http.post(customersPath, { ...form, locale });

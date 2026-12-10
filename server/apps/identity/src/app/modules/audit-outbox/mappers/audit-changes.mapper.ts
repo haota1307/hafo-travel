@@ -138,6 +138,8 @@ export function auditUserUpdated(
     birthDateChanged: before.birthDate !== after.birthDate || undefined,
     phoneNumberChanged: before.phoneNumber !== after.phoneNumber || undefined,
     addressChanged: before.address !== after.address || undefined,
+    supportStaffChanged:
+      before.supportStaffId !== after.supportStaffId || undefined,
   };
 
   if (!Object.values(userUpdated).some(Boolean)) {

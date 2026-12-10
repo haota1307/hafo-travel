@@ -1,6 +1,7 @@
 "use client";
 
 import { useFormatter, useLocale, useTranslations } from "next-intl";
+import type { ComponentType } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
@@ -20,7 +21,11 @@ import {
   type UserEditAction,
 } from "../users-ui";
 import { ProfileSheetHeader, useAvatarDraft } from "./profile-sheet-header";
-import { UserProfileForm, UserRoleForm } from "./user-forms";
+import {
+  UserProfileForm,
+  UserRoleForm,
+  type SupportStaffFieldProps,
+} from "./user-forms";
 import { UserStatusBadge } from "./user-status-badge";
 
 export function UserDetailSheet({
@@ -29,6 +34,7 @@ export function UserDetailSheet({
   recordId,
   internal,
   access,
+  SupportStaffField,
   editAction,
   onEditDone,
   onClose,
@@ -38,6 +44,7 @@ export function UserDetailSheet({
   recordId: string;
   internal: boolean;
   access: UserAccess;
+  SupportStaffField?: ComponentType<SupportStaffFieldProps>;
   editAction?: UserEditAction;
   onEditDone: () => void;
   onClose: () => void;
@@ -90,8 +97,10 @@ export function UserDetailSheet({
         {user &&
           (editing ? (
             <UserProfileForm
+              actorId={actorId}
               user={user}
               mutation={update}
+              SupportStaffField={SupportStaffField}
               hasAvatarChange={
                 avatar.file === null
                   ? Boolean(detail.data?.avatar)

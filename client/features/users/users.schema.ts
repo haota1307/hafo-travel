@@ -18,6 +18,17 @@ export const AccountBatchResultSchema = z.object({
   updatedCount: z.int().nonnegative(),
 });
 
+export const CustomerSupportStaffSchema = z.object({
+  userId: UserIdSchema,
+  firstName: z.string(),
+  lastName: z.string(),
+});
+
+export const SupportStaffAssignmentSchema = z.object({
+  supportStaffId: UserIdSchema.optional(),
+  supportStaff: CustomerSupportStaffSchema.nullish(),
+});
+
 export const InternalUserSchema = z.object({
   userId: UserIdSchema,
   firstName: z.string(),
@@ -27,6 +38,7 @@ export const InternalUserSchema = z.object({
   birthDate: z.iso.date().optional(),
   phoneNumber: z.string().optional(),
   address: z.string().optional(),
+  ...SupportStaffAssignmentSchema.shape,
   role: RoleSummarySchema,
   status: UserStatusSchema,
   accessProtected: z.boolean(),
@@ -63,6 +75,7 @@ export function getProfileFormSchema(hasLastName: boolean) {
       .or(z.literal("")),
     phoneNumber: z.string().trim().refine(isPhoneNumber).or(z.literal("")),
     address: z.string().trim().max(500),
+    supportStaffId: UserIdSchema.or(z.literal("")),
   });
 }
 

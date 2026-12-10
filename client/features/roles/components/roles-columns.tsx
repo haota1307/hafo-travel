@@ -55,7 +55,7 @@ export function useRolesColumns({
           allowed.viewDetails ? (
             <button
               type="button"
-              className="block max-w-80 truncate text-start font-medium hover:underline"
+              className="block max-w-80 truncate text-start font-medium"
               onClick={() => onAction("viewDetails", row.original)}
             >
               {getValue<string>()}

@@ -42,7 +42,7 @@ function OverviewLink({
   actionOnly = false,
 }: {
   href: string;
-  className: string;
+  className?: string;
   children: ReactNode;
   actionOnly?: boolean;
 }) {
@@ -222,10 +222,7 @@ export function DashboardOverview({
                 {overview?.recent.map((row) => (
                   <TableRow key={row.id}>
                     <TableCell className="py-3 ps-5">
-                      <OverviewLink
-                        href={dashboardPath("inquiries", row.id)}
-                        className="hover:underline"
-                      >
+                      <OverviewLink href={dashboardPath("inquiries", row.id)}>
                         <InquiryIdentity row={row} />
                       </OverviewLink>
                     </TableCell>

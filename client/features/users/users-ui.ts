@@ -1,6 +1,7 @@
 import type { useTranslations } from "next-intl";
 
 import { HttpError } from "@/lib/http";
+import { getApiErrorCode } from "@/lib/api-error";
 
 import type { InternalUser } from "./users.schema";
 
@@ -35,7 +36,7 @@ export type UserAction =
   | "resendInvitation";
 
 export function getUserName(
-  user: Pick<InternalUser, "firstName" | "lastName" | "email">,
+  user: Pick<InternalUser, "firstName" | "lastName"> & { email?: string },
   locale: string,
 ) {
   const names =
@@ -43,10 +44,14 @@ export function getUserName(
       ? [user.lastName, user.firstName]
       : [user.firstName, user.lastName];
 
-  return names.filter(Boolean).join(" ") || user.email;
+  return names.filter(Boolean).join(" ") || user.email || "";
 }
 
 export function getUserErrorKey(error: unknown) {
+  if (getApiErrorCode(error) === "CUSTOMER_SUPPORT_STAFF_UNAVAILABLE") {
+    return "errors.supportStaffUnavailable";
+  }
+
   if (error instanceof HttpError) {
     switch (error.status) {
       case 401:
