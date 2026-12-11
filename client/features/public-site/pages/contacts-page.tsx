@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { publicImages } from "../data/image-assets";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
@@ -46,14 +47,18 @@ export function ContactsPage({
                       data-anim="contacts-title"
                       className="h2 mobile-font-size-36"
                     >
-                      {content?.title || t("getInTouch")}
+                      <PublicContentText field="title">
+                        {content?.title || t("getInTouch")}
+                      </PublicContentText>
                     </h1>
                     <div className="mobile-margin-top-minus-8">
                       <div
                         data-anim="contacts-description"
                         className="body-lg color-white-60"
                       >
-                        {content?.text || t("contactsPage.description")}
+                        <PublicContentText field="text">
+                          {content?.text || t("contactsPage.description")}
+                        </PublicContentText>
                       </div>
                     </div>
                   </div>

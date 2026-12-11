@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { publicImages } from "../data/image-assets";
 import { publicSiteConfig } from "../site.config";
 import { SiteMark } from "@/features/public-site/components/site-mark";
@@ -34,7 +35,9 @@ export function AboutSection({
                     data-anim="about-head-description"
                     className="h2 mobile-font-size-36 mobile-no-br"
                   >
-                    {t.rich("about.headline", { br: () => <br /> })}
+                    <PublicContentText field="title">
+                      {t.rich("about.headline", { br: () => <br /> })}
+                    </PublicContentText>
                   </h2>
                 </div>
               </div>
@@ -56,7 +59,9 @@ export function AboutSection({
                   data-animation="about-head"
                   className="body-xl mobile-font-size-22 mobile-no-br"
                 >
-                  {t.rich("about.description", { br: () => <br /> })}
+                  <PublicContentText field="text">
+                    {t.rich("about.description", { br: () => <br /> })}
+                  </PublicContentText>
                 </div>
               </div>
               <div className="about__items">

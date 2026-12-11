@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import type { ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { PublicButton } from "@/features/public-site/components/public-button";
@@ -26,13 +27,15 @@ export function FeaturedRetreats({
               <div className="column column-6">
                 <div className="head__description mobile-margin-bottom-16">
                   <h2 data-animation="featured-head" className="h2 mobile-h3">
-                    {related
-                      ? t("featured.related")
-                      : t.rich("featured.headline", {
-                          emphasis: (chunks) => (
-                            <span className="mobile-fw">{chunks}</span>
-                          ),
-                        })}
+                    <PublicContentText field="title">
+                      {related
+                        ? t("featured.related")
+                        : t.rich("featured.headline", {
+                            emphasis: (chunks) => (
+                              <span className="mobile-fw">{chunks}</span>
+                            ),
+                          })}
+                    </PublicContentText>
                     {titleAction}
                   </h2>
                 </div>
@@ -43,7 +46,9 @@ export function FeaturedRetreats({
                     data-animation="featured-head-description"
                     className="body-md color-white-60 mobile-no-br"
                   >
-                    {t.rich("featured.description", { br: () => <br /> })}
+                    <PublicContentText field="text">
+                      {t.rich("featured.description", { br: () => <br /> })}
+                    </PublicContentText>
                   </div>
                   {related && (
                     <PublicButton

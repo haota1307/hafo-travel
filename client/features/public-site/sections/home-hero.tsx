@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { useTranslations } from "next-intl";
 import { PublicButton } from "../components/public-button";
 import { PublicImage } from "../components/public-image";
@@ -28,7 +29,9 @@ export function HomeHero({ image }: { image?: string }) {
               data-anim="fade-up-big"
               className="h1 mobile-margin-bottom-16 intro__headline"
             >
-              {t("hero.headline")}
+              <PublicContentText field="title">
+                {t("hero.headline")}
+              </PublicContentText>
             </h1>
             <div className="margin-bottom-32 z-index-3">
               <div
@@ -36,7 +39,9 @@ export function HomeHero({ image }: { image?: string }) {
                 data-anim="fade-up"
                 className="body-xxl"
               >
-                {t.rich("hero.description", { br: () => <br /> })}
+                <PublicContentText field="text">
+                  {t.rich("hero.description", { br: () => <br /> })}
+                </PublicContentText>
               </div>
             </div>
             <div

@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { publicImages } from "@/features/public-site/data/image-assets";
 import { useTranslations } from "next-intl";
 import { HowWorksItem } from "@/features/public-site/components/how-works-item";
@@ -40,7 +41,9 @@ export function HowItWorksSection() {
                     data-animation="how-works-headline"
                     className="h2 mobile-h3"
                   >
-                    {t("howItWorks.headline")}
+                    <PublicContentText field="title">
+                      {t("howItWorks.headline")}
+                    </PublicContentText>
                   </h2>
                 </div>
               </div>
@@ -50,7 +53,9 @@ export function HowItWorksSection() {
                     data-animation="how-works-description"
                     className="body-md color-white-60"
                   >
-                    {t.rich("howItWorks.description", { br: () => <br /> })}
+                    <PublicContentText field="text">
+                      {t.rich("howItWorks.description", { br: () => <br /> })}
+                    </PublicContentText>
                   </div>
                 </div>
               </div>

@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { publicImages } from "@/features/public-site/data/image-assets";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
@@ -84,15 +85,19 @@ export function ExperiencesPage({
                         data-anim="experiences-page-headline"
                         className="h2 mobile-font-size-36"
                       >
-                        {t("experiencesPage.headline")}
+                        <PublicContentText field="title">
+                          {t("experiencesPage.headline")}
+                        </PublicContentText>
                       </h1>
                       <div
                         data-anim="experiences-page-description"
                         className="body-xl mobile-no-br"
                       >
-                        {t.rich("experiencesPage.description", {
-                          br: () => <br />,
-                        })}
+                        <PublicContentText field="text">
+                          {t.rich("experiencesPage.description", {
+                            br: () => <br />,
+                          })}
+                        </PublicContentText>
                       </div>
                     </div>
                   </div>
@@ -119,7 +124,9 @@ export function ExperiencesPage({
                   <div className="column column-6">
                     <div className="head__description mobile-margin-bottom-16">
                       <h2 data-animation="how-works-headline" className="h2">
-                        {t("experiencesPage.valuesTitle")}
+                        <PublicContentText field="title">
+                          {t("experiencesPage.valuesTitle")}
+                        </PublicContentText>
                       </h2>
                     </div>
                   </div>
@@ -129,9 +136,11 @@ export function ExperiencesPage({
                         data-animation="how-works-description"
                         className="body-md color-white-60 mobile-no-br"
                       >
-                        {t.rich("experiencesPage.valuesDescription", {
-                          br: () => <br />,
-                        })}
+                        <PublicContentText field="text">
+                          {t.rich("experiencesPage.valuesDescription", {
+                            br: () => <br />,
+                          })}
+                        </PublicContentText>
                       </div>
                     </div>
                   </div>

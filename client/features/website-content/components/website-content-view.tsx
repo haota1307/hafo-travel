@@ -7,8 +7,10 @@ import {
   type AbstractIntlMessages,
 } from "next-intl";
 import type { ReactNode } from "react";
+import type { WebsiteContentEditing } from "./website-content-canvas-controls";
 import { WebsiteContentRenderer } from "@/features/website-content/components/website-content-renderer";
 import { ExperienceCard } from "@/features/public-site/components/experience-card";
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { ExperiencesPage } from "@/features/public-site/pages/experiences-page";
 import { ContactsPage } from "@/features/public-site/pages/contacts-page";
 import type { ContactFormProps } from "@/features/public-site/components/contact-form";
@@ -35,6 +37,7 @@ export function WebsiteContentView({
   experiences,
   contact,
   settings,
+  editing,
 }: {
   content: PublicContent;
   links: Record<string, string>;
@@ -42,6 +45,7 @@ export function WebsiteContentView({
   experiences?: Experience[];
   contact?: ContactFormProps;
   settings?: { email: string; phone: string };
+  editing?: WebsiteContentEditing;
 }) {
   const t = useTranslations("publicSite");
   const messages = useMessages();
@@ -151,9 +155,13 @@ export function WebsiteContentView({
       <div className="legal-intro padding-global">
         <div className="container">
           <div className="legal-intro__in">
-            <h1 className="h2">{block.title}</h1>
+            <h1 className="h2">
+              <PublicContentText field="title">{block.title}</PublicContentText>
+            </h1>
             <p className="body-xl color-white-60">{block.fields.updated}</p>
-            <p className="body-md-regular color-white-60">{block.text}</p>
+            <p className="body-md-regular color-white-60">
+              <PublicContentText field="text">{block.text}</PublicContentText>
+            </p>
           </div>
         </div>
       </div>
@@ -161,18 +169,26 @@ export function WebsiteContentView({
     "legal-section": (block: ContentBlock) => (
       <section className="legal-content__section">
         <h2 id={`legal-${block.id}`} className="h4">
-          {block.title}
+          <PublicContentText field="title">{block.title}</PublicContentText>
         </h2>
-        {block.text.split("\n\n").map((paragraph, index) => (
-          <p key={index} className="body-md-regular color-white-60">
-            {paragraph}
-          </p>
-        ))}
+        {editing ? (
+          <div className="body-md-regular color-white-60 whitespace-pre-line">
+            <PublicContentText field="text">{block.text}</PublicContentText>
+          </div>
+        ) : (
+          block.text.split("\n\n").map((paragraph, index) => (
+            <p key={index} className="body-md-regular color-white-60">
+              {paragraph}
+            </p>
+          ))
+        )}
       </section>
     ),
     "legal-contact": (block: ContentBlock) => (
       <div className="legal-content__section">
-        <h2 className="h4">{block.title}</h2>
+        <h2 className="h4">
+          <PublicContentText field="title">{block.title}</PublicContentText>
+        </h2>
         {settings?.email && (
           <a className="link" href={`mailto:${settings.email}`}>
             {settings.email}
@@ -187,7 +203,12 @@ export function WebsiteContentView({
     ),
   };
   const renderer = (
-    <WebsiteContentRenderer page={content.page} links={links} slots={slots} />
+    <WebsiteContentRenderer
+      page={content.page}
+      links={links}
+      slots={slots}
+      editing={editing}
+    />
   );
 
   return (

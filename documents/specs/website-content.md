@@ -1,12 +1,12 @@
 # Nội dung website
 
-**Status:** resolved
+**Status:** ready-for-agent
 
 ## Mục tiêu và phạm vi
 
-Người biên tập hiện thấy dữ liệu mẫu trong mục **Nội dung website**. Việc sửa nội dung công khai của Trang chủ, Trải nghiệm, Liên hệ, Điều khoản sử dụng và Chính sách bảo mật vẫn cần thay đổi mã nguồn hoặc bản dịch của ứng dụng.
+Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung** tạo thêm. Khi mở chi tiết, người biên tập phải cuộn trong một khung riêng và thiếu lối đi thẳng đến bản công khai hoặc màn sửa. Khi sửa, người biên tập dùng form và phải chuyển sang **Xem trước** để thấy bố cục trang. Hai màn này có cách thao tác khác với **Hành trình**.
 
-Dashboard quản lý dữ liệu thật của năm **Trang có sẵn** và cho tạo thêm **Trang nội dung**. Người biên tập dùng page builder theo mẫu **Hành trình** để soạn, xem trước và đăng riêng từng ngôn ngữ. Khách đọc nội dung đã đăng tại URL theo ngôn ngữ đang xem. [Thuật ngữ nghiệp vụ](../../GLOSSARY.md)
+Đồng bộ **Xem chi tiết** và **Sửa trang** của cả năm **Trang có sẵn** và các **Trang nội dung** tạo thêm theo màn tương ứng của **Hành trình**. Người biên tập đọc Bản nháp đã lưu trong dashboard, mở Bản đã đăng khi cần đối chiếu và sửa nội dung trực tiếp trong editor toàn màn hình. [Thuật ngữ nghiệp vụ](../GLOSSARY.md)
 
 ### Câu chuyện người dùng
 
@@ -38,6 +38,21 @@ Dashboard quản lý dữ liệu thật của năm **Trang có sẵn** và cho t
 26. Là người có quyền sửa, tôi muốn giao hoặc bỏ Người phụ trách để biết ai theo dõi cả hai ngôn ngữ của trang.
 27. Là quản trị viên, tôi muốn cấp quyền thao tác qua vai trò để người dùng có đúng quyền cần thiết.
 
+#### Đồng bộ màn xem và màn sửa
+
+1. Là người có quyền xem, tôi muốn đọc Trang nội dung trong dashboard và cuộn toàn trang để rà soát các khối theo thứ tự hiển thị.
+2. Là người biên tập, tôi muốn thấy Bản nháp đã lưu mới nhất và trạng thái đăng của VI hoặc EN để biết nội dung nào đang soạn và nội dung nào đã công khai.
+3. Là người có quyền xem, tôi muốn mở Bản đã đăng của ngôn ngữ đang chọn ở tab mới để đối chiếu với nội dung khách đang đọc.
+4. Là người có quyền sửa, tôi muốn đi từ **Xem chi tiết** sang **Sửa trang** ở cùng ngôn ngữ để tiếp tục công việc đang xem.
+5. Là người biên tập, tôi muốn biết khi một ngôn ngữ chưa có bản dịch và chỉ tạo Bản nháp khi lưu nội dung đầu tiên để việc đổi ngôn ngữ không tạo bản trống.
+6. Là người biên tập, tôi muốn chọn khối từ **Cấu trúc trang** trong editor toàn màn hình để đến đúng vị trí trên canvas.
+7. Là người biên tập, tôi muốn sửa tiêu đề, nội dung chính và ảnh ngay trên canvas để nhìn thấy nội dung trong bố cục trang.
+8. Là người biên tập, tôi muốn dùng **Thuộc tính** để chỉnh slug, mô tả, liên kết hoặc danh sách mục khi cần cấu hình chi tiết.
+9. Là người biên tập, tôi muốn đổi vị trí khối bằng kéo thả hoặc nút lên/xuống để sắp xếp bằng chuột hoặc bàn phím.
+10. Là người biên tập, tôi muốn di chuyển các khối chức năng bắt buộc và tiếp tục thấy chúng hoạt động để có thể đổi bố cục trang.
+11. Là người biên tập, tôi muốn **Hoàn tác** và **Làm lại** theo từng ngôn ngữ để sửa một thao tác mà vẫn giữ tiến độ ở bản dịch còn lại.
+12. Là người biên tập, tôi muốn xem nội dung đang soạn trên desktop và mobile rồi quay lại editor để tiếp tục chỉnh sửa.
+
 ## Hành vi mong muốn
 
 ### Danh sách quản trị
@@ -47,10 +62,19 @@ Dashboard quản lý dữ liệu thật của năm **Trang có sẵn** và cho t
 - Sắp xếp theo tên, đường dẫn, Người phụ trách hoặc trạng thái VI/EN trên toàn bộ kết quả lọc trước khi phân trang. Cho đổi số dòng, chọn cột bằng menu **Hiển thị** và xuất CSV cho các dòng đã chọn bằng checkbox. Đăng, gỡ đăng và lưu trữ là thao tác trên từng trang.
 - Chế độ xem **Đã lưu trữ** cho tìm và khôi phục Trang lưu trữ. Người có quyền sửa có thể chọn một tài khoản nội bộ đang hoạt động làm Người phụ trách hoặc bỏ phân công. Phân công áp dụng cho cả hai ngôn ngữ.
 
+### Xem chi tiết trang
+
+- Chế độ `mode=view` dùng bố cục màn xem Hành trình trong dashboard. Nút quay lại và tiêu đề nằm trên một hàng riêng. Thanh bên dưới có bộ chuyển VI/EN, badge trạng thái, **Xem trang công khai** khi bản cùng ngôn ngữ đã đăng và **Sửa trang** khi người dùng có quyền sửa. Nội dung cuộn cùng dashboard.
+- **Xem chi tiết** hiển thị Bản nháp đã lưu mới nhất của ngôn ngữ đang chọn. Khi Bản đã đăng và Bản nháp mới cùng tồn tại, thanh trạng thái hiển thị **Đã đăng · Có bản nháp mới**. **Xem trang công khai** mở Bản đã đăng ở tab mới.
+- **Xem trang công khai** dùng URL của Bản đã đăng theo ngôn ngữ đang chọn, kể cả khi slug của Bản nháp đã đổi. Khi ngôn ngữ đang chọn chưa có Bản nháp, màn xem hiển thị **Chưa có bản dịch**. Người có quyền sửa có thể mở **Sửa trang** ở đúng ngôn ngữ để bắt đầu bản trống. Bản nháp được tạo ở lần lưu đầu tiên.
+
 ### Soạn và đăng trang
 
-- Tạo trang từ tên tiếng Việt. Một lần tạo sinh một Trang nội dung và Bản nháp VI rồi mở builder. Builder dùng bố cục editor, canvas, khối nội dung chung và xem trước desktop/mobile theo mẫu Hành trình. Người biên tập sửa văn bản, ảnh, thêm, di chuyển, nhân bản và ẩn khối.
-- Tự lưu Bản nháp và giữ nội dung đang soạn riêng theo ngôn ngữ. Xem trước dùng nội dung đang soạn. Khi lưu lỗi hoặc xung đột phiên bản, báo lỗi và giữ phần nội dung đang nhập. Khi đăng, dùng nội dung mới nhất đang soạn của ngôn ngữ đã chọn, kể cả khi một lượt tự lưu vẫn đang chạy.
+- Tạo trang từ tên tiếng Việt. Một lần tạo sinh một Trang nội dung và Bản nháp VI rồi mở builder.
+- Năm Trang có sẵn và các Trang nội dung tạo thêm dùng editor toàn màn hình theo mẫu Hành trình. **Cấu trúc trang** nằm bên trái. Chọn một khối sẽ cuộn canvas đến khối đó. Người biên tập sửa tiêu đề, nội dung chính và ảnh ngay trên canvas. **Thuộc tính** chứa thông tin trang như tiêu đề, slug và mô tả, cùng các cấu hình chi tiết của khối như liên kết và danh sách mục.
+- **Cấu trúc trang** hỗ trợ thêm khối và đổi thứ tự bằng kéo thả hoặc nút lên/xuống. Khối chức năng bắt buộc cho chỉnh nội dung và di chuyển. Các thao tác ẩn, nhân bản và xóa xuất hiện cho những khối cho phép. Editor có **Hoàn tác** và **Làm lại** riêng cho VI và EN trong phiên sửa.
+- **Xem trước** hiển thị nội dung đang soạn ở bố cục desktop hoặc mobile. Quay lại chế độ sửa tiếp tục từ nội dung đang soạn.
+- Tự lưu Bản nháp và giữ nội dung đang soạn riêng theo ngôn ngữ. Khi lưu lỗi hoặc xung đột phiên bản, báo lỗi và giữ phần nội dung đang nhập. Khi đăng, dùng nội dung mới nhất đang soạn của ngôn ngữ đã chọn, kể cả khi một lượt tự lưu vẫn đang chạy.
 - Bản nháp và Bản đã đăng có thể cùng tồn tại. Khách đọc Bản đã đăng của ngôn ngữ yêu cầu. Đăng một ngôn ngữ chỉ cập nhật bản công khai của ngôn ngữ đó. Quy trình biên tập dùng Bản nháp và Bản đã đăng.
 - Cho gỡ đăng từng ngôn ngữ của trang tạo thêm và giữ nội dung để đăng lại. Lưu trữ rút cả hai ngôn ngữ khỏi website. Khôi phục đưa nội dung về nháp để người có quyền chủ động đăng lại. Năm Trang có sẵn được cập nhật bằng cách đăng bản mới.
 
@@ -92,11 +116,23 @@ Dashboard quản lý dữ liệu thật của năm **Trang có sẵn** và cho t
 - [x] Yêu cầu gỡ đăng hoặc lưu trữ một Trang có sẵn bị từ chối. Đăng một bản mới của trang đó cập nhật nội dung tại URL hiện có.
 - [x] Người chỉ có quyền xem mở được danh sách và chi tiết. Gọi trực tiếp thao tác ngoài quyền qua BFF bị từ chối. Phân công cho tài khoản nội bộ đang hoạt động được lưu, tài khoản ngoài điều kiện bị từ chối, và quyền thao tác đến từ vai trò của người dùng.
 
+### Đồng bộ giao diện với Hành trình
+
+- [ ] Mở Trang có sẵn và Trang nội dung tạo thêm ở `mode=view` hiển thị tiêu đề, cụm VI/EN, badge và các nút theo bố cục màn xem Hành trình. Nội dung cuộn cùng dashboard. Người chỉ có quyền xem thấy nội dung và trạng thái tương ứng mà không có nút **Sửa trang**.
+- [ ] Khi Trang chủ VI đã đăng một tiêu đề và có Bản nháp với tiêu đề mới, **Xem chi tiết** hiện tiêu đề mới và trạng thái **Đã đăng · Có bản nháp mới**. **Xem trang công khai** mở tiêu đề đã đăng. Với Trang nội dung tạo thêm có slug mới trong Bản nháp, nút vẫn mở URL của Bản đã đăng. Với ngôn ngữ chưa đăng, nút này được ẩn.
+- [ ] Khi trang mới chỉ có VI, chọn EN ở màn xem hiển thị **Chưa có bản dịch**. Người có quyền sửa mở được editor EN trống. Chuyển tab hoặc quay lại trước khi nhập nội dung giữ nguyên trạng thái chưa có bản dịch. Lưu nội dung lần đầu tạo Bản nháp EN.
+- [ ] Mở chế độ sửa của Trang có sẵn và Trang nội dung tạo thêm hiển thị editor toàn màn hình. Chọn khối trong **Cấu trúc trang** cuộn tới khối. Sửa được tiêu đề, nội dung chính và ảnh từ canvas. Mở **Thuộc tính** chỉnh được thông tin trang và cấu hình chi tiết của khối.
+- [ ] Kéo thả và nút lên/xuống đều đổi được thứ tự khối. Khối **Hành trình nổi bật** và **Form tư vấn** có thể di chuyển và vẫn hiển thị đúng chức năng ở vị trí mới. Các nút ẩn, nhân bản và xóa chỉ xuất hiện cho những khối cho phép. **Hoàn tác** và **Làm lại** của EN chỉ tác động đến nội dung EN. **Xem trước** trên desktop và mobile hiển thị đúng nội dung đang soạn.
+
 ## Kiểm chứng
 
+- Với phần đồng bộ giao diện, nghiệm thu qua luồng Nội dung website trong dashboard. Mở một Trang có sẵn và một Trang nội dung tạo thêm từ danh sách, đi qua **Xem chi tiết**, **Sửa trang**, **Xem trước** và **Xem trang công khai** khi đã đăng. Đối chiếu bố cục và thao tác với hai màn tương ứng của Hành trình, sử dụng các tiêu chí về quyền, ngôn ngữ và khối chức năng ở trên.
+- Quan sát nội dung, trạng thái và thao tác người dùng thấy được. Kiểm thử truy cập dashboard và trang công khai hiện có là mẫu để xác nhận quyền truy cập và phân biệt nội dung theo ngôn ngữ. Dùng kiểm thử phiên soạn hiện có khi cần kiểm tra hành vi Hoàn tác/Làm lại, tự lưu hoặc đăng xen kẽ. Các thao tác trên canvas và kéo thả được kiểm chứng tại giao diện.
 - Ưu tiên kiểm chứng qua luồng dashboard và URL công khai, từ soạn bản nháp đến nội dung khách thực sự đọc. Dùng trạng thái bảng, nội dung đã render, metadata và kết quả chuyển hướng để xác nhận hành vi ở cả hai ngôn ngữ. Các kiểm thử i18n của website là mẫu cho việc kiểm tra nội dung công khai theo locale.
 - Dùng biên HTTP của BFF cho quyền, contract danh sách và tranh chấp phiên bản. Dùng các kiểm thử contract trang Hành trình và truy cập dashboard làm mẫu. Với lần sửa đang tự lưu, tham khảo kiểm thử phiên soạn Hành trình để tái hiện thứ tự lưu và đăng, rồi xác nhận bản đọc được qua giao diện tương ứng. [Spec Hành trình và lịch khởi hành](tours-and-departures.md)
 
 ## Ngoài phạm vi
 
 Các hạng mục ngoài phạm vi gồm navigation động của header và footer, quy trình **Chờ duyệt** và xóa vĩnh viễn Trang nội dung.
+
+Phần đồng bộ giao diện giới hạn ở hai màn quản trị. Các quy tắc URL công khai, quyền thao tác, API, nơi lưu dữ liệu và vòng đời Bản nháp/Bản đã đăng tiếp tục theo contract hiện hành.

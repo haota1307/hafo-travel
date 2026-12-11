@@ -1,0 +1,3 @@
+.template-scope:has(> .content-workspace) > [data-slot="sidebar-wrapper"] {
+  display: none;
+}

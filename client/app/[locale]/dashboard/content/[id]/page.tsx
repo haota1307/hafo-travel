@@ -5,6 +5,7 @@ import { PageAccess } from "@/features/auth/components/page-access";
 import { WebsiteContentBuilder } from "@/features/website-content/components/website-content-builder";
 import "@/features/public-site/styles/public-site.css";
 import "@/features/tours/components/tour-preview.css";
+import "@/features/website-content/components/website-content-editor.css";
 
 export default async function WebsiteContentBuilderPage({
   params,

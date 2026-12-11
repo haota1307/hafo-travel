@@ -13,6 +13,14 @@ export type ContentReader = { actorId: string; roleId: string };
 
 const contentKey = ["website-content"] as const;
 
+function contentDetailKey(
+  reader: ContentReader,
+  id: string,
+  locale: ContentLocale,
+) {
+  return [...contentKey, reader, "detail", id, locale] as const;
+}
+
 export function useWebsiteContentList(
   reader: ContentReader,
   params: ContentListParams,
@@ -43,7 +51,7 @@ export function useWebsiteContentDetail(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: [...contentKey, reader, "detail", id, locale],
+    queryKey: contentDetailKey(reader, id, locale),
     queryFn: ({ signal }) => websiteContentApi.detail(id, locale, signal),
     enabled,
   });
@@ -138,7 +146,7 @@ export function useArchiveWebsiteContent() {
   });
 }
 
-export function useWriteWebsiteContent(id: string) {
+export function useWriteWebsiteContent(reader: ContentReader, id: string) {
   const client = useQueryClient();
 
   return useMutation({
@@ -153,9 +161,20 @@ export function useWriteWebsiteContent(id: string) {
       page: ContentData;
       publish: boolean;
     }) => websiteContentApi.write(id, locale, version, page, publish),
-    onSuccess: async (_result, { publish }) => {
+    onSuccess: async (result, { locale, publish }) => {
+      const queryKey = contentDetailKey(reader, id, locale);
+
+      await client.cancelQueries({ queryKey, exact: true });
+      client.setQueryData<typeof result>(queryKey, (current) =>
+        current && current.version > result.version ? current : result,
+      );
+
       if (publish) {
         await client.invalidateQueries({ queryKey: contentKey });
+      } else {
+        void client.invalidateQueries({
+          queryKey: [...contentKey, reader, "list"],
+        });
       }
     },
   });

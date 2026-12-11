@@ -1,6 +1,8 @@
 import { z } from "zod";
 import type { Experience } from "@/features/public-site/data/experiences";
 
+export const maxContentBlocks = 100;
+
 export const ContentLocaleSchema = z.enum(["vi", "en"]);
 
 export const ContentKindSchema = z.enum(["builtin", "page"]);

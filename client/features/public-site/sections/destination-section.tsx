@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "../components/public-image";
 import { SiteMark } from "../components/site-mark";
@@ -33,13 +34,17 @@ export function DestinationSection({
                     data-animation="destination-h2"
                     className="h2 mobile-font-size-36"
                   >
-                    {t("destinations.headline")}
+                    <PublicContentText field="title">
+                      {t("destinations.headline")}
+                    </PublicContentText>
                   </h2>
                   <div
                     data-animation="destination-description"
                     className="body-xl mobile-lg mobile-no-br"
                   >
-                    {t.rich("destinations.description", { br: () => <br /> })}
+                    <PublicContentText field="text">
+                      {t.rich("destinations.description", { br: () => <br /> })}
+                    </PublicContentText>
                   </div>
                 </div>
               </div>

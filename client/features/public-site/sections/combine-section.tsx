@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { PublicImage } from "../components/public-image";
 import { publicImages } from "../data/image-assets";
 import { useTranslations } from "next-intl";
@@ -24,7 +25,9 @@ export function CombineSection({ image }: { image?: string }) {
                       data-animation="combine-headline"
                       className="h2 mobile-h3"
                     >
-                      {t("combine.headline")}
+                      <PublicContentText field="title">
+                        {t("combine.headline")}
+                      </PublicContentText>
                     </h2>
                   </div>
                 </div>
@@ -72,7 +75,9 @@ export function CombineSection({ image }: { image?: string }) {
           <div className="combine__steps">
             <div className="combine-step sizel-l">
               <div data-animation="combine-description" className="body-xl">
-                {t.rich("combine.description", { br: () => <br /> })}
+                <PublicContentText field="text">
+                  {t.rich("combine.description", { br: () => <br /> })}
+                </PublicContentText>
               </div>
             </div>
             <div data-animation="combine-step-1" className="combine-step">

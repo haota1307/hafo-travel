@@ -1,3 +1,4 @@
+import { PublicContentText } from "@/features/public-site/components/public-content-text";
 import { publicImages } from "@/features/public-site/data/image-assets";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
@@ -37,7 +38,9 @@ export function ExperiencesSection({ items }: { items?: Experience[] }) {
                   data-animation="practitioners-headline"
                   className="h2 mobile-font-size-36"
                 >
-                  {t.rich("practitioners.headline", { br: () => <br /> })}
+                  <PublicContentText field="title">
+                    {t.rich("practitioners.headline", { br: () => <br /> })}
+                  </PublicContentText>
                 </h2>
               </div>
             </div>
