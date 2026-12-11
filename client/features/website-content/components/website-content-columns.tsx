@@ -10,8 +10,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 
 import type { ContentLocale, ContentSummary } from "../website-content.schema";
 
-export type ContentRowAction =
-  "view" | "edit" | "owner" | "archive" | "restore";
+export type ContentRowAction = "view" | "edit" | "owner" | "delete" | "restore";
 
 export function getContentVersionStatus(
   page: ContentSummary,
@@ -31,12 +30,12 @@ export function getContentVersionStatus(
 export function useContentColumns({
   container,
   canEdit,
-  canArchive,
+  canDelete,
   onAction,
 }: {
   container: HTMLElement | null;
   canEdit: boolean;
-  canArchive: boolean;
+  canDelete: boolean;
   onAction: (action: ContentRowAction, page: ContentSummary) => void;
 }): ColumnDef<ContentSummary>[] {
   const t = useTranslations("websiteContent");
@@ -59,13 +58,20 @@ export function useContentColumns({
         />
       ),
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="block max-w-80 truncate text-start font-medium hover:text-table-action focus-visible:text-table-action"
-          onClick={() => onAction("view", row.original)}
-        >
-          {row.original.title}
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            className="block min-w-0 max-w-80 truncate text-start font-medium hover:text-table-action focus-visible:text-table-action"
+            onClick={() => onAction("view", row.original)}
+          >
+            {row.original.title}
+          </button>
+          {row.original.archived && (
+            <StatusBadge tone="neutral" className="shrink-0">
+              {t("deleted")}
+            </StatusBadge>
+          )}
+        </div>
       ),
     },
     {
@@ -133,13 +139,13 @@ export function useContentColumns({
                     { id: "owner" as const, label: t("assign") },
                   ]
                 : []),
-              ...(canArchive && page.kind === "page"
+              ...(canDelete && page.kind === "page"
                 ? [
                     page.archived
                       ? { id: "restore" as const, label: t("restore") }
                       : {
-                          id: "archive" as const,
-                          label: t("archive"),
+                          id: "delete" as const,
+                          label: t("delete"),
                           destructive: true,
                         },
                   ]

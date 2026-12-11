@@ -388,7 +388,9 @@ export class WebsiteContentService implements OnModuleInit {
   async list(input: ContentListParams) {
     const locale = this.requireLocale(input.locale);
 
-    const pages = await this.pages.list(input.archived ?? false);
+    const pages = await this.pages.list(
+      input.includeDeleted ? undefined : (input.archived ?? false),
+    );
     const names = await this.ownerNames();
     const search = input.search?.trim()
       ? normalizeSearch(input.search.trim())

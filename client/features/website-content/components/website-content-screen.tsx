@@ -6,7 +6,7 @@ import type {
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
-import { Archive, Download, Plus } from "lucide-react";
+import { Download, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
@@ -36,9 +36,9 @@ import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
 
 import {
-  useArchiveWebsiteContent,
   useAssignWebsiteContent,
   useCreateWebsiteContent,
+  useSetWebsiteContentDeleted,
   useWebsiteContentList,
   useWebsiteContentOwners,
   type ContentReader,
@@ -74,26 +74,26 @@ export function WebsiteContentScreen({
   const router = useRouter();
   const { container } = useDashboardLayout();
   const { search, debouncedSearch, setSearch } = useDebounceSearch();
-  const [archived, setArchived] = useState(false);
   const [creating, setCreating] = useState(false);
   const [targetOwner, setTargetOwner] = useState<ContentSummary>();
-  const [targetArchive, setTargetArchive] = useState<ContentSummary>();
+  const [target, setTarget] = useState<ContentSummary>();
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
     pageSize: 10,
   });
   const [sorting, setSorting] = useState<SortingState>([]);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
+  const [showTrash, setShowTrash] = useState(false);
   const canRead = permissions.includes("website-content.read");
   const canEdit = permissions.includes("website-content.update");
-  const canArchive = permissions.includes("website-content.archive");
+  const canDelete = permissions.includes("website-content.archive");
   const searching = search.trim() !== debouncedSearch;
   const [sort] = sorting;
   const params = {
     locale,
     page: pagination.pageIndex + 1,
     limit: pagination.pageSize,
-    archived,
+    archived: showTrash,
     search: debouncedSearch,
     viStatus: filters.find(({ id }) => id === "vi")?.value as
       ContentStatus[] | undefined,
@@ -111,17 +111,17 @@ export function WebsiteContentScreen({
   const owners = useWebsiteContentOwners(reader, canRead);
   const create = useCreateWebsiteContent(reader);
   const assign = useAssignWebsiteContent();
-  const archive = useArchiveWebsiteContent();
+  const setDeleted = useSetWebsiteContentDeleted();
   const rows = searching ? emptyPages : (pages.data?.items ?? emptyPages);
   const { selected, rowSelection } = usePagedRowSelection(
     rows,
     (page) => page.id,
-    JSON.stringify([locale, search, archived, filters]),
+    JSON.stringify([locale, search, showTrash, filters]),
   );
   const columns = useContentColumns({
     container,
     canEdit,
-    canArchive,
+    canDelete,
     onAction,
   });
   const columnLabels: Record<string, string> = {
@@ -157,8 +157,8 @@ export function WebsiteContentScreen({
   }
 
   function onAction(action: ContentRowAction, page: ContentSummary) {
-    if (action === "archive" || action === "restore") {
-      setTargetArchive(page);
+    if (action === "delete" || action === "restore") {
+      setTarget(page);
 
       return;
     }
@@ -260,6 +260,21 @@ export function WebsiteContentScreen({
             label={(id) => columnLabels[id] ?? id}
             searchPlaceholder={dashboard("filterSearch")}
             searchMaxLength={100}
+            actions={
+              <Button
+                size="sm"
+                variant={showTrash ? "secondary" : "outline"}
+                aria-pressed={showTrash}
+                className="h-8 gap-1.5 rounded-md px-2.5 text-sm shadow-xs"
+                onClick={() => {
+                  setShowTrash((previous) => !previous);
+                  setPagination((previous) => ({ ...previous, pageIndex: 0 }));
+                }}
+              >
+                <Trash2 className="size-4" />
+                {t("trash")}
+              </Button>
+            }
             filters={[
               { columnId: "vi", title: t("viStatus"), options: statusOptions },
               { columnId: "en", title: t("enStatus"), options: statusOptions },
@@ -269,19 +284,7 @@ export function WebsiteContentScreen({
                 options: ownerOptions,
               },
             ]}
-          >
-            <Button
-              size="sm"
-              variant={archived ? "secondary" : "outline"}
-              aria-pressed={archived}
-              onClick={() => {
-                setArchived(!archived);
-                setPagination((previous) => ({ ...previous, pageIndex: 0 }));
-              }}
-            >
-              <Archive /> {t("archived")}
-            </Button>
-          </DataTableToolbar>
+          />
           <DataTableGrid
             table={table}
             empty={
@@ -405,28 +408,26 @@ export function WebsiteContentScreen({
           </form>
         </DashboardSheet>
       )}
-      {targetArchive && (
+      {target && (
         <ConfirmDialog
           portalContainer={container}
-          title={t(targetArchive.archived ? "restore" : "archive")}
-          subject={targetArchive.title}
+          title={t(target.archived ? "restore" : "delete")}
+          subject={target.title}
           description={t(
-            targetArchive.archived
-              ? "restoreDescription"
-              : "archiveDescription",
+            target.archived ? "restoreDescription" : "deleteDescription",
           )}
           cancelLabel={common("cancel")}
-          confirmLabel={t(targetArchive.archived ? "restore" : "archive")}
-          confirmVariant={targetArchive.archived ? "default" : "destructive"}
-          pending={archive.isPending}
-          onCancel={() => setTargetArchive(undefined)}
+          confirmLabel={t(target.archived ? "restore" : "delete")}
+          confirmVariant={target.archived ? "default" : "destructive"}
+          pending={setDeleted.isPending}
+          onCancel={() => setTarget(undefined)}
           onConfirm={() =>
-            archive.mutate(targetArchive, {
+            setDeleted.mutate(target, {
               onSuccess: (_data, page) => {
-                setTargetArchive(undefined);
+                setTarget(undefined);
                 toast.add({
                   type: "success",
-                  title: t(page.archived ? "restored" : "archived"),
+                  title: t(page.archived ? "restored" : "deleted"),
                 });
               },
               onError: showError,

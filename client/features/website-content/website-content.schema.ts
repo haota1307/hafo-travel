@@ -107,6 +107,7 @@ export type ContentListParams = {
   enStatus?: ContentStatus[];
   ownerId?: string | string[];
   archived?: boolean;
+  includeDeleted?: boolean;
 } & Partial<z.infer<typeof ContentSortSchema>>;
 
 export function experienceItems(

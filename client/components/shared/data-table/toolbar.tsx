@@ -15,6 +15,7 @@ export type DataTableToolbarProps<TData extends object> = {
   container: HTMLElement | null;
   label: (id: string) => string;
   children?: React.ReactNode;
+  actions?: React.ReactNode;
   searchPlaceholder?: string;
   searchMaxLength?: number;
   searchKey?: string;
@@ -38,6 +39,7 @@ export function DataTableToolbar<TData extends object>({
   label,
   container,
   children,
+  actions,
   searchKey,
   filters = [],
 }: DataTableToolbarProps<TData>) {
@@ -106,7 +108,14 @@ export function DataTableToolbar<TData extends object>({
           </Button>
         )}
       </div>
-      <DataTableViewOptions table={table} label={label} container={container} />
+      <div className="ms-auto flex items-center gap-2">
+        <DataTableViewOptions
+          table={table}
+          label={label}
+          container={container}
+        />
+        {actions}
+      </div>
     </div>
   );
 }

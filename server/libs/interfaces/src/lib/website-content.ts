@@ -58,6 +58,7 @@ export type ContentListParams = {
   enStatus?: ContentStatus[];
   ownerId?: string | string[];
   archived?: boolean;
+  includeDeleted?: boolean;
   sortBy?: ContentSortField;
   sortOrder?: 'asc' | 'desc';
 };

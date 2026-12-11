@@ -18,6 +18,7 @@ export interface WebsitePageListRequest {
   archived: boolean;
   sortBy?: string | undefined;
   sortOrder?: string | undefined;
+  includeDeleted?: boolean | undefined;
 }
 
 export interface WebsitePageTarget {

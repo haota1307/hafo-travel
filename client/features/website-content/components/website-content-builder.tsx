@@ -572,6 +572,7 @@ export function WebsiteContentBuilder({
           locale={locale}
           languages={languages}
           status={status}
+          deleted={summary.archived}
           publicPath={publicPath}
           canUpdate={canUpdate}
           actions={unpublishAction}

@@ -210,7 +210,7 @@ export class WebsiteContentController implements OnModuleInit {
     PERMISSION.UI_DASHBOARD_CONTENT,
     PERMISSION.WEBSITE_CONTENT_ARCHIVE,
   ])
-  @ApiOperation({ summary: 'Archive or restore a website page' })
+  @ApiOperation({ summary: 'Soft-delete or restore a website page' })
   archive(
     @Param('id') id: string,
     @Body() { archived }: ChangeContentArchiveDto,

@@ -34,7 +34,7 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 22. Là khách truy cập, tôi muốn URL cũ vẫn dẫn đến đúng trang sau khi slug đổi để dùng được liên kết đã lưu.
 23. Là khách truy cập, tôi muốn bộ chuyển ngôn ngữ dẫn đến bản đã đăng để đọc đúng trang ở ngôn ngữ cần dùng.
 24. Là người có quyền đăng, tôi muốn gỡ riêng một ngôn ngữ của trang tạo thêm để rút bản đó khỏi website.
-25. Là người quản lý nội dung, tôi muốn lưu trữ trang tạo thêm và khôi phục về nháp để có thể dùng lại nội dung sau này.
+25. Là người quản lý nội dung, tôi muốn xóa mềm trang tạo thêm và tìm lại trong danh sách để có thể khôi phục về nháp.
 26. Là người có quyền sửa, tôi muốn giao hoặc bỏ Người phụ trách để biết ai theo dõi cả hai ngôn ngữ của trang.
 27. Là quản trị viên, tôi muốn cấp quyền thao tác qua vai trò để người dùng có đúng quyền cần thiết.
 
@@ -59,8 +59,8 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 
 - `/dashboard/content` dùng dữ liệu thật và các thành phần bảng dùng chung của Hành trình. Mỗi dòng hiển thị tên, đường dẫn, Người phụ trách và trạng thái riêng của VI, EN. Menu dòng mở chế độ xem hoặc sửa theo quyền.
 - Tìm theo tên hoặc đường dẫn. Lọc theo Người phụ trách và hai bộ lọc **Trạng thái VI**, **Trạng thái EN**. Mỗi bộ lọc ngôn ngữ có **Chưa có bản dịch**, **Bản nháp** và **Đã đăng**. Bản đang công khai khớp **Đã đăng**, kể cả khi có bản nháp mới. Khi có bản nháp mới, cột trạng thái hiển thị cả hai thông tin.
-- Sắp xếp theo tên, đường dẫn, Người phụ trách hoặc trạng thái VI/EN trên toàn bộ kết quả lọc trước khi phân trang. Cho đổi số dòng, chọn cột bằng menu **Hiển thị** và xuất CSV cho các dòng đã chọn bằng checkbox. Đăng, gỡ đăng và lưu trữ là thao tác trên từng trang.
-- Chế độ xem **Đã lưu trữ** cho tìm và khôi phục Trang lưu trữ. Người có quyền sửa có thể chọn một tài khoản nội bộ đang hoạt động làm Người phụ trách hoặc bỏ phân công. Phân công áp dụng cho cả hai ngôn ngữ.
+- Sắp xếp theo tên, đường dẫn, Người phụ trách hoặc trạng thái VI/EN trên toàn bộ kết quả lọc trước khi phân trang. Cho đổi số dòng, chọn cột bằng menu **Hiển thị** và xuất CSV cho các dòng đã chọn bằng checkbox. Đăng, gỡ đăng và xóa mềm là thao tác trên từng trang.
+- Danh sách chính chỉ hiện các trang chưa xóa. Nút **Thùng rác** nằm bên phải **Hiển thị** và lọc riêng **Trang đã xóa**, gồm cả các trang lưu trữ trước đây. Mỗi trang trong Thùng rác có nhãn **Đã xóa** cạnh tên và có thao tác **Khôi phục** theo quyền. Người có quyền sửa có thể phân công tài khoản nội bộ đang hoạt động cho trang đang hoạt động. Phân công áp dụng cho cả hai ngôn ngữ.
 
 ### Xem chi tiết trang
 
@@ -76,7 +76,7 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 - **Xem trước** hiển thị nội dung đang soạn ở bố cục desktop hoặc mobile. Quay lại chế độ sửa tiếp tục từ nội dung đang soạn.
 - Tự lưu Bản nháp và giữ nội dung đang soạn riêng theo ngôn ngữ. Khi lưu lỗi hoặc xung đột phiên bản, báo lỗi và giữ phần nội dung đang nhập. Khi đăng, dùng nội dung mới nhất đang soạn của ngôn ngữ đã chọn, kể cả khi một lượt tự lưu vẫn đang chạy.
 - Bản nháp và Bản đã đăng có thể cùng tồn tại. Khách đọc Bản đã đăng của ngôn ngữ yêu cầu. Đăng một ngôn ngữ chỉ cập nhật bản công khai của ngôn ngữ đó. Quy trình biên tập dùng Bản nháp và Bản đã đăng.
-- Cho gỡ đăng từng ngôn ngữ của trang tạo thêm và giữ nội dung để đăng lại. Lưu trữ rút cả hai ngôn ngữ khỏi website. Khôi phục đưa nội dung về nháp để người có quyền chủ động đăng lại. Năm Trang có sẵn được cập nhật bằng cách đăng bản mới.
+- Cho gỡ đăng từng ngôn ngữ của trang tạo thêm và giữ nội dung để đăng lại. Xóa mềm rút cả hai ngôn ngữ khỏi website và giữ Bản nháp. Khôi phục đưa trang về trạng thái đang hoạt động để người có quyền chủ động đăng lại. Năm Trang có sẵn được cập nhật bằng cách đăng bản mới.
 
 ### Trang có sẵn và nội dung dùng chung
 
@@ -92,8 +92,8 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 
 ## Quyền và contract liên quan
 
-- Dùng quyền truy cập `UI:dashboard/content` và các nhóm thao tác **Xem**, **Tạo**, **Sửa**, **Đăng/Gỡ đăng**, **Lưu trữ/Khôi phục** qua ma trận vai trò hiện có. BFF kiểm tra quyền theo thao tác. Nâng cấp cấp đủ nhóm quyền cho quản trị viên hiện tại. Phân công Người phụ trách dùng quyền **Sửa**.
-- BFF phục vụ luồng quản trị gồm danh sách và lựa chọn bộ lọc, chi tiết theo ngôn ngữ, tạo trang, lưu nháp, đăng và gỡ đăng theo ngôn ngữ, cập nhật phân công, lưu trữ và khôi phục. Danh sách nhận từ khóa, bộ lọc, sắp xếp và phân trang. Chi tiết trả trạng thái bản dịch và phiên bản phục vụ kiểm tra xung đột khi lưu hoặc đăng.
+- Dùng quyền truy cập `UI:dashboard/content` và các nhóm thao tác **Xem**, **Tạo**, **Sửa**, **Đăng/Gỡ đăng**, **Xóa/Khôi phục** qua ma trận vai trò hiện có. Xóa mềm và khôi phục dùng quyền `website-content.archive` đã cấp. BFF kiểm tra quyền theo thao tác. Phân công Người phụ trách dùng quyền **Sửa**.
+- BFF phục vụ luồng quản trị gồm danh sách và lựa chọn bộ lọc, chi tiết theo ngôn ngữ, tạo trang, lưu nháp, đăng và gỡ đăng theo ngôn ngữ, cập nhật phân công, xóa mềm và khôi phục. Dashboard gửi `archived=false` cho danh sách chính và `archived=true` cho Thùng rác. Mỗi chế độ áp dụng các bộ lọc, sắp xếp và phân trang cho tập kết quả tương ứng. Danh sách để chọn trang đích khi chèn liên kết chỉ gồm trang đang hoạt động. Chi tiết trả trạng thái bản dịch và phiên bản phục vụ kiểm tra xung đột khi lưu hoặc đăng.
 - Luồng đọc công khai trả nội dung đã đăng theo locale, URL theo ngôn ngữ và thông tin chuyển hướng khi truy cập slug cũ. Dashboard, xem trước và trang công khai dùng chung cách hiển thị các khối nội dung phù hợp với từng chế độ.
 - BFF gọi mô-đun Nội dung website trong Identity qua gRPC. Identity sở hữu dữ liệu trang và bản dịch trong các collection MongoDB riêng. Dữ liệu Hành trình và lịch khởi hành trong khối chức năng đi qua luồng Booking hiện có. [ADR về nơi lưu dữ liệu](../adr/0002-website-content-data-ownership.md)
 
@@ -112,8 +112,9 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 - [x] Sau khi đăng một Thẻ trải nghiệm mới của VI, cả Trang chủ VI và Trải nghiệm VI hiển thị nội dung mới. Hai trang EN tiếp tục đọc nội dung đã đăng của EN.
 - [x] Đăng slug mới cho VI chuyển hướng vĩnh viễn từ URL VI cũ và giữ URL EN của cùng trang. Trang khác bị từ chối khi dùng lại slug VI đã dành cho trang đó.
 - [x] Liên kết nội bộ dẫn theo URL mới khi trang đích đổi slug. Khi trang đích chưa đăng cùng ngôn ngữ, editor báo và website hiển thị phần chữ dưới dạng văn bản. Sau khi bản phù hợp được đăng, liên kết dẫn đến đúng URL. URL ngoài đã nhập mở đúng đích.
-- [x] Gỡ đăng VI của trang tạo thêm đưa URL VI về `404` và giữ bản EN đã đăng. Lưu trữ rút cả hai bản công khai, đưa trang vào chế độ xem **Đã lưu trữ** và giữ nội dung cho lần khôi phục. Khôi phục đưa trang về nháp và URL chỉ hoạt động sau khi đăng lại.
-- [x] Yêu cầu gỡ đăng hoặc lưu trữ một Trang có sẵn bị từ chối. Đăng một bản mới của trang đó cập nhật nội dung tại URL hiện có.
+- [x] Gỡ đăng VI của trang tạo thêm đưa URL VI về `404` và giữ bản EN đã đăng.
+- [ ] Xóa mềm một trang tạo thêm rút cả hai bản công khai và giữ nội dung đã soạn. Trang chuyển từ danh sách chính sang **Thùng rác** và có nhãn **Đã xóa**. Khôi phục đưa trang về danh sách chính, giữ Bản nháp và URL chỉ hoạt động sau khi đăng lại. Thùng rác cũng hiển thị các trang đã lưu trữ trước đây.
+- [x] Yêu cầu gỡ đăng hoặc xóa mềm một Trang có sẵn bị từ chối. Đăng một bản mới của trang đó cập nhật nội dung tại URL hiện có.
 - [x] Người chỉ có quyền xem mở được danh sách và chi tiết. Gọi trực tiếp thao tác ngoài quyền qua BFF bị từ chối. Phân công cho tài khoản nội bộ đang hoạt động được lưu, tài khoản ngoài điều kiện bị từ chối, và quyền thao tác đến từ vai trò của người dùng.
 
 ### Đồng bộ giao diện với Hành trình

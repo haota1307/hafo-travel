@@ -19,7 +19,7 @@ import {
 } from '@bff/website-content/website-content.controller';
 
 describe('Website content HTTP', () => {
-  it('validates a write and keeps the public links endpoint distinct from a page slug', async () => {
+  it('lists deleted pages on request, validates draft writes and resolves public links', async () => {
     const summary = {
       id: 'page-1',
       key: 'page-1',
@@ -67,6 +67,16 @@ describe('Website content HTTP', () => {
     const listPublicWebsiteLinks = jest.fn(() =>
       of({ paths: { 'page-1': '/pages/links' } }),
     );
+    const deleted = { ...summary, id: 'page-2', archived: true };
+    const listWebsitePages = ({
+      includeDeleted,
+    }: {
+      includeDeleted?: boolean;
+    }) =>
+      of({
+        items: includeDeleted ? [summary, deleted] : [summary],
+        total: includeDeleted ? 2 : 1,
+      });
     const module = await Test.createTestingModule({
       controllers: [WebsiteContentController, PublicWebsiteContentController],
       providers: [
@@ -74,6 +84,7 @@ describe('Website content HTTP', () => {
           provide: GRPC_SERVICES.IDENTITY_SERVICE,
           useValue: {
             getService: () => ({
+              listWebsitePages,
               writeWebsitePage,
               getPublicWebsitePage,
               listPublicWebsiteLinks,
@@ -102,6 +113,27 @@ describe('Website content HTTP', () => {
     try {
       await app.listen(0, '127.0.0.1');
       const base = await app.getUrl();
+      const list = async (includeDeleted: boolean) => {
+        const response = await fetch(
+          `${base}/website-content?locale=vi&includeDeleted=${includeDeleted}`,
+        );
+        expect(response.status).toBe(200);
+
+        return response.json();
+      };
+
+      expect(await list(true)).toMatchObject({
+        total: 2,
+        items: [
+          { id: 'page-1', archived: false },
+          { id: 'page-2', archived: true },
+        ],
+      });
+      expect(await list(false)).toMatchObject({
+        total: 1,
+        items: [{ id: 'page-1', archived: false }],
+      });
+
       const write = (version: number, canWrite = true) =>
         fetch(`${base}/website-content/page-1/drafts/vi`, {
           method: 'PATCH',

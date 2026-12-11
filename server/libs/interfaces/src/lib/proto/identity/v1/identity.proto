@@ -28,6 +28,7 @@ message WebsitePageListRequest {
   bool archived = 8;
   optional string sort_by = 9;
   optional string sort_order = 10;
+  optional bool include_deleted = 11;
 }
 
 message WebsitePageTarget {

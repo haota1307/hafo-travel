@@ -24,9 +24,9 @@ Nội dung hiện công khai cho khách ở một ngôn ngữ của **Trang nộ
 
 Rút **Bản đã đăng** của một ngôn ngữ trên **Trang nội dung** tạo thêm khỏi website và giữ nội dung để có thể đăng lại.
 
-**Trang lưu trữ**
+**Trang đã xóa**
 
-**Trang nội dung** tạo thêm đã được rút khỏi website ở cả hai ngôn ngữ. Khi khôi phục, trang trở về **Bản nháp** để có thể đăng lại.
+**Trang nội dung** tạo thêm đã được xóa mềm. Trang được rút khỏi website ở cả hai ngôn ngữ và xuất hiện trong **Thùng rác** của danh sách quản trị. Khi khôi phục, trang trở về **Bản nháp** để có thể đăng lại.
 
 **Liên kết nội bộ**
 

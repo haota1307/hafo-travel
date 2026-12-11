@@ -77,8 +77,8 @@ export const websiteContentApi = {
   async unpublish(id: string, locale: ContentLocale) {
     await http.post(`${pagePath(id)}/unpublish/${locale}`, {});
   },
-  async archive(id: string, archived: boolean) {
-    await http.patch(`${pagePath(id)}/archive`, { archived });
+  async setDeleted(id: string, deleted: boolean) {
+    await http.patch(`${pagePath(id)}/archive`, { archived: deleted });
   },
   async setOwner(id: string, ownerId: string | null) {
     await http.patch(`${pagePath(id)}/owner`, { ownerId });

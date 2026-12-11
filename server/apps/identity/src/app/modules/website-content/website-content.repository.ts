@@ -114,9 +114,9 @@ export class WebsiteContentRepository {
           .exec() as Promise<Page | null>);
   }
 
-  list(archived: boolean) {
+  list(archived?: boolean) {
     return this.pages
-      .find({ archived })
+      .find(archived === undefined ? {} : { archived })
       .select('_id key kind path ownerId archived translations updatedAt')
       .lean()
       .exec() as Promise<Page[]>;

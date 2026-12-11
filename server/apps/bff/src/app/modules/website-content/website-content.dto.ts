@@ -30,6 +30,10 @@ function arrayValue({ value }: { value: unknown }) {
   return Array.isArray(value) ? value : [value];
 }
 
+function booleanValue({ value }: { value: unknown }) {
+  return value === 'true' ? true : value === 'false' ? false : value;
+}
+
 export class ContentLocaleDto {
   @IsIn(['vi', 'en'])
   locale!: ContentLocale;
@@ -81,11 +85,14 @@ export class ContentListDto extends ContentLocaleDto {
   ownerId?: string[];
 
   @IsOptional()
-  @Transform(({ value }) =>
-    value === 'true' ? true : value === 'false' ? false : value,
-  )
+  @Transform(booleanValue)
   @IsBoolean()
   archived?: boolean;
+
+  @IsOptional()
+  @Transform(booleanValue)
+  @IsBoolean()
+  includeDeleted?: boolean;
 
   @IsOptional()
   @IsIn(['title', 'path', 'ownerName', 'vi', 'en'])

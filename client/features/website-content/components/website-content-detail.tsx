@@ -35,6 +35,7 @@ export function WebsiteContentDetail({
   locale,
   languages,
   status,
+  deleted,
   publicPath,
   canUpdate,
   actions,
@@ -45,6 +46,7 @@ export function WebsiteContentDetail({
   locale: ContentLocale;
   languages: ReactNode;
   status: WebsiteContentStatus;
+  deleted: boolean;
   publicPath?: string;
   canUpdate: boolean;
   actions?: ReactNode;
@@ -77,6 +79,7 @@ export function WebsiteContentDetail({
       <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
         {languages}
         <WebsiteContentStatusBadge status={status} />
+        {deleted && <StatusBadge tone="neutral">{t("deleted")}</StatusBadge>}
         <div className="ms-auto flex gap-2">
           {actions}
           {publicPath &&

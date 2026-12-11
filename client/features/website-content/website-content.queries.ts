@@ -136,12 +136,12 @@ export function useAssignWebsiteContent() {
   });
 }
 
-export function useArchiveWebsiteContent() {
+export function useSetWebsiteContentDeleted() {
   const client = useQueryClient();
 
   return useMutation({
     mutationFn: (page: ContentSummary) =>
-      websiteContentApi.archive(page.id, !page.archived),
+      websiteContentApi.setDeleted(page.id, !page.archived),
     onSuccess: () => void client.invalidateQueries({ queryKey: contentKey }),
   });
 }
