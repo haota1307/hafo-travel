@@ -7,20 +7,19 @@ import {
 } from '@nestjs/common';
 import type { Types } from 'mongoose';
 
-import {
-  ACCOUNT_FULL_NAME_MAX_LENGTH,
-  isAccountFullNameValid,
-} from '@common/constants/account-name.constants';
+import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import {
   ACCOUNT_STATUSES,
   CUSTOMER_LIST_SORT_FIELDS,
 } from '@common/constants/identity-list-sort.constants';
-import { normalizeListSort } from '@common/utils/list-sort.util';
-import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import type {
   CreateUserRequest,
   ListCustomersRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import {
+  ACCOUNT_FULL_NAME_MAX_LENGTH,
+  isAccountFullNameValid,
+} from '@common/utils/account-name.util';
 
 import {
   auditUserCreated,
@@ -30,6 +29,7 @@ import {
   type AuditContext,
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
+import { normalizeListSort } from '@identity/common/list-sort.util';
 import { RoleService } from '@identity/role/services/role.service';
 import { createUserRequestMapper } from '@identity/user/mappers/user-request.mapper';
 import { UserRepository } from '@identity/user/repositories/user.repository';

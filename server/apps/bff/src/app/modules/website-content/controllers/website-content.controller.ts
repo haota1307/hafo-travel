@@ -19,36 +19,34 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
-import {
-  WEBSITE_CONTENT_SERVICE_NAME,
-  type WebsiteContentServiceClient,
-} from '@common/interfaces/grpc/identity/v1/identity';
-import {
-  fromPublicWebsitePage,
-  fromWebsiteDetail,
-  fromWebsiteSummary,
-  toWebsitePage,
-} from '@common/interfaces/website-content.transport';
-import {
-  requestGrpc,
-  requestGrpcRead,
-  type GrpcReadContext,
-} from '@common/utils/rpc.util';
-import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
-import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
-
 import {
   ChangeContentArchiveDto,
   ChangeContentOwnerDto,
   ContentListDto,
   ContentLocaleDto,
   CreateContentDto,
-  PublicContentQueryDto,
-  validateContentData,
   WriteContentDto,
-} from './website-content.dto';
+} from '@common/interfaces/gateway/website-content/website-content-request.dto';
+import {
+  WEBSITE_CONTENT_SERVICE_NAME,
+  type WebsiteContentServiceClient,
+} from '@common/interfaces/grpc/identity/v1/identity';
+import {
+  fromWebsiteDetail,
+  fromWebsiteSummary,
+  toWebsitePage,
+} from '@common/interfaces/website-content/website-content.transport';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+
+import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
+import { validateContentData } from '@bff/website-content/website-content.validation';
 
 @ApiTags('Website content')
 @Authorization({ secured: true })
@@ -158,20 +156,10 @@ export class WebsiteContentController implements OnModuleInit {
   draft(
     @Param('id') id: string,
     @Param() { locale }: ContentLocaleDto,
-    @Body() { version, page }: WriteContentDto,
+    @Body() body: WriteContentDto,
     @ProcessId() processId: string,
   ) {
-    return requestGrpc(
-      this.content.writeWebsitePage,
-      {
-        id,
-        locale,
-        version,
-        page: toWebsitePage(validateContentData(page)),
-        publish: false,
-      },
-      { processId },
-    ).pipe(map(fromWebsiteDetail));
+    return this.write(id, locale, body, false, processId);
   }
 
   @Post(':id/publish/:locale')
@@ -184,20 +172,10 @@ export class WebsiteContentController implements OnModuleInit {
   publish(
     @Param('id') id: string,
     @Param() { locale }: ContentLocaleDto,
-    @Body() { version, page }: WriteContentDto,
+    @Body() body: WriteContentDto,
     @ProcessId() processId: string,
   ) {
-    return requestGrpc(
-      this.content.writeWebsitePage,
-      {
-        id,
-        locale,
-        version,
-        page: toWebsitePage(validateContentData(page)),
-        publish: true,
-      },
-      { processId },
-    ).pipe(map(fromWebsiteDetail));
+    return this.write(id, locale, body, true, processId);
   }
 
   @Post(':id/unpublish/:locale')
@@ -253,50 +231,24 @@ export class WebsiteContentController implements OnModuleInit {
       { processId },
     );
   }
-}
 
-@ApiTags('Public website content')
-@Authorization({ secured: false })
-@Controller('public/website-content')
-export class PublicWebsiteContentController implements OnModuleInit {
-  private content!: WebsiteContentServiceClient;
-
-  constructor(
-    @Inject(GRPC_SERVICES.IDENTITY_SERVICE) private readonly client: ClientGrpc,
-  ) {}
-
-  onModuleInit() {
-    this.content = this.client.getService<WebsiteContentServiceClient>(
-      WEBSITE_CONTENT_SERVICE_NAME,
-    );
-  }
-
-  @Get('pages/:key')
-  @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Read a published website page in one language' })
-  detail(
-    @Param('key') key: string,
-    @Query() { locale, kind }: PublicContentQueryDto,
-    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  private write(
+    id: string,
+    locale: ContentLocaleDto['locale'],
+    { version, page }: WriteContentDto,
+    publish: boolean,
+    processId: string,
   ) {
-    return requestGrpcRead(
-      this.content.getPublicWebsitePage,
-      { key, locale, kind },
-      grpcContext,
-    ).pipe(map(fromPublicWebsitePage));
-  }
-
-  @Get('links')
-  @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Read public website link destinations' })
-  links(
-    @Query() { locale }: ContentLocaleDto,
-    @ReadGrpcContext() grpcContext: GrpcReadContext,
-  ) {
-    return requestGrpcRead(
-      this.content.listPublicWebsiteLinks,
-      { locale },
-      grpcContext,
-    ).pipe(map(({ paths }) => paths));
+    return requestGrpc(
+      this.content.writeWebsitePage,
+      {
+        id,
+        locale,
+        version,
+        page: toWebsitePage(validateContentData(page)),
+        publish,
+      },
+      { processId },
+    ).pipe(map(fromWebsiteDetail));
   }
 }

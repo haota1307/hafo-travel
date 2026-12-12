@@ -1,6 +1,6 @@
 import type { PipelineStage } from 'mongoose';
 
-import { accountFullNameExpression } from '@common/utils/account-name.util';
+import { accountFullNameExpression } from '@identity/user/repositories/account-name.expression';
 
 export function supportStaffLookup(collection: string): PipelineStage.Lookup {
   return {

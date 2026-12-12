@@ -13,10 +13,6 @@ import { isEmail } from 'class-validator';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
 import type { ClientSession } from 'mongoose';
 
-import {
-  ACCOUNT_FULL_NAME_MAX_LENGTH,
-  isAccountFullNameValid,
-} from '@common/constants/account-name.constants';
 import type {
   EmailActionRequest,
   GoogleLoginRequest,
@@ -25,6 +21,10 @@ import type {
   VerifyEmailRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { UserWithRoles } from '@common/schemas/user.schema';
+import {
+  ACCOUNT_FULL_NAME_MAX_LENGTH,
+  isAccountFullNameValid,
+} from '@common/utils/account-name.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 import {
   hashPassword,
@@ -43,8 +43,8 @@ import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox
 import { RoleService } from '@identity/role/services/role.service';
 import {
   type AccountInvitation,
-  ManagedAccountService,
-} from '@identity/user/services/managed-account.service';
+  AccountInvitationService,
+} from '@identity/user/services/account-invitation.service';
 import { UserService } from '@identity/user/services/user.service';
 import type { AccountAudience } from '@identity/user/user-access';
 
@@ -56,7 +56,7 @@ export class AccountService {
   constructor(
     private readonly accounts: AccountRepository,
     private readonly users: UserService,
-    private readonly managedAccounts: ManagedAccountService,
+    private readonly invitations: AccountInvitationService,
     private readonly sessions: AuthService,
     private readonly tokens: EmailActionTokenService,
     private readonly roles: RoleService,
@@ -91,7 +91,7 @@ export class AccountService {
   }
 
   inviteAccount(invitation: AccountInvitation, context: GrpcCallContext) {
-    return this.managedAccounts.createInvitation(invitation, context.processId);
+    return this.invitations.createInvitation(invitation, context.processId);
   }
 
   resendAccountInvitation(
@@ -99,7 +99,7 @@ export class AccountService {
     context: GrpcCallContext,
     audience: AccountAudience = 'internal',
   ) {
-    return this.managedAccounts.resendInvitation(
+    return this.invitations.resendInvitation(
       input,
       context.processId,
       audience,
@@ -117,7 +117,7 @@ export class AccountService {
     }
 
     const passwordHash = await hashPassword(password);
-    const accepted = await this.managedAccounts.acceptInvitation(
+    const accepted = await this.invitations.acceptInvitation(
       sub,
       version,
       passwordHash,

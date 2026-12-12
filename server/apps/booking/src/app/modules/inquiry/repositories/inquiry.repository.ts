@@ -31,13 +31,13 @@ import {
   departureCode,
   departureDateText,
   eligiblePublicDeparture,
-} from '@booking/departure/departure.constants';
-import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
+} from '@booking/departure/repositories/departure.expression';
 import {
   type CreateOptions,
   type CreateScope,
   runIdempotentCreate,
 } from '@booking/idempotency/create-idempotency';
+import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
 
 const followUpToday =
   "inquiry.followUp = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND inquiry.status <> 'closed'";

@@ -20,6 +20,8 @@ import {
 
 import {
   TOUR_BLOCK_KINDS,
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
   TOUR_BLOCK_VARIANTS,
   TOUR_HERO_LAYOUTS,
   TOUR_LAYOUT_LIMITS,
@@ -28,7 +30,10 @@ import {
 
 import type { TourPage } from '../../grpc/booking/v1/booking';
 
-function textList(maxItems = 100, maxLength = 4000) {
+function textList(
+  maxItems: number = TOUR_PAGE_LIMITS.entries,
+  maxLength: number = TOUR_PAGE_LIMITS.text,
+) {
   return applyDecorators(
     ApiProperty({ type: [String], maxItems }),
     IsArray(),
@@ -74,31 +79,31 @@ class TourImageDto {
 class CardPropertyDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   label: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   detail: string;
 }
 
 class InclusionDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(64)
+  @MaxLength(TOUR_PAGE_LIMITS.icon)
   icon: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   label: string;
 }
 
 class InclusionColumnDto {
   @ApiProperty({ type: [InclusionDto] })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.entries)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => InclusionDto)
@@ -113,12 +118,12 @@ class TextColumnDto {
 class ProgramDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   checkIn: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   checkOut: string;
 
   @textList()
@@ -128,24 +133,24 @@ class ProgramDto {
 class ScheduleItemDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   time: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(4000)
+  @MaxLength(TOUR_PAGE_LIMITS.text)
   description: string;
 }
 
 class DayDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   title: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(4000)
+  @MaxLength(TOUR_PAGE_LIMITS.text)
   description: string;
 }
 
@@ -159,9 +164,9 @@ class FoodDto {
   @textList()
   diets: string[];
 
-  @ApiProperty({ type: [TourImageDto] })
+  @ApiProperty({ type: [TourImageDto], maxItems: TOUR_PAGE_LIMITS.foodImages })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.foodImages)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TourImageDto)
@@ -171,12 +176,12 @@ class FoodDto {
 class TeamMemberDto {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   name: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   role: string;
 
   @textList()
@@ -258,7 +263,7 @@ class TourBlockDto {
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   title: string;
 
   @ApiProperty({ enum: TOUR_BLOCK_VARIANTS })
@@ -289,12 +294,12 @@ class TourBlockDto {
 
   @ApiProperty()
   @IsString()
-  @MaxLength(4000)
+  @MaxLength(TOUR_PAGE_LIMITS.text)
   caption: string;
 
-  @ApiProperty({ type: [DayDto], maxItems: 365 })
+  @ApiProperty({ type: [DayDto], maxItems: TOUR_PAGE_LIMITS.durationDays })
   @IsArray()
-  @ArrayMaxSize(365)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.durationDays)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => DayDto)
@@ -322,42 +327,42 @@ class TourLayoutDto {
 export class TourPageDto implements TourPage {
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   title: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(4000)
+  @MaxLength(TOUR_PAGE_LIMITS.text)
   description: string;
 
-  @textList(100, 256)
+  @textList(TOUR_PAGE_LIMITS.entries, TOUR_PAGE_LIMITS.title)
   headline: string[];
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   locationLabel: string;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 365 })
+  @ApiPropertyOptional({ minimum: 1, maximum: TOUR_PAGE_LIMITS.durationDays })
   @IsOptional()
   @IsInt()
   @Min(1)
-  @Max(365)
+  @Max(TOUR_PAGE_LIMITS.durationDays)
   durationDays?: number;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   dates: string;
 
   @ApiProperty()
   @IsString()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   guests: string;
 
-  @ApiProperty({ type: [TourImageDto], maxItems: 4 })
+  @ApiProperty({ type: [TourImageDto], maxItems: TOUR_PAGE_LIMITS.images })
   @IsArray()
-  @ArrayMaxSize(4)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.images)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TourImageDto)
@@ -370,12 +375,12 @@ export class TourPageDto implements TourPage {
   @Type(() => TourImageDto)
   coverImage?: TourImageDto;
 
-  @textList(100, 256)
+  @textList(TOUR_PAGE_LIMITS.entries, TOUR_PAGE_LIMITS.title)
   cardTitle: string[];
 
   @ApiProperty({ type: [CardPropertyDto] })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.entries)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => CardPropertyDto)
@@ -386,7 +391,7 @@ export class TourPageDto implements TourPage {
 
   @ApiProperty({ type: [InclusionColumnDto] })
   @IsArray()
-  @ArrayMaxSize(2)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.columns)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => InclusionColumnDto)
@@ -404,7 +409,7 @@ export class TourPageDto implements TourPage {
 
   @ApiProperty({ type: [ScheduleItemDto] })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.entries)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => ScheduleItemDto)
@@ -415,7 +420,7 @@ export class TourPageDto implements TourPage {
 
   @ApiProperty({ type: [DayDto] })
   @IsArray()
-  @ArrayMaxSize(365)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.durationDays)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => DayDto)
@@ -428,9 +433,12 @@ export class TourPageDto implements TourPage {
   @Type(() => FoodDto)
   food?: FoodDto;
 
-  @ApiProperty({ type: [TeamMemberDto] })
+  @ApiProperty({
+    type: [TeamMemberDto],
+    maxItems: TOUR_PAGE_LIMITS.teamMembers,
+  })
   @IsArray()
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.teamMembers)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TeamMemberDto)
@@ -445,14 +453,14 @@ export class TourPageDto implements TourPage {
 
   @ApiProperty({ type: [TextColumnDto] })
   @IsArray()
-  @ArrayMaxSize(2)
+  @ArrayMaxSize(TOUR_PAGE_LIMITS.columns)
   @IsObject({ each: true })
   @ValidateNested({ each: true })
   @Type(() => TextColumnDto)
   excluded: TextColumnDto[];
 
-  @textList(100, 120)
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, { each: true })
+  @textList(TOUR_PAGE_LIMITS.entries, TOUR_PAGE_LIMITS.slug)
+  @Matches(TOUR_SLUG_PATTERN, { each: true })
   relatedSlugs: string[];
 
   @ApiPropertyOptional({ type: TourLayoutDto })

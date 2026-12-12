@@ -23,32 +23,7 @@ import {
   requestGrpcReadData,
 } from '@common/utils/rpc.util';
 
-import { locales, type TourLocale } from '@booking/catalog/catalog.constants';
-
-import seed from '../../../../../migrations/data/tours.json';
-
-type SeedTourMedia = Pick<
-  TourPage,
-  'images' | 'coverImage' | 'food' | 'team' | 'meeting'
->;
-
-const seedTours: { locales: Record<TourLocale, SeedTourMedia> }[] = seed;
-
-const seedAssets = new Set(
-  seedTours.flatMap(({ locales: content }) =>
-    locales.flatMap((locale) => {
-      const { images, coverImage, food, team, meeting } = content[locale];
-
-      return [
-        coverImage,
-        ...images,
-        ...(food?.images ?? []),
-        ...team.map(({ image }) => image),
-        meeting?.image,
-      ].flatMap((image) => (image?.asset ? [image.asset] : []));
-    }),
-  ),
-);
+import { tourAssets } from '@booking/catalog/data/tour-assets';
 
 @Injectable()
 export class TourMediaService implements OnModuleInit {
@@ -69,7 +44,7 @@ export class TourMediaService implements OnModuleInit {
     const resolveImage = async (image: TourImage): Promise<TourImage> => {
       const { asset, mediaId } = image;
 
-      if (asset && !mediaId && seedAssets.has(asset)) {
+      if (asset && !mediaId && tourAssets.has(asset)) {
         return { asset };
       }
       if (asset || !mediaId || !isUUID(mediaId, '4')) {

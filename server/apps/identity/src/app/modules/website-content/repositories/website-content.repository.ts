@@ -7,21 +7,25 @@ import { type Model } from 'mongoose';
 import type {
   ContentData,
   ContentDetail,
-  ContentLocale,
-} from '@common/interfaces/website-content';
+  ContentLocale as Locale,
+  ContentListParams,
+} from '@common/interfaces/website-content/website-content';
+import {
+  websiteContentCreateModel,
+  websiteContentModel,
+} from '@common/schemas/website-content.schema';
 import {
   IDEMPOTENCY_CONFLICT,
   IDEMPOTENCY_IN_PROGRESS,
 } from '@common/utils/create-idempotency.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
-import { websiteContentSeed } from '@identity/website-content/website-content-seed';
+import { websiteContentSeed } from '@identity/website-content/data/website-content.seed';
 import {
-  websiteContentCreateModel,
-  websiteContentModel,
-} from '@identity/website-content/website-content.schema';
-
-type Locale = ContentLocale;
+  summaryFields,
+  summaryFilter,
+  summarySortValue,
+} from '@identity/website-content/repositories/website-content.expression';
 
 export type Translation = {
   version: number;
@@ -41,6 +45,30 @@ export type Page = {
   reservations: string[];
   translations: Partial<Record<Locale, Translation>>;
   updatedAt: Date;
+};
+
+type SummaryTranslation = Pick<Translation, 'version' | 'publishedVersion'> & {
+  draft: Pick<ContentData, 'title' | 'slug'> | null;
+  published: Pick<ContentData, 'slug'> | null;
+};
+
+export type PageSummary = Omit<
+  Page,
+  'translations' | 'reservations' | 'revision'
+> & {
+  translations: Partial<Record<Locale, SummaryTranslation>>;
+};
+
+export type PageLink = Pick<Page, '_id' | 'key' | 'kind' | 'path'> & {
+  translations: Partial<
+    Record<
+      Locale,
+      {
+        draft?: Pick<ContentData, 'slug'> | null;
+        published: Pick<ContentData, 'slug'> | null;
+      }
+    >
+  >;
 };
 
 type CreateClaim = {
@@ -244,11 +272,60 @@ export class WebsiteContentRepository {
           .exec() as Promise<Page | null>);
   }
 
-  list(archived?: boolean) {
+  async listSummaries(input: ContentListParams) {
+    const filter = summaryFilter(input);
+
+    if (
+      input.search?.trim() ||
+      input.sortBy === 'ownerName' ||
+      input.sortBy === 'path'
+    ) {
+      const items = await this.pages
+        .find(filter)
+        .select(summaryFields)
+        .lean<PageSummary[]>()
+        .exec();
+
+      return { items, total: undefined };
+    }
+
+    const direction = input.sortOrder === 'desc' ? -1 : 1;
+    const [result] = await this.pages
+      .aggregate<{ items: PageSummary[]; total: number }>([
+        { $match: filter },
+        { $project: { ...summaryFields, sortValue: summarySortValue(input) } },
+        {
+          $facet: {
+            items: [
+              { $sort: { sortValue: direction, _id: direction } },
+              { $skip: (input.page - 1) * input.limit },
+              { $limit: input.limit },
+              { $unset: 'sortValue' },
+            ],
+            count: [{ $count: 'total' }],
+          },
+        },
+        {
+          $project: {
+            items: 1,
+            total: { $ifNull: [{ $first: '$count.total' }, 0] },
+          },
+        },
+      ])
+      .collation({ locale: 'vi' })
+      .exec();
+
+    return result ?? { items: [], total: 0 };
+  }
+
+  listPublicLinks(locale: Locale) {
     return this.pages
-      .find(archived === undefined ? {} : { archived })
-      .select('_id key kind path ownerId archived translations updatedAt')
-      .lean()
-      .exec() as Promise<Page[]>;
+      .find({
+        archived: false,
+        [`translations.${locale}.published`]: { $ne: null },
+      })
+      .select(`_id key kind path translations.${locale}.published.slug`)
+      .lean<PageLink[]>()
+      .exec();
   }
 }

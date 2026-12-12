@@ -16,12 +16,17 @@ import type { EntityManager } from 'typeorm';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import {
+  INQUIRY_BULK_LIMIT,
   INQUIRY_QUEUES,
   INQUIRY_SORT_FIELDS,
   INQUIRY_STATUSES,
   INQUIRY_TRAVELER_COUNT_MAX,
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
+import {
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
+} from '@common/constants/tour.constants';
 import type {
   BulkDeleteInquiriesRequest,
   BulkUpdateInquiriesRequest,
@@ -38,14 +43,19 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { normalizeError } from '@common/utils/error.util';
 import {
   type GrpcCallContext,
   requestGrpcReadData,
 } from '@common/utils/rpc.util';
-import { normalizeError } from '@common/utils/error.util';
 
-import { locales, tourSlugPattern } from '@booking/catalog/catalog.constants';
-import { requireBookingId } from '@booking/catalog/catalog.validation';
+import { locales } from '@booking/catalog/catalog.constants';
+import {
+  requireBookingId,
+  requireDistinctBookingIds,
+  requireListRange,
+  requireListSort,
+} from '@booking/common/booking.validation';
 import { mapInquiry } from '@booking/inquiry/mappers/inquiry.mapper';
 import {
   InquiryRepository,
@@ -62,6 +72,14 @@ function validTravelerCount(value: number | undefined): value is number {
     value >= 0 &&
     value <= INQUIRY_TRAVELER_COUNT_MAX
   );
+}
+
+function requireInquiryIds(ids: string[], message: string) {
+  if (!ids.length || ids.length > INQUIRY_BULK_LIMIT) {
+    throw new BadRequestException(message);
+  }
+
+  return requireDistinctBookingIds(ids, message, message);
 }
 
 @Injectable()
@@ -193,26 +211,26 @@ export class InquiryService implements OnModuleInit {
     sortBy = 'createdAt',
     sortOrder = 'desc',
   }: ListInquiriesRequest) {
-    const sortField = INQUIRY_SORT_FIELDS.find((field) => field === sortBy);
+    const message = 'Invalid inquiry filters';
+    requireListRange(page, limit, search, message);
+
+    const sort = requireListSort(
+      INQUIRY_SORT_FIELDS,
+      sortBy,
+      sortOrder,
+      message,
+    );
     const queueFilter = INQUIRY_QUEUES.find((value) => value === queue);
 
     if (
-      !Number.isInteger(page) ||
-      page < 1 ||
-      !Number.isInteger(limit) ||
-      limit < 1 ||
-      limit > 100 ||
-      search.length > 100 ||
       status.some(
         (value) => !INQUIRY_STATUSES.some((valid) => valid === value),
       ) ||
       owner.length > 100 ||
       owner.some((value) => value.length > 128) ||
-      (queue !== undefined && !queueFilter) ||
-      !sortField ||
-      (sortOrder !== 'asc' && sortOrder !== 'desc')
+      (queue !== undefined && !queueFilter)
     ) {
-      throw new BadRequestException('Invalid inquiry filters');
+      throw new BadRequestException(message);
     }
 
     const { items, total, statusCounts, ownerCounts } =
@@ -223,8 +241,8 @@ export class InquiryService implements OnModuleInit {
         status,
         owner,
         queue: queueFilter,
-        sortBy: sortField,
-        sortOrder: sortOrder === 'asc' ? 'ASC' : 'DESC',
+        sortBy: sort.sortBy ?? 'createdAt',
+        sortOrder: sort.descending ? 'DESC' : 'ASC',
       });
 
     return { items: items.map(mapInquiry), total, statusCounts, ownerCounts };
@@ -253,23 +271,13 @@ export class InquiryService implements OnModuleInit {
   }
 
   async bulkDelete({ ids = [], actorUserId }: BulkDeleteInquiriesRequest) {
-    const uniqueIds = new Set(ids.map((id) => id.toLowerCase()));
+    const uniqueIds = requireInquiryIds(ids, 'Invalid inquiry deletion');
 
-    if (
-      !ids.length ||
-      ids.length > 100 ||
-      uniqueIds.size !== ids.length ||
-      ids.some((id) => !isUUID(id, '4')) ||
-      !actorUserId?.trim() ||
-      actorUserId.length > 128
-    ) {
+    if (!actorUserId?.trim() || actorUserId.length > 128) {
       throw new BadRequestException('Invalid inquiry deletion');
     }
 
-    const deleted = await this.inquiries.softDeleteMany(
-      [...uniqueIds],
-      actorUserId,
-    );
+    const deleted = await this.inquiries.softDeleteMany(uniqueIds, actorUserId);
 
     return { deleted };
   }
@@ -297,22 +305,15 @@ export class InquiryService implements OnModuleInit {
     { ids = [], status, ownerUserId }: BulkUpdateInquiriesRequest,
     context: GrpcCallContext,
   ) {
-    const uniqueIds = new Set(ids.map((id) => id.toLowerCase()));
+    const message = 'Provide inquiry IDs and one field to update';
+    const uniqueIds = requireInquiryIds(ids, message);
 
-    if (
-      !ids.length ||
-      ids.length > 100 ||
-      uniqueIds.size !== ids.length ||
-      ids.some((id) => !isUUID(id, '4')) ||
-      (status === undefined) === (ownerUserId === undefined)
-    ) {
-      throw new BadRequestException(
-        'Provide inquiry IDs and one field to update',
-      );
+    if ((status === undefined) === (ownerUserId === undefined)) {
+      throw new BadRequestException(message);
     }
 
     const changes = await this.getChanges({ status, ownerUserId }, context);
-    const updated = await this.inquiries.updateMany([...uniqueIds], changes);
+    const updated = await this.inquiries.updateMany(uniqueIds, changes);
 
     return { updated };
   }
@@ -341,7 +342,7 @@ export class InquiryService implements OnModuleInit {
       (email && email.length > 254) ||
       (phoneNumber && phoneNumber.length > 32) ||
       (message && message.length > 5000) ||
-      (retreatSlug && retreatSlug.length > 120)
+      (retreatSlug && retreatSlug.length > TOUR_PAGE_LIMITS.slug)
     ) {
       throw new BadRequestException('Invalid inquiry contact');
     }
@@ -372,7 +373,7 @@ export class InquiryService implements OnModuleInit {
 
     if (
       !retreatSlug ||
-      !tourSlugPattern.test(retreatSlug) ||
+      !TOUR_SLUG_PATTERN.test(retreatSlug) ||
       !locales.some((supported) => supported === locale) ||
       !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
       !isDateString(departureDate, { strict: true }) ||

@@ -27,7 +27,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 
-import { ACCOUNT_FULL_NAME_MAX_LENGTH } from '@common/constants/account-name.constants';
+import { ACCOUNT_FULL_NAME_MAX_LENGTH } from '@common/utils/account-name.util';
 import {
   ACCOUNT_BATCH_LIMIT,
   ACCOUNT_ID_PATTERN,

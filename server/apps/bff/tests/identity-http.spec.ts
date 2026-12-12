@@ -86,6 +86,7 @@ import { RoleService } from '@identity/role/services/role.service';
 import { CustomerController } from '@identity/user/controllers/customer.controller';
 import { UserController as RpcUserController } from '@identity/user/controllers/user.controller';
 import { UserRepository } from '@identity/user/repositories/user.repository';
+import { AccountProfileService } from '@identity/user/services/account-profile.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
 
@@ -616,9 +617,12 @@ describe('BFF HTTP over real gRPC services', () => {
       providers: [
         UserService,
         {
+          provide: AccountProfileService,
+          useValue: { updateProfile: updateAccountProfile },
+        },
+        {
           provide: ManagedAccountService,
           useValue: {
-            updateProfile: updateAccountProfile,
             listCustomerSupportStaff,
             setManyStatus: setManyStatuses,
           },

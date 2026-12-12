@@ -14,19 +14,19 @@ import {
   WEBSITE_CONTENT_SERVICE_METHODS,
   WEBSITE_CONTENT_SERVICE_NAME,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import type {
-  ContentLocale,
-  ContentSortField,
-  ContentStatus,
-} from '@common/interfaces/website-content';
 import {
   fromWebsitePage,
   toPublicWebsitePage,
   toWebsiteDetail,
   toWebsiteSummary,
-} from '@common/interfaces/website-content.transport';
+} from '@common/interfaces/website-content/website-content.transport';
 
-import { WebsiteContentService } from './website-content.service';
+import { WebsiteContentService } from '@identity/website-content/services/website-content.service';
+import {
+  normalizeContentList,
+  requireContentLocale,
+  requireContentKind,
+} from '@identity/website-content/website-content.validation';
 
 @Controller()
 export class WebsiteContentController implements WebsiteContentServiceController {
@@ -37,15 +37,7 @@ export class WebsiteContentController implements WebsiteContentServiceController
     WEBSITE_CONTENT_SERVICE_METHODS.LIST_WEBSITE_PAGES,
   )
   async listWebsitePages(request: WebsitePageListRequest) {
-    const result = await this.content.list({
-      ...request,
-      locale: this.locale(request.locale),
-      ownerId: request.ownerIds,
-      viStatus: request.viStatus as ContentStatus[],
-      enStatus: request.enStatus as ContentStatus[],
-      sortBy: request.sortBy as ContentSortField | undefined,
-      sortOrder: request.sortOrder as 'asc' | 'desc' | undefined,
-    });
+    const result = await this.content.list(normalizeContentList(request));
 
     return { items: result.items.map(toWebsiteSummary), total: result.total };
   }
@@ -58,7 +50,7 @@ export class WebsiteContentController implements WebsiteContentServiceController
     return toWebsiteDetail(
       await this.content.getDetail({
         ...request,
-        locale: this.locale(request.locale),
+        locale: requireContentLocale(request.locale),
       }),
     );
   }
@@ -83,7 +75,7 @@ export class WebsiteContentController implements WebsiteContentServiceController
     return toWebsiteDetail(
       await this.content.write({
         ...request,
-        locale: this.locale(request.locale),
+        locale: requireContentLocale(request.locale),
         page: fromWebsitePage(request.page),
       }),
     );
@@ -96,7 +88,7 @@ export class WebsiteContentController implements WebsiteContentServiceController
   unpublishWebsitePage(request: WebsitePageTarget) {
     return this.content.unpublish({
       ...request,
-      locale: this.locale(request.locale),
+      locale: requireContentLocale(request.locale),
     });
   }
 
@@ -129,15 +121,11 @@ export class WebsiteContentController implements WebsiteContentServiceController
     WEBSITE_CONTENT_SERVICE_METHODS.GET_PUBLIC_WEBSITE_PAGE,
   )
   async getPublicWebsitePage(request: PublicWebsitePageRequest) {
-    if (request.kind !== 'builtin' && request.kind !== 'page') {
-      throw new BadRequestException('Invalid page kind');
-    }
-
     return toPublicWebsitePage(
       await this.content.publicPage({
         ...request,
-        kind: request.kind,
-        locale: this.locale(request.locale),
+        kind: requireContentKind(request.kind),
+        locale: requireContentLocale(request.locale),
       }),
     );
   }
@@ -148,15 +136,9 @@ export class WebsiteContentController implements WebsiteContentServiceController
   )
   async listPublicWebsiteLinks(request: WebsiteLocaleRequest) {
     return {
-      paths: await this.content.links({ locale: this.locale(request.locale) }),
+      paths: await this.content.links({
+        locale: requireContentLocale(request.locale),
+      }),
     };
-  }
-
-  private locale(value: string): ContentLocale {
-    if (value !== 'vi' && value !== 'en') {
-      throw new BadRequestException('Invalid locale');
-    }
-
-    return value;
   }
 }

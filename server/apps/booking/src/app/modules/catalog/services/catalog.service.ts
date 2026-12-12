@@ -8,6 +8,8 @@ import {
 import {
   TOUR_BULK_DELETE_LIMIT,
   TOUR_SORT_FIELDS,
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
 } from '@common/constants/tour.constants';
 import type {
   BulkDeleteToursRequest,
@@ -17,148 +19,38 @@ import type {
   PublicTourListResponse,
   PublicTourRequest,
   TourDetail,
-  TourGuestAgeRules,
   TourListQuery,
   TourLocaleRequest,
   TourPage,
-  TourSummary,
   UpdateTourGuestAgeRulesRequest,
   WriteTourPageRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import {
-  locales,
-  maxTourSlugLength,
-  maxUnsignedInteger,
-  tourSlugPattern,
-  type TourLocale,
-} from '@booking/catalog/catalog.constants';
-import {
   normalizeTitle,
   normalizeTourPage,
-  requireBookingId,
-  requireListRange,
-  requireListSort,
   requireTourDuration,
   requireTourLocale,
 } from '@booking/catalog/catalog.validation';
 import {
-  CatalogRepository,
-  type TourDepartureRow,
-  type TourDetailRow,
-  type TourSummaryRow,
-} from '@booking/catalog/repositories/catalog.repository';
+  mapPublicTour,
+  mapPublicTourCard,
+} from '@booking/catalog/mappers/public-tour.mapper';
+import {
+  toTourSlug,
+  mapTour,
+  mapTourDetail,
+} from '@booking/catalog/mappers/tour.mapper';
+import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
-
-function toTourSlug(title: string) {
-  return title
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replaceAll('đ', 'd')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-function publicTourPath(publicId: number, slug: string, title: string | null) {
-  const localizedSlug = toTourSlug(title ?? '')
-    .slice(0, maxTourSlugLength)
-    .replace(/-+$/, '');
-
-  return `/retreats/${localizedSlug || slug}-${publicId}`;
-}
-
-function mapTour(row: TourSummaryRow): TourSummary {
-  return {
-    id: row.id,
-    slug: row.slug,
-    title: row.title,
-    locationLabel: row.locationLabel,
-    durationDays: row.durationDays ?? undefined,
-    locales: locales.map((locale) => ({
-      locale,
-      version: Number(row[`${locale}Version`] ?? 0),
-      publishedAt: row[`${locale}PublishedAt`]?.toISOString(),
-      hasUnpublishedChanges: row[`${locale}HasChanges`],
-    })),
-  };
-}
-
-function mapDepartures(rows: TourDepartureRow[]) {
-  const departures = rows.map(
-    ({ priceVnd, childPriceVnd, infantPriceVnd, ...departure }) => ({
-      ...departure,
-      priceVnd: Number(priceVnd),
-      childPriceVnd: childPriceVnd === null ? undefined : Number(childPriceVnd),
-      infantPriceVnd:
-        infantPriceVnd === null ? undefined : Number(infantPriceVnd),
-    }),
-  );
-  const fromPriceVnd = departures.reduce<number | undefined>(
-    (minimum, { priceVnd }) =>
-      minimum === undefined ? priceVnd : Math.min(minimum, priceVnd),
-    undefined,
-  );
-
-  return { departures, fromPriceVnd };
-}
-
-function mapGuestAgeRules({
-  childMinAge,
-  adultMinAge,
-}: Pick<TourDetailRow, 'childMinAge' | 'adultMinAge'>):
-  TourGuestAgeRules | undefined {
-  if (childMinAge === null || adultMinAge === null) {
-    return undefined;
-  }
-
-  return { childMinAge, adultMinAge };
-}
-
-function mapTourDetail(row: TourDetailRow, locale: TourLocale): TourDetail {
-  return {
-    tour: mapTour(row),
-    locale,
-    version: Number(row[`${locale}Version`] ?? 0),
-    page: row.draftPage ?? undefined,
-    publicPath: row[`${locale}PublishedAt`]
-      ? publicTourPath(row.publicId, row.slug, row.publishedTitle)
-      : undefined,
-    guestAgeRules: mapGuestAgeRules(row),
-    ...mapDepartures(row.departures),
-  };
-}
-
-function publicTourPage(page: TourPage): TourPage {
-  const { layout } = page;
-
-  if (!layout) {
-    return page;
-  }
-
-  const blocks = layout.blocks.filter(({ hidden }) => !hidden);
-  const visible = new Set(blocks.map(({ kind }) => kind));
-
-  return {
-    ...page,
-    about: visible.has('about') ? page.about : [],
-    included: visible.has('included') ? page.included : [],
-    special: visible.has('special') ? page.special : [],
-    program: visible.has('full-program') ? page.program : undefined,
-    itinerary: visible.has('full-program') ? page.itinerary : [],
-    schedule: visible.has('daily-schedule') ? page.schedule : [],
-    scheduleDescription: visible.has('daily-schedule')
-      ? page.scheduleDescription
-      : [],
-    food: visible.has('food') ? page.food : undefined,
-    team: visible.has('team') ? page.team : [],
-    meeting: visible.has('location') ? page.meeting : undefined,
-    excluded: visible.has('excluded') ? page.excluded : [],
-    relatedSlugs: layout.relatedHidden ? [] : page.relatedSlugs,
-    layout: { ...layout, blocks },
-  };
-}
+import { maxUnsignedInteger } from '@booking/common/booking.constants';
+import {
+  requireBookingId,
+  requireDistinctBookingIds,
+  requireListRange,
+  requireListSort,
+} from '@booking/common/booking.validation';
 
 @Injectable()
 export class CatalogService {
@@ -248,11 +140,7 @@ export class CatalogService {
       throw new BadRequestException('Invalid tour deletion');
     }
 
-    const uniqueIds = [...new Set(ids.map(requireBookingId))];
-
-    if (uniqueIds.length !== ids.length) {
-      throw new BadRequestException('Duplicate tour IDs');
-    }
+    const uniqueIds = requireDistinctBookingIds(ids, 'Duplicate tour IDs');
 
     const deleted = await this.catalog.softDeleteMany(uniqueIds, actorUserId);
 
@@ -376,20 +264,7 @@ export class CatalogService {
   }: PublicTourListQuery): Promise<PublicTourListResponse> {
     const items = await this.catalog.listPublic(requireTourLocale(locale));
 
-    return {
-      items: items.map(({ slug, publicId, page, fromPriceVnd }) => ({
-        slug,
-        publicPath: publicTourPath(publicId, slug, page.title),
-        title: page.cardTitle?.some(Boolean) ? page.cardTitle : [page.title],
-        properties: page.cardProperties?.some(
-          ({ label, detail }) => label || detail,
-        )
-          ? page.cardProperties
-          : [{ label: page.locationLabel, detail: '' }],
-        image: page.coverImage ?? page.images?.[0],
-        fromPriceVnd: fromPriceVnd === null ? undefined : Number(fromPriceVnd),
-      })),
-    };
+    return { items: items.map(mapPublicTourCard) };
   }
 
   async getPublic({
@@ -400,8 +275,8 @@ export class CatalogService {
     if (
       publicId === undefined
         ? !slug ||
-          slug.length > maxTourSlugLength ||
-          !tourSlugPattern.test(slug)
+          slug.length > TOUR_PAGE_LIMITS.slug ||
+          !TOUR_SLUG_PATTERN.test(slug)
         : !Number.isInteger(publicId) || publicId < 1 || publicId > 0x7fffffff
     ) {
       throw new NotFoundException('Tour not found');
@@ -414,28 +289,6 @@ export class CatalogService {
       throw new NotFoundException('Tour not found');
     }
 
-    const publishedLocales = locales.filter(
-      (value) => tour.publishedTitles[value] !== undefined,
-    );
-    const publicPaths = Object.fromEntries(
-      publishedLocales.map((value) => [
-        value,
-        publicTourPath(
-          tour.publicId,
-          tour.slug,
-          tour.publishedTitles[value] ?? null,
-        ),
-      ]),
-    );
-
-    return {
-      slug: tour.slug,
-      page: publicTourPage(tour.page),
-      publishedLocales,
-      publicPath: publicPaths[locale],
-      publicPaths,
-      guestAgeRules: mapGuestAgeRules(tour),
-      ...mapDepartures(tour.departures),
-    };
+    return mapPublicTour(tour, locale);
   }
 }

@@ -13,37 +13,24 @@ import {
 import type {
   BulkDeleteDeparturesRequest,
   BulkUpdateDepartureStatusRequest,
-  Departure,
   DepartureIdRequest,
   DepartureListQuery,
   PublicTourListQuery,
   WriteDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { maxUnsignedInteger } from '@booking/catalog/catalog.constants';
+import { requireTourLocale } from '@booking/catalog/catalog.validation';
+import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
   requireBookingId,
+  requireDistinctBookingIds,
   requireListRange,
   requireListSort,
-  requireTourLocale,
-} from '@booking/catalog/catalog.validation';
+} from '@booking/common/booking.validation';
 import { maxDepartureCapacity } from '@booking/departure/departure.constants';
-import {
-  DepartureRepository,
-  type DepartureRow,
-} from '@booking/departure/repositories/departure.repository';
+import { mapDeparture } from '@booking/departure/mappers/departure.mapper';
+import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
 import type { CreateScope } from '@booking/idempotency/create-idempotency';
-
-function mapDeparture(value: DepartureRow): Departure {
-  return {
-    ...value,
-    priceVnd: Number(value.priceVnd),
-    childPriceVnd:
-      value.childPriceVnd === null ? undefined : Number(value.childPriceVnd),
-    infantPriceVnd:
-      value.infantPriceVnd === null ? undefined : Number(value.infantPriceVnd),
-  };
-}
 
 function requireFareChange(value: number | undefined, clear = false) {
   if (
@@ -64,13 +51,7 @@ function requireDepartureIds(ids: string[]) {
     throw new BadRequestException('Invalid number of departure IDs');
   }
 
-  const uniqueIds = [...new Set(ids.map(requireBookingId))];
-
-  if (uniqueIds.length !== ids.length) {
-    throw new BadRequestException('Duplicate departure IDs');
-  }
-
-  return uniqueIds;
+  return requireDistinctBookingIds(ids, 'Duplicate departure IDs');
 }
 
 @Injectable()

@@ -1,6 +1,6 @@
 const {
   accountFullNameExpression,
-} = require('../libs/utils/src/lib/account-name.util.ts');
+} = require('../apps/identity/src/app/modules/user/repositories/account-name.expression.ts');
 
 const {
   AuthToolError,

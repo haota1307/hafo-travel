@@ -1,5 +1,4 @@
 import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
-import { grpcCallContext } from '@common/utils/rpc.util';
 import { Controller } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 
@@ -21,12 +20,17 @@ import {
   type SetInternalUsersRoleRequest,
   type UpdateInternalUserRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { grpcCallContext } from '@common/utils/rpc.util';
 
+import { AccountProfileService } from '@identity/user/services/account-profile.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 
 @Controller()
 export class InternalUserController {
-  constructor(private readonly users: ManagedAccountService) {}
+  constructor(
+    private readonly profiles: AccountProfileService,
+    private readonly users: ManagedAccountService,
+  ) {}
 
   @GrpcMethod(
     IDENTITY_SERVICE_NAME,
@@ -35,7 +39,7 @@ export class InternalUserController {
   async listInquiryOwners({
     userId,
   }: ListInquiryOwnersRequest): Promise<ListInquiryOwnersResponse> {
-    return { items: await this.users.listInquiryOwners(userId) };
+    return { items: await this.users.listActiveStaff(userId) };
   }
 
   @GrpcMethod(
@@ -63,7 +67,7 @@ export class InternalUserController {
     call: ServerUnaryCall<UpdateInternalUserRequest, InternalUserResponse>,
   ): Promise<InternalUserResponse> {
     return {
-      user: await this.users.updateProfile(
+      user: await this.profiles.updateProfile(
         request,
         grpcCallContext(metadata, call),
       ),

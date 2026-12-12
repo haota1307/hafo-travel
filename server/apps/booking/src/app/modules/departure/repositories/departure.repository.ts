@@ -14,12 +14,12 @@ import type {
 
 import type { TourLocale } from '@booking/catalog/catalog.constants';
 import { TourEntity } from '@booking/catalog/entities/tour.entity';
+import { DepartureEntity } from '@booking/departure/entities/departure.entity';
 import {
   departureCode,
   departureDateText,
   vietnamToday,
-} from '@booking/departure/departure.constants';
-import { DepartureEntity } from '@booking/departure/entities/departure.entity';
+} from '@booking/departure/repositories/departure.expression';
 import {
   runIdempotentCreate,
   type CreateScope,

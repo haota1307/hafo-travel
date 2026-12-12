@@ -1,4 +1,3 @@
-import type { ClientGrpc } from '@nestjs/microservices';
 import { type ClientSession, Types } from 'mongoose';
 
 import type { AuthSessionModel } from '@common/schemas/auth-session.schema';
@@ -8,13 +7,12 @@ import type {
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
-import type { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import type { RoleService } from '@identity/role/services/role.service';
 import type {
   ManagedAccountRecord,
   ManagedAccountRepository,
 } from '@identity/user/repositories/managed-account.repository';
-import type { UserRepository } from '@identity/user/repositories/user.repository';
+import { AccountWriteService } from '@identity/user/services/account-write.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 
 describe('ManagedAccountService session revocation', () => {
@@ -55,13 +53,15 @@ describe('ManagedAccountService session revocation', () => {
     },
   };
   const service = new ManagedAccountService(
+    new AccountWriteService(
+      accounts as unknown as ManagedAccountRepository,
+      roles as unknown as RoleService,
+      audit as unknown as AuditOutboxService,
+    ),
     accounts as unknown as ManagedAccountRepository,
-    {} as UserRepository,
     roles as unknown as RoleService,
     new AuthSessionRepository({ deleteMany } as unknown as AuthSessionModel),
     audit as unknown as AuditOutboxService,
-    {} as ClientGrpc,
-    {} as EmailOutboxService,
   );
 
   beforeEach(() => {

@@ -1,7 +1,7 @@
 import { Prop, Schema } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
-import { isAccountFullNameValid } from '@common/constants/account-name.constants';
+import { isAccountFullNameValid } from '@common/utils/account-name.util';
 
 import { BaseSchema, createSchema } from './base.schema';
 import type { EmailDeliveryStatus } from './email-outbox.schema';

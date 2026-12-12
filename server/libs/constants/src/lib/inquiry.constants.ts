@@ -1,3 +1,5 @@
+export const INQUIRY_BULK_LIMIT = 100;
+
 export const INQUIRY_STATUSES = ['new', 'working', 'closed'] as const;
 
 export type InquiryStatus = (typeof INQUIRY_STATUSES)[number];

@@ -80,6 +80,26 @@ describe('BFF tour page contract', () => {
     );
   }
 
+  it('accepts 40 food images and team members and rejects 41 of either', async () => {
+    const member = { name: 'Guide', role: 'Host', bio: [] };
+    const image = { asset: '/public-site/images/sample.webp' };
+    const team = Array.from({ length: 40 }, () => member);
+    const food = {
+      description: [],
+      meals: [],
+      diets: [],
+      images: Array.from({ length: 40 }, () => image),
+    };
+
+    await expect(validate({ ...page, team, food })).resolves.toBeDefined();
+    await expect(
+      validate({ ...page, team: [...team, member] }),
+    ).rejects.toThrow(BadRequestException);
+    await expect(
+      validate({ ...page, food: { ...food, images: [...food.images, image] } }),
+    ).rejects.toThrow(BadRequestException);
+  });
+
   it.each([undefined, layoutWith([])])(
     'preserves layout %j through the draft request and response',
     async (layout) => {

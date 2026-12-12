@@ -31,6 +31,8 @@ import {
 } from '@common/constants/departure.constants';
 import {
   TOUR_BULK_DELETE_LIMIT,
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
   TOUR_SORT_FIELDS,
   TOUR_STATUSES,
   type TourSortField,
@@ -66,10 +68,10 @@ export class TourLocalePathDto extends CatalogIdDto {
 }
 
 export class PublicTourPathDto {
-  @ApiProperty({ maxLength: 120 })
+  @ApiProperty({ maxLength: TOUR_PAGE_LIMITS.slug })
   @IsString()
-  @MaxLength(120)
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @MaxLength(TOUR_PAGE_LIMITS.slug)
+  @Matches(TOUR_SLUG_PATTERN)
   slug: string;
 }
 
@@ -176,24 +178,24 @@ export class BulkUpdateDepartureStatusDto extends DepartureBatchDto {
 }
 
 export class CreateTourDto {
-  @ApiProperty({ maxLength: 256 })
+  @ApiProperty({ maxLength: TOUR_PAGE_LIMITS.title })
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   title: string;
 
-  @ApiProperty({ maxLength: 256 })
+  @ApiProperty({ maxLength: TOUR_PAGE_LIMITS.title })
   @Transform(trim)
   @IsString()
   @IsNotEmpty()
-  @MaxLength(256)
+  @MaxLength(TOUR_PAGE_LIMITS.title)
   locationLabel: string;
 
-  @ApiProperty({ minimum: 1, maximum: 365 })
+  @ApiProperty({ minimum: 1, maximum: TOUR_PAGE_LIMITS.durationDays })
   @IsInt()
   @Min(1)
-  @Max(365)
+  @Max(TOUR_PAGE_LIMITS.durationDays)
   durationDays: number;
 }
 

@@ -24,7 +24,6 @@
       "@common/interceptors/*": ["./libs/interceptors/src/lib/*"],
       "@common/decorators/*": ["./libs/decorators/src/lib/*"],
       "@common/schemas/*": ["./libs/schemas/src/lib/*"],
-      "@common/entities/*": ["./libs/entities/src/lib/*"],
       "@common/guards/*": ["./libs/guards/src/lib/*"],
       "@ai-agent/app": ["./apps/ai-agent/src/app/app.module.ts"],
       "@ai-agent/config": ["./apps/ai-agent/src/configuration/index.ts"],

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { isUUID } from 'class-validator';
+import { isUUID, maxLength as isWithinLength } from 'class-validator';
 
 import {
   TOUR_BLOCK_KINDS,
@@ -7,6 +7,8 @@ import {
   TOUR_LAYOUT_LIMITS,
   TOUR_RICH_LINE_STYLES,
   TOUR_SINGLETON_BLOCK_KINDS,
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
 } from '@common/constants/tour.constants';
 import type {
   TourBlock,
@@ -14,13 +16,7 @@ import type {
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import {
-  locales,
-  maxTourDuration,
-  maxTourSlugLength,
-  maxUnsignedInteger,
-  tourSlugPattern,
-} from '@booking/catalog/catalog.constants';
+import { locales } from '@booking/catalog/catalog.constants';
 
 export function requireTourLocale(value: string) {
   const locale = locales.find((item) => item === (value || 'vi'));
@@ -32,51 +28,16 @@ export function requireTourLocale(value: string) {
   return locale;
 }
 
-export function requireBookingId(id: string | undefined) {
-  if (!id || !isUUID(id, '4')) {
-    throw new BadRequestException('Invalid record ID');
-  }
-
-  return id.toLowerCase();
-}
-
-export function requireListRange(page: number, limit: number, search: string) {
-  if (
-    !Number.isInteger(page) ||
-    page < 1 ||
-    page > maxUnsignedInteger ||
-    !Number.isInteger(limit) ||
-    limit < 1 ||
-    limit > 100 ||
-    search.length > 100
-  ) {
-    throw new BadRequestException('Invalid list filters');
-  }
-}
-
-export function requireListSort<Field extends string>(
-  fields: readonly Field[],
-  sortBy?: string,
-  sortOrder?: string,
-) {
-  const field = fields.find((value) => value === sortBy);
-
-  if (
-    (sortBy !== undefined && !field) ||
-    (sortOrder !== undefined && sortOrder !== 'asc' && sortOrder !== 'desc')
-  ) {
-    throw new BadRequestException('Invalid list sorting');
-  }
-
-  return { sortBy: field, descending: sortOrder === 'desc' };
-}
-
 export function normalizeTitle(text: string) {
-  return trim(text, 256);
+  return trim(text, TOUR_PAGE_LIMITS.title);
 }
 
 export function requireTourDuration(days: number) {
-  if (!Number.isInteger(days) || days < 1 || days > maxTourDuration) {
+  if (
+    !Number.isInteger(days) ||
+    days < 1 ||
+    days > TOUR_PAGE_LIMITS.durationDays
+  ) {
     throw new BadRequestException('Invalid tour duration');
   }
 
@@ -93,39 +54,39 @@ export function normalizeTourPage(page: TourPage): TourPage {
   return {
     title: normalizeTitle(page.title),
     description: trim(page.description),
-    headline: textItems(page.headline),
+    headline: textItems(page.headline, TOUR_PAGE_LIMITS.title),
     locationLabel: normalizeTitle(page.locationLabel),
     durationDays: page.durationDays,
-    dates: trim(page.dates),
-    guests: trim(page.guests),
-    images: items(page.images, 4),
+    dates: trim(page.dates, TOUR_PAGE_LIMITS.title),
+    guests: trim(page.guests, TOUR_PAGE_LIMITS.title),
+    images: items(page.images, TOUR_PAGE_LIMITS.images),
     coverImage: page.coverImage,
-    cardTitle: textItems(page.cardTitle),
+    cardTitle: textItems(page.cardTitle, TOUR_PAGE_LIMITS.title),
     cardProperties: items(page.cardProperties).map(({ label, detail }) => ({
-      label: trim(label),
-      detail: trim(detail),
+      label: trim(label, TOUR_PAGE_LIMITS.title),
+      detail: trim(detail, TOUR_PAGE_LIMITS.title),
     })),
     about: textItems(page.about),
-    included: items(page.included).map((column) => ({
+    included: items(page.included, TOUR_PAGE_LIMITS.columns).map((column) => ({
       items: items(column.items).map(({ icon, label }) => ({
-        icon: trim(icon),
-        label: trim(label),
+        icon: trim(icon, TOUR_PAGE_LIMITS.icon),
+        label: trim(label, TOUR_PAGE_LIMITS.title),
       })),
     })),
     special: textItems(page.special),
     program: program && {
-      checkIn: trim(program.checkIn),
-      checkOut: trim(program.checkOut),
+      checkIn: trim(program.checkIn, TOUR_PAGE_LIMITS.title),
+      checkOut: trim(program.checkOut, TOUR_PAGE_LIMITS.title),
       description: textItems(program.description),
     },
     schedule: items(page.schedule).map(({ time, description }) => ({
-      time: trim(time),
+      time: trim(time, TOUR_PAGE_LIMITS.title),
       description: trim(description),
     })),
     scheduleDescription: textItems(page.scheduleDescription),
-    itinerary: items(page.itinerary, maxTourDuration).map(
+    itinerary: items(page.itinerary, TOUR_PAGE_LIMITS.durationDays).map(
       ({ title, description }) => ({
-        title: trim(title),
+        title: trim(title, TOUR_PAGE_LIMITS.title),
         description: trim(description),
       }),
     ),
@@ -133,20 +94,22 @@ export function normalizeTourPage(page: TourPage): TourPage {
       description: textItems(food.description),
       meals: textItems(food.meals),
       diets: textItems(food.diets),
-      images: items(food.images, 40),
+      images: items(food.images, TOUR_PAGE_LIMITS.foodImages),
     },
-    team: items(page.team, 40).map(({ name, role, bio, image }) => ({
-      name: trim(name),
-      role: trim(role),
-      bio: textItems(bio),
-      image,
-    })),
+    team: items(page.team, TOUR_PAGE_LIMITS.teamMembers).map(
+      ({ name, role, bio, image }) => ({
+        name: trim(name, TOUR_PAGE_LIMITS.title),
+        role: trim(role, TOUR_PAGE_LIMITS.title),
+        bio: textItems(bio),
+        image,
+      }),
+    ),
     meeting: meeting && {
       address: textItems(meeting.address),
       description: textItems(meeting.description),
       image: meeting.image,
     },
-    excluded: items(page.excluded).map((column) => ({
+    excluded: items(page.excluded, TOUR_PAGE_LIMITS.columns).map((column) => ({
       items: textItems(column.items),
     })),
     relatedSlugs: [
@@ -184,7 +147,7 @@ function normalizeTourBlock(block: TourBlock): TourBlock {
     kind === 'gallery'
       ? TOUR_LAYOUT_LIMITS.galleryImages
       : Number(kind === 'image' || kind === 'image-text');
-  const dayLimit = kind === 'itinerary' ? maxTourDuration : 0;
+  const dayLimit = kind === 'itinerary' ? TOUR_PAGE_LIMITS.durationDays : 0;
 
   if (
     !TOUR_BLOCK_KINDS.some((value) => value === kind) ||
@@ -227,10 +190,10 @@ function normalizeTourBlock(block: TourBlock): TourBlock {
     variant,
     text,
     images: items(block.images, imageLimit),
-    caption: trim(block.caption, imageLimit ? 4_000 : 0),
+    caption: trim(block.caption, imageLimit ? TOUR_PAGE_LIMITS.text : 0),
     days: items(block.days, dayLimit).map(({ title, description }) => ({
       title: normalizeTitle(title),
-      description: trim(description, 4_000),
+      description: trim(description, TOUR_PAGE_LIMITS.text),
     })),
   };
 }
@@ -259,24 +222,30 @@ function normalizeRichLink(value: string) {
 }
 
 function requireTourSlug(slug: string) {
-  if (slug.length > maxTourSlugLength || !tourSlugPattern.test(slug)) {
+  if (slug.length > TOUR_PAGE_LIMITS.slug || !TOUR_SLUG_PATTERN.test(slug)) {
     throw new BadRequestException('Invalid tour slug');
   }
 
   return slug;
 }
 
-function trim(text: string | undefined, maxLength = 5_000) {
+function trim(
+  text: string | undefined,
+  maxLength: number = TOUR_PAGE_LIMITS.text,
+) {
   const value = text?.trim() ?? '';
 
-  if (value.length > maxLength) {
+  if (!isWithinLength(value, maxLength)) {
     throw new BadRequestException('Tour text exceeds the maximum length');
   }
 
   return value;
 }
 
-function items<T>(values: T[] | undefined, maxLength = 100) {
+function items<T>(
+  values: T[] | undefined,
+  maxLength: number = TOUR_PAGE_LIMITS.entries,
+) {
   if (values && values.length > maxLength) {
     throw new BadRequestException('Tour section has too many entries');
   }
@@ -284,6 +253,9 @@ function items<T>(values: T[] | undefined, maxLength = 100) {
   return values ?? [];
 }
 
-function textItems(values: string[] | undefined) {
-  return items(values).map((value) => trim(value));
+function textItems(
+  values: string[] | undefined,
+  maxLength: number = TOUR_PAGE_LIMITS.text,
+) {
+  return items(values).map((value) => trim(value, maxLength));
 }

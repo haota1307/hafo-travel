@@ -5,7 +5,7 @@ import type {
   WebsitePageContent,
   WebsitePageDetail,
   WebsitePageSummary,
-} from './grpc/identity/v1/identity';
+} from '../grpc/identity/v1/identity';
 import type {
   ContentData,
   ContentDetail,

@@ -2,6 +2,7 @@ import {
   ApiProperty,
   ApiPropertyOptional,
   IntersectionType,
+  PickType,
 } from '@nestjs/swagger';
 import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
@@ -26,6 +27,7 @@ import {
 } from 'class-validator';
 
 import {
+  INQUIRY_BULK_LIMIT,
   INQUIRY_QUEUES,
   INQUIRY_SORT_FIELDS,
   INQUIRY_STATUSES,
@@ -34,6 +36,10 @@ import {
   type InquirySortField,
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
+import {
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
+} from '@common/constants/tour.constants';
 
 function trimInquiryField({ value }: TransformFnParams): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -87,12 +93,12 @@ export class CreateInquiryRequestDto {
   @MaxLength(5000)
   message?: string;
 
-  @ApiPropertyOptional({ maxLength: 120 })
+  @ApiPropertyOptional({ maxLength: TOUR_PAGE_LIMITS.slug })
   @Transform(trimInquiryField)
   @ValidateIf(isNonEmpty)
   @IsString()
-  @MaxLength(120)
-  @Matches(/^[a-z0-9]+(?:-[a-z0-9]+)*$/)
+  @MaxLength(TOUR_PAGE_LIMITS.slug)
+  @Matches(TOUR_SLUG_PATTERN)
   retreatSlug?: string;
 }
 
@@ -179,28 +185,19 @@ export class InquiryIdDto {
 }
 
 export class InquiryIdsDto {
-  @ApiProperty({ type: [String], minItems: 1, maxItems: 100 })
+  @ApiProperty({ type: [String], minItems: 1, maxItems: INQUIRY_BULK_LIMIT })
   @IsArray()
   @ArrayMinSize(1)
-  @ArrayMaxSize(100)
+  @ArrayMaxSize(INQUIRY_BULK_LIMIT)
   @ArrayUnique()
   @IsUUID('4', { each: true })
   ids: string[];
 }
 
-export class BulkUpdateInquiriesRequestDto extends InquiryIdsDto {
-  @ApiPropertyOptional({ enum: INQUIRY_STATUSES })
-  @ValidateIf(isProvided)
-  @IsIn(INQUIRY_STATUSES)
-  status?: InquiryStatus;
-
-  @ApiPropertyOptional({ maxLength: 128 })
-  @Transform(trimInquiryField)
-  @ValidateIf(isProvided)
-  @IsString()
-  @MaxLength(128)
-  ownerUserId?: string;
-}
+export class BulkUpdateInquiriesRequestDto extends IntersectionType(
+  InquiryIdsDto,
+  PickType(UpdateInquiryRequestDto, ['status', 'ownerUserId'] as const),
+) {}
 
 export class ListInquiriesRequestDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })

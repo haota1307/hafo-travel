@@ -14,10 +14,8 @@ import type {
   WriteWebsitePageRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
-import {
-  PublicWebsiteContentController,
-  WebsiteContentController,
-} from '@bff/website-content/website-content.controller';
+import { PublicWebsiteContentController } from '@bff/website-content/controllers/public-website-content.controller';
+import { WebsiteContentController } from '@bff/website-content/controllers/website-content.controller';
 
 describe('Website content HTTP', () => {
   it('lists deleted pages on request, validates draft writes and resolves public links', async () => {

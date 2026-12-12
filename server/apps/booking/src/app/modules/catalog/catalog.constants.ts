@@ -2,14 +2,6 @@ export const locales = ['vi', 'en'] as const;
 
 export type TourLocale = (typeof locales)[number];
 
-export const maxTourSlugLength = 120;
-
-export const maxTourDuration = 365;
-
-export const maxUnsignedInteger = 4_294_967_295;
-
-export const tourSlugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
-
 export const reservedTourSlugs = new Set([
   'account',
   'api',

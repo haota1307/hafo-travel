@@ -1,6 +1,6 @@
 import type { INTERNAL_USER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
-import type { ListOrder } from '@common/utils/list-sort.util';
 
+import type { ListOrder } from '@identity/common/list-sort.util';
 import { getLocalizedRoleName } from '@identity/role/role-list';
 import type { ManagedAccountRecord } from '@identity/user/repositories/managed-account.repository';
 

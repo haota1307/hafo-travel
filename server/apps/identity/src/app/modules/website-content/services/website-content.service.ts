@@ -9,33 +9,45 @@ import {
 } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
+import { CONTENT_LOCALES } from '@common/constants/website-content.constants';
 import type {
   ContentData,
   ContentDetail,
   ContentListParams,
-  ContentLocale,
   ContentSummary,
+  ContentLocale as Locale,
   PublicContent,
-} from '@common/interfaces/website-content';
+} from '@common/interfaces/website-content/website-content';
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
-import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 
+import { ManagedAccountService } from '@identity/user/services/managed-account.service';
+import {
+  mapPageSummary,
+  pagePath,
+} from '@identity/website-content/mappers/website-content.mapper';
 import {
   WebsiteContentRepository,
   type Page,
   type Translation,
-} from '@identity/website-content/website-content.repository';
+} from '@identity/website-content/repositories/website-content.repository';
+import { listWebsiteContent } from '@identity/website-content/website-content-list';
 
-type Locale = ContentLocale;
+const requiredBlocks: Record<string, string> = {
+  home: 'featured-retreats',
+  experiences: 'experience-cards',
+  contact: 'contact-form',
+  terms: 'legal-contact',
+  privacy: 'legal-contact',
+};
 
-const locales: Locale[] = ['vi', 'en'];
 const emptyTranslation = (): Translation => ({
   version: 0,
   publishedVersion: null,
   draft: null,
   published: null,
 });
+
 const slugify = (value: string) =>
   value
     .normalize('NFD')
@@ -44,13 +56,6 @@ const slugify = (value: string) =>
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-+|-+$/g, '');
-
-const normalizeSearch = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replaceAll('\u0111', 'd');
 
 @Injectable()
 export class WebsiteContentService implements OnModuleInit {
@@ -63,63 +68,18 @@ export class WebsiteContentService implements OnModuleInit {
     await this.pages.initialize();
   }
 
-  private path(page: Page, locale: Locale, published = true): string {
-    if (page.kind === 'builtin') {
-      return page.path;
-    }
-
-    const translation = page.translations[locale];
-    const slug = (published ? translation?.published : translation?.draft)
-      ?.slug;
-
-    return slug ? `/pages/${slug}` : '';
-  }
-
-  private async ownerNames() {
-    const owners = await this.accounts.listInquiryOwners();
+  private async ownerNames(ids: string[]) {
+    const owners = ids.length ? await this.accounts.listActiveStaff(ids) : [];
 
     return new Map(owners.map((owner) => [owner.userId, owner.name]));
   }
 
-  private summary(
-    page: Page,
-    locale: Locale,
-    names: Map<string, string>,
-  ): ContentSummary {
-    const selected = page.translations[locale];
-    const fallback = page.translations.vi;
-
-    return {
-      id: page._id,
-      key: page.key,
-      kind: page.kind,
-      title: selected?.draft?.title || fallback?.draft?.title || '',
-      path:
-        this.path(page, locale) ||
-        this.path(page, locale, false) ||
-        this.path(page, 'vi') ||
-        this.path(page, 'vi', false) ||
-        (page.key === 'home' ? '/' : ''),
-      ownerId: page.ownerId ?? null,
-      ownerName: page.ownerId ? (names.get(page.ownerId) ?? null) : null,
-      archived: page.archived,
-      locales: locales.map((value) => ({
-        locale: value,
-        version: page.translations[value]?.version ?? 0,
-        publishedVersion: page.translations[value]?.publishedVersion ?? null,
-      })),
-      updatedAt: page.updatedAt.toISOString(),
-    };
-  }
-
   private async detail(page: Page, locale: Locale): Promise<ContentDetail> {
     const translation = page.translations[locale] ?? emptyTranslation();
-    const names = page.ownerId
-      ? await this.ownerNames()
-      : new Map<string, string>();
+    const names = await this.ownerNames(page.ownerId ? [page.ownerId] : []);
 
     return {
-      summary: this.summary(page, locale, names),
+      summary: mapPageSummary(page, locale, names),
       locale,
       version: translation.version,
       page: translation.draft,
@@ -161,7 +121,7 @@ export class WebsiteContentService implements OnModuleInit {
   }
 
   async owners() {
-    const owners = await this.accounts.listInquiryOwners();
+    const owners = await this.accounts.listActiveStaff();
 
     return owners.map(({ userId, name }) => ({ id: userId, name }));
   }
@@ -220,7 +180,7 @@ export class WebsiteContentService implements OnModuleInit {
   }
 
   async getDetail(input: { id: string; locale: Locale }) {
-    const locale = this.requireLocale(input.locale);
+    const { locale } = input;
 
     return this.detail(await this.get(input.id), locale);
   }
@@ -232,7 +192,7 @@ export class WebsiteContentService implements OnModuleInit {
     page: ContentData;
     publish: boolean;
   }) {
-    const locale = this.requireLocale(input.locale);
+    const { locale } = input;
 
     if (
       !input.page ||
@@ -254,13 +214,6 @@ export class WebsiteContentService implements OnModuleInit {
         throw new ConflictException('Page version conflict');
       }
 
-      const requiredBlocks: Record<string, string> = {
-        home: 'featured-retreats',
-        experiences: 'experience-cards',
-        contact: 'contact-form',
-        terms: 'legal-contact',
-        privacy: 'legal-contact',
-      };
       const required = requiredBlocks[page.key];
 
       if (
@@ -303,7 +256,7 @@ export class WebsiteContentService implements OnModuleInit {
   }
 
   async unpublish(input: { id: string; locale: Locale }) {
-    const locale = this.requireLocale(input.locale);
+    const { locale } = input;
     await this.mutate(input.id, (page) => {
       if (page.kind === 'builtin' || page.archived) {
         throw new BadRequestException('Page cannot be unpublished');
@@ -329,7 +282,7 @@ export class WebsiteContentService implements OnModuleInit {
       page.archived = input.archived;
 
       if (input.archived) {
-        for (const locale of locales) {
+        for (const locale of CONTENT_LOCALES) {
           const translation = page.translations[locale];
 
           if (translation) {
@@ -344,13 +297,12 @@ export class WebsiteContentService implements OnModuleInit {
   }
 
   async owner(input: { id: string; ownerId: string | null }) {
-    if (
-      input.ownerId &&
-      !(await this.accounts.listInquiryOwners()).some(
-        (user) => user.userId === input.ownerId,
-      )
-    ) {
-      throw new BadRequestException('Owner must be an active internal user');
+    if (input.ownerId) {
+      const [owner] = await this.accounts.listActiveStaff(input.ownerId);
+
+      if (!owner) {
+        throw new BadRequestException('Owner must be an active internal user');
+      }
     }
 
     await this.mutate(input.id, (page) => {
@@ -369,7 +321,7 @@ export class WebsiteContentService implements OnModuleInit {
     locale: Locale;
     kind: 'builtin' | 'page';
   }): Promise<PublicContent> {
-    const locale = this.requireLocale(input.locale);
+    const { locale } = input;
 
     const page = await this.pages.findPublic(input.kind, input.key, locale);
     const translation = page?.translations[locale];
@@ -380,9 +332,9 @@ export class WebsiteContentService implements OnModuleInit {
 
     const localizedPaths: Partial<Record<Locale, string>> = {};
 
-    for (const value of locales) {
+    for (const value of CONTENT_LOCALES) {
       if (page.translations[value]?.published) {
-        localizedPaths[value] = this.path(page, value);
+        localizedPaths[value] = pagePath(page, value);
       }
     }
 
@@ -391,7 +343,7 @@ export class WebsiteContentService implements OnModuleInit {
       key: page.key,
       locale,
       page: translation.published,
-      path: this.path(page, locale),
+      path: pagePath(page, locale),
       localizedPaths,
       redirect:
         page.kind === 'page' && translation.published.slug !== input.key,
@@ -399,106 +351,47 @@ export class WebsiteContentService implements OnModuleInit {
   }
 
   async links(input: { locale: Locale }) {
-    const locale = this.requireLocale(input.locale);
+    const { locale } = input;
 
-    const pages = await this.pages.list(false);
+    const pages = await this.pages.listPublicLinks(locale);
 
     return Object.fromEntries(
-      pages
-        .filter((page) => page.translations[locale]?.published)
-        .map((page) => [
-          page._id,
-          this.path(page, locale) || (page.key === 'home' ? '/' : ''),
-        ]),
+      pages.map((page) => [
+        page._id,
+        pagePath(page, locale) || (page.key === 'home' ? '/' : ''),
+      ]),
     );
   }
 
   async list(input: ContentListParams) {
-    const locale = this.requireLocale(input.locale);
+    const { items: pages, total } = await this.pages.listSummaries(input);
+    const summaries = pages.map((page) => mapPageSummary(page, input.locale));
+    const sortByOwner = input.sortBy === 'ownerName';
 
-    const pages = await this.pages.list(
-      input.includeDeleted ? undefined : (input.archived ?? false),
-    );
-    const names = await this.ownerNames();
-    const search = input.search?.trim()
-      ? normalizeSearch(input.search.trim())
-      : undefined;
-    let items = pages.map((page) => this.summary(page, locale, names));
-    items = items.filter((item) => {
-      const matchesStatus = (statuses: string[] | undefined, value: Locale) => {
-        if (!statuses?.length) {
-          return true;
-        }
-
-        const translation = item.locales.find(
-          (entry) => entry.locale === value,
-        );
-        const status =
-          translation?.publishedVersion != null
-            ? 'published'
-            : translation?.version
-              ? 'draft'
-              : 'missing';
-
-        return statuses.includes(status);
-      };
-
-      return (
-        (!search ||
-          normalizeSearch(item.title).includes(search) ||
-          normalizeSearch(item.path).includes(search)) &&
-        (!input.ownerId ||
-          (Array.isArray(input.ownerId) && input.ownerId.length === 0) ||
-          (Array.isArray(input.ownerId) ? input.ownerId : [input.ownerId]).some(
-            (owner) =>
-              owner === 'unassigned' ? !item.ownerId : item.ownerId === owner,
-          )) &&
-        matchesStatus(input.viStatus, 'vi') &&
-        matchesStatus(input.enStatus, 'en')
-      );
-    });
-    const sortBy = input.sortBy ?? 'title';
-    items.sort((a, b) => {
-      const sortValue = (item: typeof a) => {
-        if (sortBy === 'vi' || sortBy === 'en') {
-          const translation = item.locales.find(
-            (entry) => entry.locale === sortBy,
-          );
-
-          return translation?.publishedVersion != null
-            ? 'published'
-            : translation?.version
-              ? 'draft'
-              : 'missing';
-        }
-
-        return sortBy === 'path'
-          ? item.path
-          : sortBy === 'ownerName'
-            ? (item.ownerName ?? '')
-            : item.title;
-      };
-
-      return (
-        (sortValue(a).localeCompare(sortValue(b), 'vi') ||
-          a.id.localeCompare(b.id)) * (input.sortOrder === 'desc' ? -1 : 1)
-      );
-    });
-    const total = items.length;
-    const limit = Math.max(1, input.limit ?? 20);
-    const pageNumber = Math.max(1, input.page || 1);
-
-    return {
-      items: items.slice((pageNumber - 1) * limit, pageNumber * limit),
-      total,
-    };
-  }
-
-  private requireLocale(locale: Locale): Locale {
-    if (!locales.includes(locale)) {
-      throw new BadRequestException('Invalid locale');
+    if (sortByOwner) {
+      await this.attachOwnerNames(summaries);
     }
 
-    return locale;
+    const result =
+      total === undefined
+        ? listWebsiteContent(summaries, input)
+        : { items: summaries, total };
+
+    if (!sortByOwner) {
+      await this.attachOwnerNames(result.items);
+    }
+
+    return result;
+  }
+
+  private async attachOwnerNames(items: ContentSummary[]) {
+    const ids = [
+      ...new Set(items.flatMap(({ ownerId }) => (ownerId ? [ownerId] : []))),
+    ];
+    const names = await this.ownerNames(ids);
+
+    for (const item of items) {
+      item.ownerName = item.ownerId ? (names.get(item.ownerId) ?? null) : null;
+    }
   }
 }

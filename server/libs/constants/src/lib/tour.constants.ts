@@ -16,6 +16,21 @@ export const TOUR_BULK_DELETE_LIMIT = 100;
 
 export const TOUR_PAGE_REQUEST_MAX_BYTES = 1024 * 1024;
 
+export const TOUR_PAGE_LIMITS = {
+  title: 256,
+  text: 4_000,
+  icon: 64,
+  slug: 120,
+  durationDays: 365,
+  entries: 100,
+  images: 4,
+  columns: 2,
+  foodImages: 40,
+  teamMembers: 40,
+} as const;
+
+export const TOUR_SLUG_PATTERN = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+
 export const TOUR_SINGLETON_BLOCK_KINDS = [
   'about',
   'included',

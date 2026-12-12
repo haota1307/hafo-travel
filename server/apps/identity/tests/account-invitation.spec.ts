@@ -10,17 +10,17 @@ import type { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import type { RoleService } from '@identity/role/services/role.service';
-import type { ManagedAccountService } from '@identity/user/services/managed-account.service';
+import type { AccountInvitationService } from '@identity/user/services/account-invitation.service';
 import type { UserService } from '@identity/user/services/user.service';
 
 describe('legacy invitation links', () => {
   const userId = 'user-invitation';
   const version = 'pending-invitation-version';
   const password = 'invitation password test fixture';
-  const managedAccounts = {
+  const invitations = {
     acceptInvitation: jest.fn<
       Promise<boolean>,
-      Parameters<ManagedAccountService['acceptInvitation']>
+      Parameters<AccountInvitationService['acceptInvitation']>
     >(),
   };
   const configuration = new ConfigService({
@@ -30,7 +30,7 @@ describe('legacy invitation links', () => {
   const service = new AccountService(
     {} as AccountRepository,
     {} as UserService,
-    managedAccounts as unknown as ManagedAccountService,
+    invitations as unknown as AccountInvitationService,
     {} as AuthService,
     tokens,
     {} as RoleService,
@@ -44,7 +44,7 @@ describe('legacy invitation links', () => {
 
   it('accepts a purpose-bound legacy invitation during its original lifetime', async () => {
     jest.useFakeTimers({ doNotFake: ['nextTick'] });
-    managedAccounts.acceptInvitation
+    invitations.acceptInvitation
       .mockResolvedValueOnce(true)
       .mockResolvedValue(false);
     const token = await tokens.issue('accept-invitation', userId, {
@@ -59,7 +59,7 @@ describe('legacy invitation links', () => {
       service.acceptInvitation({ token, password }),
     ).resolves.toEqual({});
     const [id, issuedVersion, hash, audience] =
-      managedAccounts.acceptInvitation.mock.calls[0];
+      invitations.acceptInvitation.mock.calls[0];
 
     expect(id).toBe(userId);
     expect(issuedVersion).toBe(version);
@@ -72,6 +72,6 @@ describe('legacy invitation links', () => {
     await expect(
       service.acceptInvitation({ token, password }),
     ).rejects.toBeInstanceOf(BadRequestException);
-    expect(managedAccounts.acceptInvitation).toHaveBeenCalledTimes(2);
+    expect(invitations.acceptInvitation).toHaveBeenCalledTimes(2);
   });
 });

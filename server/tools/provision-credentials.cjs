@@ -7,8 +7,6 @@ const { data: roleSeeds } = require('../apps/identity/src/seeds/role.json');
 const {
   ACCOUNT_FULL_NAME_MAX_LENGTH,
   isAccountFullNameValid,
-} = require('../libs/constants/src/lib/account-name.constants.ts');
-const {
   getAccountFullName,
 } = require('../libs/utils/src/lib/account-name.util.ts');
 const {

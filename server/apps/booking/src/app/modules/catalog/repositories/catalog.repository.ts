@@ -11,6 +11,7 @@ import {
   TOUR_STATUSES,
   type TourSortField,
   type TourStatus,
+  TOUR_PAGE_LIMITS,
 } from '@common/constants/tour.constants';
 import type {
   TourGuestAgeRules,
@@ -18,18 +19,17 @@ import type {
 } from '@common/interfaces/grpc/booking/v1/booking';
 
 import {
-  maxTourSlugLength,
-  maxUnsignedInteger,
   reservedTourSlugs,
   type TourLocale,
 } from '@booking/catalog/catalog.constants';
 import { TourLocaleEntity } from '@booking/catalog/entities/tour-locale.entity';
 import { TourEntity } from '@booking/catalog/entities/tour.entity';
+import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
   departureCode,
   departureDateText,
   eligiblePublicDeparture,
-} from '@booking/departure/departure.constants';
+} from '@booking/departure/repositories/departure.expression';
 import {
   runIdempotentCreate,
   type CreateScope,
@@ -133,7 +133,7 @@ export type TourDetailRow = TourSummaryRow &
     departures: TourDepartureRow[];
   };
 
-type PublicTourCardRow = {
+export type PublicTourCardRow = {
   slug: string;
   publicId: number;
   page: Pick<
@@ -148,7 +148,7 @@ type PublicTourCardRow = {
   fromPriceVnd: string | null;
 };
 
-type PublicTourRow = GuestAgeRow & {
+export type PublicTourRow = GuestAgeRow & {
   slug: string;
   publicId: number;
   page: TourPage;
@@ -267,7 +267,7 @@ export class CatalogRepository {
 
     for (let index = 1; index <= 10_000; index += 1) {
       const suffix = index === 1 ? '' : `-${index}`;
-      const slug = `${baseSlug.slice(0, maxTourSlugLength - suffix.length).replace(/-+$/, '')}${suffix}`;
+      const slug = `${baseSlug.slice(0, TOUR_PAGE_LIMITS.slug - suffix.length).replace(/-+$/, '')}${suffix}`;
 
       if (reservedTourSlugs.has(slug)) {
         continue;

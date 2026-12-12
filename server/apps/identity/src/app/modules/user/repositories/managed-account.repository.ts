@@ -1,7 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Types } from 'mongoose';
 
+import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { DASHBOARD_PERMISSIONS, ROLE } from '@common/constants/enum/role.enum';
 import type { CustomerSupportStaff } from '@common/interfaces/grpc/identity/v1/identity';
 import {
@@ -15,8 +16,8 @@ import {
   type UserModel,
   UserModelName,
 } from '@common/schemas/user.schema';
-import { accountFullNameExpression } from '@common/utils/account-name.util';
 
+import { accountFullNameExpression } from '@identity/user/repositories/account-name.expression';
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
 import { supportStaffLookup } from '@identity/user/repositories/support-staff.lookup';
 import type { AccountAudience } from '@identity/user/user-access';
@@ -73,7 +74,10 @@ export class ManagedAccountRepository {
     return this.find(userId);
   }
 
-  async listActiveInternal(userId?: string, session?: ClientSession) {
+  async listActiveInternal(
+    userId?: string | string[],
+    session?: ClientSession,
+  ) {
     const users = await this.find(userId, session);
 
     return users.filter(
@@ -89,12 +93,18 @@ export class ManagedAccountRepository {
     return this.find(userIds, session, audience);
   }
 
-  async get(
+  async getRequired(
     userId: string,
+    audience: AccountAudience,
     session?: ClientSession,
-    audience: AccountAudience = 'internal',
   ) {
-    const [user] = await this.find(userId, session, audience);
+    const [user] = userId.trim()
+      ? await this.find(userId, session, audience)
+      : [];
+
+    if (!user) {
+      throw new NotFoundException(CODE_ERROR.USER_NOT_FOUND);
+    }
 
     return user;
   }

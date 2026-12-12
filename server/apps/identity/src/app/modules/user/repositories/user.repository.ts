@@ -15,9 +15,9 @@ import {
   type UserModel,
   UserModelName,
 } from '@common/schemas/user.schema';
-import { accountFullNameExpression } from '@common/utils/account-name.util';
-import type { ListOrder } from '@common/utils/list-sort.util';
 
+import type { ListOrder } from '@identity/common/list-sort.util';
+import { accountFullNameExpression } from '@identity/user/repositories/account-name.expression';
 import { accountStatusExpression } from '@identity/user/repositories/account-status.expression';
 import { supportStaffLookup } from '@identity/user/repositories/support-staff.lookup';
 

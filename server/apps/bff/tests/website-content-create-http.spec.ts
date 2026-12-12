@@ -22,9 +22,9 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import type {
   ContentDetail,
   ContentSummary,
-} from '@common/interfaces/website-content';
+} from '@common/interfaces/website-content/website-content';
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
-import { WebsiteContentController } from '@bff/website-content/website-content.controller';
+import { WebsiteContentController } from '@bff/website-content/controllers/website-content.controller';
 import { UserModule } from '@identity/user/user.module';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { WebsiteContentModule } from '@identity/website-content/website-content.module';
@@ -44,7 +44,7 @@ type CreateClaimFixture = {
   providers: [
     {
       provide: ManagedAccountService,
-      useValue: { listInquiryOwners: async () => [] },
+      useValue: { listActiveStaff: async () => [] },
     },
   ],
   exports: [ManagedAccountService],
@@ -174,6 +174,52 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
       items: ContentSummary[];
     }>;
   }
+
+  it('filters by both languages before paginating with Vietnamese title fallback', async () => {
+    const prefix = randomUUID();
+    const owner = randomUUID();
+    const collection = database.collection<{ _id: string }>('website_content');
+    const rows = ['Đà Lạt', 'An Giang', 'Bắc Ninh'].map((title, index) => ({
+      _id: prefix + index,
+      key: prefix + index,
+      kind: 'page',
+      path: '',
+      archived: false,
+      ownerId: owner,
+      updatedAt: new Date(),
+      translations: {
+        vi: {
+          version: 1,
+          publishedVersion: index === 1 ? 1 : null,
+          draft: { title, slug: prefix + index },
+        },
+      },
+    }));
+
+    await collection.insertMany(rows);
+
+    try {
+      const response = await fetch(
+        base +
+          '?' +
+          new URLSearchParams({
+            locale: 'en',
+            ownerId: owner,
+            viStatus: 'draft',
+            enStatus: 'missing',
+            limit: '1',
+            page: '2',
+          }),
+      );
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        total: 2,
+        items: [{ title: 'Đà Lạt', id: prefix + '0' }],
+      });
+    } finally {
+      await collection.deleteMany({ _id: { $in: rows.map((row) => row._id) } });
+    }
+  });
 
   it('returns the original page after response loss and preserves later edits', async () => {
     const key = randomUUID();

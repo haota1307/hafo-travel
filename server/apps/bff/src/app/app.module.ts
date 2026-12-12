@@ -6,7 +6,7 @@ import {
 } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD, APP_INTERCEPTOR } from '@nestjs/core';
-import { ThrottlerGuard } from '@nestjs/throttler/dist/throttler.guard';
+import { ThrottlerGuard } from '@nestjs/throttler';
 
 import { AccessTokenModule } from '@common/configuration/access-token.config';
 import { ThrottlerProvider } from '@common/configuration/throttler.config';
@@ -19,13 +19,13 @@ import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
 import { BookingModule } from '@bff/booking/booking.module';
+import { CONFIGURATION, TConfiguration } from '@bff/config';
 import { InquiryModule } from '@bff/inquiry/inquiry.module';
 import { MediaModule } from '@bff/media/media.module';
 import { RoleModule } from '@bff/role/role.module';
 import { SiteSettingsModule } from '@bff/site-settings/site-settings.module';
 import { UserModule } from '@bff/user/user.module';
 import { WebsiteContentModule } from '@bff/website-content/website-content.module';
-import { CONFIGURATION, TConfiguration } from '@bff/config';
 
 @Module({
   imports: [

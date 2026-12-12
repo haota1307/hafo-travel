@@ -16,12 +16,14 @@ import {
   type UpdateCustomerRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
+import { AccountProfileService } from '@identity/user/services/account-profile.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
 
 @Controller()
 export class CustomerController {
   constructor(
+    private readonly profiles: AccountProfileService,
     private readonly accounts: ManagedAccountService,
     private readonly userService: UserService,
   ) {}
@@ -52,7 +54,7 @@ export class CustomerController {
     @ProcessId() processId: string,
   ): Promise<InternalUserResponse> {
     return {
-      user: await this.accounts.updateProfile(
+      user: await this.profiles.updateProfile(
         request,
         { processId },
         'customer',

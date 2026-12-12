@@ -8,8 +8,8 @@ import type {
   ROLE_LIST_SORT_FIELDS,
 } from '@common/constants/identity-list-sort.constants';
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
-import type { ListOrder } from '@common/utils/list-sort.util';
 
+import type { ListOrder } from '@identity/common/list-sort.util';
 import { effectiveAccountPermissions } from '@identity/role/role-permissions';
 
 const systemRoleNames = {

@@ -1,10 +1,17 @@
-export type ContentLocale = 'vi' | 'en';
+import type {
+  CONTENT_KINDS,
+  CONTENT_LOCALES,
+  CONTENT_SORT_FIELDS,
+  CONTENT_STATUSES,
+} from '@common/constants/website-content.constants';
 
-export type ContentKind = 'builtin' | 'page';
+export type ContentLocale = (typeof CONTENT_LOCALES)[number];
 
-export type ContentStatus = 'missing' | 'draft' | 'published';
+export type ContentKind = (typeof CONTENT_KINDS)[number];
 
-export type ContentSortField = 'title' | 'path' | 'ownerName' | 'vi' | 'en';
+export type ContentStatus = (typeof CONTENT_STATUSES)[number];
+
+export type ContentSortField = (typeof CONTENT_SORT_FIELDS)[number];
 
 export type ContentBlock = {
   id: string;
@@ -56,7 +63,7 @@ export type ContentListParams = {
   search?: string;
   viStatus?: ContentStatus[];
   enStatus?: ContentStatus[];
-  ownerId?: string | string[];
+  ownerIds?: string[];
   archived?: boolean;
   includeDeleted?: boolean;
   sortBy?: ContentSortField;
@@ -72,5 +79,3 @@ export type PublicContent = {
   localizedPaths: Partial<Record<ContentLocale, string>>;
   redirect: boolean;
 };
-
-export type ContentOwner = { id: string; name: string };

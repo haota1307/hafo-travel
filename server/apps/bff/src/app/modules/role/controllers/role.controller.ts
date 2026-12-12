@@ -20,6 +20,7 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
@@ -37,13 +38,12 @@ import {
   requestGrpcRead,
   type GrpcReadContext,
 } from '@common/utils/rpc.util';
-import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 @ApiTags('Role')
 @Authorization({ secured: true })
 @Controller('role')
 export class RoleController implements OnModuleInit {
-  private users: IdentityServiceClient;
+  private identity: IdentityServiceClient;
 
   constructor(
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
@@ -51,7 +51,7 @@ export class RoleController implements OnModuleInit {
   ) {}
 
   onModuleInit() {
-    this.users = this.identityClient.getService<IdentityServiceClient>(
+    this.identity = this.identityClient.getService<IdentityServiceClient>(
       IDENTITY_SERVICE_NAME,
     );
   }
@@ -71,7 +71,7 @@ export class RoleController implements OnModuleInit {
     @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
     return requestGrpcRead(
-      this.users.listRoles,
+      this.identity.listRoles,
       { sort: sortBy ? { sortBy, sortOrder, locale } : undefined },
       grpcContext,
     ).pipe(map((response) => response.roles));
@@ -85,7 +85,7 @@ export class RoleController implements OnModuleInit {
     @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
     return requestGrpcRead(
-      this.users.getRole,
+      this.identity.getRole,
       { id, includeMemberCount: true },
       grpcContext,
     ).pipe(map((response) => response.role));
@@ -100,7 +100,7 @@ export class RoleController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.createRole,
+      this.identity.createRole,
       { ...body, actorUserId: actor.userId },
       { processId },
     ).pipe(map((response) => response.role));
@@ -118,7 +118,7 @@ export class RoleController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.updateRole,
+      this.identity.updateRole,
       {
         id,
         name: body.name,
@@ -142,7 +142,7 @@ export class RoleController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.setRolesStatus,
+      this.identity.setRolesStatus,
       { ...body, actorUserId: actor.userId },
       { processId },
     );
@@ -158,7 +158,7 @@ export class RoleController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.patchRole,
+      this.identity.patchRole,
       {
         ...body,
         id,
@@ -179,7 +179,7 @@ export class RoleController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
-      this.users.deleteRole,
+      this.identity.deleteRole,
       { id, actorUserId: actor.userId },
       { processId },
     ).pipe(map((response) => response.message));

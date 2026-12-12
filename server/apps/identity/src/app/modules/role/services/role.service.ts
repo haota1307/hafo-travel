@@ -21,7 +21,6 @@ import type {
 import type { Role, RoleDisplayNames } from '@common/schemas/role.schema';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 import { KeyedWriteQueue } from '@common/utils/keyed-write-queue.util';
-import { normalizeListSort } from '@common/utils/list-sort.util';
 
 import {
   auditRoleCreated,
@@ -33,6 +32,7 @@ import {
   type AuditContext,
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
+import { normalizeListSort } from '@identity/common/list-sort.util';
 import { roleProfileMapper } from '@identity/role/mappers/role-profile.mapper';
 import {
   type RoleInput,
