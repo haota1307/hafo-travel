@@ -39,3 +39,41 @@ Người dùng nội bộ được giao theo dõi nội dung của một **Trang
 **Thẻ trải nghiệm**
 
 Nội dung giới thiệu một trải nghiệm, được biên tập ở trang Trải nghiệm. Nội dung đã đăng của thẻ được dùng chung trên Trang chủ và trang Trải nghiệm theo từng ngôn ngữ.
+
+## Tổng quan
+
+**Kỳ thống kê**
+
+Khoảng thời gian được chọn để xem kết quả kinh doanh.
+
+**Kỳ so sánh**
+
+Khoảng thời gian trước **Kỳ thống kê** dùng làm mốc để đánh giá mức tăng hoặc giảm của cùng một chỉ số kinh doanh. Với tháng, quý hoặc năm đang diễn ra, mốc đối chiếu là phần thời gian tương ứng đã trôi qua của kỳ trước.
+
+**Chỉ số điều hành**
+
+Số liệu phản ánh tình hình công việc tại thời điểm xem, như số yêu cầu cần liên hệ lại hôm nay hoặc số chuyến sắp khởi hành. Các chỉ số này độc lập với **Kỳ thống kê**.
+
+**Thực thu**
+
+Tổng tiền thu thành công trong **Kỳ thống kê** trừ tổng tiền hoàn thành công trong cùng kỳ. Mỗi khoản được tính vào ngày giao dịch tương ứng thành công.
+
+**Đơn đặt tour trong kỳ**
+
+Đơn được tạo trong **Kỳ thống kê**, bao gồm cả đơn chờ thanh toán, đơn đã xác nhận và đơn đã hủy.
+
+**Lượt khách**
+
+Mỗi người trong một **Đơn đặt tour trong kỳ** đã xác nhận được tính một lượt. Một người tham gia nhiều đơn đã xác nhận được tính một lần cho mỗi đơn.
+
+**Khách hàng mới**
+
+Khách hàng có tài khoản được tạo trong **Kỳ thống kê**.
+
+**Tỷ lệ lấp đầy**
+
+Tổng số chỗ đã xác nhận chia cho tổng sức chứa của các chuyến có ngày khởi hành trong **Kỳ thống kê**.
+
+**Tỷ lệ đã tư vấn**
+
+Tỷ lệ yêu cầu có trạng thái Đã tư vấn trong số yêu cầu tiếp nhận trong **Kỳ thống kê**.
