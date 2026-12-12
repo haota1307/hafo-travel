@@ -2,13 +2,17 @@ import { randomUUID } from 'node:crypto';
 
 import {
   BadRequestException,
+  HttpException,
+  HttpStatus,
   Inject,
   Injectable,
+  Logger,
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { isDateString, isUUID } from 'class-validator';
+import type { EntityManager } from 'typeorm';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import {
@@ -23,6 +27,7 @@ import type {
   BulkUpdateInquiriesRequest,
   CreateManagedInquiryRequest,
   CreatePublicInquiryRequest,
+  CreatePublicInquiryResponse,
   InquiryContact,
   InquiryDepartureSelectionInput,
   InquiryProcessing,
@@ -33,7 +38,11 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { type GrpcCallContext, requestGrpcData } from '@common/utils/rpc.util';
+import {
+  type GrpcCallContext,
+  requestGrpcReadData,
+} from '@common/utils/rpc.util';
+import { normalizeError } from '@common/utils/error.util';
 
 import { locales, tourSlugPattern } from '@booking/catalog/catalog.constants';
 import { requireBookingId } from '@booking/catalog/catalog.validation';
@@ -42,6 +51,9 @@ import {
   InquiryRepository,
   type InquiryChanges,
 } from '@booking/inquiry/repositories/inquiry.repository';
+
+const OWNER_LOOKUP_RESPONSE_MARGIN_MS = 250;
+const OWNER_LOOKUP_RETRY_STATUSES = [408, 502, 503, 504];
 
 function validTravelerCount(value: number | undefined): value is number {
   return (
@@ -54,6 +66,7 @@ function validTravelerCount(value: number | undefined): value is number {
 
 @Injectable()
 export class InquiryService implements OnModuleInit {
+  private readonly logger = new Logger(InquiryService.name);
   private identity: IdentityServiceClient;
 
   constructor(
@@ -68,23 +81,106 @@ export class InquiryService implements OnModuleInit {
     );
   }
 
-  async createPublic({
-    departureSelection,
-    ...contact
-  }: CreatePublicInquiryRequest) {
-    const { id } = await this.create(contact, {}, departureSelection);
+  async createPublic(
+    {
+      departureSelection,
+      idempotencyKey,
+      ...contact
+    }: CreatePublicInquiryRequest,
+    replayOnly = false,
+  ): Promise<CreatePublicInquiryResponse> {
+    let replayed = false;
+    let writeFailed = false;
 
-    return { id };
+    try {
+      const result = await this.inquiries.withCreateKey(
+        { operation: 'inquiry.public', key: idempotencyKey },
+        { contact, departureSelection },
+        async (manager) => {
+          const { id } = await this.create(
+            contact,
+            {},
+            departureSelection,
+            manager,
+          );
+
+          return { id };
+        },
+        {
+          replayOnly,
+          onReplay: () => {
+            replayed = true;
+          },
+          onWriteError: () => {
+            writeFailed = true;
+          },
+        },
+      );
+
+      return { ...result, replayed };
+    } catch (error) {
+      if (writeFailed && normalizeError(error).statusCode >= 500) {
+        this.logger.error('Public inquiry write was rolled back');
+
+        return { id: '', notSaved: true };
+      }
+
+      throw error;
+    }
   }
 
   async createManaged(
-    { contact, processing }: CreateManagedInquiryRequest,
+    {
+      contact,
+      processing,
+      idempotencyKey,
+      actorUserId,
+    }: CreateManagedInquiryRequest,
     context: GrpcCallContext,
   ) {
-    const changes = await this.getChanges(processing ?? {}, context);
-    const inquiry = await this.create(contact, changes);
+    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+      throw new BadRequestException('Missing create actor');
+    }
 
-    return mapInquiry(inquiry);
+    return this.inquiries.withCreateKey(
+      {
+        operation: 'inquiry.manage',
+        actorId: actorUserId,
+        key: idempotencyKey,
+      },
+      { contact, processing },
+      async (manager) => {
+        const lookupContext =
+          context.deadline === undefined
+            ? context
+            : {
+                ...context,
+                deadline:
+                  Number(context.deadline) - OWNER_LOOKUP_RESPONSE_MARGIN_MS,
+              };
+        const changes = await this.getChanges(
+          processing ?? {},
+          lookupContext,
+        ).catch((error: unknown) => {
+          if (
+            OWNER_LOOKUP_RETRY_STATUSES.includes(
+              normalizeError(error).statusCode,
+            )
+          ) {
+            throw new HttpException(
+              'INQUIRY_OWNER_LOOKUP_UNAVAILABLE',
+              HttpStatus.FAILED_DEPENDENCY,
+            );
+          }
+
+          throw error;
+        });
+
+        const inquiry = await this.create(contact, changes, undefined, manager);
+
+        return mapInquiry(inquiry);
+      },
+    );
   }
 
   async list({
@@ -230,7 +326,8 @@ export class InquiryService implements OnModuleInit {
   private async create(
     contact: InquiryContact | undefined,
     changes: InquiryChanges,
-    selection?: InquiryDepartureSelectionInput,
+    selection: InquiryDepartureSelectionInput | undefined,
+    manager: EntityManager,
   ) {
     const name = contact?.name.trim();
     const email = contact?.email?.trim() || null;
@@ -267,7 +364,7 @@ export class InquiryService implements OnModuleInit {
     };
 
     if (!selection) {
-      return this.inquiries.create(values);
+      return this.inquiries.create(values, manager);
     }
 
     const { departureDate, locale, adultCount, childCount, infantCount } =
@@ -287,14 +384,19 @@ export class InquiryService implements OnModuleInit {
       throw new BadRequestException('Invalid departure selection');
     }
 
-    return this.inquiries.createFromDeparture(values, retreatSlug, {
-      departureId: requireBookingId(selection.departureId),
-      departureDate,
-      locale,
-      adultCount,
-      childCount,
-      infantCount,
-    });
+    return this.inquiries.createFromDeparture(
+      values,
+      retreatSlug,
+      {
+        departureId: requireBookingId(selection.departureId),
+        departureDate,
+        locale,
+        adultCount,
+        childCount,
+        infantCount,
+      },
+      manager,
+    );
   }
 
   private async getChanges(
@@ -349,10 +451,10 @@ export class InquiryService implements OnModuleInit {
   }
 
   private async getOwnerName(ownerUserId: string, context: GrpcCallContext) {
-    const { items } = await requestGrpcData(
+    const { items } = await requestGrpcReadData(
       this.identity.listInquiryOwners,
       { userId: ownerUserId },
-      context,
+      { ...context, maxRetries: 2, retryStatuses: OWNER_LOOKUP_RETRY_STATUSES },
     );
     const owner = items.find(({ userId }) => userId === ownerUserId);
 

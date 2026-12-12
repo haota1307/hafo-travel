@@ -1,6 +1,8 @@
 import {
   BadRequestException,
+  BadGatewayException,
   ConflictException,
+  GatewayTimeoutException,
   NotFoundException,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -180,7 +182,7 @@ describe('MediaService', () => {
     },
   );
 
-  it('allows retrying the same pending upload after missing or unavailable provider data', async () => {
+  it('confirms after Cloudinary returns missing and then rate limited for the same image', async () => {
     repository.getById.mockResolvedValue(pending);
     repository.markReady.mockResolvedValue(ready);
     fetchImage
@@ -188,17 +190,10 @@ describe('MediaService', () => {
       .mockResolvedValueOnce(new Response(null, { status: 429 }))
       .mockResolvedValueOnce(cloudinaryImage());
 
-    await expect(
-      service.confirmUpload(confirmRequest, {}),
-    ).rejects.toBeInstanceOf(ConflictException);
-    await expect(
-      service.confirmUpload(confirmRequest, {}),
-    ).rejects.toBeInstanceOf(ServiceUnavailableException);
-    expect(repository.markReady).not.toHaveBeenCalled();
-
     await expect(service.confirmUpload(confirmRequest, {})).resolves.toEqual(
       publicImage,
     );
+    expect(fetchImage).toHaveBeenCalledTimes(3);
     expect(repository.markReady).toHaveBeenCalledWith(
       mediaId,
       actorUserId,
@@ -213,6 +208,76 @@ describe('MediaService', () => {
         headers: { Authorization: 'Basic dGVzdC1rZXk6dGVzdC1zZWNyZXQ=' },
       }),
     );
+  });
+
+  it('keeps the image pending after a prolonged Cloudinary failure and confirms the same ID later', async () => {
+    repository.getById.mockResolvedValue(pending);
+    repository.markReady.mockResolvedValue(ready);
+    fetchImage.mockImplementation(
+      async () => new Response(null, { status: 503 }),
+    );
+
+    await expect(
+      service.confirmUpload(confirmRequest, {}),
+    ).rejects.toBeInstanceOf(ServiceUnavailableException);
+    await expect(service.getMediaById(mediaId)).rejects.toBeInstanceOf(
+      NotFoundException,
+    );
+    expect(fetchImage).toHaveBeenCalledTimes(3);
+
+    fetchImage.mockResolvedValueOnce(cloudinaryImage());
+    await expect(service.confirmUpload(confirmRequest, {})).resolves.toEqual(
+      publicImage,
+    );
+  });
+
+  it('looks up Cloudinary only once when an upstream caller owns retries', async () => {
+    repository.getById.mockResolvedValue(pending);
+    fetchImage.mockImplementation(
+      async () => new Response(null, { status: 404 }),
+    );
+
+    await expect(
+      service.confirmUpload(confirmRequest, { retryOwned: true }),
+    ).rejects.toBeInstanceOf(ConflictException);
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('cancels a slow Cloudinary lookup within the request deadline', async () => {
+    repository.getById.mockResolvedValue(pending);
+    let observedSignal: AbortSignal | undefined;
+    fetchImage.mockImplementation(
+      (_url, options) =>
+        new Promise<Response>((_resolve, reject) => {
+          observedSignal = options?.signal ?? undefined;
+          observedSignal?.addEventListener('abort', () =>
+            reject(observedSignal?.reason),
+          );
+        }),
+    );
+
+    await expect(
+      service.confirmUpload(confirmRequest, { deadline: Date.now() + 100 }),
+    ).rejects.toBeInstanceOf(GatewayTimeoutException);
+    expect(observedSignal?.aborted).toBe(true);
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not retry Cloudinary authorization or malformed responses', async () => {
+    repository.getById.mockResolvedValue(pending);
+    fetchImage
+      .mockResolvedValueOnce(new Response(null, { status: 403 }))
+      .mockResolvedValueOnce(new Response('invalid JSON'));
+
+    await expect(
+      service.confirmUpload(confirmRequest, {}),
+    ).rejects.toBeInstanceOf(BadGatewayException);
+    expect(fetchImage).toHaveBeenCalledTimes(1);
+
+    await expect(
+      service.confirmUpload(confirmRequest, {}),
+    ).rejects.toBeInstanceOf(BadGatewayException);
+    expect(fetchImage).toHaveBeenCalledTimes(2);
   });
 
   it('returns the saved image for concurrent confirmations and later retries', async () => {
@@ -236,6 +301,28 @@ describe('MediaService', () => {
     );
     await expect(service.getMediaById(mediaId)).resolves.toEqual(publicImage);
     expect(fetchImage).toHaveBeenCalledTimes(2);
+  });
+
+  it('returns the saved image when another confirmation finishes during a failed lookup', async () => {
+    repository.getById
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValue(ready);
+    repository.markReady.mockResolvedValue(ready);
+    let finishSecondLookup!: (response: Response) => void;
+    const secondLookup = new Promise<Response>((resolve) => {
+      finishSecondLookup = resolve;
+    });
+    fetchImage
+      .mockResolvedValueOnce(cloudinaryImage())
+      .mockReturnValueOnce(secondLookup);
+
+    const first = service.confirmUpload(confirmRequest, { retryOwned: true });
+    const second = service.confirmUpload(confirmRequest, { retryOwned: true });
+
+    await expect(first).resolves.toEqual(publicImage);
+    finishSecondLookup(new Response(null, { status: 503 }));
+    await expect(second).resolves.toEqual(publicImage);
   });
 
   it('reports unavailable when Cloudinary credentials are absent', () => {

@@ -46,6 +46,10 @@ export function internalUserProfileMapper(
       ...roleDisplayNamesMapper(user.role),
     },
     status: user.status,
+    ...(user.status !== 'active' && {
+      invitationDelivery: user.invitationDelivery,
+      invitationResendAt: user.invitationResendAt?.toISOString(),
+    }),
     accessProtected: isAccessProtected(user, actorUserId),
     createdAt: user.createdAt.toISOString(),
     updatedAt: user.updatedAt.toISOString(),

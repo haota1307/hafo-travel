@@ -1,3 +1,4 @@
+import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import http, { HttpError } from "@/lib/http";
 import {
   ContentDataSchema,
@@ -10,7 +11,7 @@ import {
   type ContentKind,
   type ContentListParams,
   type ContentLocale,
-} from "./website-content.schema";
+} from "@/features/website-content/website-content.schema";
 
 const contentPath = "/website-content";
 
@@ -55,10 +56,13 @@ export const websiteContentApi = {
 
     return ContentDetailSchema.parse(payload);
   },
-  async create(title: string) {
-    const { payload } = await http.post(contentPath, { title });
-
-    return ContentDetailSchema.parse(payload);
+  async create(title: string, actorId: string) {
+    return idempotentPost(contentPath, { title }, ContentDetailSchema.parse, {
+      actorId,
+    });
+  },
+  resetCreate(actorId: string) {
+    resetCreateKey(contentPath, actorId);
   },
   async write(
     id: string,

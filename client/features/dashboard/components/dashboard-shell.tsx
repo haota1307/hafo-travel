@@ -1,8 +1,17 @@
 "use client";
 
-import { useState, useSyncExternalStore, type ReactNode } from "react";
+import {
+  useEffect,
+  useState,
+  useSyncExternalStore,
+  type ReactNode,
+} from "react";
 import { SidebarInset, SidebarProvider } from "@/components/ui/sidebar";
 import type { MediaImage } from "@/features/media/media.schema";
+import {
+  syncCreateActor,
+  watchManagedCreateSession,
+} from "@/lib/create-idempotency";
 import { cn } from "@/lib/utils";
 import type { Destination } from "../sections";
 import { DashboardLayoutProvider } from "./dashboard-layout-context";
@@ -51,6 +60,11 @@ export function DashboardShell({
   const dark =
     preferences.theme === "dark" ||
     (preferences.theme === "system" && systemDark);
+
+  useEffect(() => {
+    void syncCreateActor(user.userId);
+  }, [user.userId]);
+  useEffect(watchManagedCreateSession, []);
 
   function updatePreferences(changes: Partial<DashboardPreferences>) {
     for (const [key, value] of Object.entries(changes)) {

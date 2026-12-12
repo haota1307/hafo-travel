@@ -8,6 +8,7 @@ import { UserDestination } from '@common/schemas/user.schema';
 
 import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { AuthSessionModule } from '@identity/auth/auth-session.module';
+import { EmailOutboxModule } from '@identity/email-outbox/email-outbox.module';
 import { RoleModule } from '@identity/role/role.module';
 import { CustomerController } from '@identity/user/controllers/customer.controller';
 import { InternalUserController } from '@identity/user/controllers/internal-user.controller';
@@ -21,6 +22,7 @@ import { UserService } from '@identity/user/services/user.service';
   imports: [
     AuditOutboxModule,
     AuthSessionModule,
+    EmailOutboxModule,
     ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.MEDIA_SERVICE)]),
     MongooseModule.forFeature([UserDestination, RoleDestination]),
     RoleModule,

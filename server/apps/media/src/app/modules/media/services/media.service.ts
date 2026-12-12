@@ -17,7 +17,10 @@ import type {
   CreateUploadResponse,
   MediaImage,
 } from '@common/interfaces/grpc/media/v1/media';
-import type { MediaAsset } from '@common/schemas/media-asset.schema';
+import type {
+  MediaAsset,
+  MediaImageMetadata,
+} from '@common/schemas/media-asset.schema';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import { mediaImageProfileMapper } from '@media/mappers/media-image.mapper';
@@ -78,10 +81,19 @@ export class MediaService {
       return this.readyImage(asset);
     }
 
-    const image = await this.cloudinaryProvider.getImage(
-      asset.publicId,
-      context,
-    );
+    let image: MediaImageMetadata;
+
+    try {
+      image = await this.cloudinaryProvider.getImage(asset.publicId, context);
+    } catch (error) {
+      const latest = await this.mediaRepository.getById(mediaId);
+
+      if (latest?.status === 'ready' && latest.ownerUserId === ownerUserId) {
+        return this.readyImage(latest);
+      }
+
+      throw error;
+    }
 
     if (
       image.format !== asset.expectedFormat ||

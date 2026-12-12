@@ -3,6 +3,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { inquiriesApiRequest } from "./inquiries.api";
 import type {
+  CreateInquiryInput,
   InquiryListParams,
   InquiryProcessingInput,
 } from "./inquiries.schema";
@@ -18,7 +19,12 @@ export const inquiriesQueryKeys = {
 };
 
 export function useSubmitInquiry() {
-  return useMutation({ mutationFn: inquiriesApiRequest.submit });
+  const mutation = useMutation({
+    mutationFn: inquiriesApiRequest.submit,
+    retry: false,
+  });
+
+  return { ...mutation, discardKey: inquiriesApiRequest.resetSubmit };
 }
 
 export function useGetInquiries(
@@ -77,10 +83,17 @@ function useRefreshInquiries(reader: InquiryReader) {
 export function useCreateInquiry(reader: InquiryReader) {
   const refresh = useRefreshInquiries(reader);
 
-  return useMutation({
-    mutationFn: inquiriesApiRequest.create,
+  const mutation = useMutation({
+    mutationFn: (input: CreateInquiryInput) =>
+      inquiriesApiRequest.create(input, reader.actorId),
+    retry: false,
     onSuccess: refresh,
   });
+
+  return {
+    ...mutation,
+    discardKey: () => inquiriesApiRequest.resetCreate(reader.actorId),
+  };
 }
 
 export function useDeleteInquiries(reader: InquiryReader) {

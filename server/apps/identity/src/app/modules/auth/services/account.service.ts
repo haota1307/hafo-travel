@@ -5,23 +5,21 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
-  Logger,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { isEmail } from 'class-validator';
 import { OAuth2Client, type TokenPayload } from 'google-auth-library';
+import type { ClientSession } from 'mongoose';
 
 import {
   ACCOUNT_FULL_NAME_MAX_LENGTH,
   isAccountFullNameValid,
 } from '@common/constants/account-name.constants';
-import { ROLE } from '@common/constants/enum/role.enum';
 import type {
   EmailActionRequest,
   GoogleLoginRequest,
-  InternalUser,
   ResendInternalUserInvitationRequest,
   ResetPasswordRequest,
   VerifyEmailRequest,
@@ -38,10 +36,10 @@ import {
   AccountRepository,
   type NewAccount,
 } from '@identity/auth/repositories/account.repository';
-import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
+import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import {
   type AccountInvitation,
@@ -52,7 +50,6 @@ import type { AccountAudience } from '@identity/user/user-access';
 
 @Injectable()
 export class AccountService {
-  private readonly logger = new Logger(AccountService.name);
   private readonly google = new OAuth2Client();
   private readonly config: AuthConfiguration;
 
@@ -61,10 +58,10 @@ export class AccountService {
     private readonly users: UserService,
     private readonly managedAccounts: ManagedAccountService,
     private readonly sessions: AuthService,
-    private readonly mail: AccountEmailService,
     private readonly tokens: EmailActionTokenService,
     private readonly roles: RoleService,
     configuration: ConfigService,
+    private readonly outbox: EmailOutboxService,
   ) {
     this.config = configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
   }
@@ -82,40 +79,35 @@ export class AccountService {
       return {};
     }
 
-    const token = await this.tokens.issue('verify-email', address);
-    await this.mail.send('verify-email', address, token, locale, context);
+    await this.outbox.enqueue({
+      action: 'verify-email',
+      subject: address,
+      email: address,
+      locale,
+      processId: context.processId,
+    });
 
     return {};
   }
 
-  async inviteAccount(invitation: AccountInvitation, context: GrpcCallContext) {
-    const { user, invitationVersion } =
-      await this.managedAccounts.createInvitation(
-        invitation,
-        context.processId,
-      );
-
-    return this.sendInvitation(
-      user,
-      invitationVersion,
-      invitation.request.locale,
-      context,
-    );
+  inviteAccount(invitation: AccountInvitation, context: GrpcCallContext) {
+    return this.managedAccounts.createInvitation(invitation, context.processId);
   }
 
-  async resendAccountInvitation(
+  resendAccountInvitation(
     input: ResendInternalUserInvitationRequest,
     context: GrpcCallContext,
     audience: AccountAudience = 'internal',
   ) {
-    const { user, invitationVersion } =
-      await this.managedAccounts.prepareInvitation(input, audience);
-
-    return this.sendInvitation(user, invitationVersion, input.locale, context);
+    return this.managedAccounts.resendInvitation(
+      input,
+      context.processId,
+      audience,
+    );
   }
 
   async acceptInvitation({ token, password }: ResetPasswordRequest) {
-    const { sub, version, customer } = await this.tokens.read(
+    const { sub, version, customer, deliveryId } = await this.tokens.read(
       'accept-invitation',
       token,
     );
@@ -130,6 +122,7 @@ export class AccountService {
       version,
       passwordHash,
       customer ? 'customer' : 'internal',
+      deliveryId,
     );
 
     if (!accepted) {
@@ -140,7 +133,10 @@ export class AccountService {
   }
 
   async verifyEmail({ token, password, fullName }: VerifyEmailRequest) {
-    const { sub: email } = await this.tokens.read('verify-email', token);
+    const { sub: email, deliveryId } = await this.tokens.read(
+      'verify-email',
+      token,
+    );
     const name = fullName?.trim() ?? '';
 
     if (
@@ -154,11 +150,19 @@ export class AccountService {
     }
 
     try {
-      await this.createClientAccount({
+      const data = {
         email,
         fullName: name,
         passwordHash: await hashPassword(password),
-      });
+      };
+
+      if (deliveryId) {
+        await this.outbox.redeem('verify-email', email, deliveryId, (session) =>
+          this.createClientAccount(data, session),
+        );
+      } else {
+        await this.createClientAccount(data);
+      }
     } catch (error) {
       if (isMongoDuplicateKeyError(error)) {
         throw new BadRequestException('Invalid or used link');
@@ -176,39 +180,55 @@ export class AccountService {
   ) {
     const user = await this.users.getAuthProfileByEmail(email.trim());
 
-    if (user?.passwordHash && user.userId && !user.lockedAt) {
-      const token = await this.tokens.issue(
-        'reset-password',
-        user._id.toHexString(),
-        { version: user.credentialVersion },
-      );
-      await this.mail.send(
-        'reset-password',
-        user.email,
-        token,
-        locale,
-        context,
-      );
+    if (!user?.passwordHash || !user.userId || user.lockedAt) {
+      return {};
     }
+
+    await this.outbox.enqueue({
+      action: 'reset-password',
+      subject: user._id.toHexString(),
+      email: user.email,
+      claims: { version: user.credentialVersion },
+      locale,
+      processId: context.processId,
+    });
 
     return {};
   }
 
   async resetPassword({ token, password }: ResetPasswordRequest) {
-    const { sub, version } = await this.tokens.read('reset-password', token);
+    const { sub, version, deliveryId } = await this.tokens.read(
+      'reset-password',
+      token,
+    );
 
     if (!isProvisioningPasswordValid(password)) {
       throw new BadRequestException('Invalid password');
     }
 
-    const updated = await this.accounts.replacePassword(
-      sub,
-      version,
-      await hashPassword(password),
-    );
+    const passwordHash = await hashPassword(password);
+    const replacePassword = async (session?: ClientSession) => {
+      const updated = await this.accounts.replacePassword(
+        sub,
+        version,
+        passwordHash,
+        session,
+      );
 
-    if (!updated) {
-      throw new BadRequestException('Invalid or used link');
+      if (!updated) {
+        throw new BadRequestException('Invalid or used link');
+      }
+    };
+
+    if (deliveryId) {
+      await this.outbox.redeem(
+        'reset-password',
+        sub,
+        deliveryId,
+        replacePassword,
+      );
+    } else {
+      await replacePassword();
     }
 
     return {};
@@ -218,11 +238,35 @@ export class AccountService {
     { credential, emailToken, locale }: GoogleLoginRequest,
     context: GrpcCallContext,
   ) {
-    const { profile, email } = await this.verifyGoogleProfile(
+    const { profile, email, deliveryId } = await this.verifyGoogleProfile(
       credential,
       emailToken,
     );
     const lookupStartedAt = Date.now();
+
+    if (deliveryId) {
+      const redeem = () =>
+        this.outbox.redeem(
+          'verify-google',
+          profile.sub,
+          deliveryId,
+          (session) => this.findOrLinkGoogleAccount(profile, email, session),
+        );
+      let user: UserWithRoles;
+
+      try {
+        user = await redeem();
+      } catch (error) {
+        if (!isMongoDuplicateKeyError(error)) {
+          throw error;
+        }
+
+        user = await redeem();
+      }
+
+      return this.sessions.startSession(user, lookupStartedAt);
+    }
+
     const existing = await this.accounts.byGoogleSubject(profile.sub);
 
     if (existing) {
@@ -230,20 +274,14 @@ export class AccountService {
     }
 
     if (!emailToken && !email.endsWith('@gmail.com') && !profile.hd) {
-      const confirmation = await this.tokens.issue(
-        'verify-google',
-        profile.sub,
-        {
-          email,
-        },
-      );
-      await this.mail.send(
-        'verify-google',
+      await this.outbox.enqueue({
+        action: 'verify-google',
+        subject: profile.sub,
         email,
-        confirmation,
-        locale || 'vi',
-        context,
-      );
+        claims: { email },
+        locale: locale || 'vi',
+        processId: context.processId,
+      });
 
       throw new ForbiddenException('GOOGLE_EMAIL_CONFIRMATION_REQUIRED');
     }
@@ -278,6 +316,7 @@ export class AccountService {
     }
 
     const email = profile.email.toLowerCase();
+    let deliveryId: string | undefined;
 
     if (emailToken) {
       const claims = await this.tokens.read('verify-google', emailToken);
@@ -287,17 +326,31 @@ export class AccountService {
           'Invalid confirmation link or Google account',
         );
       }
+
+      deliveryId = claims.deliveryId;
     }
 
-    return { profile, email };
+    return { profile, email, deliveryId };
   }
 
   private async findOrLinkGoogleAccount(
     profile: TokenPayload,
     email: string,
+    session?: ClientSession,
   ): Promise<UserWithRoles> {
+    if (session) {
+      const existing = await this.accounts.byGoogleSubject(
+        profile.sub,
+        session,
+      );
+
+      if (existing) {
+        return existing;
+      }
+    }
+
     try {
-      if (!(await this.accounts.existingEmail(email))) {
+      if (!(await this.accounts.existingEmail(email, session))) {
         const nameParts = [profile.given_name, profile.family_name]
           .map((part) => part?.trim())
           .filter(Boolean);
@@ -310,14 +363,17 @@ export class AccountService {
           .join('')
           .trimEnd();
 
-        return await this.createClientAccount({
-          email,
-          googleSubject: profile.sub,
-          fullName,
-        });
+        return await this.createClientAccount(
+          {
+            email,
+            googleSubject: profile.sub,
+            fullName,
+          },
+          session,
+        );
       }
     } catch (error) {
-      if (!isMongoDuplicateKeyError(error)) {
+      if (session || !isMongoDuplicateKeyError(error)) {
         throw error;
       }
     }
@@ -325,14 +381,20 @@ export class AccountService {
     let user: UserWithRoles | null = null;
 
     try {
-      user = await this.accounts.linkRegisteredAccount(email, profile.sub);
+      user = await this.accounts.linkRegisteredAccount(
+        email,
+        profile.sub,
+        session,
+      );
     } catch (error) {
-      if (!isMongoDuplicateKeyError(error)) {
+      if (session || !isMongoDuplicateKeyError(error)) {
         throw error;
       }
     }
 
-    user ??= await this.accounts.byGoogleSubject(profile.sub);
+    if (!user && !session) {
+      user = await this.accounts.byGoogleSubject(profile.sub);
+    }
 
     if (!user) {
       throw new ConflictException(
@@ -343,43 +405,20 @@ export class AccountService {
     return user;
   }
 
-  private async sendInvitation(
-    user: InternalUser,
-    invitationVersion: string,
-    locale: string,
-    context: GrpcCallContext,
-  ) {
-    try {
-      const token = await this.tokens.issue('accept-invitation', user.userId, {
-        version: invitationVersion,
-        ...(user.role?.name === ROLE.CLIENT && { customer: true }),
-      });
-      await this.mail.send(
-        'accept-invitation',
-        user.email,
-        token,
-        locale,
-        context,
-      );
-
-      return { user, invitationDelivery: 'sent' };
-    } catch {
-      this.logger.warn('Could not confirm account invitation delivery');
-
-      return { user, invitationDelivery: 'unconfirmed' };
-    }
-  }
-
   private createClientAccount(
     data: Omit<NewAccount, 'userId' | 'roles' | 'emailVerifiedAt'>,
+    session?: ClientSession,
   ) {
     return this.roles.withClientRoleAssignment((roles) =>
-      this.accounts.create({
-        ...data,
-        userId: randomUUID(),
-        roles,
-        emailVerifiedAt: new Date(),
-      }),
+      this.accounts.create(
+        {
+          ...data,
+          userId: randomUUID(),
+          roles,
+          emailVerifiedAt: new Date(),
+        },
+        ...(session ? [session] : []),
+      ),
     );
   }
 }

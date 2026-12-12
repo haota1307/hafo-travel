@@ -21,7 +21,12 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 @ApiTags('Site settings')
 @Controller('site-settings')
@@ -43,8 +48,8 @@ export class SiteSettingsController implements OnModuleInit {
   @Authorization({ secured: false })
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read the public website settings' })
-  get(@ProcessId() processId: string) {
-    return requestGrpc(this.identity.getSiteSettings, {}, { processId }).pipe(
+  get(@ReadGrpcContext() grpcContext: GrpcReadContext) {
+    return requestGrpcRead(this.identity.getSiteSettings, {}, grpcContext).pipe(
       map(({ settings }) => settings ?? null),
     );
   }

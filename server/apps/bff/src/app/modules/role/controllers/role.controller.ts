@@ -32,7 +32,12 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 @ApiTags('Role')
 @Authorization({ secured: true })
@@ -63,23 +68,26 @@ export class RoleController implements OnModuleInit {
   @ApiOperation({ summary: 'List roles' })
   list(
     @Query() { sortBy, sortOrder, locale }: ListRolesQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.listRoles,
       { sort: sortBy ? { sortBy, sortOrder, locale } : undefined },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.roles));
   }
 
   @Get(':id')
   @Permissions([PERMISSION.ROLE_GET_BY_ID])
   @ApiOperation({ summary: 'Get a role by MongoDB ID' })
-  get(@Param('id') id: string, @ProcessId() processId: string) {
-    return requestGrpc(
+  get(
+    @Param('id') id: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  ) {
+    return requestGrpcRead(
       this.users.getRole,
       { id, includeMemberCount: true },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.role));
   }
 

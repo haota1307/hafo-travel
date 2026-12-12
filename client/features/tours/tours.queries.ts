@@ -68,16 +68,22 @@ export function usePublicTour(
 export function useCreateTour(reader: TourReader) {
   const queryClient = useQueryClient();
 
-  return useMutation({
-    mutationFn: (input: CreateTourInput) => toursApi.create(input),
+  const mutation = useMutation({
+    mutationFn: (input: CreateTourInput) =>
+      toursApi.create(input, reader.actorId),
+    retry: false,
     onSuccess: (detail) => {
-      queryClient.setQueryData(
-        [...keys.details(reader, detail.tour.id), detail.locale],
-        detail,
-      );
       void queryClient.invalidateQueries({ queryKey: keys.lists(reader) });
+      void queryClient.invalidateQueries({
+        queryKey: keys.details(reader, detail.tour.id),
+      });
     },
   });
+
+  return {
+    ...mutation,
+    discardKey: () => toursApi.resetCreate(reader.actorId),
+  };
 }
 
 export function useDeleteTours(reader: TourReader) {

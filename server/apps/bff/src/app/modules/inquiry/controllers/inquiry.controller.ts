@@ -13,10 +13,11 @@ import {
   Patch,
   Post,
   Query,
-  UseInterceptors,
+  Req,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
+import type { Request } from 'express';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PERMISSION } from '@common/constants/enum/role.enum';
@@ -25,6 +26,7 @@ import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import {
   BulkUpdateInquiriesRequestDto,
   CreateManagedInquiryRequestDto,
@@ -42,8 +44,14 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { requestGrpc } from '@common/utils/rpc.util';
-import { InquiryCooldownInterceptor } from '@bff/inquiry/interceptors/inquiry-cooldown.interceptor';
+import {
+  requestGrpc,
+  requestGrpcData,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
+import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';
 
 @ApiTags('Inquiries')
 @Authorization({ secured: true })
@@ -57,6 +65,7 @@ export class InquiryController implements OnModuleInit {
     private readonly bookingClient: ClientGrpc,
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
     private readonly identityClient: ClientGrpc,
+    private readonly cooldown: InquiryCooldownService,
   ) {}
 
   onModuleInit() {
@@ -68,7 +77,6 @@ export class InquiryController implements OnModuleInit {
   }
 
   @Post()
-  @UseInterceptors(InquiryCooldownInterceptor)
   @Authorization({ secured: false })
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Submit a public consultation inquiry' })
@@ -82,43 +90,45 @@ export class InquiryController implements OnModuleInit {
       retreatSlug,
       departureSelection,
     }: CreatePublicInquiryRequestDto,
+    @Req() request: Request,
+    @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
   ) {
     const contact = { name, email, phoneNumber, message, retreatSlug };
 
-    if (!departureSelection) {
-      return requestGrpc(this.inquiries.createPublicInquiry, contact, {
-        processId,
-      });
-    }
-
-    const {
-      departureId,
-      departureDate,
-      locale,
-      adultCount,
-      childCount,
-      infantCount,
-    } = departureSelection;
-
-    if (!retreatSlug || adultCount + childCount + infantCount === 0) {
+    if (
+      departureSelection &&
+      (!retreatSlug ||
+        departureSelection.adultCount +
+          departureSelection.childCount +
+          departureSelection.infantCount ===
+          0)
+    ) {
       throw new BadRequestException('Invalid departure selection');
     }
 
-    return requestGrpc(
-      this.inquiries.createPublicInquiry,
+    return this.cooldown.submit(
+      request,
       {
         ...contact,
-        departureSelection: {
-          departureId,
-          departureDate,
-          locale,
-          adultCount,
-          childCount,
-          infantCount,
+        departureSelection: departureSelection && {
+          departureId: departureSelection.departureId,
+          departureDate: departureSelection.departureDate,
+          locale: departureSelection.locale,
+          adultCount: departureSelection.adultCount,
+          childCount: departureSelection.childCount,
+          infantCount: departureSelection.infantCount,
         },
+        idempotencyKey,
       },
-      { processId },
+      (payload, replayOnly) =>
+        requestGrpcData(
+          replayOnly
+            ? this.inquiries.replayPublicInquiry
+            : this.inquiries.createPublicInquiry,
+          payload,
+          { processId, retryOwned: Boolean(idempotencyKey) },
+        ),
     );
   }
 
@@ -139,6 +149,8 @@ export class InquiryController implements OnModuleInit {
       followUp,
       note,
     }: CreateManagedInquiryRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
@@ -146,6 +158,8 @@ export class InquiryController implements OnModuleInit {
       {
         contact: { name, email, phoneNumber, message, retreatSlug },
         processing: { status, ownerUserId, followUp, note },
+        idempotencyKey,
+        actorUserId: actor.userId,
       },
       { processId },
     );
@@ -167,9 +181,9 @@ export class InquiryController implements OnModuleInit {
       sortBy,
       sortOrder,
     }: ListInquiriesRequestDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.inquiries.listInquiries,
       {
         page,
@@ -181,7 +195,7 @@ export class InquiryController implements OnModuleInit {
         sortBy,
         sortOrder,
       },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -191,24 +205,27 @@ export class InquiryController implements OnModuleInit {
   @ApiOperation({
     summary: 'Read the daily consultation queue and recent inquiries',
   })
-  overview(@ProcessId() processId: string) {
-    return requestGrpc(this.inquiries.getInquiryOverview, {}, { processId });
+  overview(@ReadGrpcContext() grpcContext: GrpcReadContext) {
+    return requestGrpcRead(this.inquiries.getInquiryOverview, {}, grpcContext);
   }
 
   @Get('owners')
   @Permissions([PERMISSION.UI_DASHBOARD_INQUIRIES, PERMISSION.INQUIRY_GET_ALL])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'List staff available to handle inquiries' })
-  owners(@ProcessId() processId: string) {
-    return requestGrpc(this.identity.listInquiryOwners, {}, { processId });
+  owners(@ReadGrpcContext() grpcContext: GrpcReadContext) {
+    return requestGrpcRead(this.identity.listInquiryOwners, {}, grpcContext);
   }
 
   @Get(':id')
   @Permissions([PERMISSION.UI_DASHBOARD_INQUIRIES, PERMISSION.INQUIRY_GET_ALL])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read a consultation inquiry' })
-  get(@Param() { id }: InquiryIdDto, @ProcessId() processId: string) {
-    return requestGrpc(this.inquiries.getInquiry, { id }, { processId });
+  get(
+    @Param() { id }: InquiryIdDto,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  ) {
+    return requestGrpcRead(this.inquiries.getInquiry, { id }, grpcContext);
   }
 
   @Patch('bulk')

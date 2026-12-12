@@ -19,6 +19,7 @@ import { useRouter } from "@/i18n/navigation";
 
 import { UserIdSchema, type AccountRow } from "../users.schema";
 import {
+  canResendInvitation,
   type UserAccess,
   getUserErrorKey,
   type UserAction,
@@ -121,7 +122,11 @@ export function AccountScreen({
           setDeleting(user.userId);
           break;
         case "resendInvitation":
-          if (!resendingInvitation) {
+          if (
+            access.resend &&
+            !resendingInvitation &&
+            canResendInvitation(user, Date.now())
+          ) {
             resendInvitation(
               { userId: user.userId, locale },
               {
@@ -138,7 +143,14 @@ export function AccountScreen({
           break;
       }
     },
-    [locale, openRecord, resendInvitation, resendingInvitation, t],
+    [
+      access.resend,
+      locale,
+      openRecord,
+      resendInvitation,
+      resendingInvitation,
+      t,
+    ],
   );
 
   function closeDeletedRecord(userIds: string[]) {

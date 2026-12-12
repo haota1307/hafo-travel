@@ -28,6 +28,8 @@ export interface WebsitePageTarget {
 
 export interface CreateWebsitePageRequest {
   title: string;
+  idempotencyKey?: string | undefined;
+  actorUserId?: string | undefined;
 }
 
 export interface WriteWebsitePageRequest {
@@ -270,6 +272,8 @@ export interface CustomerAccount {
   supportStaffId?: string | undefined;
   supportStaff?: CustomerSupportStaff | undefined;
   fullName: string;
+  invitationDelivery?: string | undefined;
+  invitationResendAt?: string | undefined;
 }
 
 export interface CustomerSupportStaff {
@@ -312,6 +316,8 @@ export interface InternalUser {
   supportStaffId?: string | undefined;
   supportStaff?: CustomerSupportStaff | undefined;
   fullName: string;
+  invitationDelivery?: string | undefined;
+  invitationResendAt?: string | undefined;
 }
 
 export interface ListSortOptions {
@@ -323,6 +329,7 @@ export interface ListSortOptions {
 export interface ListInternalUsersRequest {
   actorUserId: string;
   sort?: ListSortOptions | undefined;
+  userIds: string[];
 }
 
 export interface ListInternalUsersResponse {

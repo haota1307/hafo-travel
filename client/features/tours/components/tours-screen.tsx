@@ -35,6 +35,7 @@ import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet"
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
+import { isCreateInProgress } from "@/lib/create-idempotency";
 import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
 import {
@@ -413,8 +414,13 @@ function CreateTourSheet({
 
   const fields = ["title", "locationLabel", "durationDays"] as const;
 
+  function discard() {
+    create.discardKey();
+    onClose();
+  }
+
   return (
-    <DashboardSheet pending={create.isPending} onClose={onClose}>
+    <DashboardSheet pending={create.isPending} onClose={discard}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetTitle>{t("create")}</SheetTitle>
         <SheetDescription>{t("createDescription")}</SheetDescription>
@@ -428,8 +434,13 @@ function CreateTourSheet({
               toast.add({ type: "success", title: t("draftSaved") });
               onClose();
             },
-            onError: () =>
-              toast.add({ type: "error", title: t("createFailed") }),
+            onError: (error) =>
+              toast.add({
+                type: "error",
+                title: t(
+                  isCreateInProgress(error) ? "createPending" : "createFailed",
+                ),
+              }),
           }),
         )}
       >
@@ -480,7 +491,7 @@ function CreateTourSheet({
             type="button"
             variant="outline"
             disabled={create.isPending}
-            onClick={onClose}
+            onClick={discard}
           >
             {dashboard("cancel")}
           </Button>

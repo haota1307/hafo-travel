@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { ClientSession } from 'mongoose';
 
 import type { Role } from '@common/schemas/role.schema';
 import {
@@ -24,21 +25,27 @@ export type NewAccount = Pick<
 export class AccountRepository {
   constructor(@InjectModel(UserModelName) private readonly users: UserModel) {}
 
-  existingEmail(email: string) {
+  existingEmail(email: string, session?: ClientSession) {
     return this.users
       .exists({ email })
       .collation({ locale: 'en', strength: 2 })
+      .session(session ?? null)
       .exec();
   }
 
-  byGoogleSubject(googleSubject: string) {
+  byGoogleSubject(googleSubject: string, session?: ClientSession) {
     return this.users
       .findOne({ googleSubject, deletedAt: null })
+      .session(session ?? null)
       .populate<{ roles: Role[] }>('roles')
       .exec();
   }
 
-  linkRegisteredAccount(email: string, googleSubject: string) {
+  linkRegisteredAccount(
+    email: string,
+    googleSubject: string,
+    session?: ClientSession,
+  ) {
     return this.users
       .findOneAndUpdate(
         {
@@ -55,22 +62,26 @@ export class AccountRepository {
           deletedAt: null,
         },
         { $set: { googleSubject } },
-        { new: true, collation: { locale: 'simple' } },
+        { returnDocument: 'after', collation: { locale: 'simple' }, session },
       )
       .populate<{ roles: Role[] }>('roles')
       .exec();
   }
 
-  async create(data: NewAccount) {
-    const user = await this.users.create(data);
+  async create(data: NewAccount, session?: ClientSession) {
+    const user = await new this.users(data).save({ session });
 
-    return user.populate<{ roles: Role[] }>('roles');
+    return user.populate<{ roles: Role[] }>({
+      path: 'roles',
+      options: { session },
+    });
   }
 
   async replacePassword(
     profileId: string,
     version: string,
     passwordHash: string,
+    session?: ClientSession,
   ) {
     const result = await this.users
       .updateOne(
@@ -82,6 +93,7 @@ export class AccountRepository {
           deletedAt: null,
         },
         { $set: { passwordHash, credentialVersion: randomUUID() } },
+        { session },
       )
       .exec();
 

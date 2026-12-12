@@ -1,13 +1,13 @@
 ﻿"use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { websiteContentApi } from "./website-content.api";
+import { websiteContentApi } from "@/features/website-content/website-content.api";
 import type {
   ContentData,
   ContentListParams,
   ContentLocale,
   ContentSummary,
-} from "./website-content.schema";
+} from "@/features/website-content/website-content.schema";
 
 export type ContentReader = { actorId: string; roleId: string };
 
@@ -117,13 +117,19 @@ export function usePublishedExperiences(
 export function useCreateWebsiteContent(reader: ContentReader) {
   const client = useQueryClient();
 
-  return useMutation({
-    mutationFn: websiteContentApi.create,
+  const mutation = useMutation({
+    mutationFn: (title: string) =>
+      websiteContentApi.create(title, reader.actorId),
     onSuccess: () =>
       void client.invalidateQueries({
         queryKey: [...contentKey, reader, "list"],
       }),
   });
+
+  return {
+    ...mutation,
+    discardKey: () => websiteContentApi.resetCreate(reader.actorId),
+  };
 }
 
 export function useAssignWebsiteContent() {

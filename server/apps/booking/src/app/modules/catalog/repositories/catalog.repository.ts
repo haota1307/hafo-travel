@@ -30,6 +30,10 @@ import {
   departureDateText,
   eligiblePublicDeparture,
 } from '@booking/departure/departure.constants';
+import {
+  runIdempotentCreate,
+  type CreateScope,
+} from '@booking/idempotency/create-idempotency';
 
 const tourSummaries = `
   FROM tours AS tour
@@ -246,43 +250,53 @@ export class CatalogRepository {
     return result.affected ?? 0;
   }
 
-  async create(baseSlug: string, draftPage: TourPage) {
-    return this.dataSource.transaction(async (manager) => {
-      const id = randomUUID();
+  withCreateKey<TResult>(
+    scope: CreateScope,
+    input: object,
+    create: (manager: EntityManager) => Promise<TResult>,
+  ) {
+    if (scope.key === undefined) {
+      return this.dataSource.transaction(create);
+    }
 
-      for (let index = 1; index <= 10_000; index += 1) {
-        const suffix = index === 1 ? '' : `-${index}`;
-        const slug = `${baseSlug.slice(0, maxTourSlugLength - suffix.length).replace(/-+$/, '')}${suffix}`;
+    return runIdempotentCreate(this.dataSource.manager, scope, input, create);
+  }
 
-        if (reservedTourSlugs.has(slug)) {
-          continue;
-        }
+  async create(baseSlug: string, draftPage: TourPage, manager: EntityManager) {
+    const id = randomUUID();
 
-        const { raw } = await manager
-          .createQueryBuilder()
-          .insert()
-          .into(TourEntity)
-          .values({ id, slug })
-          .orIgnore()
-          .returning('id')
-          .execute();
+    for (let index = 1; index <= 10_000; index += 1) {
+      const suffix = index === 1 ? '' : `-${index}`;
+      const slug = `${baseSlug.slice(0, maxTourSlugLength - suffix.length).replace(/-+$/, '')}${suffix}`;
 
-        if (!raw.length) {
-          continue;
-        }
-
-        await manager.insert(TourLocaleEntity, {
-          tourId: id,
-          locale: 'vi',
-          version: '1',
-          draftPage,
-        });
-
-        return this.get(id, 'vi', manager);
+      if (reservedTourSlugs.has(slug)) {
+        continue;
       }
 
-      throw new ConflictException('TOUR_SLUG_UNAVAILABLE');
-    });
+      const { raw } = await manager
+        .createQueryBuilder()
+        .insert()
+        .into(TourEntity)
+        .values({ id, slug })
+        .orIgnore()
+        .returning('id')
+        .execute();
+
+      if (!raw.length) {
+        continue;
+      }
+
+      await manager.insert(TourLocaleEntity, {
+        tourId: id,
+        locale: 'vi',
+        version: '1',
+        draftPage,
+      });
+
+      return this.get(id, 'vi', manager);
+    }
+
+    throw new ConflictException('TOUR_SLUG_UNAVAILABLE');
   }
 
   async write(

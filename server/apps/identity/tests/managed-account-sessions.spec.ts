@@ -8,6 +8,7 @@ import type {
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
+import type { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import type { RoleService } from '@identity/role/services/role.service';
 import type {
   ManagedAccountRecord,
@@ -60,6 +61,7 @@ describe('ManagedAccountService session revocation', () => {
     new AuthSessionRepository({ deleteMany } as unknown as AuthSessionModel),
     audit as unknown as AuditOutboxService,
     {} as ClientGrpc,
+    {} as EmailOutboxService,
   );
 
   beforeEach(() => {

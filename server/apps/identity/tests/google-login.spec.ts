@@ -6,10 +6,10 @@ import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Types } from 'mongoose';
 
 import { AccountRepository } from '@identity/auth/repositories/account.repository';
-import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
+import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { UserService } from '@identity/user/services/user.service';
@@ -22,7 +22,7 @@ describe('Google sign-in', () => {
     create: jest.fn(),
   };
   const startSession = jest.fn();
-  const send = jest.fn();
+  const enqueue = jest.fn();
   const clientRoleId = new Types.ObjectId();
   const registered = { userId: 'existing', roles: [{ name: 'client' }] };
   const profile = {
@@ -44,7 +44,7 @@ describe('Google sign-in', () => {
         EmailActionTokenService,
         { provide: AccountRepository, useValue: accounts },
         { provide: AuthService, useValue: { startSession } },
-        { provide: AccountEmailService, useValue: { send } },
+        { provide: EmailOutboxService, useValue: { enqueue } },
         { provide: ManagedAccountService, useValue: {} },
         { provide: UserService, useValue: {} },
         {
@@ -97,6 +97,7 @@ describe('Google sign-in', () => {
     expect(accounts.linkRegisteredAccount).toHaveBeenCalledWith(
       'guest@gmail.com',
       profile.sub,
+      undefined,
     );
     expect(accounts.create).not.toHaveBeenCalled();
     expect(startSession).toHaveBeenCalledWith(registered, expect.any(Number));
@@ -169,7 +170,7 @@ describe('Google sign-in', () => {
         }),
     );
     await expect(login()).rejects.toBeInstanceOf(ForbiddenException);
-    expect(send).toHaveBeenCalledTimes(1);
+    expect(enqueue).toHaveBeenCalledTimes(1);
     expect(accounts.linkRegisteredAccount).not.toHaveBeenCalled();
     expect(accounts.create).not.toHaveBeenCalled();
     expect(startSession).not.toHaveBeenCalled();

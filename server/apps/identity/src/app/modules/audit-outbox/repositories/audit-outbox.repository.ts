@@ -4,10 +4,23 @@ import type { ClientSession } from 'mongoose';
 
 import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 import {
+  type AuditOutbox,
   type AuditOutboxModel,
   AuditOutboxModelName,
 } from '@common/schemas/audit-outbox.schema';
 import { type UserModel, UserModelName } from '@common/schemas/user.schema';
+import {
+  dueOutboxFilter,
+  ownedOutboxFilter,
+} from '@common/utils/outbox-mongo.util';
+import type {
+  OutboxEntry,
+  OutboxFailure,
+  OutboxLease,
+} from '@common/utils/outbox-worker.util';
+
+export type ClaimedAuditEvent = OutboxEntry &
+  Pick<AuditOutbox, 'event' | 'eventId'>;
 
 @Injectable()
 export class AuditOutboxRepository {
@@ -38,31 +51,54 @@ export class AuditOutboxRepository {
     );
   }
 
-  getDue(now: Date, limit: number) {
-    return this.outbox
-      .find({ failedAt: null, nextAttemptAt: { $lte: now } })
-      .sort({ nextAttemptAt: 1, eventId: 1 })
-      .limit(limit)
+  async claim(
+    now: Date,
+    lease: OutboxLease,
+  ): Promise<ClaimedAuditEvent | null> {
+    const entry = await this.outbox
+      .findOneAndUpdate(
+        { failedAt: null, ...dueOutboxFilter(now) },
+        { $set: lease },
+        { returnDocument: 'after', sort: { nextAttemptAt: 1, eventId: 1 } },
+      )
       .lean()
       .exec();
+
+    if (!entry) {
+      return null;
+    }
+
+    return {
+      ...lease,
+      id: entry.eventId,
+      eventId: entry.eventId,
+      event: entry.event,
+      attempts: entry.attempts ?? 0,
+    };
   }
 
-  acknowledge(eventId: string) {
-    return this.outbox.deleteOne({ eventId }).exec();
-  }
-
-  retry(eventId: string, nextAttemptAt: Date) {
+  acknowledge(entry: ClaimedAuditEvent, now: Date) {
     return this.outbox
+      .deleteOne({ eventId: entry.eventId, ...ownedOutboxFilter(entry, now) })
+      .exec();
+  }
+
+  async recordFailure(
+    entry: ClaimedAuditEvent,
+    { retryAt }: OutboxFailure,
+    now: Date,
+  ) {
+    const result = await this.outbox
       .updateOne(
-        { eventId },
-        { $set: { nextAttemptAt }, $inc: { attempts: 1 } },
+        { eventId: entry.eventId, ...ownedOutboxFilter(entry, now) },
+        {
+          $set: retryAt ? { nextAttemptAt: retryAt } : { failedAt: now },
+          $inc: { attempts: 1 },
+          $unset: { leaseToken: 1, leaseExpiresAt: 1 },
+        },
       )
       .exec();
-  }
 
-  markFailed(eventId: string) {
-    return this.outbox
-      .updateOne({ eventId }, { $set: { failedAt: new Date() } })
-      .exec();
+    return result.matchedCount === 1;
   }
 }

@@ -4,7 +4,13 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import { Brackets, In, IsNull, type Repository } from 'typeorm';
+import {
+  Brackets,
+  type EntityManager,
+  In,
+  IsNull,
+  type Repository,
+} from 'typeorm';
 
 import {
   DEPARTURE_UNAVAILABLE,
@@ -27,6 +33,11 @@ import {
   eligiblePublicDeparture,
 } from '@booking/departure/departure.constants';
 import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
+import {
+  type CreateOptions,
+  type CreateScope,
+  runIdempotentCreate,
+} from '@booking/idempotency/create-idempotency';
 
 const followUpToday =
   "inquiry.followUp = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND inquiry.status <> 'closed'";
@@ -67,8 +78,25 @@ export class InquiryRepository {
     private readonly inquiries: Repository<InquiryEntity>,
   ) {}
 
-  create(values: InquiryCreateValues) {
-    return this.inquiries.save(this.inquiries.create(values));
+  withCreateKey<TResult>(
+    scope: CreateScope,
+    input: object,
+    create: (transaction: EntityManager) => Promise<TResult>,
+    options?: CreateOptions,
+  ) {
+    return runIdempotentCreate(
+      this.inquiries.manager,
+      scope,
+      input,
+      create,
+      options,
+    );
+  }
+
+  create(values: InquiryCreateValues, manager = this.inquiries.manager) {
+    const inquiries = manager.getRepository(InquiryEntity);
+
+    return inquiries.save(inquiries.create(values));
   }
 
   createFromDeparture(
@@ -82,8 +110,9 @@ export class InquiryRepository {
       childCount,
       infantCount,
     }: Required<InquiryDepartureSelectionInput>,
+    manager: EntityManager,
   ) {
-    return this.inquiries.manager.transaction(async (manager) => {
+    const create = async (manager: EntityManager) => {
       const tour = await manager.findOne(TourEntity, {
         select: { id: true },
         where: { slug: retreatSlug },
@@ -127,7 +156,11 @@ export class InquiryRepository {
           },
         }),
       );
-    });
+    };
+
+    return manager.queryRunner?.isTransactionActive
+      ? create(manager)
+      : manager.transaction(create);
   }
 
   find(id: string) {

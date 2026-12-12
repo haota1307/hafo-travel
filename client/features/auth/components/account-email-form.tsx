@@ -2,6 +2,7 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
@@ -18,6 +19,8 @@ import { EmailActionSchema } from "../auth.schema";
 import { AuthErrorToast } from "./auth-error-toast";
 import { GoogleLoginButton } from "./google-login-button";
 
+const resendDelayMs = 60_000;
+
 export function AccountEmailForm({
   action,
 }: {
@@ -26,23 +29,77 @@ export function AccountEmailForm({
   const t = useTranslations("auth");
   const locale = useLocale() === "en" ? "en" : "vi";
   const mutation = useAccountAction();
+  const [accepted, setAccepted] = useState<{
+    email: string;
+    resendAt: number;
+  }>();
+  const [canResend, setCanResend] = useState(false);
   const form = useForm({
     resolver: zodResolver(EmailActionSchema.pick({ email: true })),
     defaultValues: { email: "" },
   });
 
-  if (mutation.isSuccess) {
-    return <p role="status">{t("checkInbox")}</p>;
+  useEffect(() => {
+    if (!accepted) {
+      return;
+    }
+
+    const timer = window.setTimeout(
+      () => setCanResend(true),
+      Math.max(0, accepted.resendAt - Date.now()),
+    );
+
+    return () => window.clearTimeout(timer);
+  }, [accepted]);
+
+  const errorToast = mutation.isError && (
+    <AuthErrorToast
+      key={mutation.submittedAt}
+      message={t(
+        mutation.error instanceof HttpError && mutation.error.status === 429
+          ? "limited"
+          : "unavailable",
+      )}
+    />
+  );
+
+  function send(email: string) {
+    mutation.mutate(
+      { action, body: { email, locale } },
+      {
+        onSuccess: () => {
+          setCanResend(false);
+          setAccepted({ email, resendAt: Date.now() + resendDelayMs });
+        },
+      },
+    );
+  }
+
+  if (accepted) {
+    return (
+      <div className="space-y-3">
+        <p role="status">{t("checkInbox")}</p>
+        <Button
+          disabled={!canResend || mutation.isPending}
+          onClick={() => send(accepted.email)}
+          type="button"
+          variant="outline"
+        >
+          {t("resendEmail")}
+        </Button>
+        {!canResend && (
+          <p className="text-sm text-muted-foreground">
+            {t("resendEmailWait")}
+          </p>
+        )}
+        {errorToast}
+      </div>
+    );
   }
 
   return (
     <>
-      <form
-        noValidate
-        onSubmit={form.handleSubmit(({ email }) =>
-          mutation.mutate({ action, body: { email, locale } }),
-        )}
-      >
+      <form noValidate onSubmit={form.handleSubmit(({ email }) => send(email))}>
         <FieldGroup>
           <p>{t(action === "register" ? "registerHint" : "forgotHint")}</p>
           <Field>
@@ -63,17 +120,7 @@ export function AccountEmailForm({
           <Button disabled={mutation.isPending} type="submit">
             {t("sendLink")}
           </Button>
-          {mutation.isError && (
-            <AuthErrorToast
-              key={mutation.submittedAt}
-              message={t(
-                mutation.error instanceof HttpError &&
-                  mutation.error.status === 429
-                  ? "limited"
-                  : "unavailable",
-              )}
-            />
-          )}
+          {errorToast}
         </FieldGroup>
       </form>
       {action === "register" && <GoogleLoginButton text="signup_with" />}

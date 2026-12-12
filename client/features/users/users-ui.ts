@@ -3,7 +3,7 @@ import type { useTranslations } from "next-intl";
 import { HttpError } from "@/lib/http";
 import { getApiErrorCode } from "@/lib/api-error";
 
-import type { InternalUser } from "./users.schema";
+import type { AccountRow, InternalUser } from "./users.schema";
 
 export type UserLabels = ReturnType<typeof useTranslations<"users">>;
 
@@ -35,6 +35,24 @@ export type UserAction =
   | "delete"
   | "resendInvitation";
 
+export const invitationPollInterval = 5000;
+
+export function isAccountReadDenied(error: unknown) {
+  return error instanceof HttpError && [401, 403].includes(error.status);
+}
+
+export function hasPendingInvitation(user: AccountRow) {
+  return user.status !== "active" && user.invitationDelivery === "pending";
+}
+
+export function canResendInvitation(user: AccountRow, now: number) {
+  return (
+    user.status === "pending" &&
+    user.invitationDelivery !== "pending" &&
+    (!user.invitationResendAt || Date.parse(user.invitationResendAt) <= now)
+  );
+}
+
 export function getUserName(
   user: Pick<InternalUser, "fullName"> & { email?: string },
 ) {
@@ -42,8 +60,14 @@ export function getUserName(
 }
 
 export function getUserErrorKey(error: unknown) {
-  if (getApiErrorCode(error) === "CUSTOMER_SUPPORT_STAFF_UNAVAILABLE") {
+  const code = getApiErrorCode(error);
+
+  if (code === "CUSTOMER_SUPPORT_STAFF_UNAVAILABLE") {
     return "errors.supportStaffUnavailable";
+  }
+
+  if (code === "INVITATION_RESEND_UNAVAILABLE") {
+    return "errors.invitationResendUnavailable";
   }
 
   if (error instanceof HttpError) {

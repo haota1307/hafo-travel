@@ -14,13 +14,17 @@ import {
   MEDIA_SERVICE_NAME,
   type MediaServiceClient,
 } from '@common/interfaces/grpc/media/v1/media';
-import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
+import {
+  requestGrpcReadData,
+  type GrpcCallContext,
+} from '@common/utils/rpc.util';
 import { isEmail, isDateString } from 'class-validator';
 import { type ClientSession, Types } from 'mongoose';
 
 import { isAccountFullNameValid } from '@common/constants/account-name.constants';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { DASHBOARD_PERMISSIONS } from '@common/constants/enum/role.enum';
+import { MEDIA_CONFIRMATION_RETRY_STATUSES } from '@common/constants/media.constants';
 import {
   ACCOUNT_BATCH_LIMIT,
   ACCOUNT_ID_PATTERN,
@@ -32,6 +36,7 @@ import type {
   InviteInternalUserRequest,
   InviteCustomerRequest,
   ListInternalUsersRequest,
+  ResendInternalUserInvitationRequest,
   SetAccountsStatusRequest,
   SetInternalUserRoleRequest,
   SetInternalUserStatusRequest,
@@ -57,6 +62,7 @@ import {
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
+import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { sortInternalUsers } from '@identity/user/internal-user-list';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
@@ -74,6 +80,21 @@ export type AccountInvitation =
   | { audience: 'customer'; request: InviteCustomerRequest }
   | { audience: 'internal'; request: InviteInternalUserRequest };
 
+function requireDistinctAccountIds(userIds: string[]) {
+  if (
+    !Array.isArray(userIds) ||
+    !userIds.length ||
+    userIds.length > ACCOUNT_BATCH_LIMIT ||
+    new Set(userIds).size !== userIds.length ||
+    userIds.some(
+      (userId) =>
+        typeof userId !== 'string' || !ACCOUNT_ID_PATTERN.test(userId),
+    )
+  ) {
+    throw new BadRequestException('Expected distinct account IDs');
+  }
+}
+
 @Injectable()
 export class ManagedAccountService implements OnModuleInit {
   private media: MediaServiceClient;
@@ -87,6 +108,7 @@ export class ManagedAccountService implements OnModuleInit {
     private readonly audit: AuditOutboxService,
     @Inject(GRPC_SERVICES.MEDIA_SERVICE)
     private readonly mediaClient: ClientGrpc,
+    private readonly emailOutbox: EmailOutboxService,
   ) {}
 
   onModuleInit() {
@@ -94,9 +116,16 @@ export class ManagedAccountService implements OnModuleInit {
       this.mediaClient.getService<MediaServiceClient>(MEDIA_SERVICE_NAME);
   }
 
-  async list({ actorUserId, sort }: ListInternalUsersRequest) {
+  async list({ actorUserId, sort, userIds = [] }: ListInternalUsersRequest) {
     const order = normalizeListSort(sort, INTERNAL_USER_LIST_SORT_FIELDS);
-    const users = await this.managedAccounts.list();
+
+    if (userIds.length) {
+      requireDistinctAccountIds(userIds);
+    }
+
+    const users = userIds.length
+      ? await this.managedAccounts.listByIds(userIds, 'internal')
+      : await this.managedAccounts.list();
     const ordered = order ? sortInternalUsers(users, order) : users;
 
     return ordered.map((user) => internalUserProfileMapper(user, actorUserId));
@@ -158,6 +187,27 @@ export class ManagedAccountService implements OnModuleInit {
               this.requireAssignableRole(currentRole);
             }
 
+            const delivery = await this.emailOutbox.enqueue(
+              {
+                action: 'accept-invitation',
+                subject: userId,
+                email,
+                locale: input.locale,
+                processId,
+                claims: {
+                  version: invitationVersion,
+                  ...(invitation.audience === 'customer' && { customer: true }),
+                },
+              },
+              session,
+            );
+
+            if (!delivery) {
+              throw new ConflictException(
+                CODE_ERROR.INVITATION_RESEND_UNAVAILABLE,
+              );
+            }
+
             const user = await this.users.create(
               {
                 fullName,
@@ -165,6 +215,8 @@ export class ManagedAccountService implements OnModuleInit {
                 userId,
                 roles,
                 invitationVersion,
+                invitationDelivery: 'pending',
+                invitationResendAt: delivery.resendAt,
               },
               session,
             );
@@ -176,6 +228,8 @@ export class ManagedAccountService implements OnModuleInit {
                 userId,
                 role: currentRole,
                 status: 'pending',
+                invitationDelivery: user.invitationDelivery,
+                invitationResendAt: user.invitationResendAt,
                 initialAdministrator: false,
                 createdAt: user.createdAt,
                 updatedAt: user.updatedAt,
@@ -199,7 +253,7 @@ export class ManagedAccountService implements OnModuleInit {
               create,
             );
 
-      return { user, invitationVersion };
+      return { user, invitationDelivery: 'pending' };
     } catch (error) {
       if (isMongoDuplicateKeyError(error)) {
         throw new ConflictException(CODE_ERROR.USER_ALREADY_EXISTS);
@@ -209,32 +263,78 @@ export class ManagedAccountService implements OnModuleInit {
     }
   }
 
-  async prepareInvitation(
-    target: InternalUserTarget,
+  async resendInvitation(
+    input: ResendInternalUserInvitationRequest,
+    processId: string | undefined,
     audience: AccountAudience = 'internal',
   ) {
-    return this.withCurrentRole(
-      target.userId,
-      async (current) => {
-        const pending = await this.managedAccounts.prepareInvitation(
-          current.userId,
-          current.role._id,
-          randomUUID(),
-        );
+    const { userId, actorUserId, locale } = input;
+    const version = randomUUID();
 
-        if (!pending?.invitationVersion) {
-          throw new ConflictException(
-            'An invitation requires an unlocked account without a sign-in method',
-          );
-        }
+    try {
+      return await this.withCurrentRole(
+        userId,
+        (current) =>
+          this.audit.transact({ actorUserId, processId }, async (session) => {
+            if (current.status !== 'pending') {
+              throw new ConflictException(
+                'An invitation requires an unlocked account without a sign-in method',
+              );
+            }
 
-        return {
-          user: await this.get(target, audience),
-          invitationVersion: pending.invitationVersion,
-        };
-      },
-      audience,
-    );
+            const delivery = await this.emailOutbox.enqueue(
+              {
+                action: 'accept-invitation',
+                subject: userId,
+                email: current.email,
+                locale,
+                processId,
+                claims: {
+                  version,
+                  ...(audience === 'customer' && { customer: true }),
+                },
+              },
+              session,
+            );
+
+            if (!delivery) {
+              throw new ConflictException(
+                CODE_ERROR.INVITATION_RESEND_UNAVAILABLE,
+              );
+            }
+
+            const queued = await this.managedAccounts.queueInvitation(
+              userId,
+              current.role._id,
+              version,
+              delivery.resendAt,
+              session,
+            );
+
+            if (queued.modifiedCount !== 1) {
+              throw new ConflictException(
+                'Account changed. Reload and try again.',
+              );
+            }
+
+            const updated = await this.find(userId, audience, session);
+
+            return {
+              value: {
+                user: internalUserProfileMapper(updated, actorUserId),
+                invitationDelivery: 'pending',
+              },
+            };
+          }),
+        audience,
+      );
+    } catch (error) {
+      if (isMongoDuplicateKeyError(error)) {
+        throw new ConflictException(CODE_ERROR.INVITATION_RESEND_UNAVAILABLE);
+      }
+
+      throw error;
+    }
   }
 
   async acceptInvitation(
@@ -242,17 +342,38 @@ export class ManagedAccountService implements OnModuleInit {
     invitationVersion: string,
     passwordHash: string,
     audience: AccountAudience = 'internal',
+    deliveryId?: string,
   ) {
     try {
       return await this.withCurrentRole(
         userId,
-        (user) =>
-          this.managedAccounts.acceptInvitation({
+        (user) => {
+          const input = {
             userId,
             roleId: user.role._id,
             invitationVersion,
             passwordHash,
-          }),
+          };
+
+          if (deliveryId) {
+            return this.emailOutbox.redeem(
+              'accept-invitation',
+              userId,
+              deliveryId,
+              async (session) => {
+                if (
+                  !(await this.managedAccounts.acceptInvitation(input, session))
+                ) {
+                  throw new BadRequestException('Invalid or used link');
+                }
+
+                return true;
+              },
+            );
+          }
+
+          return this.managedAccounts.acceptInvitation(input);
+        },
         audience,
       );
     } catch (error) {
@@ -294,10 +415,10 @@ export class ManagedAccountService implements OnModuleInit {
     }
 
     const avatar = input.avatarMediaId
-      ? await requestGrpcData(
+      ? await requestGrpcReadData(
           this.media.confirmUpload,
           { mediaId: input.avatarMediaId, actorUserId: input.actorUserId },
-          context,
+          { ...context, retryStatuses: MEDIA_CONFIRMATION_RETRY_STATUSES },
         )
       : undefined;
 
@@ -584,18 +705,7 @@ export class ManagedAccountService implements OnModuleInit {
     ) => Promise<AuditMutation[]>,
     nextRoleId?: string,
   ) {
-    if (
-      !Array.isArray(userIds) ||
-      !userIds.length ||
-      userIds.length > ACCOUNT_BATCH_LIMIT ||
-      new Set(userIds).size !== userIds.length ||
-      userIds.some(
-        (userId) =>
-          typeof userId !== 'string' || !ACCOUNT_ID_PATTERN.test(userId),
-      )
-    ) {
-      throw new BadRequestException('Expected distinct account IDs');
-    }
+    requireDistinctAccountIds(userIds);
 
     const current = await this.findBatch(userIds, audience);
     const roleIds = [...current.values()].map((user) => {

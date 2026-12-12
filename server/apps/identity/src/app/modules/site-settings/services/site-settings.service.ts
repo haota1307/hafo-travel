@@ -18,7 +18,10 @@ import {
   type MediaServiceClient,
 } from '@common/interfaces/grpc/media/v1/media';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
-import { type GrpcCallContext, requestGrpcData } from '@common/utils/rpc.util';
+import {
+  type GrpcCallContext,
+  requestGrpcReadData,
+} from '@common/utils/rpc.util';
 
 import { SiteSettingsRepository } from '@identity/site-settings/repositories/site-settings.repository';
 
@@ -112,7 +115,7 @@ export class SiteSettingsService implements OnModuleInit {
     }
 
     try {
-      return await requestGrpcData(
+      return await requestGrpcReadData(
         this.media.getMediaById,
         { mediaId: id },
         context,

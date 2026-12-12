@@ -1,7 +1,10 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { StatusBadge } from "@/components/shared/status-badge";
+import {
+  StatusBadge,
+  type StatusBadgeTone,
+} from "@/components/shared/status-badge";
 
 import type { InternalUser } from "../users.schema";
 
@@ -13,16 +16,37 @@ const userStatusColors: Record<InternalUser["status"], string> = {
   locked: "border-red-500/30 bg-red-500/10 text-red-800 dark:text-red-300",
 };
 
+const invitationTones: Record<
+  NonNullable<InternalUser["invitationDelivery"]>,
+  StatusBadgeTone
+> = { pending: "info", sent: "success", failed: "error" };
+
 export function UserStatusBadge({
   status,
+  invitationDelivery,
 }: {
   status: InternalUser["status"];
+  invitationDelivery?: InternalUser["invitationDelivery"];
 }) {
   const t = useTranslations("users");
-
-  return (
+  const activation = (
     <StatusBadge className={userStatusColors[status]}>
       {t(`statuses.${status}`)}
     </StatusBadge>
+  );
+
+  if (status === "active" || !invitationDelivery) {
+    return activation;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-1.5">
+      {activation}
+      <span role="group" aria-label={t("invitationDelivery.label")}>
+        <StatusBadge tone={invitationTones[invitationDelivery]}>
+          {t(`invitationDelivery.${invitationDelivery}`)}
+        </StatusBadge>
+      </span>
+    </div>
   );
 }

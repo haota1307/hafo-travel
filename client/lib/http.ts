@@ -1,6 +1,11 @@
 import { getApiBaseUrl } from "./api-url";
 import { withSessionLock } from "./browser-session";
 
+const READ_BUDGET_HEADER = "x-read-retry-budget-ms";
+const READ_TIMEOUT_MS = 10_000;
+const READ_RETRY_DELAY_MS = 100;
+const TRANSIENT_READ_STATUSES = [408, 502, 503, 504];
+
 export type ApiEnvelope<T> = {
   statusCode: number;
   message: string | string[];
@@ -157,11 +162,150 @@ async function request<TPayload>(
   };
 }
 
+const refreshWaiters = new Set<{ signal: AbortSignal; deadline: number }>();
 let pendingRefresh: Promise<void> | undefined;
 
+function remainingRefreshMs() {
+  const now = performance.now();
+  let remaining = 0;
+
+  for (const { signal, deadline } of refreshWaiters) {
+    if (!signal.aborted) {
+      remaining = Math.max(remaining, deadline - now);
+    }
+  }
+
+  return Math.ceil(remaining);
+}
+
+function recoverBrowserSession(signal: AbortSignal, deadline: number) {
+  const waiter = { signal, deadline };
+  const forget = () => {
+    refreshWaiters.delete(waiter);
+    signal.removeEventListener("abort", forget);
+  };
+  refreshWaiters.add(waiter);
+  signal.addEventListener("abort", forget, { once: true });
+
+  pendingRefresh ??= withSessionLock(async () => {
+    const remaining = remainingRefreshMs();
+
+    if (!remaining) {
+      return;
+    }
+
+    try {
+      await request("GET", "/user/me", undefined, {
+        headers: { [READ_BUDGET_HEADER]: String(remaining) },
+        signal: AbortSignal.timeout(remaining),
+      });
+    } catch (error) {
+      if (!(error instanceof HttpError) || error.status !== 401) {
+        throw error;
+      }
+
+      if (remainingRefreshMs()) {
+        await request("POST", "/api/auth/refresh", null, { baseUrl: "" });
+      }
+    }
+  }).finally(() => {
+    pendingRefresh = undefined;
+  });
+
+  return pendingRefresh.finally(forget);
+}
+
+async function readFromBrowser<T>(
+  path: string,
+  options: HttpOptions = {},
+  recoverSession = false,
+): Promise<HttpResponse<T>> {
+  const deadline = performance.now() + READ_TIMEOUT_MS;
+  const deadlineSignal = AbortSignal.timeout(READ_TIMEOUT_MS);
+  const signal = options.signal
+    ? AbortSignal.any([options.signal, deadlineSignal])
+    : deadlineSignal;
+  signal.throwIfAborted();
+
+  const headers = new Headers(options.headers);
+  const read = async () => {
+    let canRetry = true;
+
+    while (true) {
+      signal.throwIfAborted();
+      const remaining = Math.ceil(deadline - performance.now());
+
+      if (remaining <= 0) {
+        throw new DOMException("Read request timed out", "TimeoutError");
+      }
+
+      headers.set(READ_BUDGET_HEADER, String(remaining));
+
+      try {
+        return await request<T>("GET", path, undefined, {
+          ...options,
+          headers,
+          signal,
+        });
+      } catch (error) {
+        signal.throwIfAborted();
+
+        if (
+          recoverSession &&
+          error instanceof HttpError &&
+          error.status === 401
+        ) {
+          recoverSession = false;
+          await recoverBrowserSession(signal, deadline);
+          continue;
+        }
+
+        const transient =
+          error instanceof TypeError ||
+          (error instanceof HttpError &&
+            TRANSIENT_READ_STATUSES.includes(error.status));
+
+        if (
+          !canRetry ||
+          !transient ||
+          deadline - performance.now() <= READ_RETRY_DELAY_MS
+        ) {
+          throw error;
+        }
+
+        canRetry = false;
+        await new Promise((resolve) =>
+          setTimeout(resolve, READ_RETRY_DELAY_MS),
+        );
+      }
+    }
+  };
+
+  let onAbort: () => void = () => {};
+  const cancelled = new Promise<never>((_, reject) => {
+    onAbort = () => reject(signal.reason);
+    signal.addEventListener("abort", onAbort, { once: true });
+  });
+
+  try {
+    return await Promise.race([read(), cancelled]);
+  } finally {
+    signal.removeEventListener("abort", onAbort);
+  }
+}
+
 const http = {
-  get: <T>(path: string, options?: HttpOptions) =>
-    request<T>("GET", path, undefined, options),
+  get<T>(path: string, options?: HttpOptions) {
+    if (
+      typeof window !== "undefined" &&
+      options?.baseUrl === undefined &&
+      !/^https?:\/\//i.test(path)
+    ) {
+      return readFromBrowser<T>(path, options);
+    }
+
+    return request<T>("GET", path, undefined, options);
+  },
   async getAuthenticated<T>(
     path: string,
     options?: Pick<HttpOptions, "signal">,
@@ -172,30 +316,7 @@ const http = {
       );
     }
 
-    try {
-      return await request<T>("GET", path, undefined, options);
-    } catch (error) {
-      if (!(error instanceof HttpError) || error.status !== 401) {
-        throw error;
-      }
-    }
-
-    pendingRefresh ??= withSessionLock(async () => {
-      try {
-        await request("GET", "/user/me", undefined);
-      } catch (error) {
-        if (!(error instanceof HttpError) || error.status !== 401) {
-          throw error;
-        }
-
-        await request("POST", "/api/auth/refresh", null, { baseUrl: "" });
-      }
-    }).finally(() => {
-      pendingRefresh = undefined;
-    });
-    await pendingRefresh;
-
-    return request<T>("GET", path, undefined, options);
+    return readFromBrowser<T>(path, options, true);
   },
   post: <T>(path: string, body?: HttpBody, options?: HttpOptions) =>
     request<T>("POST", path, body, options),

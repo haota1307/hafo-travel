@@ -239,7 +239,7 @@ class InternalUserRpcFixture {
         fullName: request.fullName,
         email: request.email,
       },
-      invitationDelivery: 'unconfirmed',
+      invitationDelivery: 'pending',
     };
   }
 }
@@ -1123,7 +1123,7 @@ describe('BFF HTTP over real gRPC services', () => {
     const invited = await invite(body);
     expect(invited.status).toBe(201);
     await expect(invited.json()).resolves.toMatchObject({
-      data: { user: internalUser, invitationDelivery: 'unconfirmed' },
+      data: { user: internalUser, invitationDelivery: 'pending' },
     });
 
     administrator.permissions = [
@@ -1299,7 +1299,7 @@ describe('BFF HTTP over real gRPC services', () => {
     );
   });
 
-  it('validates and forwards internal account sorting options', async () => {
+  it('validates sorting options and lists internal accounts when no IDs are supplied', async () => {
     for (const query of ['sortBy=members', 'sortOrder=invalid', 'locale=fr']) {
       const response = await getProtected(`user/internal?${query}`);
       expect(response.status).toBe(400);
@@ -1311,8 +1311,12 @@ describe('BFF HTTP over real gRPC services', () => {
       'user/internal?sortBy=role&sortOrder=desc&locale=en',
     );
     expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: [internalUser],
+    });
     expect(listInternalUsers).toHaveBeenCalledWith({
       actorUserId: fixture.userId,
+      userIds: [],
       sort: { sortBy: 'role', sortOrder: 'desc', locale: 'en' },
     });
   });

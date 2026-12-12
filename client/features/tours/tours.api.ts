@@ -1,3 +1,4 @@
+import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import http, { HttpError } from "@/lib/http";
 import {
   BulkDeleteToursResultSchema,
@@ -15,6 +16,8 @@ import {
   type TourLocale,
   type TourPage,
 } from "./tours.schema";
+
+const toursPath = "/tours";
 
 function tourPath(id: string) {
   return `/tours/${encodeURIComponent(id)}`;
@@ -47,10 +50,13 @@ export const toursApi = {
 
     return TourDetailSchema.parse(payload);
   },
-  async create(input: CreateTourInput) {
-    const { payload } = await http.post("/tours", input);
-
-    return TourDetailSchema.parse(payload);
+  async create(input: CreateTourInput, actorId: string) {
+    return idempotentPost(toursPath, input, TourDetailSchema.parse, {
+      actorId,
+    });
+  },
+  resetCreate(actorId: string) {
+    resetCreateKey(toursPath, actorId);
   },
   async deleteMany(ids: string[]) {
     const { payload } = await http.post(

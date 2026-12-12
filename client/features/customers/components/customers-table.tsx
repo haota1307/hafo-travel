@@ -26,7 +26,7 @@ import { PageError } from "@/components/shared/page-error";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { dashboardPath } from "@/features/dashboard/sections";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
-import { getUserName } from "@/features/users/users-ui";
+import { getUserName, isAccountReadDenied } from "@/features/users/users-ui";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { Link } from "@/i18n/navigation";
 import { fullNameMaxLength } from "@/lib/full-name";
@@ -185,7 +185,12 @@ export function CustomersTable({
             title={users("fields.status")}
           />
         ),
-        cell: ({ row }) => <UserStatusBadge status={row.original.status} />,
+        cell: ({ row }) => (
+          <UserStatusBadge
+            status={row.original.status}
+            invitationDelivery={row.original.invitationDelivery}
+          />
+        ),
       },
       {
         accessorKey: "createdAt",
@@ -273,7 +278,11 @@ export function CustomersTable({
     },
   });
 
-  if (query.isError && !searching) {
+  if (
+    query.isError &&
+    !searching &&
+    (!query.data || isAccountReadDenied(query.error))
+  ) {
     return (
       <PageError
         status={

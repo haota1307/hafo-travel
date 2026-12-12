@@ -14,24 +14,37 @@ import {
   AUDIT_SERVICE_NAME,
   type AuditServiceClient,
 } from '@common/interfaces/grpc/audit/v1/audit';
-import type { AuditOutbox } from '@common/schemas/audit-outbox.schema';
+import { OutboxWorker } from '@common/utils/outbox-worker.util';
 import { requestGrpcData } from '@common/utils/rpc.util';
 
-import { AuditOutboxRepository } from '@identity/audit-outbox/repositories/audit-outbox.repository';
-
-const POLL_INTERVAL_MS = 1000;
-const MAX_RETRY_DELAY_MS = 60_000;
-const BATCH_SIZE = 20;
+import {
+  AuditOutboxRepository,
+  type ClaimedAuditEvent,
+} from '@identity/audit-outbox/repositories/audit-outbox.repository';
 
 @Injectable()
 export class AuditOutboxPublisher
   implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
 {
-  private readonly logger = new Logger(AuditOutboxPublisher.name);
+  private readonly worker = new OutboxWorker<ClaimedAuditEvent, void>({
+    name: 'audit',
+    logger: new Logger(AuditOutboxPublisher.name),
+    claim: (now, lease) => this.repository.claim(now, lease),
+    deliver: (entry) => this.deliver(entry),
+    complete: (entry, _, now) => this.repository.acknowledge(entry, now),
+    fail: (entry, failure, now) =>
+      this.repository.recordFailure(entry, failure, now),
+    classifyError: (error) => {
+      const code =
+        error instanceof HttpException
+          ? error.getStatus()
+          : 'acknowledgement_mismatch';
+
+      return { code, permanent: code === 400 || code === 409 };
+    },
+    warnAtAttempt: 10,
+  });
   private audit: AuditServiceClient;
-  private timer?: NodeJS.Timeout;
-  private pending?: Promise<void>;
-  private stopping = false;
 
   constructor(
     @Inject(GRPC_SERVICES.AUDIT_SERVICE) private readonly client: ClientGrpc,
@@ -44,70 +57,26 @@ export class AuditOutboxPublisher
   }
 
   onApplicationBootstrap() {
-    this.schedule();
+    this.worker.start();
   }
 
-  async onModuleDestroy() {
-    this.stopping = true;
-    clearTimeout(this.timer);
-    await this.pending;
+  onModuleDestroy() {
+    return this.worker.stop();
   }
 
-  private schedule() {
-    if (this.stopping) {
-      return;
+  runDue() {
+    return this.worker.runDue();
+  }
+
+  private async deliver({ event, eventId }: ClaimedAuditEvent) {
+    const result = await requestGrpcData(
+      this.audit.appendAuditEvent,
+      { event },
+      { processId: event.processId },
+    );
+
+    if (result.eventId !== eventId) {
+      throw new Error('Audit acknowledged a different event');
     }
-
-    this.timer = setTimeout(() => {
-      this.pending = this.publishDue()
-        .catch(() => this.logger.error('Could not process the audit outbox'))
-        .finally(() => this.schedule());
-    }, POLL_INTERVAL_MS).unref();
-  }
-
-  private async publishDue() {
-    const entries = await this.repository.getDue(new Date(), BATCH_SIZE);
-
-    for (const entry of entries) {
-      if (this.stopping) {
-        break;
-      }
-
-      await this.publish(entry);
-    }
-  }
-
-  private async publish({ event, eventId, attempts }: AuditOutbox) {
-    try {
-      const result = await requestGrpcData(
-        this.audit.appendAuditEvent,
-        { event },
-        { processId: event.processId },
-      );
-
-      if (result.eventId !== eventId) {
-        throw new Error('Audit acknowledged a different event');
-      }
-    } catch (error) {
-      if (
-        error instanceof HttpException &&
-        [400, 409].includes(error.getStatus())
-      ) {
-        await this.repository.markFailed(eventId);
-        this.logger.error(`Audit rejected event ${eventId}`);
-
-        return;
-      }
-
-      const delay = Math.min(
-        POLL_INTERVAL_MS * 2 ** attempts,
-        MAX_RETRY_DELAY_MS,
-      );
-      await this.repository.retry(eventId, new Date(Date.now() + delay));
-
-      return;
-    }
-
-    await this.repository.acknowledge(eventId);
   }
 }

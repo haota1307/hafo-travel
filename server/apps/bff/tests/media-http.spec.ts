@@ -1,7 +1,7 @@
 import { randomBytes } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
-import type { Metadata } from '@grpc/grpc-js';
+import { status as GrpcStatus, type Metadata } from '@grpc/grpc-js';
 import {
   Controller,
   type INestApplication,
@@ -11,7 +11,11 @@ import {
 import { ConfigModule } from '@nestjs/config';
 import { APP_GUARD } from '@nestjs/core';
 import { JwtModule, JwtService } from '@nestjs/jwt';
-import { GrpcMethod, type GrpcOptions } from '@nestjs/microservices';
+import {
+  GrpcMethod,
+  RpcException,
+  type GrpcOptions,
+} from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
 
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
@@ -316,5 +320,91 @@ describe('BFF media HTTP API', () => {
 
     expect(confirmUpload).toHaveBeenCalledWith({ mediaId, actorUserId });
     expect(getMediaById).toHaveBeenCalledWith({ mediaId });
+  });
+
+  it('confirms the same upload after transient Media and pending-image responses', async () => {
+    confirmUpload
+      .mockImplementationOnce(() => {
+        throw new RpcException({
+          code: GrpcStatus.UNAVAILABLE,
+          message: 'Media temporarily unavailable',
+        });
+      })
+      .mockImplementationOnce(() => {
+        throw new RpcException({
+          code: GrpcStatus.ALREADY_EXISTS,
+          message: 'Uploaded image is not available yet',
+        });
+      });
+
+    const response = await request(`uploads/${mediaId}/confirm`, 'POST');
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({ data: image });
+    expect(confirmUpload.mock.calls).toEqual(
+      Array.from({ length: 3 }, () => [{ mediaId, actorUserId }]),
+    );
+    expect(createUpload).not.toHaveBeenCalled();
+  });
+
+  it('limits unsuccessful confirmation attempts and lets the same ID be retried later', async () => {
+    const unavailable = () => {
+      throw new RpcException({
+        code: GrpcStatus.UNAVAILABLE,
+        message: 'Media temporarily unavailable',
+      });
+    };
+    confirmUpload
+      .mockImplementationOnce(unavailable)
+      .mockImplementationOnce(unavailable)
+      .mockImplementationOnce(unavailable);
+
+    const path = `uploads/${mediaId}/confirm`;
+
+    expect((await request(path, 'POST')).status).toBe(503);
+    expect(confirmUpload).toHaveBeenCalledTimes(3);
+    expect((await request(path, 'POST')).status).toBe(200);
+    expect(confirmUpload).toHaveBeenLastCalledWith({ mediaId, actorUserId });
+    expect(createUpload).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    { code: GrpcStatus.NOT_FOUND, status: 404 },
+    { code: GrpcStatus.INVALID_ARGUMENT, status: 400 },
+  ])(
+    'does not retry confirmation on HTTP $status',
+    async ({ code, status }) => {
+      confirmUpload.mockImplementationOnce(() => {
+        throw new RpcException({ code, message: 'Could not confirm image' });
+      });
+
+      expect((await request(`uploads/${mediaId}/confirm`, 'POST')).status).toBe(
+        status,
+      );
+      expect(confirmUpload).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it('retries a transient media read only when the caller has delegated retry', async () => {
+    const failTemporarily = () => {
+      throw new RpcException({
+        code: GrpcStatus.UNAVAILABLE,
+        message: 'Temporarily unavailable',
+      });
+    };
+    getMediaById.mockImplementationOnce(failTemporarily);
+    expect((await request(mediaId, 'GET')).status).toBe(200);
+    expect(getMediaById).toHaveBeenCalledTimes(2);
+
+    getMediaById.mockClear().mockImplementationOnce(failTemporarily);
+    const headers = {
+      Authorization: `Bearer ${token}`,
+      'x-read-retry-budget-ms': '1000',
+    };
+    const url = `${baseUrl}/api/media/${mediaId}`;
+    expect((await fetch(url, { headers })).status).toBe(503);
+    expect(getMediaById).toHaveBeenCalledTimes(1);
+    expect((await fetch(url, { headers })).status).toBe(200);
+    expect(getMediaById).toHaveBeenCalledTimes(2);
   });
 });

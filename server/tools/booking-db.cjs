@@ -29,6 +29,9 @@ const {
 const {
   AddTourPublicId1796256000005,
 } = require('../apps/booking/migrations/1796256000005-add-tour-public-id.cjs');
+const {
+  CreateIdempotency1796256000006,
+} = require('../apps/booking/migrations/1796256000006-create-idempotency.cjs');
 
 async function connect(options) {
   const client = new Client({ ...options, connectionTimeoutMillis: 5000 });
@@ -122,6 +125,7 @@ async function migrate() {
       SoftDeleteDepartures1796256000003,
       AddDeparturePricingAndInquirySelection1796256000004,
       AddTourPublicId1796256000005,
+      CreateIdempotency1796256000006,
     ],
     migrationsTableName: 'booking_migrations',
   });

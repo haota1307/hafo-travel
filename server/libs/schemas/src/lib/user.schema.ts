@@ -4,6 +4,7 @@ import { Model, Types } from 'mongoose';
 import { isAccountFullNameValid } from '@common/constants/account-name.constants';
 
 import { BaseSchema, createSchema } from './base.schema';
+import type { EmailDeliveryStatus } from './email-outbox.schema';
 import { Role } from './role.schema';
 
 import { mediaImageSchema, type StoredMediaImage } from './media-image.schema';
@@ -70,6 +71,12 @@ export class User extends BaseSchema {
 
   @Prop({ type: String, select: false })
   invitationVersion?: string;
+
+  @Prop({ type: String })
+  invitationDelivery?: EmailDeliveryStatus;
+
+  @Prop({ type: Date })
+  invitationResendAt?: Date;
 
   @Prop({ type: Date })
   emailVerifiedAt?: Date;

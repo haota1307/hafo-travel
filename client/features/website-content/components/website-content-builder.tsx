@@ -28,6 +28,7 @@ import { SheetTitle } from "@/components/ui/sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DraftSession } from "@/features/dashboard/draft-session";
+import { MediaConfirmationError } from "@/features/media/media.api";
 import { useUploadMedia } from "@/features/media/media.queries";
 import { TourDevicePreview } from "@/features/tours/components/tour-device-preview";
 import { usePublicTours } from "@/features/tours/tours.queries";
@@ -73,6 +74,14 @@ const emptyPage: ContentData = {
 
 type SidePanel = "properties" | "add";
 
+type ImageTarget = {
+  locale: ContentLocale;
+  blockId: string;
+  itemIndex?: number;
+  itemCount: number;
+  originalImage: string;
+};
+
 function newBlock(type: string): ContentBlock {
   return {
     id: crypto.randomUUID(),
@@ -85,6 +94,33 @@ function newBlock(type: string): ContentBlock {
     items: [],
     links: [],
   };
+}
+
+function matchingImageBlock(
+  page: ContentData,
+  locale: ContentLocale,
+  target: ImageTarget,
+) {
+  const block = page.blocks.find((item) => item.id === target.blockId);
+
+  if (!block || locale !== target.locale) {
+    return undefined;
+  }
+  if (target.itemIndex === undefined) {
+    return block.image === target.originalImage ? block : undefined;
+  }
+
+  const item = block.items[target.itemIndex];
+
+  if (
+    !item ||
+    block.items.length !== target.itemCount ||
+    (item.image ?? "") !== target.originalImage
+  ) {
+    return undefined;
+  }
+
+  return block;
 }
 
 export function WebsiteContentBuilder({
@@ -125,6 +161,10 @@ export function WebsiteContentBuilder({
   const [mobile, setMobile] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [uploadError, setUploadError] = useState(false);
+  const [failedConfirmation, setFailedConfirmation] = useState<{
+    mediaId: string;
+    target: ImageTarget;
+  }>();
   const upload = useUploadMedia();
   const canRead = permissions.includes("website-content.read");
   const detail = useWebsiteContentDetail(reader, id, locale, canRead);
@@ -243,6 +283,11 @@ export function WebsiteContentBuilder({
 
   const { summary, version } = detail.data;
   const page = entry?.page ?? detail.data.page ?? emptyPage;
+  const retryConfirmation =
+    failedConfirmation &&
+    matchingImageBlock(page, locale, failedConfirmation.target)
+      ? failedConfirmation
+      : undefined;
   const block =
     page.blocks.find((item) => item.id === selected) ??
     (selected === undefined ? page.blocks[0] : undefined);
@@ -302,6 +347,13 @@ export function WebsiteContentBuilder({
 
   function edit(next: ContentData) {
     if (canEdit && !busy) {
+      if (
+        failedConfirmation?.target.locale === locale &&
+        !matchingImageBlock(next, locale, failedConfirmation.target)
+      ) {
+        setFailedConfirmation(undefined);
+      }
+
       session.edit(locale, page, version, next);
     }
   }
@@ -426,19 +478,59 @@ export function WebsiteContentBuilder({
     }
   }
 
-  async function uploadImage(file: File, change: (url: string) => void) {
+  function selectImage(file: File, blockId: string, itemIndex?: number) {
+    const target = page.blocks.find((item) => item.id === blockId);
+
+    if (!target) {
+      return;
+    }
+
+    void uploadImage(file, {
+      blockId,
+      itemIndex,
+      locale,
+      itemCount: target.items.length,
+      originalImage:
+        itemIndex === undefined
+          ? target.image
+          : (target.items[itemIndex]?.image ?? ""),
+    });
+  }
+
+  async function uploadImage(source: File | string, target: ImageTarget) {
     if (busy || !canUpload) {
       return;
     }
 
     setUploading(true);
     setUploadError(false);
+    setFailedConfirmation(undefined);
 
     try {
-      const image = await upload.mutateAsync(file);
-      change(image.url);
-    } catch {
-      setUploadError(true);
+      const image = await upload.mutateAsync(source);
+      const current = session.read(locale)?.page ?? page;
+      const match = matchingImageBlock(current, locale, target);
+
+      if (match) {
+        updateBlock(
+          target.blockId,
+          target.itemIndex === undefined
+            ? { image: image.url }
+            : {
+                items: match.items.map((item, index) =>
+                  index === target.itemIndex
+                    ? { ...item, image: image.url }
+                    : item,
+                ),
+              },
+        );
+      }
+    } catch (error) {
+      if (error instanceof MediaConfirmationError) {
+        setFailedConfirmation({ mediaId: error.mediaId, target });
+      } else {
+        setUploadError(true);
+      }
     } finally {
       setUploading(false);
     }
@@ -630,7 +722,7 @@ export function WebsiteContentBuilder({
         options={options.data?.items ?? []}
         changePage={edit}
         changeBlock={updateBlock}
-        uploadImage={canUpload ? uploadImage : undefined}
+        uploadImage={canUpload ? selectImage : undefined}
       />
     );
 
@@ -788,6 +880,27 @@ export function WebsiteContentBuilder({
           )}
         </div>
       )}
+      {retryConfirmation && (
+        <div
+          role="alert"
+          className="flex flex-wrap items-center gap-2 border-b px-4 py-2 text-sm text-destructive"
+        >
+          {workspace("confirmFailed")}
+          <Button
+            variant="outline"
+            size="xs"
+            disabled={busy || !canUpload}
+            onClick={() =>
+              void uploadImage(
+                retryConfirmation.mediaId,
+                retryConfirmation.target,
+              )
+            }
+          >
+            {workspace("retryConfirmation")}
+          </Button>
+        </div>
+      )}
       {(uploadError || unpublish.isError) && (
         <p role="alert" className="border-b px-4 py-2 text-sm text-destructive">
           {uploadError ? workspace("uploadFailed") : t("failed")}
@@ -880,9 +993,7 @@ export function WebsiteContentBuilder({
               imageBlock.current = undefined;
 
               if (file && blockId) {
-                void uploadImage(file, (image) =>
-                  updateBlock(blockId, { image }),
-                );
+                selectImage(file, blockId);
               }
             }}
           />

@@ -10,7 +10,7 @@ import type {
   ContentSummary,
 } from "../website-content.schema";
 
-type UploadImage = (file: File, change: (url: string) => void) => Promise<void>;
+type SelectImage = (file: File) => void;
 
 function slugify(value: string) {
   return value
@@ -25,18 +25,18 @@ function slugify(value: string) {
 function ContentImageField({
   value,
   change,
-  uploadImage,
+  selectImage,
 }: {
   value: string;
   change: (url: string) => void;
-  uploadImage?: UploadImage;
+  selectImage?: SelectImage;
 }) {
   const t = useTranslations("websiteContent.workspace");
 
   return (
     <div className="grid gap-2">
       <TourTextField label={t("image")} value={value} onChange={change} />
-      {uploadImage && (
+      {selectImage && (
         <label className="grid gap-1 text-sm">
           {t("upload")}
           <input
@@ -48,7 +48,7 @@ function ContentImageField({
               event.currentTarget.value = "";
 
               if (file) {
-                void uploadImage(file, change);
+                selectImage(file);
               }
             }}
           />
@@ -75,7 +75,7 @@ export function WebsiteContentProperties({
   options: Pick<ContentSummary, "id" | "title">[];
   changePage: (page: ContentData) => void;
   changeBlock: (id: string, patch: Partial<ContentBlock>) => void;
-  uploadImage?: UploadImage;
+  uploadImage?: (file: File, blockId: string, itemIndex?: number) => void;
 }) {
   const t = useTranslations("websiteContent.workspace");
 
@@ -163,7 +163,7 @@ export function WebsiteContentProperties({
       <ContentImageField
         value={block.image}
         change={(image) => changeBlock(id, { image })}
-        uploadImage={uploadImage}
+        selectImage={uploadImage && ((file) => uploadImage(file, id))}
       />
       {Object.entries(fields).map(([key, value]) => (
         <TourTextField
@@ -189,7 +189,9 @@ export function WebsiteContentProperties({
                     key={key}
                     value={value}
                     change={(next) => changeItem(index, key, next)}
-                    uploadImage={uploadImage}
+                    selectImage={
+                      uploadImage && ((file) => uploadImage(file, id, index))
+                    }
                   />
                 ) : (
                   <TourTextField

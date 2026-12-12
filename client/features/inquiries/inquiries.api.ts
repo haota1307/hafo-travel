@@ -1,4 +1,5 @@
 import http from "@/lib/http";
+import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import {
   DeleteInquiriesResultSchema,
   InquiryIdResultSchema,
@@ -16,6 +17,7 @@ import {
 } from "./inquiries.schema";
 
 const inquiriesPath = "/inquiries";
+const managePath = `${inquiriesPath}/manage`;
 
 function detailPath(id: string) {
   return `${inquiriesPath}/${encodeURIComponent(id)}`;
@@ -23,12 +25,15 @@ function detailPath(id: string) {
 
 export const inquiriesApiRequest = {
   async submit(input: SubmitInquiryInput) {
-    const { payload } = await http.post(
+    return idempotentPost(
       inquiriesPath,
       SubmitInquirySchema.parse(input),
+      InquiryIdResultSchema.parse,
     );
+  },
 
-    return InquiryIdResultSchema.parse(payload);
+  resetSubmit() {
+    resetCreateKey(inquiriesPath);
   },
 
   async list(input: InquiryListParams, signal: AbortSignal) {
@@ -84,10 +89,12 @@ export const inquiriesApiRequest = {
     return InquiryOwnersSchema.parse(payload).items;
   },
 
-  async create(input: CreateInquiryInput) {
-    const { payload } = await http.post(`${inquiriesPath}/manage`, input);
+  async create(input: CreateInquiryInput, actorId: string) {
+    return idempotentPost(managePath, input, InquirySchema.parse, { actorId });
+  },
 
-    return InquirySchema.parse(payload);
+  resetCreate(actorId: string) {
+    resetCreateKey(managePath, actorId);
   },
 
   async removeMany(ids: string[]) {

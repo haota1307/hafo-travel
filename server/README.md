@@ -59,6 +59,8 @@ Với Identity đã có role `administrator`, chạy `node tools/booking-access.
 
 Để gửi email, điền `RESEND_API_KEY` có quyền gửi và `RESEND_FROM_EMAIL` là địa chỉ gửi trên domain đã xác minh với Resend vào `server/.env`. Chạy riêng app bằng `npx nx serve notification`. App lắng nghe gRPC ở cổng `5105`. Khi chưa cấu hình Resend, app vẫn khởi động và trả `UNAVAILABLE` cho yêu cầu gửi.
 
+Identity ghi thư đăng ký, đặt lại mật khẩu, xác nhận Google và lời mời vào collection `email_outbox`. Tiến trình nền của Identity chuyển thư qua Notification. Có thể theo dõi mục đang chờ qua `nextAttemptAt` và `attempts`. Dữ liệu gửi thất bại được giữ 30 ngày. Thư đã gửi, đã hủy hoặc hết hạn được giữ 7 ngày. [Chính sách Email Outbox](../documents/specs/retry-and-outbox.md)
+
 Đăng ký và khôi phục tài khoản dùng `AUTH_PUBLIC_ORIGIN` để tạo liên kết về client. Chạy `node tools/auth-storage.cjs migrate` để chuẩn bị index và role `client`. Đăng nhập Google dùng `GOOGLE_CLIENT_ID` cùng giá trị với `NEXT_PUBLIC_GOOGLE_CLIENT_ID` của client. [Luồng xác thực](../documents/flows/auth-rbac.md)
 
 Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. Identity lưu mục chờ gửi trong `audit_outbox` và tự gửi lại nếu Audit tạm dừng. Có thể theo dõi mục còn chờ qua `nextAttemptAt` và `attempts`, mục bị Audit từ chối qua `failedAt` và mã sự kiện trong server log. Chỉ mở gRPC Audit cho service nội bộ tin cậy.
@@ -90,3 +92,14 @@ Identity xử lý lần lượt các thao tác ghi liên quan đến cùng một
 - `npx nx run-many -t test`: chạy các test được bổ sung cho dự án mới.
 
 Chạy một suite bằng `npx nx test <project> --runInBand` hoặc kiểm tra lint một project bằng `npx nx lint <project>`.
+
+Các suite BFF dùng dịch vụ dữ liệu thật tự bỏ qua khi thiếu biến kết nối tương ứng. Đặt các biến trong môi trường của process chạy test rồi dùng `npx nx test bff --runInBand`.
+
+| Biến                         | Môi trường thử nghiệm                                                                                                                     |
+| ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
+| `OUTBOX_TEST_MONGODB_URL`    | URL MongoDB replica set có quyền tạo và xóa các database UUID cho Email Outbox, lời mời tài khoản và Audit Outbox.                        |
+| `IDENTITY_TEST_DATABASE_URL` | URL MongoDB replica set cho suite tạo trang nội dung. Suite dùng database UUID riêng.                                                     |
+| `BOOKING_TEST_DATABASE_URL`  | URL PostgreSQL thử nghiệm cho yêu cầu tư vấn, hành trình và lịch khởi hành. Suite tạo schema riêng rồi áp dụng migration trong schema đó. |
+| `BOOKING_TEST_REDIS_URL`     | URL Redis thử nghiệm cho các ca giới hạn gửi phiếu tư vấn công khai.                                                                      |
+
+Chạy `npm run booking:migrate` khi chuẩn bị database cho một stack Booking chạy riêng. Các suite BFF phía trên tự tạo và dọn schema hoặc database thử nghiệm của từng lượt chạy.

@@ -21,6 +21,7 @@ import {
   DASHBOARD_PERMISSIONS,
   PERMISSION,
 } from '@common/constants/enum/role.enum';
+import { MEDIA_CONFIRMATION_RETRY_STATUSES } from '@common/constants/media.constants';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
@@ -31,7 +32,12 @@ import {
   MEDIA_SERVICE_NAME,
   type MediaServiceClient,
 } from '@common/interfaces/grpc/media/v1/media';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 @ApiTags('Media')
 @Authorization({ secured: true })
@@ -97,12 +103,16 @@ export class MediaController implements OnModuleInit {
   confirmUpload(
     @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
     @UserData() actor: AuthenticatedActor,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() context: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.media.confirmUpload,
       { mediaId: mediaId.toLowerCase(), actorUserId: actor.userId },
-      { processId },
+      {
+        ...context,
+        maxRetries: context.maxRetries === 0 ? 0 : 2,
+        retryStatuses: MEDIA_CONFIRMATION_RETRY_STATUSES,
+      },
     );
   }
 
@@ -112,12 +122,12 @@ export class MediaController implements OnModuleInit {
   @ApiOperation({ summary: 'Get a confirmed image' })
   getById(
     @Param('mediaId', new ParseUUIDPipe({ version: '4' })) mediaId: string,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.media.getMediaById,
       { mediaId: mediaId.toLowerCase() },
-      { processId },
+      grpcContext,
     );
   }
 }

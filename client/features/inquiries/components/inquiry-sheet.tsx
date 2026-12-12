@@ -13,6 +13,7 @@ import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
 import { Link } from "@/i18n/navigation";
+import { isCreateInProgress } from "@/lib/create-idempotency";
 import { HttpError } from "@/lib/http";
 import {
   useCreateInquiry,
@@ -57,8 +58,13 @@ export function CreateInquirySheet({
   const owners = useGetInquiryOwners(reader);
   const create = useCreateInquiry(reader);
 
+  function discard() {
+    create.discardKey();
+    onClose();
+  }
+
   return (
-    <DashboardSheet onClose={onClose} pending={create.isPending}>
+    <DashboardSheet onClose={discard} pending={create.isPending}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetDescription>{t("nav.inquiries")}</SheetDescription>
         <SheetTitle className="text-xl font-semibold">
@@ -79,15 +85,22 @@ export function CreateInquirySheet({
           }))}
           ownersLoading={owners.isPending}
           pending={create.isPending}
-          onClose={onClose}
+          onClose={discard}
           onSubmit={(values) =>
             create.mutate(values, {
               onSuccess: () => {
                 toast.add({ type: "success", title: t("inquiry.created") });
                 onClose();
               },
-              onError: () =>
-                toast.add({ type: "error", title: t("inquiry.saveFailed") }),
+              onError: (error) =>
+                toast.add({
+                  type: "error",
+                  title: t(
+                    isCreateInProgress(error)
+                      ? "inquiry.createPending"
+                      : "inquiry.saveFailed",
+                  ),
+                }),
             })
           }
         />

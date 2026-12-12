@@ -82,6 +82,8 @@ export class UserRepository {
             supportStaffId: 1,
             createdAt: 1,
             status: accountStatusExpression,
+            invitationDelivery: 1,
+            invitationResendAt: 1,
           },
         },
         ...(searchFilter.length ? [{ $match: { $and: searchFilter } }] : []),
@@ -123,6 +125,26 @@ export class UserRepository {
                   supportStaffId: 1,
                   supportStaff: { $first: '$supportStaff' },
                   status: 1,
+                  invitationDelivery: {
+                    $cond: [
+                      { $ne: ['$status', 'active'] },
+                      '$invitationDelivery',
+                      '$$REMOVE',
+                    ],
+                  },
+                  invitationResendAt: {
+                    $cond: [
+                      { $ne: ['$status', 'active'] },
+                      {
+                        $dateToString: {
+                          date: '$invitationResendAt',
+                          format: '%Y-%m-%dT%H:%M:%S.%LZ',
+                          onNull: '$$REMOVE',
+                        },
+                      },
+                      '$$REMOVE',
+                    ],
+                  },
                   createdAt: {
                     $dateToString: {
                       date: '$createdAt',

@@ -1,8 +1,9 @@
+import { status as GrpcStatus } from '@grpc/grpc-js';
 import { ValidationPipe } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
 import { Test } from '@nestjs/testing';
 import type { RequestHandler } from 'express';
-import { of } from 'rxjs';
+import { NEVER, of, throwError } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
@@ -68,15 +69,16 @@ describe('Website content HTTP', () => {
       of({ paths: { 'page-1': '/pages/links' } }),
     );
     const deleted = { ...summary, id: 'page-2', archived: true };
-    const listWebsitePages = ({
-      includeDeleted,
-    }: {
-      includeDeleted?: boolean;
-    }) =>
-      of({
-        items: includeDeleted ? [summary, deleted] : [summary],
-        total: includeDeleted ? 2 : 1,
-      });
+    const listWebsitePages = jest.fn(
+      ({ includeDeleted }: { includeDeleted?: boolean }) =>
+        of({
+          items: includeDeleted ? [summary, deleted] : [summary],
+          total: includeDeleted ? 2 : 1,
+        }),
+    );
+    const getWebsitePage = jest.fn(() =>
+      of({ summary, locale: 'vi', version: 2, page }),
+    );
     const module = await Test.createTestingModule({
       controllers: [WebsiteContentController, PublicWebsiteContentController],
       providers: [
@@ -85,6 +87,7 @@ describe('Website content HTTP', () => {
           useValue: {
             getService: () => ({
               listWebsitePages,
+              getWebsitePage,
               writeWebsitePage,
               getPublicWebsitePage,
               listPublicWebsiteLinks,
@@ -98,7 +101,9 @@ describe('Website content HTTP', () => {
       Reflect.set(request, MetadataKeys.USER_DATA, {
         permissions: [
           PERMISSION.UI_DASHBOARD_CONTENT,
-          PERMISSION.WEBSITE_CONTENT_READ,
+          ...(request.get('x-test-deny-read')
+            ? []
+            : [PERMISSION.WEBSITE_CONTENT_READ]),
           ...(request.get('x-test-content-write')
             ? [PERMISSION.WEBSITE_CONTENT_UPDATE]
             : []),
@@ -194,6 +199,46 @@ describe('Website content HTTP', () => {
         `${base}/public/website-content/links?locale=vi`,
       );
       expect(await links.json()).toEqual({ 'page-1': '/pages/links' });
+
+      const unavailable = throwError(() => ({
+        code: GrpcStatus.UNAVAILABLE,
+        details: 'Temporarily unavailable',
+      }));
+      listWebsitePages.mockClear().mockReturnValueOnce(unavailable);
+      expect((await fetch(`${base}/website-content?locale=vi`)).status).toBe(
+        200,
+      );
+      expect(listWebsitePages).toHaveBeenCalledTimes(2);
+
+      getWebsitePage.mockReturnValueOnce(unavailable);
+      const detailUrl = `${base}/website-content/page-1?locale=vi`;
+      const browserRead = { headers: { 'x-read-retry-budget-ms': '5000' } };
+      expect((await fetch(detailUrl, browserRead)).status).toBe(503);
+      expect(getWebsitePage).toHaveBeenCalledTimes(1);
+      expect((await fetch(detailUrl, browserRead)).status).toBe(200);
+      expect(getWebsitePage).toHaveBeenCalledTimes(2);
+      expect(
+        (
+          await fetch(detailUrl, {
+            headers: { ...browserRead.headers, 'x-test-deny-read': '1' },
+          })
+        ).status,
+      ).toBe(403);
+      expect(getWebsitePage).toHaveBeenCalledTimes(2);
+
+      listPublicWebsiteLinks.mockClear().mockImplementation(() => unavailable);
+      const publicUrl = `${base}/public/website-content/links?locale=vi`;
+      expect((await fetch(publicUrl)).status).toBe(503);
+      expect(listPublicWebsiteLinks).toHaveBeenCalledTimes(2);
+      listPublicWebsiteLinks.mockClear().mockReturnValueOnce(NEVER);
+      expect(
+        (
+          await fetch(publicUrl, {
+            headers: { 'x-read-retry-budget-ms': '20' },
+          })
+        ).status,
+      ).toBe(504);
+      expect(listPublicWebsiteLinks).toHaveBeenCalledTimes(1);
     } finally {
       await app.close();
     }

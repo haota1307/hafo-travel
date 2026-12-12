@@ -40,6 +40,28 @@ Người dùng nội bộ được giao theo dõi nội dung của một **Trang
 
 Nội dung giới thiệu một trải nghiệm, được biên tập ở trang Trải nghiệm. Nội dung đã đăng của thẻ được dùng chung trên Trang chủ và trang Trải nghiệm theo từng ngôn ngữ.
 
+## Email tài khoản
+
+**Yêu cầu gửi email**
+
+Một lần đề nghị gửi thư xác thực đăng ký, đặt lại mật khẩu, xác nhận đăng nhập Google hoặc mời kích hoạt tài khoản. Khi hệ thống tự thử lại, các lần thử vẫn thuộc cùng một yêu cầu.
+
+**Gửi lại email**
+
+Thao tác chủ động tạo **Yêu cầu gửi email** mới cho cùng người nhận và cùng mục đích sau khi yêu cầu trước đã kết thúc. Khi yêu cầu mới được chấp nhận, liên kết cũ mất hiệu lực.
+
+**Chờ gửi**
+
+**Yêu cầu gửi email** đã được ghi nhận và đang chờ xử lý, đang gửi hoặc đang chờ thử lại.
+
+**Đã gửi**
+
+Nhà cung cấp email đã xác nhận tiếp nhận thư. Trạng thái này chưa đảm bảo thư đã đến hộp thư người nhận.
+
+**Gửi thất bại**
+
+Hệ thống đã dừng thử gửi mà chưa nhận được xác nhận tiếp nhận thư từ nhà cung cấp.
+
 ## Tổng quan
 
 **Kỳ thống kê**

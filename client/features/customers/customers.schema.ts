@@ -1,6 +1,7 @@
 import { z } from "zod";
 
 import {
+  AccountInvitationSchema,
   CustomerSupportStaffSchema,
   InviteUserFormSchema,
   SupportStaffAssignmentSchema,
@@ -18,6 +19,7 @@ export const CustomerAccountSchema = z.object({
   phoneNumber: z.string().optional(),
   ...SupportStaffAssignmentSchema.shape,
   status: UserStatusSchema,
+  ...AccountInvitationSchema.shape,
   createdAt: z.iso.datetime(),
 });
 

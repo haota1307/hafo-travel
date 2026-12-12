@@ -2,6 +2,7 @@ import {
   BadGatewayException,
   ConflictException,
   GatewayTimeoutException,
+  HttpException,
   Injectable,
   ServiceUnavailableException,
 } from '@nestjs/common';
@@ -9,7 +10,9 @@ import { ConfigService } from '@nestjs/config';
 import { isURL } from 'class-validator';
 import { v2 as cloudinary } from 'cloudinary';
 
+import { MEDIA_CONFIRMATION_RETRY_STATUSES } from '@common/constants/media.constants';
 import type { MediaImageMetadata } from '@common/schemas/media-asset.schema';
+import { retryRead } from '@common/utils/retry.util';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import type { CloudinaryConfiguration } from '@media/config/cloudinary.configuration';
@@ -55,22 +58,36 @@ export class CloudinaryProvider {
     context: GrpcCallContext,
   ): Promise<MediaImageMetadata> {
     const { cloudName, apiKey, apiSecret } = this.requireCredentials();
-    const timeout = Math.min(
-      imageLookupTimeoutMs,
-      Number(context.deadline ?? Infinity) - Date.now(),
-    );
-
-    if (timeout <= 0) {
-      throw new GatewayTimeoutException();
-    }
-
     const url = `${cloudinaryApi}/v1_1/${encodeURIComponent(cloudName)}/resources/image/upload/${encodeURIComponent(publicId)}`;
     const credentials = Buffer.from(`${apiKey}:${apiSecret}`).toString(
       'base64',
     );
-    const signal = AbortSignal.timeout(timeout);
+
+    return retryRead(
+      (signal) => this.lookupImage(url, credentials, publicId, signal),
+      {
+        ...context,
+        isTransient: (error) =>
+          error instanceof HttpException &&
+          MEDIA_CONFIRMATION_RETRY_STATUSES.some(
+            (status) => status === error.getStatus(),
+          ),
+      },
+    );
+  }
+
+  private async lookupImage(
+    url: string,
+    credentials: string,
+    publicId: string,
+    attempt: AbortSignal,
+  ): Promise<MediaImageMetadata> {
+    const signal = AbortSignal.any([
+      attempt,
+      AbortSignal.timeout(imageLookupTimeoutMs),
+    ]);
     let response: Response;
-    let result: unknown;
+    let body: string | undefined;
 
     try {
       response = await fetch(url, {
@@ -80,7 +97,7 @@ export class CloudinaryProvider {
       });
 
       if (response.ok) {
-        result = await response.json();
+        body = await response.text();
       } else {
         await response.body?.cancel();
       }
@@ -95,8 +112,19 @@ export class CloudinaryProvider {
     if (response.status === 404) {
       throw new ConflictException('Uploaded image is not available yet');
     }
-    if (!response.ok) {
+    if ([408, 429, 500, 502, 503, 504].includes(response.status)) {
       throw new ServiceUnavailableException('Cloudinary image lookup failed');
+    }
+    if (body === undefined) {
+      throw new BadGatewayException('Cloudinary rejected the image lookup');
+    }
+
+    let result: unknown;
+
+    try {
+      result = JSON.parse(body);
+    } catch {
+      throw new BadGatewayException('Invalid Cloudinary image metadata');
     }
 
     return this.readImageMetadata(result, publicId);

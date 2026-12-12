@@ -11,6 +11,13 @@ export const UserIdSchema = z.string().regex(/^[a-z\d_-]{1,128}$/i);
 
 export const UserStatusSchema = z.enum(["pending", "active", "locked"]);
 
+export const InvitationDeliverySchema = z.enum(["pending", "sent", "failed"]);
+
+export const AccountInvitationSchema = z.object({
+  invitationDelivery: InvitationDeliverySchema.optional(),
+  invitationResendAt: z.iso.datetime().optional(),
+});
+
 export const accountBatchLimit = 100;
 
 export const AccountBatchResultSchema = z.object({
@@ -38,6 +45,7 @@ export const InternalUserSchema = z.object({
   ...SupportStaffAssignmentSchema.shape,
   role: RoleSummarySchema,
   status: UserStatusSchema,
+  ...AccountInvitationSchema.shape,
   accessProtected: z.boolean(),
   createdAt: z.iso.datetime(),
   updatedAt: z.iso.datetime(),
@@ -55,7 +63,7 @@ export type UserListSort = z.infer<typeof UserListSortSchema>;
 
 export const UserInvitationResultSchema = z.object({
   user: InternalUserSchema,
-  invitationDelivery: z.enum(["sent", "unconfirmed"]),
+  invitationDelivery: InvitationDeliverySchema,
 });
 
 export const UserProfileFormSchema = z.object({
@@ -85,7 +93,12 @@ export const InviteUserFormSchema = z.object({
 
 export type AccountRow = Pick<
   InternalUser,
-  "userId" | "fullName" | "email" | "status"
+  | "userId"
+  | "fullName"
+  | "email"
+  | "status"
+  | "invitationDelivery"
+  | "invitationResendAt"
 > & { accessProtected?: boolean; avatar?: InternalUser["avatar"] };
 
 export type InternalUser = z.infer<typeof InternalUserSchema>;

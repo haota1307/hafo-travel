@@ -1,3 +1,4 @@
+import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import http from "@/lib/http";
 import {
   DeleteDeparturesResultSchema,
@@ -71,13 +72,17 @@ export const departuresApiRequest = {
     return DepartureTourOptionsSchema.parse(payload).items;
   },
 
-  async create(input: WriteDeparture, locale: string) {
-    const { payload } = await http.post(
+  async create(input: WriteDeparture, locale: string, actorId: string) {
+    return idempotentPost(
       localized(departuresPath, locale),
       WriteDepartureSchema.parse(input),
+      DepartureSchema.parse,
+      { actorId },
     );
+  },
 
-    return DepartureSchema.parse(payload);
+  resetCreate(locale: string, actorId: string) {
+    resetCreateKey(localized(departuresPath, locale), actorId);
   },
 
   async update(id: string, input: WriteDeparture, locale: string) {

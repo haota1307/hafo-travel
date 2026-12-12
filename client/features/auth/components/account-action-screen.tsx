@@ -24,7 +24,7 @@ export function AccountActionScreen({ action }: { action: AccountAction }) {
         {title}
       </h1>
       {action === "register" || action === "forgot-password" ? (
-        <AccountEmailForm action={action} />
+        <AccountEmailForm key={action} action={action} />
       ) : (
         <AccountPasswordForm action={action} submitLabel={title} />
       )}

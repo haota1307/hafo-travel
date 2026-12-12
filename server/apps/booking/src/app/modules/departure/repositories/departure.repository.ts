@@ -20,6 +20,10 @@ import {
   vietnamToday,
 } from '@booking/departure/departure.constants';
 import { DepartureEntity } from '@booking/departure/entities/departure.entity';
+import {
+  runIdempotentCreate,
+  type CreateScope,
+} from '@booking/idempotency/create-idempotency';
 
 const tourLabels = `
   LEFT JOIN tour_locales AS localized ON localized.tour_id = tour.id AND localized.locale = $1
@@ -175,8 +179,13 @@ export class DepartureRepository {
     return result.affected ?? 0;
   }
 
-  write(id: string | undefined, locale: TourLocale, values: DepartureValues) {
-    return this.dataSource.transaction(async (manager) => {
+  write(
+    id: string | undefined,
+    locale: TourLocale,
+    values: DepartureValues,
+    createScope?: CreateScope,
+  ) {
+    const write = async (manager: EntityManager) => {
       const tour = await manager.findOne(TourEntity, {
         select: { id: true },
         where: { id: values.tourId },
@@ -216,9 +225,21 @@ export class DepartureRepository {
       }
 
       const newId = randomUUID();
+
       await manager.insert(DepartureEntity, { id: newId, ...data });
 
       return this.get(newId, locale, manager);
-    });
+    };
+
+    if (createScope) {
+      return runIdempotentCreate(
+        this.dataSource.manager,
+        createScope,
+        { locale, ...values },
+        write,
+      );
+    }
+
+    return this.dataSource.transaction(write);
   }
 }

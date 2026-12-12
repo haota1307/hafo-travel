@@ -38,6 +38,8 @@ message WebsitePageTarget {
 
 message CreateWebsitePageRequest {
   string title = 1;
+  optional string idempotency_key = 2;
+  optional string actor_user_id = 3;
 }
 
 message WriteWebsitePageRequest {
@@ -305,6 +307,8 @@ message CustomerAccount {
   optional string support_staff_id = 8;
   CustomerSupportStaff support_staff = 9;
   string full_name = 10;
+  optional string invitation_delivery = 11;
+  optional string invitation_resend_at = 12;
 }
 
 message CustomerSupportStaff {
@@ -351,6 +355,8 @@ message InternalUser {
   optional string support_staff_id = 14;
   CustomerSupportStaff support_staff = 15;
   string full_name = 16;
+  optional string invitation_delivery = 17;
+  optional string invitation_resend_at = 18;
 }
 
 message ListSortOptions {
@@ -362,6 +368,7 @@ message ListSortOptions {
 message ListInternalUsersRequest {
   string actor_user_id = 1;
   ListSortOptions sort = 2;
+  repeated string user_ids = 3;
 }
 
 message ListInternalUsersResponse {

@@ -30,8 +30,14 @@ export const usersApiRequest = {
     return InternalUserSchema.parse(payload);
   },
 
-  async list(signal: AbortSignal, sort?: UserListSort) {
-    const path = sort ? `${usersPath}?${new URLSearchParams(sort)}` : usersPath;
+  async list(signal: AbortSignal, sort?: UserListSort, userIds: string[] = []) {
+    const params = new URLSearchParams(sort);
+
+    for (const userId of userIds) {
+      params.append("userIds", userId);
+    }
+
+    const path = params.size ? `${usersPath}?${params}` : usersPath;
     const { payload } = await http.getAuthenticated(path, { signal });
 
     return InternalUsersSchema.parse(payload);

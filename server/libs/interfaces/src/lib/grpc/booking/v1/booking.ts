@@ -205,6 +205,8 @@ export interface CreateTourRequest {
   title: string;
   locationLabel: string;
   durationDays: number;
+  actorUserId?: string | undefined;
+  idempotencyKey?: string | undefined;
 }
 
 export interface WriteTourPageRequest {
@@ -324,6 +326,8 @@ export interface WriteDepartureRequest {
   infantPriceVnd?: number | undefined;
   clearChildPriceVnd?: boolean | undefined;
   clearInfantPriceVnd?: boolean | undefined;
+  actorUserId?: string | undefined;
+  idempotencyKey?: string | undefined;
 }
 
 export interface Departure {
@@ -347,6 +351,13 @@ export interface CreatePublicInquiryRequest {
   message?: string | undefined;
   retreatSlug?: string | undefined;
   departureSelection?: InquiryDepartureSelectionInput | undefined;
+  idempotencyKey?: string | undefined;
+}
+
+export interface CreatePublicInquiryResponse {
+  id: string;
+  replayed?: boolean | undefined;
+  notSaved?: boolean | undefined;
 }
 
 export interface InquiryDepartureSelectionInput {
@@ -419,6 +430,8 @@ export interface Inquiry {
 export interface CreateManagedInquiryRequest {
   contact?: InquiryContact | undefined;
   processing?: InquiryProcessing | undefined;
+  idempotencyKey?: string | undefined;
+  actorUserId?: string | undefined;
 }
 
 export interface ListInquiriesRequest {
@@ -480,6 +493,10 @@ export interface InquiryServiceClient {
   createPublicInquiry(
     request: CreatePublicInquiryRequest,
     metadata?: Metadata,
+  ): Observable<CreatePublicInquiryResponse>;
+  replayPublicInquiry(
+    request: CreatePublicInquiryRequest,
+    metadata?: Metadata,
   ): Observable<InquiryId>;
   createManagedInquiry(
     request: CreateManagedInquiryRequest,
@@ -514,6 +531,13 @@ export interface InquiryServiceClient {
 
 export interface InquiryServiceController {
   createPublicInquiry(
+    request: CreatePublicInquiryRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CreatePublicInquiryResponse>
+    | Observable<CreatePublicInquiryResponse>
+    | CreatePublicInquiryResponse;
+  replayPublicInquiry(
     request: CreatePublicInquiryRequest,
     metadata?: Metadata,
   ): Promise<InquiryId> | Observable<InquiryId> | InquiryId;
@@ -731,6 +755,7 @@ export const DEPARTURE_SERVICE_NAME = 'DepartureService';
 
 export const INQUIRY_SERVICE_METHODS = {
   CREATE_PUBLIC_INQUIRY: 'CreatePublicInquiry',
+  REPLAY_PUBLIC_INQUIRY: 'ReplayPublicInquiry',
   CREATE_MANAGED_INQUIRY: 'CreateManagedInquiry',
   LIST_INQUIRIES: 'ListInquiries',
   DELETE_INQUIRY: 'DeleteInquiry',

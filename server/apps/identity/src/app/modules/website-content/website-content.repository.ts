@@ -1,21 +1,35 @@
-import { Injectable } from '@nestjs/common';
+import { randomUUID } from 'node:crypto';
+
+import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { type Model } from 'mongoose';
 
 import type {
   ContentData,
+  ContentDetail,
   ContentLocale,
 } from '@common/interfaces/website-content';
+import {
+  IDEMPOTENCY_CONFLICT,
+  IDEMPOTENCY_IN_PROGRESS,
+} from '@common/utils/create-idempotency.util';
+import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
-import { websiteContentSeed } from './website-content-seed';
+import { websiteContentSeed } from '@identity/website-content/website-content-seed';
+import {
+  websiteContentCreateModel,
+  websiteContentModel,
+} from '@identity/website-content/website-content.schema';
 
 type Locale = ContentLocale;
+
 export type Translation = {
   version: number;
   publishedVersion: number | null;
   draft: ContentData | null;
   published: ContentData | null;
 };
+
 export type Page = {
   _id: string;
   key: string;
@@ -29,14 +43,31 @@ export type Page = {
   updatedAt: Date;
 };
 
+type CreateClaim = {
+  _id: string;
+  fingerprint: string;
+  token: string;
+  leaseUntil: Date;
+  expiresAt: Date;
+  response?: ContentDetail;
+};
+
+type CreateScope = Pick<CreateClaim, '_id' | 'fingerprint'>;
+
+const createLeaseMs = 30_000;
+const createResultLifetimeMs = 24 * 60 * 60 * 1_000;
+
 @Injectable()
 export class WebsiteContentRepository {
   constructor(
-    @InjectModel('WebsiteContent') private readonly pages: Model<Page>,
+    @InjectModel(websiteContentModel.name) private readonly pages: Model<Page>,
+    @InjectModel(websiteContentCreateModel.name)
+    private readonly creates: Model<CreateClaim>,
   ) {}
 
   async initialize() {
     await this.pages.createIndexes();
+    await this.creates.createIndexes();
 
     for (const seed of websiteContentSeed) {
       await this.pages.updateOne(
@@ -73,10 +104,109 @@ export class WebsiteContentRepository {
     }
   }
 
-  async create(page: Partial<Page>) {
-    const created = await this.pages.create(page);
+  async create(
+    page: Partial<Page>,
+    toResult: (page: Page) => Promise<ContentDetail>,
+    scope?: CreateScope,
+  ) {
+    if (!scope) {
+      const created = await this.pages.create(page);
 
-    return created.toObject() as Page;
+      return toResult(created.toObject());
+    }
+
+    const claim = await this.claimCreate(scope);
+
+    if (claim.response) {
+      return claim.response;
+    }
+
+    const filter = { _id: scope._id, token: claim.token };
+
+    try {
+      return await this.pages.db.transaction(async (session) => {
+        const created = await new this.pages(page).save({ session });
+        const response = await toResult(created.toObject());
+        const result = await this.creates.updateOne(
+          filter,
+          {
+            $set: {
+              response,
+              expiresAt: new Date(Date.now() + createResultLifetimeMs),
+            },
+          },
+          { session },
+        );
+
+        if (!result.matchedCount) {
+          throw new ConflictException(IDEMPOTENCY_IN_PROGRESS);
+        }
+
+        return response;
+      });
+    } catch (error) {
+      await this.creates
+        .deleteOne({ ...filter, response: { $exists: false } })
+        .catch(() => undefined);
+
+      throw error;
+    }
+  }
+
+  private async claimCreate(scope: CreateScope): Promise<CreateClaim> {
+    const token = randomUUID();
+
+    while (true) {
+      const now = new Date();
+      const existing = await this.creates.findById(scope._id).lean().exec();
+
+      if (existing && existing.expiresAt > now) {
+        if (existing.fingerprint !== scope.fingerprint) {
+          throw new ConflictException(IDEMPOTENCY_CONFLICT);
+        }
+        if (existing.response) {
+          return existing;
+        }
+        if (existing.leaseUntil > now) {
+          throw new ConflictException(IDEMPOTENCY_IN_PROGRESS);
+        }
+      }
+
+      const leaseUntil = new Date(now.getTime() + createLeaseMs);
+      const expiresAt = new Date(now.getTime() + createResultLifetimeMs);
+
+      try {
+        await this.creates.updateOne(
+          {
+            _id: scope._id,
+            $or: [
+              { expiresAt: { $lte: now } },
+              {
+                fingerprint: scope.fingerprint,
+                leaseUntil: { $lte: now },
+                response: { $exists: false },
+              },
+            ],
+          },
+          {
+            $set: {
+              fingerprint: scope.fingerprint,
+              token,
+              leaseUntil,
+              expiresAt,
+            },
+            $unset: { response: '' },
+          },
+          { upsert: true },
+        );
+
+        return { ...scope, token, leaseUntil, expiresAt };
+      } catch (error) {
+        if (!isMongoDuplicateKeyError(error)) {
+          throw error;
+        }
+      }
+    }
   }
 
   get(id: string) {

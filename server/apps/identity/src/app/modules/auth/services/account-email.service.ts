@@ -1,9 +1,7 @@
-import { randomUUID } from 'node:crypto';
-
 import {
   Inject,
   Injectable,
-  ServiceUnavailableException,
+  BadRequestException,
   type OnModuleInit,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
@@ -13,10 +11,11 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import {
   NOTIFICATION_SERVICE_NAME,
   type NotificationServiceClient,
+  type SendEmailRequest,
 } from '@common/interfaces/grpc/notification/v1/notification';
+import type { EmailAction } from '@common/schemas/email-outbox.schema';
 import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 
-import type { EmailAction } from '@identity/auth/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 
 const messages = {
@@ -77,19 +76,17 @@ export class AccountEmailService implements OnModuleInit {
     );
   }
 
-  async send(
+  compose(
     action: EmailAction,
     email: string,
     token: string,
     language: string,
-    context: GrpcCallContext,
-  ) {
+    idempotencyKey: string,
+  ): SendEmailRequest {
     const locale = language === 'en' ? 'en' : 'vi';
 
     if (!this.config.PUBLIC_ORIGIN) {
-      throw new ServiceUnavailableException(
-        'Email link origin is not configured',
-      );
+      throw new BadRequestException('Email link origin is not configured');
     }
 
     const link = new URL(
@@ -99,15 +96,23 @@ export class AccountEmailService implements OnModuleInit {
     link.hash = token;
     const [subject, message] = messages[locale][action];
 
-    await requestGrpcData(
+    return {
+      to: email,
+      subject,
+      text: `${message}\n\n${link.href}`,
+      idempotencyKey,
+    };
+  }
+
+  async deliver(request: SendEmailRequest, context: GrpcCallContext) {
+    const result = await requestGrpcData(
       this.notification.sendEmail,
-      {
-        to: email,
-        subject,
-        text: `${message}\n\n${link.href}`,
-        idempotencyKey: randomUUID(),
-      },
+      request,
       context,
     );
+
+    if (!result.emailId) {
+      throw new Error('Email delivery was not acknowledged');
+    }
   }
 }

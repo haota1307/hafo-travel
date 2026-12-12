@@ -19,6 +19,8 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   WEBSITE_CONTENT_SERVICE_NAME,
   type WebsiteContentServiceClient,
@@ -29,7 +31,13 @@ import {
   fromWebsiteSummary,
   toWebsitePage,
 } from '@common/interfaces/website-content.transport';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
+import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
 
 import {
   ChangeContentArchiveDto,
@@ -68,9 +76,9 @@ export class WebsiteContentController implements OnModuleInit {
   list(
     @Query()
     { ownerId, viStatus, enStatus, archived, ...query }: ContentListDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.content.listWebsitePages,
       {
         ...query,
@@ -79,7 +87,7 @@ export class WebsiteContentController implements OnModuleInit {
         enStatus: enStatus ?? [],
         archived: archived ?? false,
       },
-      { processId },
+      grpcContext,
     ).pipe(
       map(({ items, total }) => ({
         items: items.map(fromWebsiteSummary),
@@ -95,11 +103,11 @@ export class WebsiteContentController implements OnModuleInit {
   ])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'List internal staff choices for website content' })
-  owners(@ProcessId() processId: string) {
-    return requestGrpc(
+  owners(@ReadGrpcContext() grpcContext: GrpcReadContext) {
+    return requestGrpcRead(
       this.content.listWebsitePageOwners,
       {},
-      { processId },
+      grpcContext,
     ).pipe(map(({ items }) => items));
   }
 
@@ -113,12 +121,12 @@ export class WebsiteContentController implements OnModuleInit {
   detail(
     @Param('id') id: string,
     @Query() { locale }: ContentLocaleDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.content.getWebsitePage,
       { id, locale },
-      { processId },
+      grpcContext,
     ).pipe(map(fromWebsiteDetail));
   }
 
@@ -128,11 +136,16 @@ export class WebsiteContentController implements OnModuleInit {
     PERMISSION.WEBSITE_CONTENT_CREATE,
   ])
   @ApiOperation({ summary: 'Create a website page with a Vietnamese draft' })
-  create(@Body() { title }: CreateContentDto, @ProcessId() processId: string) {
+  create(
+    @Body() { title }: CreateContentDto,
+    @UserData() actor: AuthenticatedActor,
+    @IdempotencyKey() idempotencyKey: string | undefined,
+    @ProcessId() processId: string,
+  ) {
     return requestGrpc(
       this.content.createWebsitePage,
-      { title },
-      { processId },
+      { title, actorUserId: actor.userId, idempotencyKey },
+      { processId, retryOwned: Boolean(idempotencyKey) },
     ).pipe(map(fromWebsiteDetail));
   }
 
@@ -264,23 +277,26 @@ export class PublicWebsiteContentController implements OnModuleInit {
   detail(
     @Param('key') key: string,
     @Query() { locale, kind }: PublicContentQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.content.getPublicWebsitePage,
       { key, locale, kind },
-      { processId },
+      grpcContext,
     ).pipe(map(fromPublicWebsitePage));
   }
 
   @Get('links')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read public website link destinations' })
-  links(@Query() { locale }: ContentLocaleDto, @ProcessId() processId: string) {
-    return requestGrpc(
+  links(
+    @Query() { locale }: ContentLocaleDto,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  ) {
+    return requestGrpcRead(
       this.content.listPublicWebsiteLinks,
       { locale },
-      { processId },
+      grpcContext,
     ).pipe(map(({ paths }) => paths));
   }
 }

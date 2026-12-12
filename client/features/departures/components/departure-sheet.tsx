@@ -17,6 +17,7 @@ import { toast } from "@/components/ui/toast";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
+import { isCreateInProgress } from "@/lib/create-idempotency";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
@@ -311,13 +312,28 @@ export function DepartureSheet({
         toast.add({ type: "success", title: t("departure.saved") });
         onClose();
       },
-      onError: () =>
-        toast.add({ type: "error", title: t("departure.saveFailed") }),
+      onError: (error) =>
+        toast.add({
+          type: "error",
+          title: t(
+            !id && isCreateInProgress(error)
+              ? "departure.createPending"
+              : "departure.saveFailed",
+          ),
+        }),
     });
   }
 
+  function discard() {
+    if (!id) {
+      save.discardKey();
+    }
+
+    onClose();
+  }
+
   return (
-    <DashboardSheet onClose={onClose} pending={save.isPending}>
+    <DashboardSheet onClose={discard} pending={save.isPending}>
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetTitle className="text-xl font-semibold">{title}</SheetTitle>
         <SheetDescription>
@@ -366,7 +382,7 @@ export function DepartureSheet({
                   record={record}
                   tourOptions={options.data}
                   pending={save.isPending}
-                  onClose={onClose}
+                  onClose={discard}
                   onSave={submit}
                 />
               </>

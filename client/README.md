@@ -45,3 +45,5 @@ Test base dùng Node test runner và fixture HTTP/messages, gồm cấu trúc b�
 Sau khi build client, chạy `node --test test/dashboard-access.test.mjs` để kiểm tra quyền dashboard, truy vấn vai trò qua proxy, luồng xác nhận email Google và route nhận lời mời ở cả hai locale. Bài test tự mở và đóng Next cùng BFF mô phỏng trên cổng loopback tạm thời.
 
 Khi chỉ có BFF và Identity đang chạy, đặt `API_URL` khớp với `GLOBAL_PREFIX` của BFF, build client rồi chạy cùng lệnh với `AUTH_TEST_ORIGIN` để trống. Suite tự mở Next trên một cổng loopback tạm thời và đóng khi hoàn tất.
+
+Kiểm thử trình duyệt cho danh sách lời mời và gửi lại email đăng ký hoặc đặt lại mật khẩu cần Google Chrome và gói Playwright. Đặt `PLAYWRIGHT_MODULE` là tên gói Playwright có thể resolve hoặc đường dẫn tới bản cài của máy, rồi chạy `node --test test/account-invitations.test.mjs` từ `client`. Suite tự chạy Next với BFF mô phỏng và bỏ qua khi biến này chưa được đặt.

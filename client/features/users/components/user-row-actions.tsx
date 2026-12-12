@@ -1,6 +1,7 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useEffect, useState } from "react";
+import { useFormatter, useTranslations } from "next-intl";
 
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
@@ -8,6 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 
 import {
+  canResendInvitation,
   getUserErrorKey,
   getUserName,
   type UserAccess,
@@ -35,9 +37,32 @@ export function UserActionsMenu({
   onAction,
 }: UserActionProps & { user: AccountRow }) {
   const t = useTranslations("users");
+  const format = useFormatter();
   const { container } = useDashboardLayout();
+  const [now, setNow] = useState(Date.now);
   const protectedAccess = user.accessProtected || user.userId === actorId;
   const actions: UserAction[] = ["viewDetails"];
+  const resendAt = user.invitationResendAt
+    ? Date.parse(user.invitationResendAt)
+    : undefined;
+  const showResend = access.resend && user.status === "pending";
+  const showCooldown =
+    showResend &&
+    user.invitationDelivery !== "pending" &&
+    resendAt !== undefined;
+
+  useEffect(() => {
+    if (!showCooldown) {
+      return;
+    }
+
+    const timeout = window.setTimeout(
+      () => setNow(Date.now()),
+      Math.max(0, resendAt - Date.now()),
+    );
+
+    return () => window.clearTimeout(timeout);
+  }, [resendAt, showCooldown]);
 
   if (access.edit) {
     actions.push("editProfile");
@@ -48,7 +73,7 @@ export function UserActionsMenu({
   if (access.edit && !protectedAccess) {
     actions.push(user.status === "locked" ? "unlock" : "lock");
   }
-  if (access.resend && user.status === "pending") {
+  if (showResend) {
     actions.push("resendInvitation");
   }
   if (access.delete && !protectedAccess) {
@@ -61,9 +86,21 @@ export function UserActionsMenu({
       label={t("actionsFor", { name: getUserName(user) })}
       actions={actions.map((action) => ({
         id: action,
-        label: t(action),
+        label:
+          action === "resendInvitation" && showCooldown && resendAt > now
+            ? t("resendInvitationAfter", {
+                time: format.dateTime(resendAt, {
+                  timeZone: "Asia/Ho_Chi_Minh",
+                  hour: "numeric",
+                  minute: "2-digit",
+                  second: "2-digit",
+                }),
+              })
+            : t(action),
         destructive: action === "lock" || action === "delete",
-        disabled: action === "resendInvitation" && resendingInvitation,
+        disabled:
+          action === "resendInvitation" &&
+          (resendingInvitation || !canResendInvitation(user, now)),
       }))}
       onAction={(action) => onAction(action, user)}
     />

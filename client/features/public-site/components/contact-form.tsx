@@ -34,6 +34,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { getApiErrorCode } from "@/lib/api-error";
+import { isCreateInProgress } from "@/lib/create-idempotency";
 import { HttpError } from "@/lib/http";
 import { DepartureSelectionFields } from "./departure-selection-fields";
 import { PublicButton } from "./public-button";
@@ -83,6 +84,12 @@ export function ContactForm({
   const busy = submission.isPending || refreshing;
   const canSubmit =
     !busy && (!withDeparture || Boolean(departure && guests.success));
+  const canStartNew =
+    submission.isError &&
+    (!(submission.error instanceof HttpError) ||
+      submission.error.status >= 500 ||
+      submission.error.status === 408 ||
+      getApiErrorCode(submission.error) === "IDEMPOTENCY_CONFLICT");
 
   async function refreshDepartures() {
     if (!retreat || refreshing) {
@@ -173,19 +180,29 @@ export function ContactForm({
                 error.status === 409 &&
                 getApiErrorCode(error) === "DEPARTURE_UNAVAILABLE"
               ) {
+                submission.discardKey();
                 void refreshDepartures();
 
                 return;
               }
 
-              toast.add({
-                type: "error",
-                title: t(
-                  error instanceof HttpError && error.status === 429
-                    ? "contactRateLimited"
-                    : "contactFailed",
-                ),
-              });
+              if (isCreateInProgress(error)) {
+                toast.add({ type: "info", title: t("contactPending") });
+
+                return;
+              }
+
+              let message:
+                "contactFailed" | "contactRateLimited" | "contactConflict" =
+                "contactFailed";
+
+              if (error instanceof HttpError && error.status === 429) {
+                message = "contactRateLimited";
+              } else if (getApiErrorCode(error) === "IDEMPOTENCY_CONFLICT") {
+                message = "contactConflict";
+              }
+
+              toast.add({ type: "error", title: t(message) });
             },
           },
         );
@@ -312,6 +329,20 @@ export function ContactForm({
         >
           {t(submission.isPending ? "contactSending" : "submit")}
         </PublicButton>
+        {canStartNew && (
+          <Button
+            type="button"
+            variant="outline"
+            className="self-start"
+            disabled={busy}
+            onClick={() => {
+              submission.discardKey();
+              submission.reset();
+            }}
+          >
+            {t("contactStartNew")}
+          </Button>
+        )}
       </FieldGroup>
     </form>
   );

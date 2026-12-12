@@ -133,7 +133,12 @@ export function useUsersColumns({
         ),
         filterFn: (row, columnId, values: string[]) =>
           values.includes(row.getValue(columnId)),
-        cell: ({ row }) => <UserStatusBadge status={row.original.status} />,
+        cell: ({ row }) => (
+          <UserStatusBadge
+            status={row.original.status}
+            invitationDelivery={row.original.invitationDelivery}
+          />
+        ),
       },
     ];
 

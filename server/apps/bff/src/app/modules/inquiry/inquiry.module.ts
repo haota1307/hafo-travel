@@ -5,7 +5,7 @@ import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 import { RedisModule } from '@common/configuration/redis.config';
 
 import { InquiryController } from '@bff/inquiry/controllers/inquiry.controller';
-import { InquiryCooldownInterceptor } from '@bff/inquiry/interceptors/inquiry-cooldown.interceptor';
+import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';
 
 @Module({
   imports: [
@@ -16,6 +16,6 @@ import { InquiryCooldownInterceptor } from '@bff/inquiry/interceptors/inquiry-co
     ]),
   ],
   controllers: [InquiryController],
-  providers: [InquiryCooldownInterceptor],
+  providers: [InquiryCooldownService],
 })
 export class InquiryModule {}

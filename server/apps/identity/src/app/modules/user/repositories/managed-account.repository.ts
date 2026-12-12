@@ -27,7 +27,15 @@ export type AccountProfile = Pick<
 > & { fullName: string };
 
 export type ManagedAccountRecord = AccountProfile &
-  Pick<User, '_id' | 'email' | 'createdAt' | 'updatedAt'> & {
+  Pick<
+    User,
+    | '_id'
+    | 'email'
+    | 'createdAt'
+    | 'updatedAt'
+    | 'invitationDelivery'
+    | 'invitationResendAt'
+  > & {
     userId: string;
     role: Pick<Role, '_id' | 'name' | 'disabledAt'> & RoleDisplayNames;
     status: 'pending' | 'active' | 'locked';
@@ -239,40 +247,50 @@ export class ManagedAccountRepository {
       .exec();
   }
 
-  async prepareInvitation(
+  queueInvitation(
     userId: string,
     roleId: Types.ObjectId,
     version: string,
+    resendAt: Date,
+    session: ClientSession,
   ) {
-    const pending = { userId, roles: [roleId], ...pendingAccess };
-
-    await this.users
-      .updateOne(
-        { ...pending, invitationVersion: null },
-        { $set: { invitationVersion: version } },
-      )
-      .exec();
-
     return this.users
-      .findOne(pending)
-      .select('email +invitationVersion')
+      .updateOne(
+        { userId, roles: [roleId], ...pendingAccess },
+        {
+          $set: {
+            invitationVersion: version,
+            invitationDelivery: 'pending',
+            invitationResendAt: resendAt,
+          },
+        },
+        { session },
+      )
       .exec();
   }
 
-  async acceptInvitation(input: {
-    userId: string;
-    roleId: Types.ObjectId;
-    invitationVersion: string;
-    passwordHash: string;
-  }) {
+  async acceptInvitation(
+    input: {
+      userId: string;
+      roleId: Types.ObjectId;
+      invitationVersion: string;
+      passwordHash: string;
+    },
+    session?: ClientSession,
+  ) {
     const { userId, roleId, invitationVersion, passwordHash } = input;
     const result = await this.users
       .updateOne(
         { userId, roles: [roleId], invitationVersion, ...pendingAccess },
         {
           $set: { passwordHash, emailVerifiedAt: new Date() },
-          $unset: { invitationVersion: 1 },
+          $unset: {
+            invitationVersion: 1,
+            invitationDelivery: 1,
+            invitationResendAt: 1,
+          },
         },
+        { session },
       )
       .exec();
 
@@ -345,6 +363,8 @@ export class ManagedAccountRepository {
                 supportStaff: { $first: '$supportStaff' },
               }),
             email: 1,
+            invitationDelivery: 1,
+            invitationResendAt: 1,
             role: 1,
             createdAt: 1,
             updatedAt: 1,

@@ -263,7 +263,13 @@ export class CatalogService {
     title: name,
     locationLabel: destination,
     durationDays,
-  }: CreateTourRequest) {
+    actorUserId,
+    idempotencyKey,
+  }: CreateTourRequest): Promise<TourDetail> {
+    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+      throw new BadRequestException('Missing create actor');
+    }
+
     const title = normalizeTitle(name);
     const locationLabel = normalizeTitle(destination);
     const days = requireTourDuration(durationDays);
@@ -301,9 +307,16 @@ export class CatalogService {
       excluded: [],
       relatedSlugs: [],
     };
-    const tour = await this.catalog.create(baseSlug, draft);
 
-    return mapTourDetail(tour, 'vi');
+    return this.catalog.withCreateKey(
+      { operation: 'tour.create', actorId: actorUserId, key: idempotencyKey },
+      { title: name, locationLabel: destination, durationDays },
+      async (manager) => {
+        const tour = await this.catalog.create(baseSlug, draft, manager);
+
+        return mapTourDetail(tour, 'vi');
+      },
+    );
   }
 
   async write(

@@ -7,6 +7,7 @@ import {
   NotFoundException,
   type OnModuleInit,
 } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import type {
   ContentData,
@@ -16,6 +17,7 @@ import type {
   ContentSummary,
   PublicContent,
 } from '@common/interfaces/website-content';
+import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 
@@ -23,7 +25,7 @@ import {
   WebsiteContentRepository,
   type Page,
   type Translation,
-} from './website-content.repository';
+} from '@identity/website-content/website-content.repository';
 
 type Locale = ContentLocale;
 
@@ -112,9 +114,12 @@ export class WebsiteContentService implements OnModuleInit {
 
   private async detail(page: Page, locale: Locale): Promise<ContentDetail> {
     const translation = page.translations[locale] ?? emptyTranslation();
+    const names = page.ownerId
+      ? await this.ownerNames()
+      : new Map<string, string>();
 
     return {
-      summary: this.summary(page, locale, await this.ownerNames()),
+      summary: this.summary(page, locale, names),
       locale,
       version: translation.version,
       page: translation.draft,
@@ -161,15 +166,26 @@ export class WebsiteContentService implements OnModuleInit {
     return owners.map(({ userId, name }) => ({ id: userId, name }));
   }
 
-  async create(input: { title: string }) {
+  async create(input: {
+    title: string;
+    actorUserId?: string;
+    idempotencyKey?: string;
+  }) {
     const title = input.title?.trim();
+    const { actorUserId, idempotencyKey } = input;
 
     if (!title) {
       throw new BadRequestException('Title is required');
     }
+    if (
+      idempotencyKey !== undefined &&
+      (!isUUID(idempotencyKey, '4') || !actorUserId?.trim())
+    ) {
+      throw new BadRequestException('Invalid create idempotency scope');
+    }
 
     const id = randomUUID();
-    const page = await this.pages.create({
+    const page: Partial<Page> = {
       _id: id,
       key: id,
       kind: 'page',
@@ -186,9 +202,21 @@ export class WebsiteContentService implements OnModuleInit {
           published: null,
         },
       },
-    });
+    };
+    const scope = idempotencyKey && {
+      _id: fingerprintCreateInput({
+        operation: 'website-content.create',
+        actorUserId,
+        key: idempotencyKey.toLowerCase(),
+      }),
+      fingerprint: fingerprintCreateInput({ title }),
+    };
 
-    return this.detail(page, 'vi');
+    return this.pages.create(
+      page,
+      (created) => this.detail(created, 'vi'),
+      scope || undefined,
+    );
   }
 
   async getDetail(input: { id: string; locale: Locale }) {

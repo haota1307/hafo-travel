@@ -32,6 +32,7 @@ import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet"
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
+import { isCreateInProgress } from "@/lib/create-idempotency";
 import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
 
@@ -321,7 +322,13 @@ export function WebsiteContentScreen({
         </div>
       )}
       {creating && (
-        <DashboardSheet onClose={() => !create.isPending && setCreating(false)}>
+        <DashboardSheet
+          pending={create.isPending}
+          onClose={() => {
+            create.discardKey();
+            setCreating(false);
+          }}
+        >
           <SheetHeader>
             <SheetTitle>{t("create")}</SheetTitle>
             <SheetDescription>{t("createDescription")}</SheetDescription>
@@ -336,12 +343,20 @@ export function WebsiteContentScreen({
 
               if (title && !create.isPending) {
                 create.mutate(title, {
-                  onSuccess: (detail) =>
+                  onSuccess: (detail) => {
+                    setCreating(false);
                     router.push({
                       pathname: `/dashboard/content/${detail.summary.id}`,
                       query: { language: "vi" },
+                    });
+                  },
+                  onError: (error) =>
+                    toast.add({
+                      type: "error",
+                      title: t(
+                        isCreateInProgress(error) ? "createPending" : "failed",
+                      ),
                     }),
-                  onError: showError,
                 });
               }
             }}
@@ -353,7 +368,13 @@ export function WebsiteContentScreen({
                   *
                 </span>
               </FieldLabel>
-              <Input id="content-title" name="title" required maxLength={240} />
+              <Input
+                id="content-title"
+                name="title"
+                required
+                maxLength={240}
+                readOnly={create.isPending}
+              />
             </Field>
             <Button
               type="submit"

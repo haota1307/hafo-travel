@@ -1,4 +1,8 @@
 import { withSessionLock } from "@/lib/browser-session";
+import {
+  clearManagedCreateKeys,
+  syncCreateActor,
+} from "@/lib/create-idempotency";
 import http, { HttpError } from "@/lib/http";
 import {
   accountActionSchemas,
@@ -17,15 +21,31 @@ const internal = { baseUrl: "" };
 
 export const authApiRequest = {
   login(body: LoginInput) {
-    return withSessionLock(() =>
-      http.post("/api/auth/login", LoginSchema.parse(body), internal),
-    );
+    return withSessionLock(async () => {
+      const result = await http.post(
+        "/api/auth/login",
+        LoginSchema.parse(body),
+        internal,
+      );
+
+      clearManagedCreateKeys(true);
+
+      return result;
+    });
   },
 
   google(body: GoogleLoginInput) {
-    return withSessionLock(() =>
-      http.post("/api/auth/google", GoogleLoginSchema.parse(body), internal),
-    );
+    return withSessionLock(async () => {
+      const result = await http.post(
+        "/api/auth/google",
+        GoogleLoginSchema.parse(body),
+        internal,
+      );
+
+      clearManagedCreateKeys(true);
+
+      return result;
+    });
   },
 
   accountAction({ action, body }: AccountCommand) {
@@ -37,16 +57,31 @@ export const authApiRequest = {
   },
 
   logout() {
-    return withSessionLock(() => http.post("/api/auth/logout", null, internal));
+    return withSessionLock(async () => {
+      const result = await http.post("/api/auth/logout", null, internal);
+
+      clearManagedCreateKeys(true);
+
+      return result;
+    });
   },
 
   async session(signal?: AbortSignal) {
     try {
       const { payload } = await http.getAuthenticated("/user/me", { signal });
+      const session = SessionSchema.parse(payload);
 
-      return SessionSchema.parse(payload);
+      if (!signal?.aborted) {
+        await syncCreateActor(session.user.userId);
+      }
+
+      return session;
     } catch (error) {
       if (error instanceof HttpError && error.status === 401) {
+        if (!signal?.aborted) {
+          clearManagedCreateKeys();
+        }
+
         return null;
       }
 

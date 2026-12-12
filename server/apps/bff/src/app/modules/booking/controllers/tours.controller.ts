@@ -38,8 +38,14 @@ import {
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import { mapTourDetail } from '@bff/booking/mappers/tour.mapper';
+import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
 
 @ApiTags('Tours')
 @Authorization({ secured: true })
@@ -96,12 +102,12 @@ export class ToursController implements OnModuleInit {
   list(
     @Query()
     { locale, page, limit, search, status, sortBy, sortOrder }: TourListDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.catalog.listTours,
       { locale, page, limit, search, status, sortBy, sortOrder },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -112,12 +118,12 @@ export class ToursController implements OnModuleInit {
   get(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.catalog.getTour,
       { id, locale },
-      { processId },
+      grpcContext,
     ).pipe(map(mapTourDetail));
   }
 
@@ -126,12 +132,20 @@ export class ToursController implements OnModuleInit {
   @ApiOperation({ summary: 'Create a tour with a Vietnamese draft' })
   create(
     @Body() { title, locationLabel, durationDays }: CreateTourDto,
+    @UserData() actor: AuthenticatedActor,
+    @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.catalog.createTour,
-      { title, locationLabel, durationDays },
-      { processId },
+      {
+        title,
+        locationLabel,
+        durationDays,
+        actorUserId: actor.userId,
+        idempotencyKey,
+      },
+      { processId, retryOwned: Boolean(idempotencyKey) },
     ).pipe(map(mapTourDetail));
   }
 

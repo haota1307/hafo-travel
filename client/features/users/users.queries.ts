@@ -2,7 +2,7 @@
 
 import {
   keepPreviousData,
-  skipToken,
+  queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
@@ -19,7 +19,9 @@ import { useAvatarUpload } from "@/features/media/media.queries";
 import { useRouter } from "@/i18n/navigation";
 import { authQueryKeys } from "@/features/auth/auth.queries";
 import { usersApiRequest } from "./users.api";
+import { invitationPollInterval, isAccountReadDenied } from "./users-ui";
 import type {
+  InternalUser,
   InviteUserForm,
   UserListSort,
   UserProfileUpdate,
@@ -67,20 +69,72 @@ export function useUpdateOwnProfile(actorId: string, avatar?: File | null) {
   });
 }
 
-export function useGetUsers(
-  actorId: string,
-  enabled: boolean,
-  sort?: UserListSort,
-) {
+function usersListOptions(actorId: string, sort?: UserListSort) {
   const listKey = usersQueryKeys.list(actorId);
 
-  return useQuery({
+  return queryOptions({
     queryKey: sort ? [...listKey, sort] : listKey,
-    queryFn: enabled
-      ? ({ signal }) => usersApiRequest.list(signal, sort)
-      : skipToken,
+    queryFn: ({ signal }) => usersApiRequest.list(signal, sort),
     placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
     staleTime: 0,
+  });
+}
+
+export function useGetUsers(actorId: string, sort?: UserListSort) {
+  return useQuery(usersListOptions(actorId, sort));
+}
+
+export function usePollUserInvitations(
+  actorId: string,
+  sort: UserListSort | undefined,
+  visibleIds: string[],
+  pendingOnPage: boolean,
+) {
+  const client = useQueryClient();
+  const { queryKey: listKey } = usersListOptions(actorId, sort);
+
+  return useQuery({
+    queryKey: [...usersQueryKeys.invitationPolls(actorId), sort, visibleIds],
+    queryFn: async ({ signal }) => {
+      const started = client.getQueryState<InternalUser[]>(listKey);
+
+      if (!started?.data || started.fetchStatus !== "idle") {
+        return null;
+      }
+
+      const updates = await usersApiRequest.list(signal, sort, visibleIds);
+      signal.throwIfAborted();
+      const current = client.getQueryState<InternalUser[]>(listKey);
+
+      if (
+        current?.dataUpdateCount !== started.dataUpdateCount ||
+        current.fetchStatus !== "idle"
+      ) {
+        return null;
+      }
+
+      const refreshed = new Map(updates.map((row) => [row.userId, row]));
+      const requested = new Set(visibleIds);
+      client.setQueryData<InternalUser[]>(listKey, (rows) =>
+        rows?.flatMap((row) =>
+          requested.has(row.userId) ? (refreshed.get(row.userId) ?? []) : row,
+        ),
+      );
+
+      return null;
+    },
+    enabled: pendingOnPage && visibleIds.length > 0,
+    initialData: null,
+    staleTime: Infinity,
+    refetchOnMount: false,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    refetchInterval: ({ state }) =>
+      !isAccountReadDenied(state.error) ||
+      (client.getQueryState(listKey)?.dataUpdatedAt ?? 0) > state.errorUpdatedAt
+        ? invitationPollInterval
+        : false,
   });
 }
 

@@ -32,6 +32,7 @@ import {
   DepartureRepository,
   type DepartureRow,
 } from '@booking/departure/repositories/departure.repository';
+import type { CreateScope } from '@booking/idempotency/create-idempotency';
 
 function mapDeparture(value: DepartureRow): Departure {
   return {
@@ -127,12 +128,31 @@ export class DepartureService {
     return mapDeparture(departure);
   }
 
-  async create(request: WriteDepartureRequest) {
+  async create({
+    actorUserId,
+    idempotencyKey,
+    ...request
+  }: WriteDepartureRequest) {
     if (request.id !== undefined) {
       throw new BadRequestException('Creation does not accept a departure ID');
     }
+    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+      throw new BadRequestException('Missing create actor');
+    }
 
-    return this.write({ ...request, status: request.status || 'closed' });
+    const scope =
+      idempotencyKey === undefined
+        ? undefined
+        : {
+            operation: 'departure.create',
+            actorId: actorUserId,
+            key: idempotencyKey,
+          };
+
+    return this.write(
+      { ...request, status: request.status || 'closed' },
+      scope,
+    );
   }
 
   update(request: WriteDepartureRequest) {
@@ -172,19 +192,22 @@ export class DepartureService {
     return { deleted };
   }
 
-  private async write({
-    id,
-    locale,
-    tourId: value,
-    departureDate,
-    capacity,
-    priceVnd,
-    childPriceVnd,
-    infantPriceVnd,
-    clearChildPriceVnd,
-    clearInfantPriceVnd,
-    status,
-  }: WriteDepartureRequest) {
+  private async write(
+    {
+      id,
+      locale,
+      tourId: value,
+      departureDate,
+      capacity,
+      priceVnd,
+      childPriceVnd,
+      infantPriceVnd,
+      clearChildPriceVnd,
+      clearInfantPriceVnd,
+      status,
+    }: WriteDepartureRequest,
+    createScope?: CreateScope,
+  ) {
     const tourId = requireBookingId(value);
     const departureStatus = DEPARTURE_STATUSES.find(
       (value) => value === status,
@@ -217,6 +240,7 @@ export class DepartureService {
         infantPriceVnd: requireFareChange(infantPriceVnd, clearInfantPriceVnd),
         status: departureStatus,
       },
+      createScope,
     );
 
     return mapDeparture(departure);

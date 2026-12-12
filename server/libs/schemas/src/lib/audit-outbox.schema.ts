@@ -21,9 +21,16 @@ export class AuditOutbox extends BaseSchema {
 
   @Prop({ type: Date })
   failedAt?: Date;
+
+  @Prop({ type: String })
+  leaseToken?: string;
+
+  @Prop({ type: Date })
+  leaseExpiresAt?: Date;
 }
 
 export const AuditOutboxModelName = AuditOutbox.name;
+
 export const AuditOutboxSchema = createSchema(AuditOutbox);
 AuditOutboxSchema.index({ failedAt: 1, nextAttemptAt: 1, eventId: 1 });
 

@@ -37,7 +37,12 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 const invitationTimeoutMs = 15_000;
 
@@ -63,17 +68,18 @@ export class InternalUserController implements OnModuleInit {
   @Permissions([PERMISSION.USER_GET_ALL])
   @ApiOperation({ summary: 'List internal accounts' })
   list(
-    @Query() { sortBy, sortOrder, locale }: ListInternalUsersQueryDto,
+    @Query() { sortBy, sortOrder, locale, userIds }: ListInternalUsersQueryDto,
     @UserData() actor: AuthenticatedActor,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.listInternalUsers,
       {
         actorUserId: actor.userId,
+        userIds: userIds ?? [],
         sort: sortBy ? { sortBy, sortOrder, locale } : undefined,
       },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.users));
   }
 
@@ -82,12 +88,12 @@ export class InternalUserController implements OnModuleInit {
   @ApiOperation({ summary: 'Read the current internal account profile' })
   getOwnProfile(
     @UserData() actor: AuthenticatedActor,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.getInternalUser,
       { userId: actor.userId, actorUserId: actor.userId },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.user));
   }
 
@@ -112,12 +118,12 @@ export class InternalUserController implements OnModuleInit {
   get(
     @Param('userId') userId: string,
     @UserData() actor: AuthenticatedActor,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.getInternalUser,
       { userId, actorUserId: actor.userId },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.user));
   }
 

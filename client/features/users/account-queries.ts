@@ -9,13 +9,19 @@ import {
 import { useAvatarUpload } from "@/features/media/media.queries";
 import { useRouter } from "@/i18n/navigation";
 import type { createAccountApi } from "./account-api";
-import type { InternalUser, UserProfileUpdate } from "./users.schema";
+import type {
+  AccountRow,
+  InternalUser,
+  UserProfileUpdate,
+} from "./users.schema";
 
 export function createAccountQueryKeys(domain: string) {
   const details = (actorId: string) => [domain, actorId, "detail"] as const;
 
   return {
     list: (actorId: string) => [domain, actorId, "list"] as const,
+    invitationPolls: (actorId: string) =>
+      [domain, actorId, "invitation-polls"] as const,
     details,
     detail: (actorId: string, userId: string | undefined) =>
       [...details(actorId), userId] as const,
@@ -66,12 +72,66 @@ export function useResendAccountInvitation(
   actorId: string,
   accounts: AccountQueries,
 ) {
-  const refresh = useRefreshAccounts(actorId, accounts);
+  const client = useQueryClient();
 
   return useMutation({
     mutationFn: ({ userId, locale }: { userId: string; locale: string }) =>
       accounts.api.resend(userId, locale),
-    onSuccess: ({ user }) => refresh([user]),
+    onSuccess: async ({ user }) => {
+      const list = { queryKey: accounts.keys.list(actorId) };
+      const detail = {
+        queryKey: accounts.keys.detail(actorId, user.userId),
+        exact: true,
+      };
+
+      await Promise.all([
+        client.cancelQueries(list),
+        client.cancelQueries(detail),
+        client.cancelQueries({
+          queryKey: accounts.keys.invitationPolls(actorId),
+        }),
+      ]);
+
+      function updateInvitation<T extends AccountRow>(row: T): T {
+        if (
+          row.userId !== user.userId ||
+          row.status !== "pending" ||
+          !user.invitationResendAt ||
+          (row.invitationResendAt &&
+            Date.parse(row.invitationResendAt) >=
+              Date.parse(user.invitationResendAt))
+        ) {
+          return row;
+        }
+
+        return {
+          ...row,
+          invitationDelivery: user.invitationDelivery,
+          invitationResendAt: user.invitationResendAt,
+        };
+      }
+
+      client.setQueriesData<InternalUser[] | { customers: AccountRow[] }>(
+        list,
+        (data) => {
+          if (Array.isArray(data)) {
+            return data.map(updateInvitation);
+          }
+
+          if (data) {
+            return { ...data, customers: data.customers.map(updateInvitation) };
+          }
+        },
+      );
+      client.setQueryData<InternalUser>(detail.queryKey, (data) =>
+        data ? updateInvitation(data) : user,
+      );
+
+      await Promise.all([
+        client.invalidateQueries(list),
+        client.invalidateQueries(detail),
+      ]);
+    },
   });
 }
 

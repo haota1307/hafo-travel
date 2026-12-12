@@ -26,3 +26,20 @@ export const websiteContentModel = {
   name: 'WebsiteContent',
   schema: websiteContentSchema,
 };
+
+const websiteContentCreateSchema = new Schema(
+  {
+    _id: { type: String, required: true },
+    token: { type: String, required: true },
+    fingerprint: { type: String, required: true },
+    response: { type: Schema.Types.Mixed },
+    leaseUntil: { type: Date, required: true },
+    expiresAt: { type: Date, required: true, expires: 0 },
+  },
+  { collection: 'website_content_creates', versionKey: false },
+);
+
+export const websiteContentCreateModel = {
+  name: 'WebsiteContentCreate',
+  schema: websiteContentCreateSchema,
+};

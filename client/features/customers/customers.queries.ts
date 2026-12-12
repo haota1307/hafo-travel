@@ -6,6 +6,11 @@ import {
   useRefreshAccounts,
 } from "@/features/users/account-queries";
 import { rolesQueryKeys } from "@/features/roles/roles-query-keys";
+import {
+  hasPendingInvitation,
+  invitationPollInterval,
+  isAccountReadDenied,
+} from "@/features/users/users-ui";
 import { customersApiRequest } from "./customers.api";
 import type {
   CustomerListParams,
@@ -36,6 +41,15 @@ export function useGetCustomers(
     queryKey: [...customersQueryKeys.list(readerId), roleId, params],
     queryFn: ({ signal }) => customersApiRequest.list(params, signal),
     enabled,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: ({ state }) =>
+      !state.data?.customers.some(hasPendingInvitation) ||
+      isAccountReadDenied(state.error),
+    refetchInterval: ({ state }) =>
+      !isAccountReadDenied(state.error) &&
+      state.data?.customers.some(hasPendingInvitation)
+        ? invitationPollInterval
+        : false,
     staleTime: 0,
   });
 }

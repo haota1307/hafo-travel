@@ -279,7 +279,7 @@ test("Audit sends page, inclusive Vietnam dates, search, selected actions and so
       "role.update",
       "user.lock",
     ]);
-    assert.equal(options.signal, signal);
+    assert.ok(options.signal instanceof AbortSignal);
 
     return Response.json({
       statusCode: 200,
@@ -632,10 +632,72 @@ test("HTTP transport and BFF envelope contract", async (t) => {
   assert.equal(calls.at(-1).options.headers.has("content-type"), false);
   const controller = new AbortController();
   controller.abort();
+  const callsBeforeAbort = calls.length;
   await assert.rejects(http.get("/slow", { signal: controller.signal }), {
     name: "AbortError",
   });
-  assert.equal(calls.at(-1).options.signal, controller.signal);
+  assert.equal(calls.length, callsBeforeAbort);
+});
+
+test("BFF reads try again once on transient failures and stop when denied or cancelled", async (t) => {
+  const originalFetch = globalThis.fetch;
+  const originalWindow = globalThis.window;
+  globalThis.window = {};
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+
+    if (originalWindow === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = originalWindow;
+    }
+  });
+
+  const scenarios = {
+    "/website-content?locale=vi": [503, 200],
+    "/website-content/page-1?locale=vi": [502, 502, 200],
+    "/public/website-content/links?locale=vi": ["network", 200],
+    "/website-content/page-2?locale=vi": [403, 200],
+    "/website-content/page-3?locale=vi": ["abort", 200],
+  };
+  const abort = new AbortController();
+  const budgets = [];
+  globalThis.fetch = async (url, options) => {
+    const path = url.replace(/^\/api\/backend/, "");
+    const outcome = scenarios[path].shift();
+    budgets.push(Number(options.headers.get("x-read-retry-budget-ms")));
+
+    if (outcome === "network") {
+      throw new TypeError("Failed to fetch");
+    }
+    if (outcome === "abort") {
+      abort.abort();
+      options.signal.throwIfAborted();
+    }
+
+    return Response.json({ path }, { status: outcome });
+  };
+
+  const listPath = "/website-content?locale=vi";
+  const detailPath = "/website-content/page-1?locale=vi";
+  const publicPath = "/public/website-content/links?locale=vi";
+  const deniedPath = "/website-content/page-2?locale=vi";
+  const cancelledPath = "/website-content/page-3?locale=vi";
+
+  assert.deepEqual((await http.getAuthenticated(listPath)).payload, {
+    path: listPath,
+  });
+  assert.ok(budgets[1] > 0 && budgets[1] < budgets[0]);
+  await assert.rejects(http.getAuthenticated(detailPath), { status: 502 });
+  assert.deepEqual(scenarios[detailPath], [200]);
+  assert.deepEqual((await http.get(publicPath)).payload, { path: publicPath });
+  await assert.rejects(http.getAuthenticated(deniedPath), { status: 403 });
+  assert.deepEqual(scenarios[deniedPath], [200]);
+  await assert.rejects(
+    http.getAuthenticated(cancelledPath, { signal: abort.signal }),
+    { name: "AbortError" },
+  );
+  assert.deepEqual(scenarios[cancelledPath], [200]);
 });
 
 test("Concurrent authenticated reads rotate once and retry with the new session", async (t) => {
@@ -690,6 +752,102 @@ test("Concurrent authenticated reads rotate once and retry with the new session"
     http.getAuthenticated("https://example.org/role"),
     /relative BFF path/,
   );
+});
+
+test("A cancelled authenticated read cannot start a queued session rotation", async (t) => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  const previousNavigator = Object.getOwnPropertyDescriptor(
+    globalThis,
+    "navigator",
+  );
+  const queued = Promise.withResolvers();
+  const unlock = Promise.withResolvers();
+  const finished = Promise.withResolvers();
+  const requests = [];
+  const abort = new AbortController();
+  Object.defineProperty(globalThis, "window", {
+    value: {},
+    configurable: true,
+  });
+  Object.defineProperty(globalThis, "navigator", {
+    configurable: true,
+    value: {
+      locks: {
+        request: async (_name, operation) => {
+          queued.resolve();
+          await unlock.promise;
+
+          try {
+            return await operation();
+          } finally {
+            finished.resolve();
+          }
+        },
+      },
+    },
+  });
+  t.after(() => {
+    if (previousWindow) {
+      Object.defineProperty(globalThis, "window", previousWindow);
+    } else {
+      delete globalThis.window;
+    }
+
+    Object.defineProperty(globalThis, "navigator", previousNavigator);
+  });
+  t.mock.method(globalThis, "fetch", async (path) => {
+    requests.push(path);
+
+    return new Response(null, { status: 401 });
+  });
+
+  const read = http.getAuthenticated("/role", { signal: abort.signal });
+  await queued.promise;
+  abort.abort();
+  await assert.rejects(read, { name: "AbortError" });
+  unlock.resolve();
+  await finished.promise;
+
+  assert.deepEqual(requests, ["/api/backend/role"]);
+});
+
+test("An expired authenticated read cannot rotate the session after a late probe", async (t) => {
+  const previousWindow = Object.getOwnPropertyDescriptor(globalThis, "window");
+  Object.defineProperty(globalThis, "window", {
+    value: {},
+    configurable: true,
+  });
+  t.after(() => {
+    if (previousWindow) {
+      Object.defineProperty(globalThis, "window", previousWindow);
+    } else {
+      delete globalThis.window;
+    }
+  });
+
+  let clock = 0;
+  t.mock.method(performance, "now", () => clock);
+  const requests = [];
+  let probeBudget;
+  t.mock.method(globalThis, "fetch", async (path, options) => {
+    requests.push(path);
+
+    if (path === "/api/backend/role") {
+      clock = 8000;
+    } else if (path === "/api/backend/user/me") {
+      probeBudget = Number(options.headers.get("x-read-retry-budget-ms"));
+      clock = 10_001;
+    }
+
+    return new Response(null, { status: 401 });
+  });
+
+  await assert.rejects(http.getAuthenticated("/role"), {
+    name: "TimeoutError",
+  });
+
+  assert.equal(probeBudget, 2000);
+  assert.deepEqual(requests, ["/api/backend/role", "/api/backend/user/me"]);
 });
 
 test("Both locales have matching keys and every demo ICU message formats", () => {

@@ -43,7 +43,12 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 const invitationTimeoutMs = 15_000;
 
@@ -95,9 +100,9 @@ export class UserController implements OnModuleInit {
       sortOrder,
       locale,
     }: ListCustomersQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.listCustomers,
       {
         page,
@@ -106,7 +111,7 @@ export class UserController implements OnModuleInit {
         statuses: status ?? [],
         sort: sortBy ? { sortBy, sortOrder, locale } : undefined,
       },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -114,8 +119,12 @@ export class UserController implements OnModuleInit {
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.CUSTOMER_UPDATE])
   @ApiOperation({ summary: 'List staff eligible to support customers' })
-  listCustomerSupportStaff(@ProcessId() processId: string) {
-    return requestGrpc(this.users.listCustomerSupportStaff, {}, { processId });
+  listCustomerSupportStaff(@ReadGrpcContext() grpcContext: GrpcReadContext) {
+    return requestGrpcRead(
+      this.users.listCustomerSupportStaff,
+      {},
+      grpcContext,
+    );
   }
 
   @Get('customers/:userId')
@@ -125,12 +134,12 @@ export class UserController implements OnModuleInit {
   get(
     @Param('userId') userId: string,
     @UserData() actor: AuthenticatedActor,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.users.getCustomer,
       { userId, actorUserId: actor.userId },
-      { processId },
+      grpcContext,
     ).pipe(map((response) => response.user));
   }
 
@@ -220,11 +229,14 @@ export class UserController implements OnModuleInit {
   @ApiOperation({
     summary: 'Get the current profile and effective permissions',
   })
-  me(@UserData() actor: AuthenticatedActor, @ProcessId() processId: string) {
-    return requestGrpc(
+  me(
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  ) {
+    return requestGrpcRead(
       this.users.getUserById,
       { userId: actor.userId, includePhoneNumber: true },
-      { processId },
+      grpcContext,
     ).pipe(
       map(({ user }) => {
         if (

@@ -13,7 +13,6 @@ import { map } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { Authorization } from '@common/decorators/authorization.decorator';
-import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   CatalogLocaleQueryDto,
   PublicTourIdPathDto,
@@ -23,7 +22,8 @@ import {
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { requestGrpc } from '@common/utils/rpc.util';
+import { requestGrpcRead, type GrpcReadContext } from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import {
   mapPublicTourDetail,
   mapPublicTourList,
@@ -52,12 +52,12 @@ export class PublicToursController implements OnModuleInit {
   })
   list(
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.catalog.listPublicTours,
       { locale },
-      { processId },
+      grpcContext,
     ).pipe(map(mapPublicTourList));
   }
 
@@ -69,12 +69,12 @@ export class PublicToursController implements OnModuleInit {
   get(
     @Param() { slug }: PublicTourPathDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.catalog.getPublicTour,
       { slug, locale },
-      { processId },
+      grpcContext,
     ).pipe(map(mapPublicTourDetail));
   }
 
@@ -84,12 +84,12 @@ export class PublicToursController implements OnModuleInit {
   getByPublicId(
     @Param() { publicId }: PublicTourIdPathDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.catalog.getPublicTour,
       { slug: '', publicId, locale },
-      { processId },
+      grpcContext,
     ).pipe(map(mapPublicTourDetail));
   }
 }

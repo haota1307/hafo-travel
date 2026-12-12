@@ -34,7 +34,13 @@ import {
   DEPARTURE_SERVICE_NAME,
   type DepartureServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { requestGrpc } from '@common/utils/rpc.util';
+import {
+  requestGrpc,
+  requestGrpcRead,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
+import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
 
 function mapDepartureWrite({
   tourId,
@@ -94,9 +100,9 @@ export class DeparturesController implements OnModuleInit {
       sortBy,
       sortOrder,
     }: DepartureListDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.departures.listDepartures,
       {
         locale,
@@ -108,7 +114,7 @@ export class DeparturesController implements OnModuleInit {
         sortBy,
         sortOrder,
       },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -121,12 +127,12 @@ export class DeparturesController implements OnModuleInit {
   @ApiOperation({ summary: 'List selectable tours for managing departures' })
   tours(
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.departures.listDepartureTours,
       { locale },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -140,12 +146,12 @@ export class DeparturesController implements OnModuleInit {
   get(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.departures.getDeparture,
       { id, locale },
-      { processId },
+      grpcContext,
     );
   }
 
@@ -158,12 +164,19 @@ export class DeparturesController implements OnModuleInit {
   create(
     @Query() { locale }: CatalogLocaleQueryDto,
     @Body() body: WriteDepartureDto,
+    @UserData() actor: AuthenticatedActor,
+    @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.departures.createDeparture,
-      { ...mapDepartureWrite(body), locale },
-      { processId },
+      {
+        ...mapDepartureWrite(body),
+        locale,
+        actorUserId: actor.userId,
+        idempotencyKey,
+      },
+      { processId, retryOwned: Boolean(idempotencyKey) },
     );
   }
 

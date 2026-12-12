@@ -80,6 +80,22 @@ export class ListInternalUsersQueryDto extends ListSortQueryDto {
   @IsOptional()
   @IsIn(INTERNAL_USER_LIST_SORT_FIELDS)
   sortBy?: string;
+
+  @ApiPropertyOptional({
+    type: [String],
+    minItems: 1,
+    maxItems: ACCOUNT_BATCH_LIMIT,
+  })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(ACCOUNT_BATCH_LIMIT)
+  @ArrayUnique()
+  @Matches(ACCOUNT_ID_PATTERN, { each: true })
+  userIds?: string[];
 }
 
 export class AccountNameRequestDto {

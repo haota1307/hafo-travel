@@ -3,7 +3,8 @@ syntax = "proto3";
 package booking.v1;
 
 service InquiryService {
-  rpc CreatePublicInquiry(CreatePublicInquiryRequest) returns (InquiryId);
+  rpc CreatePublicInquiry(CreatePublicInquiryRequest) returns (CreatePublicInquiryResponse);
+  rpc ReplayPublicInquiry(CreatePublicInquiryRequest) returns (InquiryId);
   rpc CreateManagedInquiry(CreateManagedInquiryRequest) returns (Inquiry);
   rpc ListInquiries(ListInquiriesRequest) returns (ListInquiriesResponse);
   rpc DeleteInquiry(DeleteInquiryRequest) returns (InquiryId);
@@ -236,6 +237,8 @@ message CreateTourRequest {
   string title = 1;
   string location_label = 2;
   uint32 duration_days = 3;
+  optional string actor_user_id = 4;
+  optional string idempotency_key = 5;
 }
 
 message WriteTourPageRequest {
@@ -348,6 +351,8 @@ message WriteDepartureRequest {
   optional uint32 infant_price_vnd = 9;
   optional bool clear_child_price_vnd = 10;
   optional bool clear_infant_price_vnd = 11;
+  optional string actor_user_id = 12;
+  optional string idempotency_key = 13;
 }
 
 message Departure {
@@ -371,6 +376,13 @@ message CreatePublicInquiryRequest {
   optional string message = 4;
   optional string retreat_slug = 5;
   optional InquiryDepartureSelectionInput departure_selection = 6;
+  optional string idempotency_key = 7;
+}
+
+message CreatePublicInquiryResponse {
+  string id = 1;
+  optional bool replayed = 2;
+  optional bool not_saved = 3;
 }
 
 message InquiryDepartureSelectionInput {
@@ -443,6 +455,8 @@ message Inquiry {
 message CreateManagedInquiryRequest {
   InquiryContact contact = 1;
   InquiryProcessing processing = 2;
+  optional string idempotency_key = 3;
+  optional string actor_user_id = 4;
 }
 
 message ListInquiriesRequest {

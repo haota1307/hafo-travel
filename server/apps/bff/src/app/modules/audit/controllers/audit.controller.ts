@@ -14,13 +14,13 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
-import { ProcessId } from '@common/decorators/process-id.decorator';
 import { ListAuditEventsRequestDto } from '@common/interfaces/gateway/audit/audit-request.dto';
 import {
   AUDIT_SERVICE_NAME,
   type AuditServiceClient,
 } from '@common/interfaces/grpc/audit/v1/audit';
-import { requestGrpc } from '@common/utils/rpc.util';
+import { requestGrpcRead, type GrpcReadContext } from '@common/utils/rpc.util';
+import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 
 @ApiTags('Audit')
 @Authorization({ secured: true })
@@ -57,9 +57,9 @@ export class AuditController implements OnModuleInit {
       sortOrder,
       locale,
     }: ListAuditEventsRequestDto,
-    @ProcessId() processId: string,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
-    return requestGrpc(
+    return requestGrpcRead(
       this.audit.listAuditEvents,
       {
         from,
@@ -72,7 +72,7 @@ export class AuditController implements OnModuleInit {
         cursor,
         sort: sortBy ? { sortBy, sortOrder, locale } : undefined,
       },
-      { processId },
+      grpcContext,
     ).pipe(
       map(({ events, nextCursor, total, actionCounts }) => ({
         events: events.map(

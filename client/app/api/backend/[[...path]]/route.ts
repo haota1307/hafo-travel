@@ -59,12 +59,18 @@ async function proxyRequest(request: NextRequest, context: Context) {
     headers.set("Authorization", `Bearer ${token}`);
   }
 
-  for (const name of ["accept", "content-type"]) {
+  for (const name of ["accept", "content-type", "idempotency-key"]) {
     const value = request.headers.get(name);
 
     if (value) {
       headers.set(name, value);
     }
+  }
+
+  const readBudget = request.headers.get("x-read-retry-budget-ms");
+
+  if (request.method === "GET" && readBudget !== null) {
+    headers.set("x-read-retry-budget-ms", readBudget);
   }
 
   try {

@@ -16,13 +16,17 @@ import { RoleIdSchema } from "@/features/roles/roles.schema";
 import { getRoleName } from "@/features/roles/roles-ui";
 import { HttpError } from "@/lib/http";
 
-import { useGetUsers } from "../users.queries";
+import { useGetUsers, usePollUserInvitations } from "../users.queries";
 import {
   UserListSortSchema,
   UserStatusSchema,
   type InternalUser,
 } from "../users.schema";
-import { getUserName } from "../users-ui";
+import {
+  getUserName,
+  hasPendingInvitation,
+  isAccountReadDenied,
+} from "../users-ui";
 import type { UserActionProps } from "./user-row-actions";
 import { UsersBulkActions } from "./users-bulk-actions";
 import { useUsersColumns } from "./users-columns";
@@ -51,8 +55,8 @@ export function UsersTable({
         locale,
       })
     : undefined;
-  const query = useGetUsers(actorId, true, sort);
-  const rows = query.isSuccess ? query.data : noUsers;
+  const query = useGetUsers(actorId, sort);
+  const rows = query.data ?? noUsers;
   const columns = useUsersColumns({
     actorId,
     access,
@@ -112,12 +116,26 @@ export function UsersTable({
     },
   });
 
-  if (query.isError) {
+  const visibleRows = table.getRowModel().rows;
+  const poll = usePollUserInvitations(
+    actorId,
+    sort,
+    visibleRows.map(({ original }) => original.userId),
+    access.list &&
+      !query.isPlaceholderData &&
+      !isAccountReadDenied(query.error) &&
+      visibleRows.some(({ original }) => hasPendingInvitation(original)),
+  );
+  const readError =
+    isAccountReadDenied(poll.error) &&
+    poll.errorUpdatedAt >= query.dataUpdatedAt
+      ? poll.error
+      : query.error;
+
+  if (readError && (!query.data || isAccountReadDenied(readError))) {
     return (
       <PageError
-        status={
-          query.error instanceof HttpError ? query.error.status : undefined
-        }
+        status={readError instanceof HttpError ? readError.status : undefined}
         onRetry={() => query.refetch()}
         retrying={query.isFetching}
       />

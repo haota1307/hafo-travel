@@ -1,11 +1,7 @@
 import { BlockList, isIP } from 'node:net';
 
 import { ThrottlerStorageRedisService } from '@nest-lab/throttler-storage-redis';
-import {
-  normalizeIp,
-  type ThrottlerGetTrackerFunction,
-  ThrottlerModule,
-} from '@nestjs/throttler';
+import { normalizeIp, ThrottlerModule } from '@nestjs/throttler';
 import type { Request } from 'express';
 
 import { MetadataKeys } from '@common/constants/common.constants';
@@ -14,7 +10,7 @@ import { RedisModule, RedisProvider } from './redis.config';
 
 export function clientIpTracker(
   configured = process.env['TRUSTED_NEXT_PROXY_IPS'] ?? '127.0.0.1,::1',
-): ThrottlerGetTrackerFunction {
+) {
   const proxies = new BlockList();
 
   for (const ip of configured
@@ -24,7 +20,7 @@ export function clientIpTracker(
     proxies.addAddress(ip, isIP(ip) === 6 ? 'ipv6' : 'ipv4');
   }
 
-  return (request) => {
+  return (request: unknown) => {
     const { socket, headers } = request as Request;
     const peer = socket.remoteAddress ?? '';
     const forwarded = headers['x-forwarded-for'];

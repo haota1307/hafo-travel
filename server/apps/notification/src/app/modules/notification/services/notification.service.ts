@@ -42,7 +42,7 @@ export class NotificationService {
       throw new BadRequestException('Invalid email idempotency key');
     }
     if (!this.config.API_KEY || !this.config.FROM) {
-      throw new ServiceUnavailableException('Email sending is not configured');
+      throw new BadRequestException('Email sending is not configured');
     }
 
     const remaining = Math.min(
@@ -76,8 +76,11 @@ export class NotificationService {
         signal,
       });
 
-      if (response.ok) {
-        result = await response.json();
+      if (response.ok || response.status === 409) {
+        result =
+          response.status === 409
+            ? await response.json().catch(() => undefined)
+            : await response.json();
       } else {
         await response.body?.cancel();
       }
@@ -90,12 +93,24 @@ export class NotificationService {
     }
 
     if (response.status === 409) {
+      if (
+        result &&
+        typeof result === 'object' &&
+        'name' in result &&
+        result.name === 'concurrent_idempotent_requests'
+      ) {
+        throw new ServiceUnavailableException();
+      }
+
       throw new ConflictException(
         'Email request conflicts with an existing send',
       );
     }
-    if (response.status === 429 || response.status >= 500) {
+    if ([408, 425, 429].includes(response.status) || response.status >= 500) {
       throw new ServiceUnavailableException();
+    }
+    if (!response.ok) {
+      throw new BadRequestException('Email provider rejected the request');
     }
     if (
       !result ||

@@ -34,13 +34,17 @@ export function showInvitationResult(
   { invitationDelivery }: UserInvitationResult,
   t: UserLabels,
 ) {
-  const sent = invitationDelivery === "sent";
-
-  toast.add({
-    type: sent ? "success" : "warning",
-    title: t(sent ? "invitationSent" : "invitationUnconfirmed"),
-    description: sent ? undefined : t("invitationUnconfirmedDescription"),
-  });
+  switch (invitationDelivery) {
+    case "pending":
+      toast.add({ type: "success", title: t("invitationQueued") });
+      break;
+    case "sent":
+      toast.add({ type: "success", title: t("invitationSent") });
+      break;
+    case "failed":
+      toast.add({ type: "warning", title: t("invitationFailed") });
+      break;
+  }
 }
 
 export function InviteUserForm({

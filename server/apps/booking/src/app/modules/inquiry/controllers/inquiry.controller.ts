@@ -34,6 +34,16 @@ export class InquiryController {
 
   @GrpcMethod(
     INQUIRY_SERVICE_NAME,
+    INQUIRY_SERVICE_METHODS.REPLAY_PUBLIC_INQUIRY,
+  )
+  async replayPublicInquiry(request: CreatePublicInquiryRequest) {
+    const { id } = await this.inquiries.createPublic(request, true);
+
+    return { id };
+  }
+
+  @GrpcMethod(
+    INQUIRY_SERVICE_NAME,
     INQUIRY_SERVICE_METHODS.CREATE_MANAGED_INQUIRY,
   )
   createManagedInquiry(

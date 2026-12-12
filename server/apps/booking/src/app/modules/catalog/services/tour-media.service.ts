@@ -18,7 +18,10 @@ import {
   MEDIA_SERVICE_NAME,
   type MediaServiceClient,
 } from '@common/interfaces/grpc/media/v1/media';
-import { type GrpcCallContext, requestGrpcData } from '@common/utils/rpc.util';
+import {
+  type GrpcCallContext,
+  requestGrpcReadData,
+} from '@common/utils/rpc.util';
 
 import { locales, type TourLocale } from '@booking/catalog/catalog.constants';
 
@@ -123,7 +126,7 @@ export class TourMediaService implements OnModuleInit {
 
   private async getMedia(mediaId: string, context: GrpcCallContext) {
     try {
-      const { url, width, height } = await requestGrpcData(
+      const { url, width, height } = await requestGrpcReadData(
         this.media.getMediaById,
         { mediaId },
         context,

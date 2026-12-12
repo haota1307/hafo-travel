@@ -1,13 +1,18 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { JwtService } from '@nestjs/jwt';
 
-import type { AuthConfiguration } from '@identity/config/auth.configuration';
+import type {
+  EmailAction,
+  EmailActionClaims,
+} from '@common/schemas/email-outbox.schema';
 
-export type EmailAction =
-  'verify-email' | 'reset-password' | 'verify-google' | 'accept-invitation';
+import type { AuthConfiguration } from '@identity/config/auth.configuration';
+import { EmailOutboxRepository } from '@identity/email-outbox/repositories/email-outbox.repository';
+
+export type { EmailAction };
 
 const EMAIL_ACTION_TTL_SECONDS = 1800;
 
@@ -18,6 +23,7 @@ export class EmailActionTokenService {
   constructor(
     private readonly jwt: JwtService,
     configuration: ConfigService,
+    @Optional() private readonly outbox?: EmailOutboxRepository,
   ) {
     const { RF_TOKEN_KEY } =
       configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
@@ -29,10 +35,19 @@ export class EmailActionTokenService {
   issue(
     action: EmailAction,
     subject: string,
-    claims: { version?: string; email?: string; customer?: boolean } = {},
+    claims: EmailActionClaims = {},
+    delivery?: { requestId: string; startedAt: Date },
   ) {
     return this.jwt.signAsync(
-      { ...claims, version: claims.version ?? '', jti: randomUUID() },
+      {
+        ...claims,
+        version: claims.version ?? '',
+        jti: randomUUID(),
+        ...(delivery && {
+          deliveryId: delivery.requestId,
+          iat: Math.floor(delivery.startedAt.getTime() / 1000),
+        }),
+      },
       {
         secret: this.key,
         algorithm: 'HS256',
@@ -50,6 +65,7 @@ export class EmailActionTokenService {
         version: string;
         email?: string;
         customer?: boolean;
+        deliveryId?: string;
       }>(token, {
         secret: this.key,
         algorithms: ['HS256'],
@@ -63,6 +79,18 @@ export class EmailActionTokenService {
       !claims.sub ||
       typeof claims.version !== 'string'
     ) {
+      throw new BadRequestException('Invalid or expired link');
+    }
+
+    const isSuperseded = claims.deliveryId
+      ? !(await this.outbox?.validLink(action, claims.sub, claims.deliveryId))
+      : await this.outbox?.hasCurrentLegacyReplacement(
+          action,
+          claims.sub,
+          claims.email,
+        );
+
+    if (isSuperseded) {
       throw new BadRequestException('Invalid or expired link');
     }
 

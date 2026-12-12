@@ -22,6 +22,7 @@ import {
 import { DeparturesController } from '@bff/booking/controllers/departures.controller';
 import { ToursController } from '@bff/booking/controllers/tours.controller';
 import { InquiryController } from '@bff/inquiry/controllers/inquiry.controller';
+import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';
 
 describe('BFF departure pricing and inquiry contract', () => {
   const departureId = '06aa7744-8a48-42ab-b271-f6db2604d5e1';
@@ -105,22 +106,30 @@ describe('BFF departure pricing and inquiry contract', () => {
   };
   const cooldowns = new Map<string, string>();
   const redis = {
-    set: jest.fn((key: string, token: string) => {
-      if (cooldowns.has(key)) {
-        return Promise.resolve(null);
-      }
-
-      cooldowns.set(key, token);
-
-      return Promise.resolve('OK');
-    }),
     eval: jest.fn(
-      (_script: string, _count: number, key: string, token: string) => {
-        if (cooldowns.get(key) !== token) {
-          return Promise.resolve(0);
+      async (
+        _script: string,
+        _count: number,
+        key: string,
+        token: string,
+        fingerprintOrOutcome: string,
+        cooldownMs?: number,
+      ) => {
+        if (cooldownMs !== undefined) {
+          if (cooldowns.has(key)) {
+            return 'limited';
+          }
+
+          cooldowns.set(key, token);
+
+          return 'accepted';
         }
 
-        return Promise.resolve(Number(cooldowns.delete(key)));
+        if (fingerprintOrOutcome === 'failed' && cooldowns.get(key) === token) {
+          cooldowns.delete(key);
+        }
+
+        return null;
       },
     ),
   };
@@ -131,6 +140,7 @@ describe('BFF departure pricing and inquiry contract', () => {
     const module = await Test.createTestingModule({
       controllers: [DeparturesController, ToursController, InquiryController],
       providers: [
+        InquiryCooldownService,
         {
           provide: GRPC_SERVICES.BOOKING_SERVICE,
           useValue: {
@@ -232,11 +242,14 @@ describe('BFF departure pricing and inquiry contract', () => {
     expect(receivedInquiry).toHaveBeenCalledWith(
       expect.objectContaining({ departureSelection: selection }),
     );
-    expect(redis.eval).toHaveBeenCalledWith(
+    const [, , key, token] = redis.eval.mock.calls[0];
+    expect(redis.eval).toHaveBeenNthCalledWith(
+      2,
       expect.any(String),
       1,
-      redis.set.mock.calls[0][0],
-      redis.set.mock.calls[0][1],
+      key,
+      token,
+      'failed',
     );
 
     const retry = await send('POST', 'inquiries', {
@@ -250,6 +263,6 @@ describe('BFF departure pricing and inquiry contract', () => {
     expect(duplicate.status).toBe(429);
     await duplicate.arrayBuffer();
     expect(receivedInquiry).toHaveBeenCalledTimes(2);
-    expect(redis.eval).toHaveBeenCalledTimes(1);
+    expect(redis.eval).toHaveBeenCalledTimes(4);
   });
 });

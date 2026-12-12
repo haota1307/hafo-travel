@@ -103,16 +103,18 @@ export function useSaveDeparture(
 ) {
   const client = useQueryClient();
 
-  return useMutation({
+  const mutation = useMutation({
     mutationFn: (input: WriteDeparture) =>
       id
         ? departuresApiRequest.update(id, input, locale)
-        : departuresApiRequest.create(input, locale),
+        : departuresApiRequest.create(input, locale, reader.actorId),
     onSuccess: (departure) => {
-      client.setQueryData(
-        [...departureQueryKeys.details(reader), departure.id, locale],
-        departure,
-      );
+      if (id) {
+        client.setQueryData(
+          [...departureQueryKeys.details(reader), departure.id, locale],
+          departure,
+        );
+      }
 
       return Promise.all([
         client.invalidateQueries({
@@ -125,4 +127,9 @@ export function useSaveDeparture(
       ]);
     },
   });
+
+  return {
+    ...mutation,
+    discardKey: () => departuresApiRequest.resetCreate(locale, reader.actorId),
+  };
 }
