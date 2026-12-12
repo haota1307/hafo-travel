@@ -14,7 +14,7 @@ export function InquiryIdentity({ row }: { row: Inquiry }) {
       <span className="grid size-8 shrink-0 place-items-center rounded-full bg-accent text-[11px] font-semibold text-accent-foreground">
         {initials}
       </span>
-      <span>
+      <span className="min-w-0 @max-lg:wrap-anywhere">
         <span className="block font-medium">{row.name}</span>
         {contact && (
           <span className="block wrap-break-word text-xs leading-5 text-muted-foreground">

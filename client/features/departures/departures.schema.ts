@@ -50,7 +50,11 @@ export const TourDepartureSchema = DepartureSchema.pick({
 });
 
 export const DepartureListSchema = z.object({
-  items: z.array(DepartureSchema),
+  items: z.array(
+    DepartureSchema.extend({
+      confirmedSeats: z.int().nonnegative().nullish(),
+    }),
+  ),
   total: z.int().nonnegative(),
 });
 

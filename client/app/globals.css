@@ -128,6 +128,20 @@
   --sidebar-ring: oklch(0.556 0 0);
 }
 
+.dashboard-overview-business {
+  --overview-status-success: var(--color-emerald-800);
+  --overview-status-warning: var(--color-amber-800);
+  --overview-status-error: var(--color-rose-800);
+  --overview-status-info: var(--color-sky-800);
+}
+
+.dark .dashboard-overview-business {
+  --overview-status-success: var(--color-emerald-300);
+  --overview-status-warning: var(--color-amber-300);
+  --overview-status-error: var(--color-rose-300);
+  --overview-status-info: var(--color-sky-300);
+}
+
 .public-site,
 .account-screen,
 :root:has(.public-site:not(.tour-preview), .account-screen, .template-scope)

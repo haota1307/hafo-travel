@@ -333,6 +333,49 @@ test("dashboard and guest pages follow the current role across locales", async (
   assert.match(inquiriesHtml, />Unassigned</);
   assert.doesNotMatch(inquiriesHtml, /Add inquiry<\/button>/);
 
+  const departuresUiPermission = "UI:dashboard/departures";
+  const departuresReadPermission = "departure.get_all";
+  permissions = ["UI:dashboard", inquiriesUiPermission, departuresUiPermission];
+  const overviewWithoutRead = await open("/vi/dashboard", signedIn);
+  assert.equal(overviewWithoutRead.status, 200);
+  assert.doesNotMatch(
+    await overviewWithoutRead.text(),
+    /Yêu cầu tư vấn gần đây<\/h[23]>|Chuyến sắp khởi hành<\/h[23]>/,
+  );
+
+  permissions.push(inquiriesReadPermission);
+
+  for (const [locale, operations, recentInquiries, loading] of [
+    ["vi", "Hoạt động điều hành", "Yêu cầu tư vấn gần đây", "Đang tải..."],
+    ["en", "Operations", "Recent inquiries", "Loading..."],
+  ]) {
+    const page = await open(`/${locale}/dashboard`, signedIn);
+    assert.equal(page.status, 200);
+    const html = await page.text();
+    assert.ok(html.includes(`${operations}</h2>`));
+    assert.ok(html.includes(`${recentInquiries}</h3>`));
+    assert.ok(html.includes(`>${loading}</span>`));
+    assert.ok(
+      html.includes(`href="/${locale}/dashboard/inquiries?queue=unassigned"`),
+    );
+    assert.doesNotMatch(
+      html,
+      /Chuyến sắp khởi hành<\/h3>|Upcoming departures<\/h3>/,
+    );
+  }
+
+  permissions = [
+    "UI:dashboard",
+    departuresUiPermission,
+    departuresReadPermission,
+  ];
+  const departuresOverview = await open("/en/dashboard", signedIn);
+  assert.equal(departuresOverview.status, 200);
+  const departuresOverviewHtml = await departuresOverview.text();
+  assert.match(departuresOverviewHtml, /Upcoming departures<\/h3>/);
+  assert.doesNotMatch(departuresOverviewHtml, /Recent inquiries<\/h3>/);
+
+  permissions = [inquiriesUiPermission, inquiriesReadPermission];
   permissions.push("inquiry.create");
   const inquiryManager = await open(inquiriesPath, signedIn);
   assert.equal(inquiryManager.status, 200);
