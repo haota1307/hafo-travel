@@ -655,11 +655,9 @@
       "client": "Customer"
     },
     "permissionControls": {
-      "archive": "Archive",
       "view": "View",
       "create": "Create",
       "edit": "Edit",
-      "publish": "Publish",
       "delete": "Delete"
     },
     "matrix": {

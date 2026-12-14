@@ -4,14 +4,7 @@ import {
   type Destination,
 } from "@/features/dashboard/sections";
 
-export const permissionActions = [
-  "view",
-  "create",
-  "edit",
-  "publish",
-  "archive",
-  "delete",
-] as const;
+export const permissionActions = ["view", "create", "edit", "delete"] as const;
 
 type PermissionAction = (typeof permissionActions)[number];
 
@@ -25,15 +18,16 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
   },
   tours: {
     create: ["tour.create"],
-    edit: ["tour.update"],
-    publish: ["tour.publish"],
+    edit: ["tour.update", "tour.publish"],
     delete: ["tour.delete"],
   },
   content: {
     create: ["website-content.create"],
-    edit: ["website-content.update"],
-    publish: ["website-content.publish"],
-    archive: ["website-content.archive"],
+    edit: [
+      "website-content.update",
+      "website-content.publish",
+      "website-content.archive",
+    ],
   },
   departures: {
     create: ["departure.create"],

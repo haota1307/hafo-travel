@@ -655,11 +655,9 @@
       "client": "Khách hàng"
     },
     "permissionControls": {
-      "archive": "Lưu trữ",
       "view": "Xem",
       "create": "Tạo",
       "edit": "Sửa",
-      "publish": "Đăng",
       "delete": "Xóa"
     },
     "matrix": {

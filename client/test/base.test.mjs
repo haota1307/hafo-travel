@@ -351,6 +351,54 @@ test("Audit reads older events without display names or a recorded prior role", 
   );
 });
 
+test("Edit grants and revokes the page's status changes together", async () => {
+  const {
+    applyPermissionChanges,
+    getPermissionRows,
+    getPermissionSelection,
+    permissionActions,
+  } = await import(moduleUrl("features/roles/role-permissions"));
+  const rows = getPermissionRows();
+
+  assert.deepEqual(permissionActions, ["view", "create", "edit", "delete"]);
+
+  for (const [page, expected] of [
+    ["tours", ["tour.update", "tour.publish"]],
+    [
+      "content",
+      [
+        "website-content.update",
+        "website-content.publish",
+        "website-content.archive",
+      ],
+    ],
+  ]) {
+    const row = rows.find((item) => item.page === page);
+    const edit = row.actions.get("edit");
+
+    assert.deepEqual(edit, expected);
+    assert.equal(
+      getPermissionSelection(edit, new Set([edit[0]])).partial,
+      true,
+    );
+
+    const original = ["role.get_all"];
+    const granted = applyPermissionChanges(
+      original,
+      new Map(edit.map((code) => [code, true])),
+    );
+
+    assert.equal(getPermissionSelection(edit, new Set(granted)).checked, true);
+    assert.deepEqual(
+      applyPermissionChanges(
+        granted,
+        new Map(edit.map((code) => [code, false])),
+      ),
+      original,
+    );
+  }
+});
+
 test("Audit view grants and revokes the page and API permissions together", async () => {
   const { applyPermissionChanges, getPermissionRows, getPermissionSelection } =
     await import(moduleUrl("features/roles/role-permissions"));

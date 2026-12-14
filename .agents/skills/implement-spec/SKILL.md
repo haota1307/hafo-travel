@@ -6,7 +6,7 @@ disable-model-invocation: true
 
 You have been provided a spec. This spec should have tickets associated with it, describing how to implement the spec.
 
-The issue tracker should have been provided to you. If not, tell the user to run `/setup-matt-pocock-skills`.
+Follow the [local issue tracker](../../../documents/agents/issue-tracker.md), [delegation rules](../../../documents/specs/README.md) and [Git workflow](../../../documents/agents/git.md).
 
 The goal is the entire spec implemented on a single **integration branch**, with every ticket resolved the way the issue tracker closes work.
 
@@ -24,19 +24,19 @@ Communication to and from subagents should be sparse. Communicate primarily thro
 
 2. (optional) Use an **exploration subagent** to conduct any exploration required by the tickets - relevant codebase files or external documentation. Ensure the exploration subagent can save files - it should save its markdown notes in a directory outside the repo, accessible by all future subagents. This lets **implementer subagents** focus on implementation rather than exploration.
 
-3. Create the integration branch. If the issue tracker closes work through PRs, or the user asks for one, open a draft PR after the first merge in step 5 (a branch with no commits ahead of main can't open one), marked as closing the spec and tickets.
+3. Create `feat/<feature>` from dev or resume the existing feature branch. Use it as the integration branch for all tickets.
 
 4. Use a fresh **implementer subagent** for each ticket, each in its own worktree on its own branch. Each implementer subagent:
-   - confirms its worktree is based on the integration branch before starting, and resets onto it if not;
+   - creates or resumes `ticket/<feature>/<NN>` based on the integration branch, preserving existing changes;
    - calls the Skill tool with `tdd` to build the ticket;
-   - merges the integration branch tip into its own branch before reporting done
+   - commits only its changes using `feat(<feature>/<NN>): <description>` and reports the result to the coordinator.
 
-5. Once an **implementer subagent** completes, merge its work to the integration branch with a **merger subagent**.
+5. Verify acceptance and squash each ticket into `feat/<feature>` as one `feat(<feature>/<NN>): <description>` commit. Integrate serially, verify the result and mark the ticket resolved before releasing dependent work.
 
 6. If this changes the **frontier** of available tickets, kick off more **implementer subagents** to work on the new tickets. This allows for maximum concurrency.
 
-7. Once all tickets are complete, call the Skill tool with `code-review` on the integration branch. Fix all issues raised by the code review in a single fresh **implementer subagent**.
+7. Once all tickets are complete, call the Skill tool with `code-review` on the feature branch against dev. Apply and verify review fixes on the feature branch.
 
-8. If a draft PR exists, rewrite its body (keeping the closing references), comment the code review's reports on it and mark it ready for review. Otherwise, resolve each ticket the way the issue tracker closes work, and report the integration branch.
+8. Report the feature branch and verification results. Stop there by default. Only on explicit request, squash the feature into dev as `feat(<feature>): <description>`. Merging dev into main requires its own explicit request and preserves feature commits. Push only when explicitly requested.
 
-9. Clean up all **implementer subagent** worktrees.
+9. Clean up only clean worktrees created for successfully integrated tickets.
