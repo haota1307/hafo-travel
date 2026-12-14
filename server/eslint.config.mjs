@@ -80,6 +80,7 @@ export default [
       ],
     },
   },
+  createTestBoundaryRule(['libs/saga/tests/**/*.ts'], ['@common/saga']),
   createTestBoundaryRule(
     [
       'apps/bff/tests/account-email-outbox-mongo.spec.ts',

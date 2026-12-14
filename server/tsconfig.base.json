@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "strictPropertyInitialization": false,
     "paths": {
+      "@common/saga": ["./libs/saga/src/index.ts"],
       "@common/configuration/*": ["./libs/configuration/src/lib/*"],
       "@common/middlewares/*": ["./libs/middlewares/src/lib/*"],
       "@common/utils/*": ["./libs/utils/src/lib/*"],
