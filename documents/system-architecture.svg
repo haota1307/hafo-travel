@@ -1,0 +1,113 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1160" height="822" viewBox="0 0 1160 822" role="img" aria-labelledby="title desc">
+  <title id="title">Kiến trúc hệ thống Hafo Travel</title>
+  <desc id="desc">Next.js gọi BFF qua HTTP. BFF kết nối Payment, Booking, Identity, Audit và Media qua gRPC. Kết nối BFF đến AI Agent là dự kiến. Identity gọi Notification để gửi email. Trình duyệt xin chữ ký và yêu cầu xác nhận ảnh qua Next.js, BFF và Media. Tệp ảnh được gửi trực tiếp đến Cloudinary.</desc>
+  <defs>
+    <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#536885"/>
+    </marker>
+  </defs>
+  <rect width="1160" height="822" rx="16" fill="#fff"/>
+  <g font-family="Arial, sans-serif" text-anchor="middle" fill="#182f4d">
+    <rect x="16" y="14" width="1128" height="194" rx="12" fill="#f4f8fc" stroke="#d6e2ed"/>
+    <rect x="16" y="224" width="1128" height="276" rx="12" fill="#f7f8ff" stroke="#dbdff1"/>
+    <rect x="72" y="518" width="180" height="146" rx="12" fill="#fff5fa" stroke="#df97b9"/>
+    <rect x="268" y="518" width="820" height="146" rx="12" fill="#f3faf7" stroke="#a6d7c6"/>
+    <rect x="16" y="682" width="1128" height="124" rx="12" fill="#fffbf3" stroke="#e8c68e"/>
+    <text x="178" y="62" font-size="16" font-weight="700" fill="#425776">ỨNG DỤNG VÀ API</text>
+    <text x="218" y="257" font-size="16" font-weight="700" fill="#425776">DỊCH VỤ NESTJS</text>
+    <text x="162" y="639" font-size="15" font-weight="700" fill="#923665">MESSAGE BROKER</text>
+    <text x="439" y="639" font-size="16" font-weight="700" fill="#20604d">TẦNG DỮ LIỆU</text>
+    <text x="420" y="750" font-size="16" font-weight="700" fill="#895317">DỊCH VỤ BÊN NGOÀI</text>
+    <path d="M800 60H691" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <text x="745" y="46" font-size="15" font-weight="400" fill="#192f4b">1. Xin chữ ký</text>
+    <text x="745" y="83" font-size="15" font-weight="400" fill="#192f4b">3. Xác nhận</text>
+    <path d="M580 94V122" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <text x="620" y="114" font-size="15" font-weight="400" fill="#192f4b">HTTP</text>
+    <path d="M580 190V278" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+    <text x="657" y="257" font-size="16" font-weight="700" fill="#192f4b">gRPC nội bộ</text>
+    <path d="M140 278H1020" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+    <path d="M140 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M316 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M492 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M668 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M844 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M1020 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M35 156V744H73" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5"/>
+    <path d="M35 156H469" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="186" y="144" font-size="15" font-weight="400" fill="#192f4b">Webhook</text>
+    <path d="M74 725H55V405H99V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="108" y="428" font-size="15" font-weight="400" fill="#192f4b">Tra lịch sử</text>
+    <path d="M976 60H1124V744H1109" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="1010" y="125" font-size="15" font-weight="400" fill="#192f4b">2. Gửi ảnh kèm chữ ký</text>
+    <path d="M1060 370V405H1105V694H1060V710" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <text x="956" y="429" font-size="15" font-weight="400" fill="#192f4b">Đối chiếu ảnh</text>
+    <path d="M566 336H593" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M742 336H769" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M668 370V422" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M668 490V709" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <path d="M162 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <path d="M190 370V452H467V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M492 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M844 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M1020 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M731 370V381H756V453H790V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M500 190V215H404V511H366" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+    <path d="M366 511V541" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M404 268V288 M404 444V460" fill="none" stroke="#f7f8ff" stroke-width="7"/>
+    <path d="M404 268V288 M404 444V460" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+    <path d="M698 391H966 M530 401H990" fill="none" stroke="#f7f8ff" stroke-width="7"/>
+    <path d="M698 370V391H966V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M530 370V401H990V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <rect x="800" y="26" width="176" height="68" rx="12" fill="#fff" stroke="#91a2b8"/>
+    <text x="888" y="55" font-size="19" font-weight="700" fill="#192f4b">Trình duyệt</text>
+    <text x="888" y="79" font-size="16" font-weight="400" fill="#384f69">Khách và nhân viên</text>
+    <rect x="470" y="26" width="220" height="68" rx="12" fill="#e2f1ff" stroke="#4580b8"/>
+    <text x="580" y="55" font-size="19" font-weight="700" fill="#192f4b">Next.js</text>
+    <text x="580" y="79" font-size="16" font-weight="400" fill="#384f69">Website và quản trị</text>
+    <rect x="470" y="122" width="220" height="68" rx="12" fill="#e2f1ff" stroke="#4580b8"/>
+    <text x="580" y="151" font-size="19" font-weight="700" fill="#192f4b">BFF</text>
+    <text x="580" y="175" font-size="16" font-weight="400" fill="#384f69">HTTP · 3300</text>
+    <rect x="66" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="140" y="331" font-size="19" font-weight="700" fill="#192f4b">Payment</text>
+    <text x="140" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5104</text>
+    <rect x="242" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="316" y="331" font-size="19" font-weight="700" fill="#192f4b">AI Agent</text>
+    <text x="316" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5106</text>
+    <rect x="418" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="492" y="331" font-size="19" font-weight="700" fill="#192f4b">Booking</text>
+    <text x="492" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5103</text>
+    <rect x="594" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="668" y="331" font-size="19" font-weight="700" fill="#192f4b">Identity</text>
+    <text x="668" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5101</text>
+    <rect x="770" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="844" y="331" font-size="19" font-weight="700" fill="#192f4b">Audit</text>
+    <text x="844" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5107</text>
+    <rect x="946" y="302" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="1020" y="331" font-size="19" font-weight="700" fill="#192f4b">Media</text>
+    <text x="1020" y="355" font-size="16" font-weight="400" fill="#384f69">gRPC · 5108</text>
+    <rect x="594" y="422" width="148" height="68" rx="12" fill="#edf0ff" stroke="#818acf"/>
+    <text x="668" y="451" font-size="19" font-weight="700" fill="#192f4b">Notification</text>
+    <text x="668" y="475" font-size="16" font-weight="400" fill="#384f69">gRPC · 5105</text>
+    <rect x="84" y="542" width="156" height="68" rx="12" fill="#fce7f3" stroke="#c65c90"/>
+    <text x="162" y="571" font-size="19" font-weight="700" fill="#192f4b">Apache Kafka</text>
+    <text x="162" y="595" font-size="16" font-weight="400" fill="#384f69">9092</text>
+    <rect x="289" y="542" width="144" height="68" rx="12" fill="#e1f6ef" stroke="#52a38c"/>
+    <text x="361" y="571" font-size="19" font-weight="700" fill="#192f4b">Redis</text>
+    <text x="361" y="595" font-size="16" font-weight="400" fill="#384f69">6379</text>
+    <rect x="447" y="542" width="144" height="68" rx="12" fill="#e1f6ef" stroke="#52a38c"/>
+    <text x="519" y="571" font-size="19" font-weight="700" fill="#192f4b">PostgreSQL</text>
+    <text x="519" y="595" font-size="16" font-weight="400" fill="#384f69">5432</text>
+    <rect x="740" y="542" width="324" height="68" rx="12" fill="#e1f6ef" stroke="#52a38c"/>
+    <text x="902" y="571" font-size="19" font-weight="700" fill="#192f4b">MongoDB</text>
+    <text x="902" y="595" font-size="16" font-weight="400" fill="#384f69">27017</text>
+    <rect x="74" y="710" width="176" height="68" rx="12" fill="#fff2dc" stroke="#d6a259"/>
+    <text x="162" y="739" font-size="19" font-weight="700" fill="#192f4b">SePay</text>
+    <text x="162" y="763" font-size="16" font-weight="400" fill="#384f69">Chuyển khoản</text>
+    <rect x="594" y="710" width="148" height="68" rx="12" fill="#fff2dc" stroke="#d6a259"/>
+    <text x="668" y="739" font-size="19" font-weight="700" fill="#192f4b">Resend</text>
+    <text x="668" y="763" font-size="16" font-weight="400" fill="#384f69">Gửi email</text>
+    <rect x="932" y="710" width="176" height="68" rx="12" fill="#fff2dc" stroke="#d6a259"/>
+    <text x="1020" y="739" font-size="19" font-weight="700" fill="#192f4b">Cloudinary</text>
+    <text x="1020" y="763" font-size="16" font-weight="400" fill="#384f69">Lưu ảnh</text>
+  </g>
+</svg>
