@@ -12,7 +12,7 @@ Ví dụ, một service đã giữ chỗ và gửi yêu cầu thanh toán thì d
 
 ### Giải pháp
 
-Service sở hữu quy trình dùng `@common/saga` để khai báo các bước, cách xác minh kết quả và hành động bù trừ. Thư viện lưu tiến độ, điều phối bước tiếp theo và phục hồi khi service khởi động lại. Khi chưa đủ căn cứ để tiếp tục hoặc bù, thư viện giữ trạng thái để người vận hành đối soát.
+Service sở hữu quy trình dùng `@common/saga-orchestration` để khai báo các bước, cách xác minh kết quả và hành động bù trừ. Thư viện lưu tiến độ, điều phối bước tiếp theo và phục hồi khi service khởi động lại. Khi chưa đủ căn cứ để tiếp tục hoặc bù, thư viện giữ trạng thái để người vận hành đối soát.
 
 Bản đầu cung cấp thư viện, hướng dẫn tích hợp và ví dụ kiểm thử mô phỏng giữ chỗ và thanh toán. Mỗi service chủ động chọn PostgreSQL hoặc MongoDB và chỉ bật xử lý nền khi cần dùng Saga.
 
@@ -91,7 +91,7 @@ Chỉ lưu dữ liệu cần thiết để phục hồi, chống trùng và đ�
 | Thành phần                        | Trách nhiệm                                                                                                                                                                  |
 | --------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Service sở hữu quy trình          | Đăng ký định nghĩa theo tên và phiên bản, khai báo điều kiện, thời hạn, lệnh thực hiện, cách xác minh kết quả và hành động bù. Giữ các phiên bản còn lần chạy chưa kết thúc. |
-| Lõi TypeScript của `@common/saga` | Điều phối bước tiến và bước bù, đối chiếu tín hiệu, áp dụng chính sách thử lại và quyết định khi nào cần can thiệp.                                                          |
+| Lõi TypeScript của `@common/saga-orchestration` | Điều phối bước tiến và bước bù, đối chiếu tín hiệu, áp dụng chính sách thử lại và quyết định khi nào cần can thiệp.                                                          |
 | Module NestJS                     | Kết nối định nghĩa quy trình với kho lưu trữ được chọn. Service chủ động bật worker và quản lý vòng đời của worker cùng ứng dụng.                                            |
 | Worker                            | Nhận công việc đến hạn, phục hồi sau gián đoạn và ghi kết quả khi còn quyền xử lý. Không giữ giao dịch cơ sở dữ liệu trong lúc chờ phản hồi bên ngoài.                       |
 | Kho PostgreSQL và MongoDB         | Cùng hỗ trợ giao dịch cục bộ, kiểm soát cập nhật đồng thời, lưu tiến độ, tín hiệu, khóa chống trùng, lịch sử can thiệp và dọn dữ liệu đến hạn.                               |
@@ -112,7 +112,7 @@ Service gọi thư viện qua giao diện nội bộ. Service kiểm tra quyền
 
 ## Kiểm chứng
 
-Kiểm thử qua **một điểm vào chung là giao diện mà service sử dụng trên `@common/saga`**. Khởi tạo module NestJS trong môi trường kiểm thử, đăng ký quy trình mẫu và chạy cùng bộ kịch bản lần lượt với PostgreSQL thật và MongoDB thật có hỗ trợ giao dịch. Qua giao diện này, kiểm chứng cả bộ điều phối, worker và hai kho lưu trữ.
+Kiểm thử qua **một điểm vào chung là giao diện mà service sử dụng trên `@common/saga-orchestration`**. Khởi tạo module NestJS trong môi trường kiểm thử, đăng ký quy trình mẫu và chạy cùng bộ kịch bản lần lượt với PostgreSQL thật và MongoDB thật có hỗ trợ giao dịch. Qua giao diện này, kiểm chứng cả bộ điều phối, worker và hai kho lưu trữ.
 
 Một kiểm thử đạt yêu cầu khi chứng minh được kết quả bên gọi quan sát được qua mã lần chạy, tiến độ, lệnh bên nhận đã thực hiện, lịch sử can thiệp hoặc log. Không phụ thuộc tên hàm nội bộ, thứ tự câu truy vấn hay cách chia bảng và collection.
 
