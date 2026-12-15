@@ -1,4 +1,9 @@
 {
   "payment.command.capture.v1": ["payment"],
-  "payment.event.capture-result.v1": ["booking", "notification"]
+  "payment.event.capture-result.v1": ["booking", "notification"],
+  "payment.event.succeeded.v1": [],
+  "payment.event.cancelled.v1": [],
+  "payment.event.expired.v1": [],
+  "payment.event.reconciliation-required.v1": [],
+  "payment.event.reconciled.v1": []
 }

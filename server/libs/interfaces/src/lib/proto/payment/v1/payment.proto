@@ -1,3 +1,132 @@
 syntax = "proto3";
 
 package payment.v1;
+
+service PaymentService {
+  rpc CreatePayment(CreatePaymentRequest) returns (Payment);
+  rpc GetPayment(PaymentId) returns (Payment);
+  rpc CancelPayment(PaymentId) returns (Payment);
+  rpc SimulateTransfer(SimulateTransferRequest) returns (TransferReceipt);
+  rpc ReceiveWebhook(ReceiveWebhookRequest) returns (WebhookResponse);
+  rpc ReconcileTransaction(ReconcileTransactionRequest) returns (TransferReceipt);
+  rpc GetTransaction(TransactionId) returns (PaymentTransaction);
+  rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
+  rpc SyncTransactions(SyncTransactionsRequest) returns (SyncTransactionsResponse);
+}
+
+message SyncTransactionsRequest {
+  string actor_user_id = 1;
+  string from = 2;
+  string to = 3;
+}
+
+message SyncTransactionsResponse {
+  uint32 processed = 1;
+}
+
+message CreatePaymentRequest {
+  string reference_id = 1;
+  string collection_id = 2;
+  string idempotency_key = 3;
+  int64 amount = 4;
+  string description = 5;
+  optional int32 expires_in_minutes = 6;
+}
+
+message PaymentId {
+  string payment_id = 1;
+}
+
+message SimulateTransferRequest {
+  string provider_transaction_id = 1;
+  string bank_code = 2;
+  string account_number = 3;
+  int64 amount = 4;
+  string content = 5;
+  string occurred_at = 6;
+  optional string code = 7;
+  optional string reference_code = 8;
+}
+
+message TransferReceipt {
+  string transaction_id = 1;
+}
+
+message TransactionId {
+  string transaction_id = 1;
+}
+
+message ListTransactionsRequest {
+  optional string status = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+}
+
+message ListTransactionsResponse {
+  repeated PaymentTransaction transactions = 1;
+  uint32 total = 2;
+}
+
+message ReconcileTransactionRequest {
+  string transaction_id = 1;
+  string actor_user_id = 2;
+  string reason = 3;
+  string action = 4;
+  optional string payment_id = 5;
+}
+
+message TransactionReconciliation {
+  string actor_user_id = 1;
+  string reason = 2;
+  string action = 3;
+  string performed_at = 4;
+}
+
+message PaymentTransaction {
+  string transaction_id = 1;
+  string provider = 2;
+  string provider_transaction_id = 3;
+  optional string reference_code = 4;
+  string bank_code = 5;
+  string account_number = 6;
+  int64 amount = 7;
+  string currency = 8;
+  string content = 9;
+  optional string code = 10;
+  string occurred_at = 11;
+  string status = 12;
+  optional string payment_id = 13;
+  optional string candidate_payment_id = 14;
+  optional string reason = 15;
+  optional TransactionReconciliation reconciliation = 16;
+}
+
+message ReceiveWebhookRequest {
+  bytes raw_body = 1;
+  string timestamp = 2;
+  string signature = 3;
+}
+
+message WebhookResponse {
+  bool success = 1;
+}
+
+message BankTransfer {
+  string bank_code = 1;
+  string account_number = 2;
+  string account_name = 3;
+  string transfer_content = 4;
+  string qr_code_url = 5;
+}
+
+message Payment {
+  string payment_id = 1;
+  string reference_id = 2;
+  string collection_id = 3;
+  string payment_code = 4;
+  int64 amount = 5;
+  string currency = 6;
+  string status = 7;
+  string expires_at = 8;
+  BankTransfer bank_transfer = 9;
+}

@@ -17,6 +17,7 @@
     "strictPropertyInitialization": false,
     "paths": {
       "@common/kafka": ["./libs/kafka/src/index.ts"],
+      "@common/kafka-test/*": ["./libs/kafka/tests/*"],
       "@common/saga-orchestration": ["./libs/saga-orchestration/src/index.ts"],
       "@common/configuration/*": ["./libs/configuration/src/lib/*"],
       "@common/middlewares/*": ["./libs/middlewares/src/lib/*"],
@@ -63,6 +64,8 @@
       "@payment/app": ["./apps/payment/src/app/app.module.ts"],
       "@payment/config": ["./apps/payment/src/configuration/index.ts"],
       "@payment/config/*": ["./apps/payment/src/configuration/*"],
+      "@payment/migrations": ["./apps/payment/migrations/index.cjs"],
+      "@payment/test/*": ["./apps/payment/tests/*"],
       "@payment/*": ["./apps/payment/src/app/modules/*"]
     },
     "noUncheckedSideEffectImports": true,

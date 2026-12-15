@@ -25,8 +25,9 @@ import type {
   InquiryOwnerCount,
   InquiryStatusCount,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { InquiryEntity } from '@common/schemas/inquiry.entity';
+import { TourEntity } from '@common/schemas/tour.entity';
 
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
 import {
   departureCode,
   departureDateText,
@@ -37,7 +38,6 @@ import {
   type CreateScope,
   runIdempotentCreate,
 } from '@booking/idempotency/create-idempotency';
-import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
 
 const followUpToday =
   "inquiry.followUp = (CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AND inquiry.status <> 'closed'";

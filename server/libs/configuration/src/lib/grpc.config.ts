@@ -131,6 +131,7 @@ export function grpcOptions(
         oneofs:
           service !== GRPC_SERVICES.IDENTITY_SERVICE &&
           service !== GRPC_SERVICES.BOOKING_SERVICE &&
+          service !== GRPC_SERVICES.PAYMENT_SERVICE &&
           !isAudit,
         includeDirs: [protoRoot],
       },

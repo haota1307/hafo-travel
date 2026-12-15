@@ -1,3 +1,7 @@
+export const TOUR_LOCALES = ['vi', 'en'] as const;
+
+export type TourLocale = (typeof TOUR_LOCALES)[number];
+
 export const TOUR_STATUSES = ['draft', 'published'] as const;
 
 export type TourStatus = (typeof TOUR_STATUSES)[number];

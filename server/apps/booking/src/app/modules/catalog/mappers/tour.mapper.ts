@@ -1,11 +1,14 @@
-import { TOUR_PAGE_LIMITS } from '@common/constants/tour.constants';
+import {
+  TOUR_LOCALES,
+  type TourLocale,
+  TOUR_PAGE_LIMITS,
+} from '@common/constants/tour.constants';
 import type {
   TourDetail,
   TourSummary,
   TourGuestAgeRules,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { locales, type TourLocale } from '@booking/catalog/catalog.constants';
 import type {
   TourSummaryRow,
   TourDetailRow,
@@ -42,7 +45,7 @@ export function mapTour(row: TourSummaryRow): TourSummary {
     title: row.title,
     locationLabel: row.locationLabel,
     durationDays: row.durationDays ?? undefined,
-    locales: locales.map((locale) => ({
+    locales: TOUR_LOCALES.map((locale) => ({
       locale,
       version: Number(row[`${locale}Version`] ?? 0),
       publishedAt: row[`${locale}PublishedAt`]?.toISOString(),

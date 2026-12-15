@@ -14,9 +14,7 @@ import type { RequestHandler } from 'express';
 import { DataSource } from 'typeorm';
 
 import { DeparturesController } from '@bff/booking/controllers/departures.controller';
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
 import { DepartureController } from '@booking/departure/controllers/departure.controller';
-import { DepartureEntity } from '@booking/departure/entities/departure.entity';
 import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
 import { DepartureService } from '@booking/departure/services/departure.service';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
@@ -28,6 +26,8 @@ import type {
   Departure,
   DepartureListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { DepartureEntity } from '@common/schemas/departure.entity';
+import { TourEntity } from '@common/schemas/tour.entity';
 
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 

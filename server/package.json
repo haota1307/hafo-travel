@@ -13,6 +13,7 @@
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
     "booking:migrate": "node tools/booking-db.cjs",
+    "payment:migrate": "node tools/payment-db.cjs",
     "kafka:init": "node tools/kafka-init.cjs",
     "test": "nx run-many -t test --projects=bff,identity,audit,media,configuration,interceptors --runInBand"
   },

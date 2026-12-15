@@ -38,11 +38,12 @@ import {
   type ListInquiryOwnersRequest,
   type ListInquiryOwnersResponse,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { InquiryEntity } from '@common/schemas/inquiry.entity';
+import { TourEntity } from '@common/schemas/tour.entity';
+
 import { InquiryController as HttpInquiryController } from '@bff/inquiry/controllers/inquiry.controller';
 import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';
 import { InquiryController as RpcInquiryController } from '@booking/inquiry/controllers/inquiry.controller';
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
-import { InquiryEntity } from '@booking/inquiry/entities/inquiry.entity';
 import { InquiryRepository } from '@booking/inquiry/repositories/inquiry.repository';
 import { InquiryService } from '@booking/inquiry/services/inquiry.service';
 
