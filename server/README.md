@@ -41,6 +41,61 @@ Với cơ sở dữ liệu Identity đã có tài khoản, chạy `node tools/ac
 
 ## Dịch vụ và cấu hình tùy chọn
 
+### Kafka local
+
+Chạy từ `server` để bật riêng broker Kafka và Kafbat UI. Compose chờ broker sẵn sàng, chạy Kafka Init rồi bật UI.
+
+```sh
+docker compose -f docker-compose.provider.yaml --profile kafka up -d kafka kafbat-ui
+docker compose -f docker-compose.provider.yaml logs kafka-init
+```
+
+Máy phát triển kết nối broker qua `127.0.0.1:9092` và mở Kafbat UI tại http://127.0.0.1:8080. Container trên mạng `backend-nw` dùng `kafka:29092`. Hai cổng công bố chỉ lắng nghe trên loopback. Broker dùng KRaft và lưu dữ liệu vào volume Docker `kafka-4` của Compose project để Kafka có thể đổi tên các thư mục partition trên Docker Desktop.
+
+Kafka Init tạo các topic minh họa trong [danh sách topic](tools/kafka-example-topics.json), kèm `<topic>.<group>.dlt` và `<topic>.<group>.replay` cho từng nhóm khai báo. Chạy lại bằng `docker compose -f docker-compose.provider.yaml run --rm kafka-init` hoặc `npm run kafka:init` sau khi cài dependency backend. Lệnh npm mặc định kết nối `127.0.0.1:9092` và đọc danh sách broker phân tách bằng dấu phẩy từ `KAFKA_INIT_BROKERS` nếu được cấu hình.
+
+Mặc định mỗi topic có 3 partition, 1 replica, `min.insync.replicas=1` và `cleanup.policy=delete`. Topic DLT lưu 30 ngày. Topic lệnh, sự kiện và replay lưu 7 ngày. Có thể đặt `KAFKA_TOPIC_OVERRIDES` trong `server/.env` hoặc môi trường process. Ví dụ đặt 4 partition và lưu 1 ngày cho một topic mới.
+
+```dotenv
+KAFKA_TOPIC_OVERRIDES='{"payment.event.capture-result.v1":{"numPartitions":4,"retention.ms":86400000}}'
+```
+
+Các trường có thể ghi đè gồm `numPartitions`, `replicationFactor`, `min.insync.replicas`, `cleanup.policy` và `retention.ms`. Khi chạy lại, Init chỉ tạo topic còn thiếu và in cảnh báo nếu cấu hình của topic hiện có khác khai báo.
+
+Trên môi trường Kafka local mới, chạy các lệnh sau để gửi một bản ghi, tái tạo container broker và kiểm tra dữ liệu còn đọc được.
+
+```sh
+echo kafka-local-check | docker compose -f docker-compose.provider.yaml exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:29092 --topic payment.event.capture-result.v1
+docker compose -f docker-compose.provider.yaml --profile kafka up -d --force-recreate --wait kafka
+npm run kafka:init
+docker compose -f docker-compose.provider.yaml exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic payment.event.capture-result.v1 --from-beginning --max-messages 1 --timeout-ms 10000
+```
+
+Dừng Kafka và Kafbat UI bằng `docker compose -f docker-compose.provider.yaml --profile kafka stop kafka kafbat-ui`. Dùng cùng Compose project ở lần khởi động sau để tiếp tục với volume đã có.
+
+### Kafka với TLS và SASL
+
+Module Kafka dùng các biến Kafka trong [cấu hình mẫu](.env.example). Mỗi service truyền định danh khi đăng ký module. Ví dụ Payment dùng `new KafkaConfiguration({ clientId: 'payment', mode: 'PRODUCER' })` để chỉ gửi thông điệp đến broker yêu cầu TLS và SCRAM-SHA-512.
+
+```dotenv
+KAFKA_ENABLED=true
+KAFKA_BROKERS=kafka.example.com:9093
+KAFKA_MODE=PRODUCER
+KAFKA_TLS_ENABLED=true
+KAFKA_SASL_MECHANISM=SCRAM-SHA-512
+KAFKA_SASL_USERNAME=example-service
+```
+
+Cấp `KAFKA_SASL_PASSWORD` qua môi trường của tiến trình hoặc kho bí mật. Chọn `SCRAM-SHA-256`, `SCRAM-SHA-512` hoặc `PLAIN` theo cấu hình broker. `PLAIN` yêu cầu TLS. Với TLS không dùng SASL, để trống cả ba biến `KAFKA_SASL_*`. Nếu broker dùng CA riêng, đặt `KAFKA_TLS_CA` thành nội dung PEM của CA. Cấu hình local trên loopback có thể dùng `KAFKA_TLS_ENABLED=false` và để trống các biến SASL.
+
+### Health check và phục hồi Kafka
+
+Mặc định `KAFKA_REQUIRED=false`. Khi broker gián đoạn, ứng dụng vẫn phục vụ chức năng độc lập. Lệnh gửi trả lỗi cho bên gọi. Thư viện tự kết nối lại và consumer tiếp tục từ offset đã commit. Topic còn thiếu cần được khởi tạo trước khi consumer có thể tham gia nhóm.
+
+Với `KAFKA_REQUIRED=true`, module báo lỗi khi khởi động nếu các kết nối cần thiết chưa sẵn sàng. Sau khi khởi động, `KafkaHealthService.check()` trả `ready: false` nếu chức năng Kafka đang bật bị gián đoạn. Cấu hình sai hoặc broker từ chối TLS và SASL chặn khởi động ở cả hai chế độ.
+
+`check()` trả trạng thái `disabled`, `healthy`, `degraded` hoặc `unhealthy` cùng trạng thái của producer và consumer. Producer hoặc consumer được tắt chủ động mang trạng thái `disabled`. Nếu Kafka là tùy chọn và một phần kết nối còn dùng được, trạng thái tổng là `degraded`. Trường `failures` cho biết loại lỗi kết nối, chẳng hạn `unavailable` hoặc `missing-topic`.
+
 ### Yêu cầu tư vấn
 
 BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT_PROXY_IPS` liệt kê các IP nguồn của Next mà BFF cho phép chuyển tiếp một IP qua `X-Forwarded-For`. Mặc định là `127.0.0.1,::1` cho hai app chạy cùng máy. Khi triển khai tách máy, đặt danh sách theo IP nội bộ thực tế của Next. Với các kết nối khác, BFF đếm theo IP của kết nối trực tiếp.

@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "strictPropertyInitialization": false,
     "paths": {
+      "@common/kafka": ["./libs/kafka/src/index.ts"],
       "@common/saga-orchestration": ["./libs/saga-orchestration/src/index.ts"],
       "@common/configuration/*": ["./libs/configuration/src/lib/*"],
       "@common/middlewares/*": ["./libs/middlewares/src/lib/*"],

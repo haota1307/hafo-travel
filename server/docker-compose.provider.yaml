@@ -3,7 +3,10 @@ name: backend-provider
 networks:
   backend-nw:
     driver: bridge
-    name: backend_network
+    name: ${BACKEND_NETWORK_NAME:-backend_network}
+
+volumes:
+  kafka-4:
 
 services:
   mongodb:
@@ -88,3 +91,72 @@ services:
       - ./docker/docker_data/redis-8:/data
     command: redis-server --save 60 1 --loglevel warning
     restart: unless-stopped
+
+  kafka:
+    profiles: [kafka]
+    image: apache/kafka:4.1.2
+    ports:
+      - 127.0.0.1:9092:9092
+    networks:
+      - backend-nw
+    environment:
+      CLUSTER_ID: qQ9DQaT7Q5yRLQwALJvQOw
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:29093
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENERS: INTERNAL://:29092,HOST://:9092,CONTROLLER://:29093
+      KAFKA_ADVERTISED_LISTENERS: INTERNAL://kafka:29092,HOST://127.0.0.1:9092
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: INTERNAL:PLAINTEXT,HOST:PLAINTEXT,CONTROLLER:PLAINTEXT
+      KAFKA_INTER_BROKER_LISTENER_NAME: INTERNAL
+      KAFKA_LOG_DIRS: /var/lib/kafka/data
+      KAFKA_AUTO_CREATE_TOPICS_ENABLE: 'false'
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+      KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS: 0
+    volumes:
+      - kafka-4:/var/lib/kafka/data
+    healthcheck:
+      test:
+        - CMD
+        - /opt/kafka/bin/kafka-topics.sh
+        - --bootstrap-server
+        - localhost:29092
+        - --list
+      interval: 10s
+      timeout: 10s
+      start_period: 15s
+      retries: 10
+    restart: unless-stopped
+
+  kafbat-ui:
+    profiles: [kafka]
+    image: ghcr.io/kafbat/kafka-ui:v1.4.2
+    ports:
+      - 127.0.0.1:8080:8080
+    networks:
+      - backend-nw
+    depends_on:
+      kafka:
+        condition: service_healthy
+      kafka-init:
+        condition: service_completed_successfully
+    environment:
+      KAFKA_CLUSTERS_0_NAME: local
+      KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS: kafka:29092
+    restart: unless-stopped
+
+  kafka-init:
+    profiles: [kafka]
+    build:
+      context: .
+      dockerfile: tools/Dockerfile.kafka-init
+    networks:
+      - backend-nw
+    depends_on:
+      kafka:
+        condition: service_healthy
+    environment:
+      KAFKA_INIT_BROKERS: kafka:29092
+      KAFKA_TOPIC_OVERRIDES: ${KAFKA_TOPIC_OVERRIDES:-}

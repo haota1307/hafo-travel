@@ -13,6 +13,7 @@
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
     "booking:migrate": "node tools/booking-db.cjs",
+    "kafka:init": "node tools/kafka-init.cjs",
     "test": "nx run-many -t test --projects=bff,identity,audit,media,configuration,interceptors --runInBand"
   },
   "private": true,
@@ -36,6 +37,7 @@
     "express": "5.3.0",
     "google-auth-library": "11.3.4",
     "ioredis": "^6.0.0",
+    "kafkajs": "2.2.4",
     "mongoose": "9.12.1",
     "pg": "8.23.1",
     "reflect-metadata": "0.2.2",

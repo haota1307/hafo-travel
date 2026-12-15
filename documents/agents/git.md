@@ -1,29 +1,23 @@
 # Quy trình Git
 
-## Tạo nhánh
+## Làm việc ở local
 
-Kiểm tra nhánh hiện tại và các thay đổi chưa commit trước khi triển khai. Giữ nguyên phần việc của người dùng. Nếu cần tách công việc, dùng worktree riêng.
+1. Kiểm tra nhánh hiện tại, các worktree và thay đổi chưa commit. Giữ nguyên phần việc của người dùng.
+2. Tại thư mục dự án gốc, tạo và checkout `feat/<tính-năng>` từ `main` local. Dùng tên file spec bỏ đuôi `.md`. Khi tiếp tục công việc, dùng lại nhánh đã có.
+3. Nếu cần tách việc, tạo `ticket/<tính-năng>/<NN>` từ nhánh tính năng. Giữ số thứ tự trong [tên file ticket](issue-tracker.md), kể cả số 0 đầu. Chỉ dùng worktree phụ cho ticket cần làm riêng. Giữ nhánh tính năng ở thư mục gốc.
 
-- `main` lưu phiên bản ổn định. `dev` tích hợp các tính năng đã hoàn tất. Khi khởi tạo quy trình, tạo `dev` từ `main` nếu chưa có. Nếu remote đã có `dev`, tạo nhánh local theo dõi nhánh đó.
-- Tạo `feat/<tính-năng>` từ `dev` cho mỗi spec. Dùng tên file spec bỏ đuôi `.md`. Nếu spec chưa chia ticket, triển khai trực tiếp trên nhánh tính năng.
-- Tạo `ticket/<tính-năng>/<NN>` từ nhánh tính năng khi ticket đủ điều kiện triển khai. Giữ số thứ tự trong [tên file ticket](issue-tracker.md), kể cả số 0 đầu. Khi tiếp tục công việc, dùng lại nhánh đã có.
+## Tích hợp ticket và bàn giao
 
-## Commit và tích hợp
+1. **Giữ thay đổi chưa stage.** Mặc định agent và subagent không stage, commit hay push, kể cả khi hoàn thành ticket, sửa lỗi sau review hoặc cập nhật tài liệu. Giữ nguyên phần người dùng đã stage từ trước.
+2. **Gộp nội dung vào thư mục gốc.** Khi làm tuần tự, có thể sửa trực tiếp trên `feat/<tính-năng>`. Khi dùng worktree riêng, chuyển các thay đổi của ticket vào thư mục đang checkout nhánh tính năng, gồm cả file mới, file sửa và file xóa. Tích hợp lần lượt, xử lý xung đột và giữ nguyên công việc khác. Nhánh ticket không tự nhận thay đổi chưa commit từ thư mục gốc nên cần đồng bộ phần phụ thuộc trước khi làm.
+3. **Kiểm tra và dọn ticket.** Đối chiếu nội dung từng ticket trong thư mục gốc, chạy kiểm tra phù hợp rồi đánh dấu hoàn thành. Sau khi xác nhận không còn phần việc riêng cần giữ, dọn thay đổi tạm đã chuyển, gỡ worktree tạm và xóa nhánh ticket local. Không dựa riêng vào lịch sử commit để xác nhận đã tích hợp.
+4. **Bàn giao để review.** Dùng `git diff --merge-base main` để xem thay đổi ở file đã được Git theo dõi và `git status --short -uall` để liệt kê cả file mới. Kiểm tra nội dung file mới khi review. Để toàn bộ phần việc của agent trong **Changes** của thư mục gốc, đang checkout `feat/<tính-năng>`. Báo kết quả và dừng tại đây.
 
-1. **Ticket → tính năng.** Agent được tự commit phần việc của ticket theo mẫu `feat(<tính-năng>/<NN>): <mô tả>`. Sau khi kiểm tra và nghiệm thu, squash merge từng ticket vào nhánh tính năng thành một commit cùng mẫu. Nếu nhiều ticket chạy song song, tích hợp lần lượt và kiểm tra kết quả trên phiên bản mới nhất của nhánh tính năng.
-2. **Tính năng → dev.** Sau khi rà soát toàn bộ spec, báo kết quả và tên nhánh cho người dùng. Chỉ khi người dùng yêu cầu, squash merge tính năng vào `dev` thành một commit theo mẫu `feat(<tính-năng>): <mô tả>`. Dùng mẫu này cả khi làm trực tiếp trên nhánh tính năng chưa chia ticket.
-3. **Dev → main.** Chỉ khi người dùng yêu cầu, merge `dev` vào `main` và giữ nguyên các commit tính năng. Không squash ở bước này.
+Chạy `git branch` trước khi bàn giao. Chỉ giữ hai nhánh local là `main` và `feat/<tính-năng>`. Dọn các nhánh local cũ đã tích hợp, kể cả `dev`. Nếu còn công việc chưa tích hợp hoặc worktree đang dùng nhánh, bảo toàn công việc đó và báo rõ ngoại lệ. Không xóa nhánh remote.
 
-Ví dụ với spec `tour-quotes.md` và ticket `26-chuyen-doi-phuong-an.md`
+## Sau khi bàn giao
 
-| Nhánh nhận         | Commit sau khi tích hợp                              |
-| ------------------ | ---------------------------------------------------- |
-| `feat/tour-quotes` | `feat(tour-quotes/26): bổ sung chuyển đổi phương án` |
-| `dev`              | `feat(tour-quotes): bổ sung tính năng báo giá tour`  |
-| `main`             | Giữ commit tính năng từ `dev`                        |
+Người dùng kiểm tra trên nhánh tính năng, tự stage, commit và push khi đồng ý, rồi thực hiện các bước merge vào `dev` và `main`. Thay đổi chưa commit nằm trong thư mục làm việc và có thể đi theo khi chuyển nhánh.
 
-## Quyền của agent
-
-- Không commit trực tiếp vào `main` hoặc `dev`. Chỉ tạo commit tích hợp trên hai nhánh này trong bước merge đã được yêu cầu.
-- Chỉ push khi người dùng yêu cầu và chỉ push đúng nhánh được chỉ định. Yêu cầu commit hoặc merge không bao gồm quyền push.
-- Chỉ xóa nhánh ticket hoặc tính năng sau khi xác nhận đã tích hợp thành công và không còn thay đổi cần giữ. Giữ nhánh tính năng nếu cần tra cứu lịch sử từng ticket sau khi squash vào `dev`.
+- Chỉ commit khi người dùng yêu cầu rõ. Chỉ push khi được yêu cầu riêng và đúng nhánh được chỉ định. Không commit trực tiếp vào `main` hoặc `dev`.
+- Nếu người dùng giao riêng bước tích hợp vào `dev`, squash merge nhánh tính năng thành một commit theo mẫu `feat(<tính-năng>): <mô tả>`. Merge `dev` vào `main` cần yêu cầu riêng và giữ nguyên các commit tính năng.
