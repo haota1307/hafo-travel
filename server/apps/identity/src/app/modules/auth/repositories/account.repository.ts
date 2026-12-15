@@ -50,18 +50,18 @@ export class AccountRepository {
       .findOneAndUpdate(
         {
           email,
-          $or: [
-            { emailVerifiedAt: { $type: 'date' } },
-            ...(email.endsWith('@gmail.com')
-              ? [{ initialAdministrator: true }]
-              : []),
-          ],
-          passwordHash: { $type: 'string' },
-          googleSubject: { $exists: false },
+          googleSubject: { $in: [null, ''] },
           lockedAt: null,
           deletedAt: null,
         },
-        { $set: { googleSubject } },
+        {
+          $set: { googleSubject, emailVerifiedAt: new Date() },
+          $unset: {
+            invitationVersion: 1,
+            invitationDelivery: 1,
+            invitationResendAt: 1,
+          },
+        },
         { returnDocument: 'after', collation: { locale: 'simple' }, session },
       )
       .populate<{ roles: Role[] }>('roles')
