@@ -85,7 +85,7 @@ Identity xử lý lần lượt các thao tác ghi liên quan đến cùng một
 
 ## Kiểm tra
 
-[Tích hợp Saga và chạy ví dụ giữ chỗ, thanh toán](libs/saga/README.md) trên PostgreSQL và MongoDB bằng `SAGA_TEST_POSTGRES_URL` và `SAGA_TEST_MONGO_URL`.
+[Tích hợp Saga và chạy ví dụ giữ chỗ, thanh toán](libs/saga-orchestration/README.md) trên PostgreSQL và MongoDB bằng `SAGA_TEST_POSTGRES_URL` và `SAGA_TEST_MONGO_URL`.
 
 - `npm run build` build cả tám app.
 - `npm run typecheck`: dùng compiler TypeScript 7 để kiểm tra toàn bộ app/library/spec.
