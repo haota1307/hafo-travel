@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { isUUID, maxLength as isWithinLength } from 'class-validator';
 
 import {
+  TOUR_LOCALES,
   TOUR_BLOCK_KINDS,
   TOUR_HERO_LAYOUTS,
   TOUR_LAYOUT_LIMITS,
@@ -16,10 +17,8 @@ import type {
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { locales } from '@booking/catalog/catalog.constants';
-
 export function requireTourLocale(value: string) {
-  const locale = locales.find((item) => item === (value || 'vi'));
+  const locale = TOUR_LOCALES.find((item) => item === (value || 'vi'));
 
   if (!locale) {
     throw new BadRequestException('Invalid tour locale');

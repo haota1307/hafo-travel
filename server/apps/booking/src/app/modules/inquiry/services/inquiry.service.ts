@@ -24,6 +24,7 @@ import {
   type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import {
+  TOUR_LOCALES,
   TOUR_PAGE_LIMITS,
   TOUR_SLUG_PATTERN,
 } from '@common/constants/tour.constants';
@@ -49,7 +50,6 @@ import {
   requestGrpcReadData,
 } from '@common/utils/rpc.util';
 
-import { locales } from '@booking/catalog/catalog.constants';
 import {
   requireBookingId,
   requireDistinctBookingIds,
@@ -374,7 +374,7 @@ export class InquiryService implements OnModuleInit {
     if (
       !retreatSlug ||
       !TOUR_SLUG_PATTERN.test(retreatSlug) ||
-      !locales.some((supported) => supported === locale) ||
+      !TOUR_LOCALES.some((supported) => supported === locale) ||
       !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
       !isDateString(departureDate, { strict: true }) ||
       !validTravelerCount(adultCount) ||

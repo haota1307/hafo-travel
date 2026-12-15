@@ -7,14 +7,14 @@ import type {
   DepartureSortField,
   DepartureStatus,
 } from '@common/constants/departure.constants';
+import type { TourLocale } from '@common/constants/tour.constants';
 import type {
   Departure,
   DepartureTourOption,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { DepartureEntity } from '@common/schemas/departure.entity';
+import { TourEntity } from '@common/schemas/tour.entity';
 
-import type { TourLocale } from '@booking/catalog/catalog.constants';
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
-import { DepartureEntity } from '@booking/departure/entities/departure.entity';
 import {
   departureCode,
   departureDateText,

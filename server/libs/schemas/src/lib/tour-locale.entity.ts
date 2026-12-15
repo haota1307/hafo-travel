@@ -1,8 +1,7 @@
 import { Column, Entity, PrimaryColumn } from 'typeorm';
 
+import type { TourLocale } from '@common/constants/tour.constants';
 import type { TourPage } from '@common/interfaces/grpc/booking/v1/booking';
-
-import type { TourLocale } from '@booking/catalog/catalog.constants';
 
 @Entity('tour_locales')
 export class TourLocaleEntity {

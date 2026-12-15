@@ -1,9 +1,12 @@
+import {
+  TOUR_LOCALES,
+  type TourLocale,
+} from '@common/constants/tour.constants';
 import type {
   PublicTourDetail,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { locales, type TourLocale } from '@booking/catalog/catalog.constants';
 import {
   publicTourPath,
   mapGuestAgeRules,
@@ -68,7 +71,7 @@ export function mapPublicTour(
   tour: PublicTourRow,
   locale: TourLocale,
 ): PublicTourDetail {
-  const publishedLocales = locales.filter(
+  const publishedLocales = TOUR_LOCALES.filter(
     (value) => tour.publishedTitles[value] !== undefined,
   );
   const publicPaths = Object.fromEntries(

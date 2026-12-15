@@ -96,6 +96,10 @@ Với `KAFKA_REQUIRED=true`, module báo lỗi khi khởi động nếu các k�
 
 `check()` trả trạng thái `disabled`, `healthy`, `degraded` hoặc `unhealthy` cùng trạng thái của producer và consumer. Producer hoặc consumer được tắt chủ động mang trạng thái `disabled`. Nếu Kafka là tùy chọn và một phần kết nối còn dùng được, trạng thái tổng là `degraded`. Trường `failures` cho biết loại lỗi kết nối, chẳng hạn `unavailable` hoặc `missing-topic`.
 
+### Thanh toán chuyển khoản
+
+[Hướng dẫn Payment](apps/payment/README.md) có ví dụ gRPC thay Booking, cách chạy `mock`, cấu hình SePay Test Mode, đối soát qua BFF và kiểm tra sự kiện Kafka. Chạy `npm run payment:migrate` trước khi bật Payment bằng `npx nx serve payment`. Lệnh `dev-lite` chưa bật Payment.
+
 ### Yêu cầu tư vấn
 
 BFF đếm giới hạn theo IP khách cho các request từ Next. `TRUSTED_NEXT_PROXY_IPS` liệt kê các IP nguồn của Next mà BFF cho phép chuyển tiếp một IP qua `X-Forwarded-For`. Mặc định là `127.0.0.1,::1` cho hai app chạy cùng máy. Khi triển khai tách máy, đặt danh sách theo IP nội bộ thực tế của Next. Với các kết nối khác, BFF đếm theo IP của kết nối trực tiếp.

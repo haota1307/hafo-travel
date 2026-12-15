@@ -1,0 +1,108 @@
+import {
+  Equals,
+  IsIn,
+  IsInt,
+  IsNotEmpty,
+  IsOptional,
+  IsString,
+  IsUUID,
+  Min,
+} from 'class-validator';
+
+export class PaymentStatusDto {
+  @IsUUID()
+  paymentId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  referenceId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  collectionId: string;
+
+  @IsInt()
+  @Min(1)
+  amount: number;
+
+  @Equals('VND')
+  currency: 'VND';
+
+  @IsInt()
+  @Min(1)
+  statusVersion: number;
+}
+
+export class PaymentSucceededDto extends PaymentStatusDto {
+  @Equals('SUCCEEDED')
+  status: 'SUCCEEDED';
+
+  @IsUUID()
+  transactionId: string;
+}
+
+const cancellationReasons = ['CALLER_REQUEST', 'COLLECTION_PAID'] as const;
+
+export class PaymentCancelledDto extends PaymentStatusDto {
+  @Equals('CANCELLED')
+  status: 'CANCELLED';
+
+  @IsIn(cancellationReasons)
+  reason: (typeof cancellationReasons)[number];
+}
+
+export class PaymentExpiredDto extends PaymentStatusDto {
+  @Equals('EXPIRED')
+  status: 'EXPIRED';
+}
+
+const reconciliationReasons = [
+  'UNDERPAID',
+  'OVERPAID',
+  'MISSING_CODE',
+  'INVALID_CODE',
+  'AMBIGUOUS_CODE',
+  'CONFLICTING_CODE',
+  'UNKNOWN_CODE',
+  'ALREADY_PAID',
+  'CANCELLED',
+  'EXPIRED',
+  'ACCOUNT_MISMATCH',
+] as const;
+
+export type ReconciliationReason = (typeof reconciliationReasons)[number];
+
+export class PaymentReconciledDto {
+  @IsUUID()
+  transactionId: string;
+
+  @IsIn(['RESOLVED', 'CONFIRMED'])
+  action: 'RESOLVED' | 'CONFIRMED';
+
+  @IsOptional()
+  @IsUUID()
+  paymentId?: string;
+}
+
+export class PaymentReconciliationRequiredDto {
+  @IsUUID()
+  transactionId: string;
+
+  @IsString()
+  @IsNotEmpty()
+  providerTransactionId: string;
+
+  @IsOptional()
+  @IsUUID()
+  paymentId?: string;
+
+  @IsInt()
+  @Min(1)
+  amount: number;
+
+  @Equals('VND')
+  currency: 'VND';
+
+  @IsIn(reconciliationReasons)
+  reason: ReconciliationReason;
+}

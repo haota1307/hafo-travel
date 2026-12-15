@@ -3,10 +3,10 @@ import { ClientsModule } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
+import { TourEntity } from '@common/schemas/tour.entity';
+import { TourLocaleEntity } from '@common/schemas/tour-locale.entity';
 
 import { CatalogController } from '@booking/catalog/controllers/catalog.controller';
-import { TourLocaleEntity } from '@booking/catalog/entities/tour-locale.entity';
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
 import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { CatalogService } from '@booking/catalog/services/catalog.service';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
