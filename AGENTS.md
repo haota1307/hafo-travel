@@ -5,7 +5,7 @@ Tùy theo phạm vi tác vụ, agent cần đọc các tài liệu tương ứng
 - **Thêm tính năng hoặc thay đổi hành vi nghiệp vụ:** Đọc [Quy trình spec và điều phối agent](documents/specs/README.md).
 - **Thay đổi Frontend:** Đọc [Quy ước Frontend](documents/frontend.md). Khi tích hợp API, tham khảo thêm mục [Mẫu module gọi API](documents/frontend.md#mẫu-module-gọi-api).
 - **Thay đổi Backend:** Đọc [Quy ước Backend](documents/backend.md).
-- **Tạo nhánh, commit, merge hoặc push:** Đọc [Quy trình Git](documents/agents/git.md). Không commit trực tiếp vào `dev` hoặc `main`. Chỉ merge vào hai nhánh này hoặc push khi người dùng yêu cầu rõ thao tác tương ứng.
+- **Tạo nhánh, commit, merge hoặc push:** Đọc [Quy trình Git](documents/agents/git.md). Bàn giao thay đổi chưa stage trên `feat/<tính-năng>` để người dùng review. Chỉ commit, push hoặc merge vào `dev` hay `main` khi người dùng yêu cầu rõ từng thao tác. Không commit trực tiếp vào `dev` hoặc `main`.
 
 **Nguyên tắc:**
 

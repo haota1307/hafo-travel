@@ -1,0 +1,11 @@
+FROM node:26.13.0-alpine
+
+WORKDIR /opt/kafka-init
+COPY package.json .
+RUN npm install --omit=dev --no-audit --no-fund --prefix /opt/kafka-client \
+    "kafkajs@$(node -p 'require("./package.json").dependencies.kafkajs')" \
+    && mv /opt/kafka-client/node_modules ./node_modules
+
+COPY tools/kafka-init.cjs tools/kafka-example-topics.json ./tools/
+USER node
+CMD ["node", "tools/kafka-init.cjs"]

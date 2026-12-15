@@ -1,0 +1,4 @@
+{
+  "payment.command.capture.v1": ["payment"],
+  "payment.event.capture-result.v1": ["booking", "notification"]
+}

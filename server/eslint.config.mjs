@@ -80,6 +80,11 @@ export default [
       ],
     },
   },
+  createTestBoundaryRule(['libs/kafka/tests/**/*.ts'], ['@common/kafka']),
+  createTestBoundaryRule(
+    ['libs/kafka/tests/payment-saga.spec.ts'],
+    ['@common/kafka', '@common/saga-orchestration'],
+  ),
   createTestBoundaryRule(
     ['libs/saga-orchestration/tests/**/*.ts'],
     ['@common/saga-orchestration'],

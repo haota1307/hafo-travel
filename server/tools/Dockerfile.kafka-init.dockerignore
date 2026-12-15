@@ -1,0 +1,6 @@
+*
+!package.json
+!tools/
+tools/*
+!tools/kafka-init.cjs
+!tools/kafka-example-topics.json

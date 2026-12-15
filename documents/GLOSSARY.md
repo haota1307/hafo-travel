@@ -2,6 +2,16 @@
 
 Các thuật ngữ dùng trong nghiệp vụ website và quản trị.
 
+## Trao đổi giữa các bên
+
+**Sự kiện nghiệp vụ (Event)**
+
+Thông tin về một việc đã xảy ra, chẳng hạn khách đã thanh toán thành công. Nhiều bên có thể cùng quan tâm và xử lý sự kiện theo trách nhiệm của mình.
+
+**Lệnh nghiệp vụ (Command)**
+
+Yêu cầu một bên chịu trách nhiệm thực hiện một việc cụ thể, chẳng hạn nhả chỗ đã giữ. Việc gửi lệnh chưa xác nhận công việc đã hoàn tất.
+
 ## Nội dung website
 
 **Trang nội dung**
