@@ -1,7 +1,3 @@
-export const locales = ['vi', 'en'] as const;
-
-export type TourLocale = (typeof locales)[number];
-
 export const reservedTourSlugs = new Set([
   'account',
   'api',

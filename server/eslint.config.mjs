@@ -82,6 +82,10 @@ export default [
   },
   createTestBoundaryRule(['libs/kafka/tests/**/*.ts'], ['@common/kafka']),
   createTestBoundaryRule(
+    ['apps/payment/tests/payment-http-fixture.ts'],
+    ['@bff/payment/payment.module'],
+  ),
+  createTestBoundaryRule(
     ['libs/kafka/tests/payment-saga.spec.ts'],
     ['@common/kafka', '@common/saga-orchestration'],
   ),
@@ -140,8 +144,6 @@ export default [
     ['apps/bff/tests/tour-create-http.spec.ts'],
     [
       '@booking/catalog/controllers/catalog.controller',
-      '@booking/catalog/entities/tour-locale.entity',
-      '@booking/catalog/entities/tour.entity',
       '@booking/catalog/repositories/catalog.repository',
       '@booking/catalog/services/catalog.service',
       '@booking/catalog/services/tour-media.service',
@@ -151,9 +153,7 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/departure-create-http.spec.ts'],
     [
-      '@booking/catalog/entities/tour.entity',
       '@booking/departure/controllers/departure.controller',
-      '@booking/departure/entities/departure.entity',
       '@booking/departure/repositories/departure.repository',
       '@booking/departure/services/departure.service',
       '@booking/test/booking-migrations',
@@ -162,9 +162,7 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/inquiry-create-http.spec.ts'],
     [
-      '@booking/catalog/entities/tour.entity',
       '@booking/inquiry/controllers/inquiry.controller',
-      '@booking/inquiry/entities/inquiry.entity',
       '@booking/inquiry/repositories/inquiry.repository',
       '@booking/inquiry/services/inquiry.service',
       '@booking/test/booking-migrations',

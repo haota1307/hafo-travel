@@ -72,6 +72,36 @@ Nhà cung cấp email đã xác nhận tiếp nhận thư. Trạng thái này ch
 
 Hệ thống đã dừng thử gửi mà chưa nhận được xác nhận tiếp nhận thư từ nhà cung cấp.
 
+## Thanh toán
+
+**Khoản cần thu**
+
+Số tiền cố định cần thu một lần cho một mục đích cụ thể. Tiền cọc và phần còn lại của cùng một đơn đặt tour là hai khoản cần thu riêng.
+
+**Yêu cầu thanh toán**
+
+Một lần đề nghị khách thanh toán cho một **Khoản cần thu**. Khi đề nghị cũ hết hạn, khách có thể nhận đề nghị mới cho cùng khoản đó.
+
+**Mã tham chiếu**
+
+Mã do bên yêu cầu thu tiền cung cấp để liên kết **Yêu cầu thanh toán** với nghiệp vụ của mình.
+
+**Mã thanh toán**
+
+Mã duy nhất của một **Yêu cầu thanh toán**. Khách có thể nhập mã này vào nội dung chuyển khoản khi không quét được mã QR.
+
+**Giao dịch nhận tiền**
+
+Một lần tiền vào tài khoản nhận. Số tiền thực nhận có thể khác số tiền trên **Yêu cầu thanh toán**.
+
+**Cần đối soát**
+
+Tình trạng của **Giao dịch nhận tiền** cần được kiểm tra thêm để xác định khoản thu thuộc về yêu cầu nào và xử lý ra sao.
+
+**Đã đối soát**
+
+Tình trạng của **Giao dịch nhận tiền** sau khi người phụ trách đã kiểm tra và ghi nhận cách xử lý. Một giao dịch đã đối soát có thể vẫn không thuộc **Yêu cầu thanh toán** nào.
+
 ## Tổng quan
 
 **Kỳ thống kê**

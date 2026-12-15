@@ -22,6 +22,7 @@ import { BookingModule } from '@bff/booking/booking.module';
 import { CONFIGURATION, TConfiguration } from '@bff/config';
 import { InquiryModule } from '@bff/inquiry/inquiry.module';
 import { MediaModule } from '@bff/media/media.module';
+import { PaymentModule } from '@bff/payment/payment.module';
 import { RoleModule } from '@bff/role/role.module';
 import { SiteSettingsModule } from '@bff/site-settings/site-settings.module';
 import { UserModule } from '@bff/user/user.module';
@@ -36,6 +37,7 @@ import { WebsiteContentModule } from '@bff/website-content/website-content.modul
     BookingModule,
     InquiryModule,
     MediaModule,
+    PaymentModule,
     SiteSettingsModule,
     WebsiteContentModule,
     UserModule,

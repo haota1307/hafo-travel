@@ -1,0 +1,254 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, type EntityManager } from 'typeorm';
+
+import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
+import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
+import { PaymentEntity } from '@common/schemas/payment.entity';
+
+import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
+import { PaymentEvents } from '@payment/transaction/payment-events';
+import { cancelPayment } from '@payment/transaction/repositories/payment-cancellation.repository';
+import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
+
+@Injectable()
+export class IncomingTransferRepository {
+  constructor(
+    private readonly database: DataSource,
+    private readonly events: PaymentEvents,
+  ) {}
+
+  record(
+    transfer: IncomingTransferEntity,
+    {
+      conflictingCode,
+      processId,
+    }: { conflictingCode?: string; processId?: string },
+    process: (transaction: EntityManager) => Promise<void>,
+  ) {
+    return this.database.transaction(async (transaction) => {
+      if (transfer.source !== 'mock') {
+        const existing = await this.linkSource(transaction, transfer);
+
+        if (existing) {
+          if (conflictingCode) {
+            await this.flagConflictingCode(
+              transaction,
+              existing,
+              conflictingCode,
+              processId,
+            );
+          }
+
+          return { transactionId: existing };
+        }
+      }
+
+      const result = await transaction
+        .createQueryBuilder()
+        .insert()
+        .into(IncomingTransferEntity)
+        .values(transfer)
+        .orIgnore()
+        .returning('id')
+        .execute();
+
+      if (result.raw.length === 0) {
+        const { provider, source, providerTransactionId } = transfer;
+        const existing = await transaction.findOneByOrFail(
+          IncomingTransferEntity,
+          {
+            provider,
+            source,
+            providerTransactionId,
+          },
+        );
+
+        return { transactionId: existing.id };
+      }
+
+      if (transfer.source !== 'mock') {
+        await this.saveSource(transaction, transfer, transfer.id);
+      }
+
+      await process(transaction);
+
+      return { transactionId: transfer.id };
+    });
+  }
+
+  private async flagConflictingCode(
+    transaction: EntityManager,
+    id: string,
+    code: string,
+    processId?: string,
+  ) {
+    const transfer = await transaction.findOneOrFail(IncomingTransferEntity, {
+      where: { id },
+      lock: { mode: 'pessimistic_write' },
+    });
+
+    if (
+      !transfer.paymentId ||
+      transfer.reconciliationReason ||
+      transfer.reconciliation
+    ) {
+      return;
+    }
+
+    await this.requireReconciliation(
+      transaction,
+      { ...transfer, code },
+      'CONFLICTING_CODE',
+      processId,
+      transfer.paymentId,
+    );
+  }
+
+  private async linkSource(
+    transaction: EntityManager,
+    transfer: IncomingTransferEntity,
+  ) {
+    const {
+      provider,
+      source,
+      providerTransactionId,
+      bankCode,
+      accountNumber,
+      referenceCode,
+    } = transfer;
+    const identity = [provider, source, providerTransactionId];
+
+    await transaction.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 1))',
+      [JSON.stringify(identity)],
+    );
+    const [existing] = await transaction.query<{ transfer_id: string }[]>(
+      'SELECT transfer_id FROM transfer_source_ids WHERE provider=$1 AND source=$2 AND provider_transaction_id=$3',
+      identity,
+    );
+
+    if (existing) {
+      return existing.transfer_id;
+    }
+
+    const second = new Date(
+      Math.floor(transfer.occurredAt.getTime() / 1000) * 1000,
+    );
+    const details = [
+      provider,
+      bankCode,
+      accountNumber,
+      transfer.amount,
+      second,
+      transfer.content,
+    ];
+
+    await transaction.query(
+      'SELECT pg_advisory_xact_lock(hashtextextended($1, 2))',
+      [JSON.stringify(details)],
+    );
+    const [match] = await transaction.query<{ id: string }[]>(
+      `
+      SELECT id FROM incoming_transfers t
+      WHERE provider=$1 AND bank_code=$2 AND account_number=$3 AND amount=$4
+        AND occurred_at >= $5::timestamptz AND occurred_at < $5::timestamptz + interval '1 second'
+        AND content=$6 AND source<>$7
+        AND ($8::text IS NULL OR NULLIF(trim(reference_code), '') IS NULL OR trim(reference_code)=$8)
+        AND NOT EXISTS (SELECT 1 FROM transfer_source_ids WHERE transfer_id=t.id AND source=$7)
+      ORDER BY trim(reference_code)=$8 DESC NULLS LAST, id LIMIT 1
+    `,
+      [...details, source, referenceCode?.trim() || null],
+    );
+
+    if (match) {
+      await this.saveSource(transaction, transfer, match.id);
+    }
+
+    return match?.id;
+  }
+
+  private async saveSource(
+    transaction: EntityManager,
+    transfer: IncomingTransferEntity,
+    id: string,
+  ) {
+    await transaction.query(
+      'INSERT INTO transfer_source_ids (provider,source,provider_transaction_id,transfer_id) VALUES ($1,$2,$3,$4)',
+      [transfer.provider, transfer.source, transfer.providerTransactionId, id],
+    );
+  }
+
+  async requireReconciliation(
+    transaction: EntityManager,
+    transfer: IncomingTransferEntity,
+    reason: ReconciliationReason,
+    processId?: string,
+    candidatePaymentId?: string,
+  ) {
+    await transaction.update(IncomingTransferEntity, transfer.id, {
+      code: transfer.code,
+      reconciliationReason: reason,
+      candidatePaymentId,
+    });
+    await enqueuePaymentEvent(
+      transaction,
+      this.events.reconciliationRequired,
+      transfer.id,
+      {
+        transactionId: transfer.id,
+        providerTransactionId: transfer.providerTransactionId,
+        paymentId: candidatePaymentId,
+        amount: transfer.amount,
+        currency: 'VND',
+        reason,
+      },
+      processId,
+    );
+  }
+
+  async confirm(
+    transaction: EntityManager,
+    payment: PaymentEntity,
+    transactionId: string,
+    processId?: string,
+  ) {
+    const event = mapNextPaymentStatus(payment);
+    const { statusVersion } = event;
+
+    await transaction.update(IncomingTransferEntity, transactionId, {
+      paymentId: payment.id,
+    });
+    await transaction.update(PaymentEntity, payment.id, {
+      status: 'SUCCEEDED',
+      statusVersion,
+    });
+    await enqueuePaymentEvent(
+      transaction,
+      this.events.succeeded,
+      payment.id,
+      {
+        ...event,
+        transactionId,
+        status: 'SUCCEEDED',
+      },
+      processId,
+    );
+
+    if (payment.status === 'EXPIRED') {
+      const replacement = await transaction.findOneBy(PaymentEntity, {
+        collectionId: payment.collectionId,
+        status: 'PENDING',
+      });
+
+      if (replacement) {
+        await cancelPayment(
+          transaction,
+          this.events,
+          replacement,
+          'COLLECTION_PAID',
+          processId,
+        );
+      }
+    }
+  }
+}

@@ -8,6 +8,7 @@ import {
 import { DataSource, In, IsNull, type EntityManager } from 'typeorm';
 
 import {
+  type TourLocale,
   TOUR_STATUSES,
   type TourSortField,
   type TourStatus,
@@ -17,13 +18,10 @@ import type {
   TourGuestAgeRules,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { TourEntity } from '@common/schemas/tour.entity';
+import { TourLocaleEntity } from '@common/schemas/tour-locale.entity';
 
-import {
-  reservedTourSlugs,
-  type TourLocale,
-} from '@booking/catalog/catalog.constants';
-import { TourLocaleEntity } from '@booking/catalog/entities/tour-locale.entity';
-import { TourEntity } from '@booking/catalog/entities/tour.entity';
+import { reservedTourSlugs } from '@booking/catalog/catalog.constants';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
   departureCode,

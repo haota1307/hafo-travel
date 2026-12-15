@@ -5,9 +5,28 @@ import { AppConfiguration } from '@common/configuration/app.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
+import { KafkaConfiguration } from '@common/configuration/kafka.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
+import { envNumber } from '@common/utils/env-number.util';
+
+import { ProviderConfiguration } from '@payment/config/provider.configuration';
 
 class Configuration extends BaseConfiguration {
+  PROVIDER_CONFIG = new ProviderConfiguration();
+
+  KAFKA_CONFIG = new KafkaConfiguration({
+    clientId: 'payment',
+    mode: 'PRODUCER',
+  });
+
+  PAYMENT_EXPIRY_MINUTES = envNumber(
+    'PAYMENT_EXPIRY_MINUTES',
+    15,
+    undefined,
+    1,
+    2_147_483_647,
+  );
+
   @ValidateNested()
   @Type(() => GrpcConfiguration)
   GRPC_SERV = new GrpcConfiguration();
