@@ -15,23 +15,33 @@ import {
 } from "@/components/ui/combobox";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
-type Option = { value: string; label: string };
+type Option = { value: string; label: string; disabled?: boolean };
 
 export function FormCombobox({
   name,
   label,
+  placeholder,
   options,
   defaultValue,
   required,
   disabled,
+  searchable = true,
+  remoteSearch,
   selection,
 }: {
   name: string;
   label: string;
+  placeholder?: string;
   options: Option[];
   defaultValue?: string;
   required?: boolean;
   disabled?: boolean;
+  searchable?: boolean;
+  remoteSearch?: {
+    placeholder: string;
+    onChange: (value: string) => void;
+    results?: Option[];
+  };
   selection?: {
     value: string;
     onChange: (value: string) => void;
@@ -57,6 +67,9 @@ export function FormCombobox({
       <Combobox
         name={name}
         items={options}
+        filteredItems={remoteSearch?.results}
+        filter={remoteSearch ? null : undefined}
+        onInputValueChange={remoteSearch?.onChange}
         {...(selection
           ? {
               value:
@@ -84,12 +97,12 @@ export function FormCombobox({
             <Button
               variant="outline"
               type="button"
-              className="w-full min-w-0 justify-between border-input bg-transparent font-normal dark:bg-input/30"
+              className="w-full min-w-0 justify-between border-input bg-transparent font-normal disabled:border-input/50 disabled:opacity-100 dark:bg-input/30"
             />
           }
         >
           <span className="truncate">
-            <ComboboxValue placeholder={label} />
+            <ComboboxValue placeholder={placeholder ?? label} />
           </span>
         </ComboboxTrigger>
         {container && (
@@ -97,15 +110,21 @@ export function FormCombobox({
             portalContainer={container}
             className="min-w-(--anchor-width)"
           >
-            <ComboboxInput
-              aria-label={label}
-              placeholder={t("filterSearch")}
-              showTrigger={false}
-            />
+            {searchable && (
+              <ComboboxInput
+                aria-label={label}
+                placeholder={remoteSearch?.placeholder ?? t("filterSearch")}
+                showTrigger={false}
+              />
+            )}
             <ComboboxEmpty>{t("noResults")}</ComboboxEmpty>
             <ComboboxList>
               {(option: Option) => (
-                <ComboboxItem key={option.value} value={option}>
+                <ComboboxItem
+                  key={option.value}
+                  value={option}
+                  disabled={option.disabled}
+                >
                   {option.label}
                 </ComboboxItem>
               )}

@@ -9,7 +9,6 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { ChartContainer, type ChartConfig } from "@/components/ui/chart";
 import { Link } from "@/i18n/navigation";
 import { cn } from "@/lib/utils";
-import { bookings } from "../fixtures";
 import type { OverviewOrderStatus } from "../overview-data";
 import { dashboardPath } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
@@ -23,16 +22,17 @@ const chartConfig = {
 } satisfies Record<OverviewOrderStatus, ChartConfig[string]>;
 
 const statuses = ["confirmed", "pending", "cancelled"] as const;
-const linkableStatuses = new Set(bookings.map(({ status }) => status));
 const legendRow =
   "grid grid-cols-[minmax(0,1fr)_auto_minmax(2.75rem,auto)_1rem] items-center gap-1.5 rounded-lg px-2 py-2 sm:gap-2.5";
 
 export function OverviewBookingStatus({
   total,
   counts,
+  sample = true,
 }: {
   total: number;
   counts: Record<OverviewOrderStatus, number>;
+  sample?: boolean;
 }) {
   const titleId = useId();
   const t = useTranslations("dashboard.overview");
@@ -58,7 +58,7 @@ export function OverviewBookingStatus({
         <CardTitle>
           <h2 id={titleId}>{t("bookingStatus")}</h2>
         </CardTitle>
-        <OverviewSampleBadge />
+        {sample && <OverviewSampleBadge />}
       </CardHeader>
       {total === 0 ? (
         <CardContent className="flex flex-1">
@@ -107,8 +107,7 @@ export function OverviewBookingStatus({
           <ul className="grid w-full gap-1">
             {statuses.map((status) => {
               const count = counts[status];
-              const canOpen =
-                canOpenBookings && count > 0 && linkableStatuses.has(status);
+              const canOpen = canOpenBookings && count > 0;
               const linkLabel = t("openBookingsByStatus", {
                 status: statusLabel(status),
               });

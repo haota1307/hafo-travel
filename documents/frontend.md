@@ -19,6 +19,10 @@ Ví dụ, khi mở danh sách Vai trò, screen truyền cách sắp xếp vào h
 
 ## UI và điều hướng
 
+- Khi lưu phân quyền, chỉ kiểm tra các mã được cấp, thu hồi và quyền phụ thuộc cần cấp. Giữ nguyên các mã cũ ngoài danh mục để chúng không chặn thao tác trên quyền khác.
+- Bảng Phân quyền giữ bốn cột chung **Xem, Tạo, Sửa, Xóa** cho mỗi vai trò. Khi thêm nghiệp vụ, nhóm các mã quyền theo thao tác trong [cấu hình quyền của từng trang](../client/features/roles/role-permissions.ts). Thao tác thay đổi dữ liệu hoặc trạng thái bản ghi thuộc **Sửa**, kể cả xác nhận, hủy đơn, đổi chuyến và điều chỉnh giá. Chỉ dùng **Xóa** khi xóa bản ghi. Không thêm cột chung cho thao tác riêng của một trang. Giữ kiểm thử bốn cột và bổ sung trường hợp cấp, thu hồi cả nhóm trong [kiểm thử phân quyền](../client/test/base.test.mjs).
+- Bộ lọc danh sách nằm trong thanh công cụ chung. Dùng bộ lọc dạng danh sách cho các lựa chọn và [bộ lọc khoảng ngày](../client/components/shared/data-table/date-range-filter.tsx) cho từng khoảng. Với bảng phân trang phía server, sắp xếp theo cột trước khi phân trang và về trang đầu khi đổi thứ tự.
+
 - Dùng primitive trong `components/ui/` và thành phần tổng hợp trong `components/shared/`. Bảng dùng toolbar, bộ lọc và phân trang chung. Code nghiệp vụ lấy dữ liệu từ feature. Demo và mock nằm riêng ở `template/`. [Bảng dùng chung](../client/components/shared/data-table/)
 - Form dashboard dùng control và kích thước mặc định của bộ UI. Đánh dấu trường bắt buộc sát nhãn và đồng bộ với validation. Trường chọn có tìm kiếm dùng combobox hiện có. [FormCombobox](../client/features/dashboard/components/form-combobox.tsx)
 - Trường chọn ngày trong dashboard dùng Calendar và Popover của bộ UI, gắn popup vào container của dashboard. Với dữ liệu chỉ có ngày, lưu theo định dạng `yyyy-MM-dd`. [FormDatePicker](../client/features/dashboard/components/form-date-picker.tsx) · [Calendar](../client/components/ui/calendar.tsx)

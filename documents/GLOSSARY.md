@@ -72,6 +72,48 @@ Nhà cung cấp email đã xác nhận tiếp nhận thư. Trạng thái này ch
 
 Hệ thống đã dừng thử gửi mà chưa nhận được xác nhận tiếp nhận thư từ nhà cung cấp.
 
+## Đặt tour
+
+**Đơn đặt tour**
+
+Ghi nhận việc một **Người đặt tour** đăng ký cho một hoặc nhiều **Hành khách** trên cùng một lịch khởi hành.
+
+**Mã đơn**
+
+Mã duy nhất dùng để tra cứu và trao đổi với khách về một **Đơn đặt tour**. Mã được giữ nguyên khi đổi chuyến và không được cấp lại sau khi hủy đơn.
+
+**Người đặt tour**
+
+Người đại diện liên hệ cho một **Đơn đặt tour**, có thể có hoặc chưa có tài khoản và có thể cùng đi với đoàn.
+
+**Hành khách**
+
+Người tham gia chuyến đi trong một **Đơn đặt tour**, thuộc một trong ba nhóm người lớn, trẻ em hoặc em bé.
+
+**Chờ thanh toán**
+
+Trạng thái của **Đơn đặt tour** đang giữ chỗ có thời hạn cho đoàn.
+
+**Sắp hết hạn**
+
+Đơn **Chờ thanh toán** còn dưới 2 giờ giữ chỗ.
+
+**Đã xác nhận**
+
+Trạng thái của **Đơn đặt tour** đã được chấp nhận cho đoàn tham gia chuyến đi. Trạng thái này không cho biết số tiền đã thu.
+
+**Đã hủy**
+
+Trạng thái của **Đơn đặt tour** không còn hiệu lực và không còn chiếm chỗ trên chuyến đi.
+
+**Đơn còn hiệu lực**
+
+**Đơn đặt tour** ở trạng thái **Chờ thanh toán** còn hạn giữ chỗ hoặc **Đã xác nhận**.
+
+**Số chỗ còn lại**
+
+Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số chỗ đã xác nhận. Mỗi **Hành khách** chiếm một chỗ, kể cả em bé.
+
 ## Thanh toán
 
 **Khoản cần thu**

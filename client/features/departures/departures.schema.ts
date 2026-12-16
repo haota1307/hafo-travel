@@ -38,6 +38,9 @@ export const DepartureSchema = WriteDepartureSchema.extend({
   tourDeleted: z.boolean().default(false),
   childPriceVnd: departurePriceSchema.optional(),
   infantPriceVnd: departurePriceSchema.optional(),
+  heldSeats: z.int().nonnegative(),
+  confirmedSeats: z.int().nonnegative(),
+  remainingSeats: z.int().nonnegative(),
 });
 
 export const TourDepartureSchema = DepartureSchema.pick({
@@ -50,11 +53,7 @@ export const TourDepartureSchema = DepartureSchema.pick({
 });
 
 export const DepartureListSchema = z.object({
-  items: z.array(
-    DepartureSchema.extend({
-      confirmedSeats: z.int().nonnegative().nullish(),
-    }),
-  ),
+  items: z.array(DepartureSchema),
   total: z.int().nonnegative(),
 });
 

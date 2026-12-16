@@ -78,6 +78,7 @@ export function InquiriesScreen({
       ) : (
         <InquiriesWorkspace
           reader={reader}
+          bookingPermissions={permissions}
           canCreate={permissions.includes("inquiry.create")}
           canEdit={permissions.includes("inquiry.update")}
           canDelete={permissions.includes("inquiry.delete")}
@@ -91,12 +92,14 @@ export function InquiriesScreen({
 function InquiriesWorkspace({
   reader,
   canCreate,
+  bookingPermissions,
   canEdit,
   canDelete,
   retreats,
 }: {
   reader: InquiryReader;
   canCreate: boolean;
+  bookingPermissions: string[];
   canEdit: boolean;
   canDelete: boolean;
   retreats: InquiryRetreat[];
@@ -376,6 +379,7 @@ function InquiriesWorkspace({
         <InquiryDetailSheet
           key={recordId}
           id={recordId}
+          bookingPermissions={bookingPermissions}
           reader={reader}
           canEdit={canEdit}
           retreats={retreats}

@@ -84,6 +84,7 @@ test("new customer totals follow account creation dates across reporting periods
   const permissions = getOverviewPermissions([
     ...customerGrants,
     "UI:dashboard/bookings",
+    "booking.get_all",
   ]);
 
   const december = renderOverview(DashboardBusiness, {

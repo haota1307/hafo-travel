@@ -56,10 +56,12 @@ export function OverviewTrends({
   trends,
   granularity,
   buckets,
+  sampleBookings = true,
 }: {
   trends: Record<TrendMetric, TrendMetricData | null>;
   granularity: OverviewPeriods["granularity"];
   buckets: TrendBuckets;
+  sampleBookings?: boolean;
 }) {
   const t = useTranslations("dashboard.overview");
   const titleId = useId();
@@ -71,7 +73,6 @@ export function OverviewTrends({
         <CardTitle>
           <h2 id={titleId}>{t("businessTrends")}</h2>
         </CardTitle>
-        <OverviewSampleBadge />
       </CardHeader>
       <CardContent>
         <Tabs defaultValue={metrics[0]}>
@@ -94,6 +95,11 @@ export function OverviewTrends({
 
             return (
               <TabsContent key={metric} value={metric}>
+                {(metric === "revenue" || sampleBookings) && (
+                  <div className="mb-3">
+                    <OverviewSampleBadge />
+                  </div>
+                )}
                 {trend?.hasData ? (
                   <TrendChart
                     key={`${granularity}-${buckets.current[0]?.start}-${buckets.current.at(-1)?.end}-${buckets.previous[0]?.start}`}

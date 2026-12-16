@@ -23,6 +23,9 @@ const created = {
   code: "KH-001",
   tourTitle: "Mountain tour",
   tourDeleted: false,
+  heldSeats: 0,
+  confirmedSeats: 0,
+  remainingSeats: 16,
 };
 
 function setup(t) {
@@ -156,11 +159,12 @@ test("editing, discarding, changing accounts and signing out clear the previous 
 test("editing a saved departure uses the existing unkeyed update request", async (t) => {
   const { requests, responses } = setup(t);
   const changed = { ...input, capacity: 24 };
-  responses.push(() => Response.json({ ...created, capacity: 24 }));
+  const updated = { ...created, capacity: 24, remainingSeats: 24 };
+  responses.push(() => Response.json(updated));
 
   assert.deepEqual(
     await departuresApiRequest.update(created.id, changed, "vi"),
-    { ...created, capacity: 24 },
+    updated,
   );
   assert.deepEqual(requests, [
     {

@@ -50,7 +50,10 @@ function renderBusiness(
         inquiries: [],
         tours: [],
       },
-      permissions: getOverviewPermissions(["UI:dashboard/bookings"]),
+      permissions: getOverviewPermissions([
+        "UI:dashboard/bookings",
+        "booking.get_all",
+      ]),
     },
     { locale, destinations },
   );

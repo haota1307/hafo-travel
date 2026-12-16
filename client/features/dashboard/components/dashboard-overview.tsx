@@ -1,14 +1,22 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { PageHeading } from "@/components/shared/page-heading";
 import { Card, CardContent } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { BookingReader } from "@/features/bookings/bookings.queries";
+import {
+  useBookingOccupancy,
+  useBookingOverview,
+} from "../booking-overview.queries";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import type { InquiryReader } from "@/features/inquiries/inquiries.queries";
 import { DashboardBusiness } from "./dashboard-business";
 import { DashboardOperations } from "./dashboard-operations";
+import { OverviewOccupancy } from "./overview-occupancy";
 import { OverviewPeriodFilter } from "./overview-period-filter";
 import {
   getOverviewPeriods,
@@ -19,12 +27,14 @@ import { getOverviewPermissions } from "../overview-permissions";
 import { getOverviewSampleData } from "../overview-sample-data";
 
 export function DashboardOverview({
+  bookingReader = null,
   inquiryReader,
   departureReader,
   retreatLabels,
   today,
   permissions,
 }: {
+  bookingReader?: BookingReader | null;
   inquiryReader: InquiryReader | null;
   departureReader: DepartureReader | null;
   retreatLabels: Record<string, string>;
@@ -32,6 +42,7 @@ export function DashboardOverview({
   permissions: readonly string[];
 }) {
   const t = useTranslations("dashboard");
+  const locale = useLocale();
   const [selection, setSelection] = useState<OverviewSelection>({
     preset: "thisMonth",
   });
@@ -42,6 +53,18 @@ export function DashboardOverview({
     view.payments || view.bookings || view.customers || view.inquiries;
   const hasOperations = inquiryReader || departureReader;
   const periods = getOverviewPeriods(now, selection);
+  const bookings = useBookingOverview(
+    view.bookings ? bookingReader : null,
+    locale,
+    periods,
+  );
+  const canViewOccupancy = view.bookings && view.departures;
+  const occupancy = useBookingOccupancy(
+    canViewOccupancy ? bookingReader : null,
+    canViewOccupancy ? departureReader : null,
+    locale,
+    periods,
+  );
   const data = useMemo(
     () => (showBusiness ? getOverviewSampleData(day) : null),
     [day, showBusiness],
@@ -62,8 +85,44 @@ export function DashboardOverview({
           )
         }
       />
+      {view.bookings && !bookings.isSuccess && (
+        <Card size="sm">
+          <CardContent aria-live="polite" className="grid gap-3">
+            <h2 className="font-medium">{t("overview.orders")}</h2>
+            {bookings.isError ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t("overview.bookingLoadError")}
+                </p>
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => void bookings.refetch()}
+                >
+                  {t("overview.retryBookings")}
+                </Button>
+              </>
+            ) : (
+              <Skeleton
+                className="h-24 w-full"
+                aria-label={t("overview.loadingBookings")}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
       {data ? (
-        <DashboardBusiness periods={periods} data={data} permissions={view} />
+        <DashboardBusiness
+          periods={periods}
+          data={data}
+          permissions={{
+            ...view,
+            bookings: view.bookings && bookings.isSuccess,
+          }}
+          bookingData={
+            bookings.isSuccess ? bookings.data : { orders: [], tours: [] }
+          }
+        />
       ) : (
         !hasOperations && (
           <Card size="sm">
@@ -73,6 +132,38 @@ export function DashboardOverview({
           </Card>
         )
       )}
+      {canViewOccupancy &&
+        (occupancy.isSuccess ? (
+          <OverviewOccupancy
+            departures={occupancy.data.departures}
+            periods={periods}
+          />
+        ) : (
+          <Card size="sm">
+            <CardContent aria-live="polite" className="grid gap-3">
+              <h2 className="font-medium">{t("overview.occupancy")}</h2>
+              {occupancy.isError ? (
+                <>
+                  <p className="text-sm text-muted-foreground">
+                    {t("overview.occupancyLoadError")}
+                  </p>
+                  <Button
+                    variant="outline"
+                    className="justify-self-start"
+                    onClick={() => void occupancy.refetch()}
+                  >
+                    {t("overview.retryOccupancy")}
+                  </Button>
+                </>
+              ) : (
+                <Skeleton
+                  className="h-24 w-full"
+                  aria-label={t("overview.loadingOccupancy")}
+                />
+              )}
+            </CardContent>
+          </Card>
+        ))}
       <DashboardOperations
         inquiryReader={inquiryReader}
         departureReader={departureReader}
