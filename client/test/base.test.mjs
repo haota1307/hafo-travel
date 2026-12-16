@@ -365,6 +365,16 @@ test("Edit grants and revokes the page's status changes together", async () => {
   for (const [page, expected] of [
     ["tours", ["tour.update", "tour.publish"]],
     [
+      "bookings",
+      [
+        "booking.update",
+        "booking.confirm",
+        "booking.cancel",
+        "booking.change_departure",
+        "booking.adjust_price",
+      ],
+    ],
+    [
       "content",
       [
         "website-content.update",

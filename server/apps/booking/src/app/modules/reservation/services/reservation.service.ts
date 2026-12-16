@@ -1,4 +1,375 @@
-import { Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable } from '@nestjs/common';
+import { isEmail, isISO8601 } from 'class-validator';
+
+import { BOOKING_SORT_FIELDS } from '@common/constants/booking.constants';
+import type {
+  BookingDuplicateRequest,
+  UpdateBookingContactRequest,
+  BookingIdRequest,
+  AdjustBookingPriceRequest,
+  BookingListQuery,
+  BookingLocaleRequest,
+  CreateBookingRequest,
+  ConfirmBookingRequest,
+  CancelBookingRequest,
+  ExtendBookingHoldRequest,
+  UpdateBookingPassengersRequest,
+  UpdateBookingCountsRequest,
+  ChangeBookingDepartureRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
+
+import { requireTourLocale } from '@booking/catalog/catalog.validation';
+import {
+  requireBookingId,
+  requireListRange,
+  requireListSort,
+} from '@booking/common/booking.validation';
+import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
 @Injectable()
-export class ReservationService {}
+export class ReservationService {
+  constructor(private readonly bookings: ReservationRepository) {}
+
+  list(query: BookingListQuery) {
+    const {
+      locale,
+      page = 1,
+      limit = 10,
+      search = '',
+      status,
+      tourId,
+      departureId,
+      inquiryId,
+    } = query;
+
+    requireListRange(page, limit, search);
+
+    const sort = requireListSort(
+      BOOKING_SORT_FIELDS,
+      query.sortBy,
+      query.sortOrder,
+    );
+
+    if (
+      status !== undefined &&
+      !['pending', 'confirmed', 'cancelled', 'expiring'].includes(status)
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    for (const value of [
+      query.createdFrom,
+      query.createdTo,
+      query.departureFrom,
+      query.departureTo,
+    ]) {
+      if (
+        value !== undefined &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          !isISO8601(value, { strict: true }))
+      ) {
+        throw new BadRequestException('BOOKING_INVALID_INPUT');
+      }
+    }
+
+    return this.bookings.list({
+      ...query,
+      ...sort,
+      locale: requireTourLocale(locale),
+      page,
+      limit,
+      search: search.trim(),
+      inquiryId:
+        inquiryId === undefined ? undefined : requireBookingId(inquiryId),
+      tourId: tourId === undefined ? undefined : requireBookingId(tourId),
+      departureId:
+        departureId === undefined ? undefined : requireBookingId(departureId),
+    });
+  }
+
+  get({ id, locale }: BookingIdRequest) {
+    return this.bookings.get(requireBookingId(id), requireTourLocale(locale));
+  }
+
+  history({ id, locale }: BookingIdRequest) {
+    return this.bookings.history(
+      requireBookingId(id),
+      requireTourLocale(locale),
+    );
+  }
+
+  departures({ locale, canConfirm }: BookingLocaleRequest) {
+    return this.bookings.departures(requireTourLocale(locale), canConfirm);
+  }
+
+  duplicates(request: BookingDuplicateRequest) {
+    return this.bookings.duplicates({
+      ...request,
+      departureId: requireBookingId(request.departureId),
+      email: request.email?.trim(),
+      phoneNumber: request.phoneNumber?.trim(),
+    });
+  }
+
+  updateContact(request: UpdateBookingContactRequest) {
+    const name = request.name?.trim();
+    const email = request.email?.trim();
+    const phoneNumber = request.phoneNumber?.trim();
+    const note = request.note?.trim() ?? '';
+
+    if (!email && !phoneNumber) {
+      throw new BadRequestException('BOOKING_CONTACT_REQUIRED');
+    }
+    if (
+      !name ||
+      name.length > 200 ||
+      (email !== undefined && (!isEmail(email) || email.length > 254)) ||
+      (phoneNumber !== undefined &&
+        (!phoneNumber || phoneNumber.length > 40)) ||
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      note.length > 5000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.updateContact({
+      ...request,
+      name,
+      email,
+      phoneNumber,
+      note,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+    });
+  }
+
+  cancel(request: CancelBookingRequest) {
+    const note = request.note?.trim() ?? '';
+
+    if (
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      note.length > 5000 ||
+      ![
+        'customer_requested',
+        'unpaid',
+        'departure_cancelled',
+        'duplicate',
+        'other',
+      ].includes(request.reason)
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.cancel({
+      ...request,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+      note,
+    });
+  }
+
+  confirm(request: ConfirmBookingRequest) {
+    const note = request.note?.trim() ?? '';
+
+    if (
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      note.length > 5000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.confirm({
+      ...request,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+      note,
+    });
+  }
+
+  extendHold(request: ExtendBookingHoldRequest) {
+    if (
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      !isISO8601(request.holdExpiresAt, { strict: true }) ||
+      !/(Z|[+-]\d{2}:\d{2})$/.test(request.holdExpiresAt)
+    ) {
+      throw new BadRequestException('BOOKING_HOLD_INVALID');
+    }
+
+    return this.bookings.extendHold({
+      ...request,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+    });
+  }
+
+  adjustPrice(request: AdjustBookingPriceRequest) {
+    if (!request.actorUserId?.trim() || request.actorUserId.length > 128) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.adjustPrice({
+      ...request,
+      ...this.priceAdjustments(request),
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+    });
+  }
+
+  private priceAdjustments(
+    request: Pick<
+      CreateBookingRequest,
+      'discountVnd' | 'surchargeVnd' | 'discountReason' | 'surchargeReason'
+    >,
+  ) {
+    const discountVnd = request.discountVnd ?? 0;
+    const surchargeVnd = request.surchargeVnd ?? 0;
+    const discountReason = request.discountReason?.trim() ?? '';
+    const surchargeReason = request.surchargeReason?.trim() ?? '';
+
+    if (
+      !Number.isSafeInteger(discountVnd) ||
+      discountVnd < 0 ||
+      !Number.isSafeInteger(surchargeVnd) ||
+      surchargeVnd < 0 ||
+      discountReason.length > 5000 ||
+      surchargeReason.length > 5000 ||
+      (discountVnd > 0 && !discountReason) ||
+      (surchargeVnd > 0 && !surchargeReason)
+    ) {
+      throw new BadRequestException('BOOKING_ADJUSTMENT_INVALID');
+    }
+
+    return { discountVnd, surchargeVnd, discountReason, surchargeReason };
+  }
+
+  create(request: CreateBookingRequest) {
+    const name = request.name?.trim();
+    const email = request.email?.trim();
+    const phoneNumber = request.phoneNumber?.trim();
+    const note = request.note?.trim() ?? '';
+    const counts = [
+      request.adultCount,
+      request.childCount,
+      request.infantCount,
+    ];
+
+    if (!email && !phoneNumber) {
+      throw new BadRequestException('BOOKING_CONTACT_REQUIRED');
+    }
+    if (
+      !name ||
+      name.length > 200 ||
+      (email !== undefined && (!isEmail(email) || email.length > 254)) ||
+      (phoneNumber !== undefined &&
+        (!phoneNumber || phoneNumber.length > 40)) ||
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      counts.some(
+        (value) => !Number.isInteger(value) || value < 0 || value > 0x7fffffff,
+      ) ||
+      request.adultCount < 1 ||
+      note.length > 5000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+    if (
+      request.holdExpiresAt !== undefined &&
+      (!isISO8601(request.holdExpiresAt, { strict: true }) ||
+        !/(Z|[+-]\d{2}:\d{2})$/.test(request.holdExpiresAt))
+    ) {
+      throw new BadRequestException('BOOKING_HOLD_INVALID');
+    }
+
+    return this.bookings.create({
+      ...request,
+      ...this.priceAdjustments(request),
+      name,
+      email,
+      phoneNumber,
+      note,
+      departureId: requireBookingId(request.departureId),
+      inquiryId: request.inquiryId
+        ? requireBookingId(request.inquiryId)
+        : undefined,
+      locale: requireTourLocale(request.locale),
+    });
+  }
+
+  countOptions(request: BookingIdRequest) {
+    return this.bookings.countOptions(
+      requireBookingId(request.id),
+      requireTourLocale(request.locale),
+    );
+  }
+
+  changeDepartureOptions({ id, locale }: BookingIdRequest) {
+    return this.bookings.changeDepartureOptions(
+      requireBookingId(id),
+      requireTourLocale(locale),
+    );
+  }
+
+  changeDeparture(request: ChangeBookingDepartureRequest) {
+    const reason = request.reason?.trim() ?? '';
+
+    if (
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      reason.length > 5000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.changeDeparture({
+      ...request,
+      id: requireBookingId(request.id),
+      departureId: requireBookingId(request.departureId),
+      locale: requireTourLocale(request.locale),
+      reason,
+    });
+  }
+
+  updateCounts(request: UpdateBookingCountsRequest) {
+    const reason = request.reason?.trim() ?? '';
+    const counts = [
+      request.adultCount,
+      request.childCount,
+      request.infantCount,
+    ];
+
+    if (
+      !request.actorUserId?.trim() ||
+      request.actorUserId.length > 128 ||
+      counts.some(
+        (value) => !Number.isInteger(value) || value < 0 || value > 0x7fffffff,
+      ) ||
+      request.adultCount < 1 ||
+      reason.length > 5000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.updateCounts({
+      ...request,
+      reason,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+    });
+  }
+
+  updatePassengers(request: UpdateBookingPassengersRequest) {
+    if (!request.actorUserId?.trim() || request.actorUserId.length > 128) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.updatePassengers({
+      ...request,
+      id: requireBookingId(request.id),
+      locale: requireTourLocale(request.locale),
+    });
+  }
+}

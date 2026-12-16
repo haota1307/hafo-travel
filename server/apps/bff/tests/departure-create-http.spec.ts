@@ -17,6 +17,7 @@ import { DeparturesController } from '@bff/booking/controllers/departures.contro
 import { DepartureController } from '@booking/departure/controllers/departure.controller';
 import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
 import { DepartureService } from '@booking/departure/services/departure.service';
+import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
 import { PERMISSION } from '@common/constants/enum/role.enum';
@@ -90,6 +91,7 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
       providers: [
         DepartureService,
         DepartureRepository,
+        BookingClock,
         { provide: DataSource, useValue: postgres },
       ],
     }).compile();

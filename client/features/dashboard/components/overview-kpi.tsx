@@ -44,6 +44,7 @@ export function OverviewKpi({
   currency = false,
   empty = false,
   children,
+  sample = true,
 }: {
   label: string;
   icon: LucideIcon;
@@ -55,6 +56,7 @@ export function OverviewKpi({
   currency?: boolean;
   empty?: boolean;
   children?: ReactNode;
+  sample?: boolean;
 }) {
   const t = useTranslations("dashboard.overview");
   const format = useFormatter();
@@ -87,7 +89,7 @@ export function OverviewKpi({
           <span className="rounded-lg bg-primary/10 p-2 text-primary">
             <Icon className="size-4" aria-hidden="true" />
           </span>
-          <OverviewSampleBadge />
+          {sample && <OverviewSampleBadge />}
         </div>
         <div>
           <h2 className="text-sm leading-snug font-medium text-muted-foreground">

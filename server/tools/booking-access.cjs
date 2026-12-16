@@ -21,9 +21,19 @@ async function migrate() {
     'departure.create',
     'departure.update',
     'departure.delete',
+    'UI:dashboard/bookings',
+    'booking.get_all',
+    'booking.create',
+    'booking.confirm',
+    'booking.update',
+    'booking.cancel',
+    'booking.change_departure',
+    'booking.adjust_price',
     'media.upload',
   ]);
-  process.stdout.write('The administrator can manage tours and departures.\n');
+  process.stdout.write(
+    'The administrator can manage tours, departures and bookings.\n',
+  );
 }
 
 migrate().catch(reportFailure);

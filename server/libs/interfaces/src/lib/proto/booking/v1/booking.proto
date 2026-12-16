@@ -367,6 +367,9 @@ message Departure {
   bool tour_deleted = 9;
   optional uint32 child_price_vnd = 10;
   optional uint32 infant_price_vnd = 11;
+  uint32 held_seats = 12;
+  uint32 confirmed_seats = 13;
+  uint32 remaining_seats = 14;
 }
 
 message CreatePublicInquiryRequest {
@@ -510,4 +513,295 @@ message InquiryOverview {
   uint32 unassigned_count = 2;
   uint32 follow_up_count = 3;
   repeated Inquiry recent = 4;
+}
+
+service BookingService {
+  rpc ListBookings(BookingListQuery) returns (BookingListResponse);
+  rpc GetBooking(BookingIdRequest) returns (Booking);
+  rpc CheckBookingDuplicates(BookingDuplicateRequest) returns (BookingDuplicateList);
+  rpc UpdateBookingContact(UpdateBookingContactRequest) returns (Booking);
+  rpc AdjustBookingPrice(AdjustBookingPriceRequest) returns (Booking);
+  rpc UpdateBookingPassengers(UpdateBookingPassengersRequest) returns (Booking);
+  rpc GetBookingCountOptions(BookingIdRequest) returns (BookingDeparture);
+  rpc ChangeBookingDeparture(ChangeBookingDepartureRequest) returns (Booking);
+  rpc GetBookingChangeDepartureOptions(BookingIdRequest) returns (BookingDepartureList);
+  rpc UpdateBookingCounts(UpdateBookingCountsRequest) returns (Booking);
+  rpc ConfirmBooking(ConfirmBookingRequest) returns (Booking);
+  rpc CancelBooking(CancelBookingRequest) returns (Booking);
+  rpc ExtendBookingHold(ExtendBookingHoldRequest) returns (Booking);
+  rpc CreateBooking(CreateBookingRequest) returns (Booking);
+  rpc ListBookingDepartures(BookingLocaleRequest) returns (BookingDepartureList);
+  rpc GetBookingHistory(BookingIdRequest) returns (BookingHistoryList);
+}
+
+service BookingOverviewService {
+  rpc GetBookingOverview(BookingOverviewQuery) returns (BookingOverview);
+  rpc GetBookingOccupancy(BookingOverviewQuery) returns (BookingOccupancy);
+}
+
+message BookingOverviewQuery {
+  string locale = 1;
+  string from = 2;
+  string to = 3;
+}
+
+message BookingOccupancyDeparture {
+  string id = 1;
+  string departure_date = 2;
+  uint32 capacity = 3;
+  uint32 confirmed_seats = 4;
+}
+
+message BookingOccupancy {
+  repeated BookingOccupancyDeparture departures = 1;
+}
+
+message BookingOverviewOrder {
+  string id = 1;
+  string tour_id = 2;
+  string departure_id = 3;
+  string created_at = 4;
+  string status = 5;
+  uint32 guest_count = 6;
+}
+
+message BookingOverviewTour {
+  string id = 1;
+  string title = 2;
+  string image = 3;
+}
+
+message BookingOverview {
+  repeated BookingOverviewOrder orders = 1;
+  repeated BookingOverviewTour tours = 2;
+}
+
+message BookingLocaleRequest {
+  string locale = 1;
+  optional bool can_confirm = 2;
+}
+
+message BookingListQuery {
+  string locale = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string search = 4;
+  optional string status = 5;
+  optional string tour_id = 6;
+  optional string departure_id = 7;
+  optional string created_from = 8;
+  optional string created_to = 9;
+  optional string departure_from = 10;
+  optional string departure_to = 11;
+  optional string inquiry_id = 12;
+  optional string sort_by = 13;
+  optional string sort_order = 14;
+}
+
+message BookingIdRequest {
+  string id = 1;
+  string locale = 2;
+}
+
+message BookingPassenger {
+  string name = 1;
+  string age_group = 2;
+  optional string date_of_birth = 3;
+  optional string gender = 4;
+  optional string phone_number = 5;
+  optional string note = 6;
+}
+
+message UpdateBookingPassengersRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  repeated BookingPassenger passengers = 4;
+}
+
+message ConfirmBookingRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  optional string note = 4;
+}
+
+message CancelBookingRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  string reason = 4;
+  optional string note = 5;
+}
+
+message ExtendBookingHoldRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  string hold_expires_at = 4;
+}
+
+message AdjustBookingPriceRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  optional double discount_vnd = 4;
+  optional double surcharge_vnd = 5;
+  optional string discount_reason = 6;
+  optional string surcharge_reason = 7;
+}
+
+message BookingDuplicateRequest {
+  string departure_id = 1;
+  optional string email = 2;
+  optional string phone_number = 3;
+}
+
+message BookingDuplicate {
+  string id = 1;
+  string code = 2;
+}
+
+message BookingDuplicateList {
+  repeated BookingDuplicate items = 1;
+}
+
+message UpdateBookingContactRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  string name = 4;
+  optional string email = 5;
+  optional string phone_number = 6;
+  string note = 7;
+}
+
+message CreateBookingRequest {
+  optional string customer_user_id = 23;
+  optional double discount_vnd = 19;
+  optional double surcharge_vnd = 20;
+  optional string discount_reason = 21;
+  optional string surcharge_reason = 22;
+
+  repeated BookingPassenger passengers = 18;
+  optional string inquiry_id = 14;
+  string name = 1;
+  optional string email = 2;
+  optional string phone_number = 3;
+  string departure_id = 4;
+  uint32 adult_count = 5;
+  uint32 child_count = 6;
+  uint32 infant_count = 7;
+  optional string hold_expires_at = 8;
+  optional string note = 9;
+  string actor_user_id = 10;
+  optional string idempotency_key = 11;
+  string locale = 12;
+  optional bool can_confirm = 13;
+}
+
+message Booking {
+  optional string customer_user_id = 37;
+  optional double discount_vnd = 33;
+  optional double surcharge_vnd = 34;
+  optional string discount_reason = 35;
+  optional string surcharge_reason = 36;
+
+  repeated BookingPassenger passengers = 32;
+  optional string inquiry_id = 27;
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  optional string email = 4;
+  optional string phone_number = 5;
+  string departure_id = 6;
+  string departure_code = 7;
+  string tour_id = 8;
+  string tour_title = 9;
+  string departure_date = 10;
+  uint32 adult_count = 11;
+  uint32 child_count = 12;
+  uint32 infant_count = 13;
+  double adult_price_vnd = 14;
+  optional double child_price_vnd = 15;
+  optional double infant_price_vnd = 16;
+  double total_vnd = 17;
+  TourGuestAgeRules guest_age_rules = 18;
+  string status = 19;
+  string hold_expires_at = 20;
+  string note = 21;
+  string created_at = 22;
+  string created_by = 23;
+  optional string confirmed_by = 24;
+  optional string confirmed_at = 25;
+  optional string confirmation_note = 26;
+  optional string cancellation_reason = 28;
+  optional string cancellation_note = 40;
+  optional string cancelled_by = 41;
+  optional string cancelled_at = 42;
+}
+
+message BookingListResponse {
+  repeated Booking items = 1;
+  uint32 total = 2;
+  repeated BookingFilterDeparture filter_departures = 3;
+}
+
+message BookingFilterDeparture {
+  string id = 1;
+  string code = 2;
+  string tour_id = 3;
+  string tour_title = 4;
+}
+
+message BookingDeparture {
+  string tour_slug = 14;
+  string id = 1;
+  string code = 2;
+  string tour_id = 3;
+  string tour_title = 4;
+  string departure_date = 5;
+  uint32 capacity = 6;
+  double price_vnd = 7;
+  optional double child_price_vnd = 8;
+  optional double infant_price_vnd = 9;
+  uint32 held_seats = 10;
+  uint32 confirmed_seats = 11;
+  uint32 remaining_seats = 12;
+  TourGuestAgeRules guest_age_rules = 13;
+}
+
+message BookingDepartureList {
+  repeated BookingDeparture items = 1;
+}
+
+message BookingHistory {
+  string id = 1;
+  string action = 2;
+  string actor_user_id = 3;
+  string created_at = 4;
+  optional string before_json = 5;
+  string after_json = 6;
+}
+
+message BookingHistoryList {
+  repeated BookingHistory items = 1;
+}
+
+message UpdateBookingCountsRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  uint32 adult_count = 4;
+  uint32 child_count = 5;
+  uint32 infant_count = 6;
+  optional string reason = 7;
+}
+
+message ChangeBookingDepartureRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  string departure_id = 4;
+  optional string reason = 5;
 }

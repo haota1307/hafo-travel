@@ -59,6 +59,8 @@ function DepartureForm({
   onSave: (input: WriteDeparture) => void;
 }) {
   const t = useTranslations("dashboard");
+  const occupiedSeats =
+    (record?.heldSeats ?? 0) + (record?.confirmedSeats ?? 0);
   const tourAvailable =
     !record || tourOptions.some(({ id }) => id === record.tourId);
   const {
@@ -113,6 +115,11 @@ function DepartureForm({
 
   return (
     <form className="grid gap-4" noValidate onSubmit={handleSubmit(submit)}>
+      {occupiedSeats > 0 && (
+        <p className="text-sm text-muted-foreground">
+          {t("departure.activeBookings", { count: occupiedSeats })}
+        </p>
+      )}
       {!tourAvailable && tourOptions.length > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("departure.chooseActiveTour")}
@@ -131,7 +138,7 @@ function DepartureForm({
                 label: title,
               }))}
               required
-              disabled={pending}
+              disabled={pending || occupiedSeats > 0}
               selection={{
                 value: field.value,
                 onBlur: field.onBlur,
@@ -168,7 +175,7 @@ function DepartureForm({
               onChange={field.onChange}
               onBlur={field.onBlur}
               ref={field.ref}
-              disabled={pending}
+              disabled={pending || occupiedSeats > 0}
               invalid={fieldState.invalid}
             />
             {fieldState.invalid && (
@@ -316,9 +323,11 @@ export function DepartureSheet({
         toast.add({
           type: "error",
           title: t(
-            !id && isCreateInProgress(error)
-              ? "departure.createPending"
-              : "departure.saveFailed",
+            error instanceof HttpError && error.status === 409 && id
+              ? "departure.bookingConflict"
+              : !id && isCreateInProgress(error)
+                ? "departure.createPending"
+                : "departure.saveFailed",
           ),
         }),
     });
@@ -399,6 +408,10 @@ export function DepartureSheet({
                 </time>,
               ],
               [t("departure.capacity"), format.number(record.capacity)],
+              [
+                t("departure.remainingSeats"),
+                `${format.number(record.remainingSeats)}/${format.number(record.capacity)}`,
+              ],
               [t("departure.priceVnd"), price(record.priceVnd)],
               [t("departure.childPriceVnd"), price(record.childPriceVnd)],
               [t("departure.infantPriceVnd"), price(record.infantPriceVnd)],

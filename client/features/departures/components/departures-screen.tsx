@@ -203,7 +203,7 @@ function DepartureList({
     const columnLabels: Record<string, string> = {
       tourTitle: t("primary.departures"),
       departureDate: t("departure.date"),
-      capacity: t("departure.capacity"),
+      capacity: t("departure.remainingSeats"),
       priceVnd: t("departure.price"),
       childPriceVnd: t("departure.childPrice"),
       infantPriceVnd: t("departure.infantPrice"),
@@ -261,7 +261,22 @@ function DepartureList({
             title={columnLabels.capacity}
           />
         ),
-        cell: ({ row }) => format.number(row.original.capacity),
+        cell: ({ row: { original } }) => {
+          const label = t("departure.seatBreakdown", {
+            capacity: original.capacity,
+            held: original.heldSeats,
+            confirmed: original.confirmedSeats,
+            remaining: original.remainingSeats,
+          });
+
+          return (
+            <LabeledTooltip label={label} portalContainer={container}>
+              <span tabIndex={0} aria-label={label}>
+                {`${format.number(original.remainingSeats)}/${format.number(original.capacity)}`}
+              </span>
+            </LabeledTooltip>
+          );
+        },
       },
       {
         accessorKey: "priceVnd",
@@ -423,7 +438,10 @@ function DepartureList({
         id: "departureDate",
         get: (row: Departure) => formatDateOnly(row.departureDate),
       },
-      { id: "capacity", get: (row: Departure) => String(row.capacity) },
+      {
+        id: "capacity",
+        get: (row: Departure) => `${row.remainingSeats}/${row.capacity}`,
+      },
       { id: "priceVnd", get: (row: Departure) => String(row.priceVnd) },
       {
         id: "childPriceVnd",
@@ -497,8 +515,15 @@ function DepartureList({
             title: t("departure.deleted", { count: deleted }),
           });
         },
-        onError: () =>
-          toast.add({ type: "error", title: t("departure.deleteFailed") }),
+        onError: (error) =>
+          toast.add({
+            type: "error",
+            title: t(
+              error instanceof HttpError && error.status === 409
+                ? "departure.bookingConflict"
+                : "departure.deleteFailed",
+            ),
+          }),
       },
     );
   }

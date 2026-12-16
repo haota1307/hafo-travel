@@ -342,6 +342,9 @@ export interface Departure {
   tourDeleted: boolean;
   childPriceVnd?: number | undefined;
   infantPriceVnd?: number | undefined;
+  heldSeats: number;
+  confirmedSeats: number;
+  remainingSeats: number;
 }
 
 export interface CreatePublicInquiryRequest {
@@ -485,6 +488,271 @@ export interface InquiryOverview {
   unassignedCount: number;
   followUpCount: number;
   recent: Inquiry[];
+}
+
+export interface BookingOverviewQuery {
+  locale: string;
+  from: string;
+  to: string;
+}
+
+export interface BookingOccupancyDeparture {
+  id: string;
+  departureDate: string;
+  capacity: number;
+  confirmedSeats: number;
+}
+
+export interface BookingOccupancy {
+  departures: BookingOccupancyDeparture[];
+}
+
+export interface BookingOverviewOrder {
+  id: string;
+  tourId: string;
+  departureId: string;
+  createdAt: string;
+  status: string;
+  guestCount: number;
+}
+
+export interface BookingOverviewTour {
+  id: string;
+  title: string;
+  image: string;
+}
+
+export interface BookingOverview {
+  orders: BookingOverviewOrder[];
+  tours: BookingOverviewTour[];
+}
+
+export interface BookingLocaleRequest {
+  locale: string;
+  canConfirm?: boolean | undefined;
+}
+
+export interface BookingListQuery {
+  locale: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  status?: string | undefined;
+  tourId?: string | undefined;
+  departureId?: string | undefined;
+  createdFrom?: string | undefined;
+  createdTo?: string | undefined;
+  departureFrom?: string | undefined;
+  departureTo?: string | undefined;
+  inquiryId?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface BookingIdRequest {
+  id: string;
+  locale: string;
+}
+
+export interface BookingPassenger {
+  name: string;
+  ageGroup: string;
+  dateOfBirth?: string | undefined;
+  gender?: string | undefined;
+  phoneNumber?: string | undefined;
+  note?: string | undefined;
+}
+
+export interface UpdateBookingPassengersRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  passengers: BookingPassenger[];
+}
+
+export interface ConfirmBookingRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  note?: string | undefined;
+}
+
+export interface CancelBookingRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  reason: string;
+  note?: string | undefined;
+}
+
+export interface ExtendBookingHoldRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  holdExpiresAt: string;
+}
+
+export interface AdjustBookingPriceRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  discountVnd?: number | undefined;
+  surchargeVnd?: number | undefined;
+  discountReason?: string | undefined;
+  surchargeReason?: string | undefined;
+}
+
+export interface BookingDuplicateRequest {
+  departureId: string;
+  email?: string | undefined;
+  phoneNumber?: string | undefined;
+}
+
+export interface BookingDuplicate {
+  id: string;
+  code: string;
+}
+
+export interface BookingDuplicateList {
+  items: BookingDuplicate[];
+}
+
+export interface UpdateBookingContactRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  name: string;
+  email?: string | undefined;
+  phoneNumber?: string | undefined;
+  note: string;
+}
+
+export interface CreateBookingRequest {
+  customerUserId?: string | undefined;
+  discountVnd?: number | undefined;
+  surchargeVnd?: number | undefined;
+  discountReason?: string | undefined;
+  surchargeReason?: string | undefined;
+  passengers: BookingPassenger[];
+  inquiryId?: string | undefined;
+  name: string;
+  email?: string | undefined;
+  phoneNumber?: string | undefined;
+  departureId: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  holdExpiresAt?: string | undefined;
+  note?: string | undefined;
+  actorUserId: string;
+  idempotencyKey?: string | undefined;
+  locale: string;
+  canConfirm?: boolean | undefined;
+}
+
+export interface Booking {
+  customerUserId?: string | undefined;
+  discountVnd?: number | undefined;
+  surchargeVnd?: number | undefined;
+  discountReason?: string | undefined;
+  surchargeReason?: string | undefined;
+  passengers: BookingPassenger[];
+  inquiryId?: string | undefined;
+  id: string;
+  code: string;
+  name: string;
+  email?: string | undefined;
+  phoneNumber?: string | undefined;
+  departureId: string;
+  departureCode: string;
+  tourId: string;
+  tourTitle: string;
+  departureDate: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  adultPriceVnd: number;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+  totalVnd: number;
+  guestAgeRules?: TourGuestAgeRules | undefined;
+  status: string;
+  holdExpiresAt: string;
+  note: string;
+  createdAt: string;
+  createdBy: string;
+  confirmedBy?: string | undefined;
+  confirmedAt?: string | undefined;
+  confirmationNote?: string | undefined;
+  cancellationReason?: string | undefined;
+  cancellationNote?: string | undefined;
+  cancelledBy?: string | undefined;
+  cancelledAt?: string | undefined;
+}
+
+export interface BookingListResponse {
+  items: Booking[];
+  total: number;
+  filterDepartures: BookingFilterDeparture[];
+}
+
+export interface BookingFilterDeparture {
+  id: string;
+  code: string;
+  tourId: string;
+  tourTitle: string;
+}
+
+export interface BookingDeparture {
+  tourSlug: string;
+  id: string;
+  code: string;
+  tourId: string;
+  tourTitle: string;
+  departureDate: string;
+  capacity: number;
+  priceVnd: number;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+  heldSeats: number;
+  confirmedSeats: number;
+  remainingSeats: number;
+  guestAgeRules?: TourGuestAgeRules | undefined;
+}
+
+export interface BookingDepartureList {
+  items: BookingDeparture[];
+}
+
+export interface BookingHistory {
+  id: string;
+  action: string;
+  actorUserId: string;
+  createdAt: string;
+  beforeJson?: string | undefined;
+  afterJson: string;
+}
+
+export interface BookingHistoryList {
+  items: BookingHistory[];
+}
+
+export interface UpdateBookingCountsRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  reason?: string | undefined;
+}
+
+export interface ChangeBookingDepartureRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  departureId: string;
+  reason?: string | undefined;
 }
 
 export const BOOKING_V1_PACKAGE_NAME = 'booking.v1';
@@ -753,6 +1021,183 @@ export interface DepartureServiceController {
 
 export const DEPARTURE_SERVICE_NAME = 'DepartureService';
 
+export interface BookingServiceClient {
+  listBookings(
+    request: BookingListQuery,
+    metadata?: Metadata,
+  ): Observable<BookingListResponse>;
+  getBooking(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  checkBookingDuplicates(
+    request: BookingDuplicateRequest,
+    metadata?: Metadata,
+  ): Observable<BookingDuplicateList>;
+  updateBookingContact(
+    request: UpdateBookingContactRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  adjustBookingPrice(
+    request: AdjustBookingPriceRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  updateBookingPassengers(
+    request: UpdateBookingPassengersRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  getBookingCountOptions(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ): Observable<BookingDeparture>;
+  changeBookingDeparture(
+    request: ChangeBookingDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  getBookingChangeDepartureOptions(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ): Observable<BookingDepartureList>;
+  updateBookingCounts(
+    request: UpdateBookingCountsRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  confirmBooking(
+    request: ConfirmBookingRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  cancelBooking(
+    request: CancelBookingRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  extendBookingHold(
+    request: ExtendBookingHoldRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  createBooking(
+    request: CreateBookingRequest,
+    metadata?: Metadata,
+  ): Observable<Booking>;
+  listBookingDepartures(
+    request: BookingLocaleRequest,
+    metadata?: Metadata,
+  ): Observable<BookingDepartureList>;
+  getBookingHistory(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ): Observable<BookingHistoryList>;
+}
+
+export interface BookingServiceController {
+  listBookings(
+    request: BookingListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingListResponse>
+    | Observable<BookingListResponse>
+    | BookingListResponse;
+  getBooking(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  checkBookingDuplicates(
+    request: BookingDuplicateRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingDuplicateList>
+    | Observable<BookingDuplicateList>
+    | BookingDuplicateList;
+  updateBookingContact(
+    request: UpdateBookingContactRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  adjustBookingPrice(
+    request: AdjustBookingPriceRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  updateBookingPassengers(
+    request: UpdateBookingPassengersRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  getBookingCountOptions(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ):
+    Promise<BookingDeparture> | Observable<BookingDeparture> | BookingDeparture;
+  changeBookingDeparture(
+    request: ChangeBookingDepartureRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  getBookingChangeDepartureOptions(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingDepartureList>
+    | Observable<BookingDepartureList>
+    | BookingDepartureList;
+  updateBookingCounts(
+    request: UpdateBookingCountsRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  confirmBooking(
+    request: ConfirmBookingRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  cancelBooking(
+    request: CancelBookingRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  extendBookingHold(
+    request: ExtendBookingHoldRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  createBooking(
+    request: CreateBookingRequest,
+    metadata?: Metadata,
+  ): Promise<Booking> | Observable<Booking> | Booking;
+  listBookingDepartures(
+    request: BookingLocaleRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingDepartureList>
+    | Observable<BookingDepartureList>
+    | BookingDepartureList;
+  getBookingHistory(
+    request: BookingIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingHistoryList>
+    | Observable<BookingHistoryList>
+    | BookingHistoryList;
+}
+
+export const BOOKING_SERVICE_NAME = 'BookingService';
+
+export interface BookingOverviewServiceClient {
+  getBookingOverview(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ): Observable<BookingOverview>;
+  getBookingOccupancy(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ): Observable<BookingOccupancy>;
+}
+
+export interface BookingOverviewServiceController {
+  getBookingOverview(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ): Promise<BookingOverview> | Observable<BookingOverview> | BookingOverview;
+  getBookingOccupancy(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ):
+    Promise<BookingOccupancy> | Observable<BookingOccupancy> | BookingOccupancy;
+}
+
+export const BOOKING_OVERVIEW_SERVICE_NAME = 'BookingOverviewService';
+
 export const INQUIRY_SERVICE_METHODS = {
   CREATE_PUBLIC_INQUIRY: 'CreatePublicInquiry',
   REPLAY_PUBLIC_INQUIRY: 'ReplayPublicInquiry',
@@ -786,4 +1231,28 @@ export const DEPARTURE_SERVICE_METHODS = {
   UPDATE_DEPARTURE: 'UpdateDeparture',
   BULK_UPDATE_DEPARTURE_STATUS: 'BulkUpdateDepartureStatus',
   BULK_DELETE_DEPARTURES: 'BulkDeleteDepartures',
+} as const;
+
+export const BOOKING_SERVICE_METHODS = {
+  LIST_BOOKINGS: 'ListBookings',
+  GET_BOOKING: 'GetBooking',
+  CHECK_BOOKING_DUPLICATES: 'CheckBookingDuplicates',
+  UPDATE_BOOKING_CONTACT: 'UpdateBookingContact',
+  ADJUST_BOOKING_PRICE: 'AdjustBookingPrice',
+  UPDATE_BOOKING_PASSENGERS: 'UpdateBookingPassengers',
+  GET_BOOKING_COUNT_OPTIONS: 'GetBookingCountOptions',
+  CHANGE_BOOKING_DEPARTURE: 'ChangeBookingDeparture',
+  GET_BOOKING_CHANGE_DEPARTURE_OPTIONS: 'GetBookingChangeDepartureOptions',
+  UPDATE_BOOKING_COUNTS: 'UpdateBookingCounts',
+  CONFIRM_BOOKING: 'ConfirmBooking',
+  CANCEL_BOOKING: 'CancelBooking',
+  EXTEND_BOOKING_HOLD: 'ExtendBookingHold',
+  CREATE_BOOKING: 'CreateBooking',
+  LIST_BOOKING_DEPARTURES: 'ListBookingDepartures',
+  GET_BOOKING_HISTORY: 'GetBookingHistory',
+} as const;
+
+export const BOOKING_OVERVIEW_SERVICE_METHODS = {
+  GET_BOOKING_OVERVIEW: 'GetBookingOverview',
+  GET_BOOKING_OCCUPANCY: 'GetBookingOccupancy',
 } as const;

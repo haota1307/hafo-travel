@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderOverview } from "./support/dashboard-overview-render.mjs";
+import { QueryClient } from "@tanstack/react-query";
 
 const { DashboardOverview } =
   await import("../features/dashboard/components/dashboard-overview.tsx");
@@ -12,16 +13,31 @@ const { getOverviewPermissions } =
   await import("../features/dashboard/overview-permissions.ts");
 
 function renderDashboard(permissions, locale = "vi") {
+  const reader = { actorId: "trend-staff", roleId: "trend-role" };
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(
+    [
+      "overview",
+      "bookings",
+      reader,
+      locale,
+      "2026-10-31T17:00:00.000Z",
+      "2026-12-12T17:00:00.000Z",
+    ],
+    { orders: [], tours: [] },
+  );
+
   return renderOverview(
     DashboardOverview,
     {
+      bookingReader: reader,
       inquiryReader: null,
       departureReader: null,
       retreatLabels: {},
       today: "2026-12-12T02:15:00Z",
       permissions: ["UI:dashboard", ...permissions],
     },
-    { locale },
+    { locale, queryClient },
   );
 }
 
@@ -33,7 +49,10 @@ function tabLabels(html) {
 }
 
 test("the dashboard shows only the business trend tabs the employee can view", () => {
-  const bookings = renderDashboard(["UI:dashboard/bookings"]);
+  const bookings = renderDashboard([
+    "UI:dashboard/bookings",
+    "booking.get_all",
+  ]);
 
   assert.match(bookings, />Thống kê kinh doanh</);
   assert.deepEqual(tabLabels(bookings), ["Đơn đặt tour", "Lượt khách"]);

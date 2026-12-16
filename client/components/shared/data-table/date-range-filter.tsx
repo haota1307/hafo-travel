@@ -16,21 +16,22 @@ import {
 } from "@/components/ui/popover";
 import { useIsMobile } from "@/hooks/use-mobile";
 
-import type { AuditDateRange } from "../audit-logs.schema";
-
 const emptyRange = { from: "", to: "" };
 
-export function AuditDateFilter({
+export type DateRangeFilterValue = typeof emptyRange;
+
+export function DataTableDateRangeFilter({
+  title,
   value,
   onChange,
   container,
 }: {
-  value?: AuditDateRange;
-  onChange: (value?: AuditDateRange) => void;
+  title: string;
+  value?: DateRangeFilterValue;
+  onChange: (value?: DateRangeFilterValue) => void;
   container: HTMLElement | null;
 }) {
-  const t = useTranslations("auditLogs");
-  const table = useTranslations("template");
+  const t = useTranslations("template");
   const formatter = useFormatter();
   const locale = useLocale();
   const isMobile = useIsMobile();
@@ -83,12 +84,12 @@ export function AuditDateFilter({
             variant="outline"
             size="sm"
             className="h-8 gap-2 rounded-md border-dashed px-2.5 text-sm shadow-xs"
-            aria-label={summary && `${t("fields.time")} · ${summary}`}
+            aria-label={summary && `${title} · ${summary}`}
           />
         }
       >
         <CalendarDays className="size-4" />
-        {summary ?? t("fields.time")}
+        {summary ?? title}
       </PopoverTrigger>
       {container && (
         <PopoverContent
@@ -96,15 +97,15 @@ export function AuditDateFilter({
           align="start"
           className="w-auto max-w-[calc(100vw-2rem)] gap-0 p-0"
         >
-          <PopoverTitle className="sr-only">{t("fields.time")}</PopoverTitle>
+          <PopoverTitle className="sr-only">{title}</PopoverTitle>
           <Calendar
             mode="range"
             resetOnSelect
             numberOfMonths={isMobile ? 1 : 2}
             locale={locale === "vi" ? vi : enUS}
             labels={{
-              labelPrevious: () => table("previousMonth"),
-              labelNext: () => table("nextMonth"),
+              labelPrevious: () => t("previousMonth"),
+              labelNext: () => t("nextMonth"),
             }}
             defaultMonth={selection?.from ?? selection?.to}
             selected={selection}
@@ -156,7 +157,7 @@ export function AuditDateFilter({
                   setOpen(false);
                 }}
               >
-                {table("clearFilters")}
+                {t("clearFilters")}
               </Button>
             )}
             <Button
