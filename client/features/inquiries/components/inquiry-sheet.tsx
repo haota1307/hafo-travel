@@ -22,6 +22,7 @@ import {
   useUpdateInquiry,
   type InquiryReader,
 } from "../inquiries.queries";
+import { InquiryBookings } from "./inquiry-bookings";
 import { InquiryForm } from "./inquiry-form";
 
 export type InquiryRetreat = {
@@ -111,6 +112,7 @@ export function CreateInquirySheet({
 
 export function InquiryDetailSheet({
   id,
+  bookingPermissions,
   reader,
   canEdit,
   canDelete,
@@ -122,6 +124,7 @@ export function InquiryDetailSheet({
   onClose,
 }: InquirySheetProps & {
   id: string;
+  bookingPermissions: string[];
   retreats: InquiryRetreat[];
   canEdit: boolean;
   canDelete: boolean;
@@ -239,6 +242,13 @@ export function InquiryDetailSheet({
                 </div>
               ))}
             </dl>
+            {!editing && (
+              <InquiryBookings
+                inquiry={inquiry}
+                reader={reader}
+                permissions={bookingPermissions}
+              />
+            )}
             {!editing && inquiry.note && (
               <div>
                 <h3 className="mb-1 font-medium">{t("internalNote")}</h3>

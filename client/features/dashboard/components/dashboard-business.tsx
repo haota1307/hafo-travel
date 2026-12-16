@@ -12,7 +12,6 @@ import { cn, vndFormatOptions } from "@/lib/utils";
 import { OverviewBookingStatus } from "./overview-booking-status";
 import { OverviewInquiryStats } from "./overview-inquiry-stats";
 import { OverviewKpi } from "./overview-kpi";
-import { OverviewOccupancy } from "./overview-occupancy";
 import { OverviewTourRanking } from "./overview-tour-ranking";
 import { OverviewTrends } from "./overview-trends";
 import { dashboardPath } from "../sections";
@@ -35,25 +34,28 @@ export function DashboardBusiness({
   periods,
   data,
   permissions,
+  bookingData,
 }: {
   periods: OverviewPeriods;
   data: OverviewSampleData;
   permissions: OverviewPermissions;
+  bookingData?: Pick<OverviewSampleData, "orders" | "tours">;
 }) {
   const t = useTranslations("dashboard.overview");
   const format = useFormatter();
+  const bookingOrders = bookingData?.orders ?? data.orders;
 
   const buckets = getOverviewBuckets(periods);
   const rankingCriteria = getOverviewRankingCriteria(permissions);
   const bookings = permissions.bookings
     ? {
-        current: getOverviewOrderMetrics(data.orders, periods.current),
-        previous: getOverviewOrderMetrics(data.orders, periods.previous),
+        current: getOverviewOrderMetrics(bookingOrders, periods.current),
+        previous: getOverviewOrderMetrics(bookingOrders, periods.previous),
         currentTrend: buckets.current.map((bucket) =>
-          getOverviewOrderMetrics(data.orders, bucket),
+          getOverviewOrderMetrics(bookingOrders, bucket),
         ),
         previousTrend: buckets.previous.map((bucket) =>
-          getOverviewOrderMetrics(data.orders, bucket),
+          getOverviewOrderMetrics(bookingOrders, bucket),
         ),
       }
     : null;
@@ -172,6 +174,7 @@ export function DashboardBusiness({
                 label={t("orders")}
                 linkLabel={t("openBookings")}
                 icon={NotebookTabs}
+                sample={!bookingData}
                 value={bookings.current.orderCount}
                 empty={!bookings.current.orderCount}
                 previous={bookings.previous.orderCount}
@@ -186,6 +189,7 @@ export function DashboardBusiness({
                 label={t("guests")}
                 linkLabel={t("openConfirmedBookings")}
                 icon={UsersRound}
+                sample={!bookingData}
                 value={bookings.current.guestCount}
                 empty={!bookings.current.guestCount}
                 previous={bookings.previous.guestCount}
@@ -228,11 +232,13 @@ export function DashboardBusiness({
               orders: orderTrend,
               guests: guestTrend,
             }}
+            sampleBookings={!bookingData}
           />
           {bookings && (
             <OverviewBookingStatus
               total={bookings.current.orderCount}
               counts={bookings.current.statuses}
+              sample={!bookingData}
             />
           )}
         </div>
@@ -251,6 +257,7 @@ export function DashboardBusiness({
               data={data}
               range={periods.current}
               criteria={rankingCriteria}
+              bookingData={bookingData}
             />
           )}
           {permissions.inquiries && (
@@ -260,13 +267,6 @@ export function DashboardBusiness({
             />
           )}
         </div>
-      )}
-      {permissions.bookings && permissions.departures && (
-        <OverviewOccupancy
-          departures={data.departures}
-          orders={data.orders}
-          range={periods.current}
-        />
       )}
     </section>
   );

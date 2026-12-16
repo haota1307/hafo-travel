@@ -1,11 +1,35 @@
-﻿import assert from "node:assert/strict";
+import assert from "node:assert/strict";
 import { test } from "node:test";
 import { renderOverview } from "./support/dashboard-overview-render.mjs";
+import { QueryClient } from "@tanstack/react-query";
+
+const { getOverviewSampleData } =
+  await import("../features/dashboard/overview-sample-data.ts");
+const reader = { actorId: "overview-staff", roleId: "overview-role" };
+
+function bookingClient(locale) {
+  const queryClient = new QueryClient();
+  const data = getOverviewSampleData(Date.parse("2026-12-11T17:00:00Z"));
+  queryClient.setQueryData(
+    [
+      "overview",
+      "bookings",
+      reader,
+      locale,
+      "2026-10-31T17:00:00.000Z",
+      "2026-12-12T17:00:00.000Z",
+    ],
+    data,
+  );
+
+  return queryClient;
+}
 
 test("overview shows this month in Vietnam and hides statistics without viewing permission", async () => {
   const { DashboardOverview } =
     await import("../features/dashboard/components/dashboard-overview.tsx");
   const props = {
+    bookingReader: reader,
     inquiryReader: null,
     departureReader: null,
     retreatLabels: {},
@@ -15,16 +39,19 @@ test("overview shows this month in Vietnam and hides statistics without viewing 
     DashboardOverview,
     {
       ...props,
-      permissions: ["UI:dashboard", "UI:dashboard/bookings"],
+      permissions: ["UI:dashboard", "UI:dashboard/bookings", "booking.get_all"],
     },
-    { destinations: ["overview", "bookings"] },
+    {
+      destinations: ["overview", "bookings"],
+      queryClient: bookingClient("vi"),
+    },
   );
   assert.match(html, /Tháng này/);
   assert.match(html, /01\/12\/2026 – 12\/12\/2026/);
   assert.match(html, /01\/11\/2026 – 12\/11\/2026/);
   assert.match(html, /Đơn đặt tour/);
   assert.match(html, /Lượt khách/);
-  assert.match(html, /Dữ liệu mẫu/);
+  assert.doesNotMatch(html, /Dữ liệu mẫu/);
   assert.doesNotMatch(html, /Thực thu/);
   assert.match(html, /href="\/vi\/dashboard\/bookings\?status=confirmed"/);
 
@@ -149,7 +176,10 @@ test("booking and guest cards use creation dates and compare against the previou
     inquiries: [],
     tours: [],
   };
-  const permissions = getOverviewPermissions(["UI:dashboard/bookings"]);
+  const permissions = getOverviewPermissions([
+    "UI:dashboard/bookings",
+    "booking.get_all",
+  ]);
   const options = { locale: "en", destinations: ["bookings"] };
   const month = renderOverview(
     DashboardBusiness,
@@ -196,13 +226,22 @@ function renderAt(today) {
   return renderOverview(
     DashboardOverview,
     {
+      bookingReader: reader,
       inquiryReader: null,
       departureReader: null,
       retreatLabels: {},
       today,
-      permissions: ["UI:dashboard/payments", "UI:dashboard/bookings"],
+      permissions: [
+        "UI:dashboard/payments",
+        "UI:dashboard/bookings",
+        "booking.get_all",
+      ],
     },
-    { locale: "en", destinations: ["payments", "bookings"] },
+    {
+      locale: "en",
+      destinations: ["payments", "bookings"],
+      queryClient: bookingClient("en"),
+    },
   );
 }
 

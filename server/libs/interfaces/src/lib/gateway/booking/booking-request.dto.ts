@@ -84,7 +84,7 @@ export class PublicTourIdPathDto {
   publicId: number;
 }
 
-class CatalogListDto extends CatalogLocaleQueryDto {
+export class CatalogListDto extends CatalogLocaleQueryDto {
   @ApiPropertyOptional({ minimum: 1, default: 1 })
   @Type(() => Number)
   @IsOptional()

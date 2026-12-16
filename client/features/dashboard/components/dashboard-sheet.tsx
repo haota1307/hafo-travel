@@ -30,7 +30,7 @@ export function DashboardSheet({
     >
       <SheetContent
         portalContainer={container}
-        className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-md"
+        className="overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
       >
         {children}
       </SheetContent>

@@ -112,7 +112,9 @@ Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.
 
 Chạy `npm run booking:migrate` trước khi khởi động Booking với danh mục mới. Migration nhập sáu hành trình hiện có với hai bản VI/EN đã đăng. Lịch khởi hành được nhập từ dashboard.
 
-Với Identity đã có role `administrator`, chạy `node tools/booking-access.cjs migrate` để cấp quyền quản lý hành trình, lịch khởi hành và upload ảnh. Quyền mới có hiệu lực trong access JWT tiếp theo. Với vai trò tùy chỉnh, cấp quyền theo các hàng **Hành trình** và **Lịch khởi hành**. Chức năng tải ảnh dùng quyền `media.upload`.
+Với Identity đã có role `administrator`, chạy `node tools/booking-access.cjs migrate` để cấp quyền quản lý hành trình, lịch khởi hành, đơn đặt tour và upload ảnh. Quyền mới có hiệu lực trong access JWT tiếp theo. Với vai trò tùy chỉnh, cấp quyền theo các hàng **Hành trình**, **Lịch khởi hành** và **Đơn đặt tour**. Chức năng tải ảnh dùng quyền `media.upload`.
+
+Đơn đặt tour và lịch sử được tạo trống khi chạy `npm run booking:migrate`. API `/bookings` dùng quyền trang `UI:dashboard/bookings`, `booking.get_all` để đọc và `booking.create` để tạo. Chuyến có thể chọn trả qua `/bookings/departures` theo quyền tạo đơn. Booking lưu giá và mốc tuổi trên đơn, khóa chuyến trong giao dịch giữ chỗ và ghi lịch sử cùng kết quả chống trùng.
 
 ### Các dịch vụ khác
 

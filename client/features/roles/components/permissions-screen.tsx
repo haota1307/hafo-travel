@@ -12,7 +12,10 @@ import { accessibleDestinations } from "@/features/dashboard/sections";
 import { useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 
-import { applyPermissionChanges } from "../role-permissions";
+import {
+  applyPermissionChanges,
+  canApplyPermissionChanges,
+} from "../role-permissions";
 import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
 import {
   useGetRolePermissions,
@@ -153,9 +156,8 @@ function PermissionsEditor({
     const changes = new Map(
       permissions.map((permission) => [permission, checked]),
     );
-    const next = applyPermissionChanges(role.permissions, changes);
 
-    if (next.some((permission) => !catalog.has(permission))) {
+    if (!canApplyPermissionChanges(changes, catalog)) {
       toast.add({
         type: "error",
         title: t("matrix.saveFailed", { role: getRoleName(role, t, locale) }),
@@ -165,6 +167,7 @@ function PermissionsEditor({
       return;
     }
 
+    const next = applyPermissionChanges(role.permissions, changes);
     const change = { role, permissions: changes };
 
     if (

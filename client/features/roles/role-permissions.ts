@@ -34,6 +34,16 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
     edit: ["departure.update"],
     delete: ["departure.delete"],
   },
+  bookings: {
+    create: ["booking.create"],
+    edit: [
+      "booking.update",
+      "booking.confirm",
+      "booking.cancel",
+      "booking.change_departure",
+      "booking.adjust_price",
+    ],
+  },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
     view: ["user.get_all", "user.get_by_id"],
@@ -56,6 +66,7 @@ const requiredPermissions = new Map([
   [dashboardPermission("tours"), ["tour.get_all"]],
   [dashboardPermission("content"), ["website-content.read"]],
   [dashboardPermission("departures"), ["departure.get_all"]],
+  [dashboardPermission("bookings"), ["booking.get_all"]],
   ["tour.publish", ["tour.update"]],
   ["website-content.publish", ["website-content.update"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
@@ -105,6 +116,24 @@ export function getPermissionSelection(
     partial:
       !checked && permissions.some((permission) => selected.has(permission)),
   };
+}
+
+export function canApplyPermissionChanges(
+  changes: ReadonlyMap<string, boolean>,
+  catalog: ReadonlySet<string>,
+) {
+  for (const [permission, checked] of changes) {
+    const dependencies = requiredPermissions.get(permission) ?? [];
+
+    if (
+      !catalog.has(permission) ||
+      (checked && dependencies.some((code) => !catalog.has(code)))
+    ) {
+      return false;
+    }
+  }
+
+  return true;
 }
 
 export function applyPermissionChanges(

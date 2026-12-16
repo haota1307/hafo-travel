@@ -76,7 +76,9 @@ export function RecordSheet({
                       {t(`fields.${key}`)}
                     </dt>
                     <dd className="break-words text-end font-medium">
-                      {link && destinations.includes(link.section) ? (
+                      {link &&
+                      link.section !== "bookings" &&
+                      destinations.includes(link.section) ? (
                         <Link
                           className="text-primary underline-offset-2 hover:underline"
                           href={dashboardPath(link.section, link.id)}

@@ -8,6 +8,7 @@ import type {
 } from "@tanstack/react-table";
 import { useLocale, useTranslations } from "next-intl";
 
+import { DataTableDateRangeFilter } from "@/components/shared/data-table/date-range-filter";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
@@ -27,7 +28,6 @@ import {
   type AuditDateRange,
   type AuditEvent,
 } from "../audit-logs.schema";
-import { AuditDateFilter } from "./audit-date-filter";
 import { AuditLogDetail } from "./audit-log-detail";
 import { useAuditLogsColumns } from "./audit-logs-columns";
 
@@ -176,7 +176,8 @@ function AuditLogsTable({
           },
         ]}
       >
-        <AuditDateFilter
+        <DataTableDateRangeFilter
+          title={t("fields.time")}
           value={dateRange}
           container={container}
           onChange={(value) => table.getColumn("time")?.setFilterValue(value)}

@@ -132,7 +132,7 @@ test("confirmed bookings rank itineraries by creation date and exclude other sta
   }));
   const html = business(
     "thisMonth",
-    [...tourGrants, "UI:dashboard/bookings"],
+    [...tourGrants, "UI:dashboard/bookings", "booking.get_all"],
     "en",
     {
       ...data,
@@ -184,7 +184,7 @@ test("inquiry-only access ranks all received statuses by date without displaying
 
 test("the ranking selector offers only criteria granted alongside itinerary access", () => {
   const inquiry = ["UI:dashboard/inquiries", "inquiry.get_all"];
-  const bookings = ["UI:dashboard/bookings"];
+  const bookings = ["UI:dashboard/bookings", "booking.get_all"];
   const canRank = business(
     "lastMonth",
     [...tourGrants, ...bookings, ...inquiry],

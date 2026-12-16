@@ -99,7 +99,7 @@ test("departure-only staff see actual capacity, and authorized booking readers s
 
   const withBookings = renderOperations(queryClient, {
     ...options,
-    permissions: [...permissions, "UI:dashboard/bookings"],
+    permissions: [...permissions, "UI:dashboard/bookings", "booking.get_all"],
   });
   const operations = withBookings.slice(
     withBookings.indexOf('aria-labelledby="dashboard-operations-heading"'),

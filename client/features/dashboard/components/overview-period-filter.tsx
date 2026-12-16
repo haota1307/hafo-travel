@@ -44,7 +44,6 @@ export function OverviewPeriodFilter({
 }) {
   const t = useTranslations("dashboard.overview");
   const table = useTranslations("template");
-  const audit = useTranslations("auditLogs");
   const formatter = useFormatter();
   const locale = useLocale();
   const { container } = useDashboardLayout();
@@ -186,7 +185,7 @@ export function OverviewPeriodFilter({
                     }
                   }}
                 >
-                  {audit("applyFilters")}
+                  {table("applyFilters")}
                 </Button>
               </div>
             </PopoverContent>

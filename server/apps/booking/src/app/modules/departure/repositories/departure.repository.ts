@@ -1,6 +1,10 @@
 import { randomUUID } from 'node:crypto';
 
-import { Injectable, NotFoundException } from '@nestjs/common';
+import {
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource, type EntityManager, In, IsNull } from 'typeorm';
 
 import type {
@@ -24,6 +28,7 @@ import {
   runIdempotentCreate,
   type CreateScope,
 } from '@booking/idempotency/create-idempotency';
+import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
 
 const tourLabels = `
   LEFT JOIN tour_locales AS localized ON localized.tour_id = tour.id AND localized.locale = $1
@@ -32,7 +37,16 @@ const tourLabels = `
 const tourTitle = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(vi.draft_page->>'title', ''), tour.slug)`;
 const departureRows = `
   FROM departures AS departure JOIN tours AS tour ON tour.id = departure.tour_id
-  ${tourLabels}`;
+  ${tourLabels}
+  CROSS JOIN LATERAL (
+    SELECT COALESCE(sum(adult_count::bigint + child_count + infant_count) FILTER (
+      WHERE status = 'pending' AND hold_expires_at > $2::timestamptz
+    ), 0)::integer AS held,
+    COALESCE(sum(adult_count::bigint + child_count + infant_count) FILTER (
+      WHERE status = 'confirmed'
+    ), 0)::integer AS confirmed
+    FROM bookings WHERE departure_id = departure.id
+  ) AS seats`;
 
 const departureFields = `
   departure.id,
@@ -41,6 +55,9 @@ const departureFields = `
   ${tourTitle} AS "tourTitle",
   ${departureDateText} AS "departureDate",
   departure.capacity,
+  seats.held AS "heldSeats",
+  seats.confirmed AS "confirmedSeats",
+  departure.capacity - seats.held - seats.confirmed AS "remainingSeats",
   departure.price_vnd AS "priceVnd",
   departure.child_price_vnd AS "childPriceVnd",
   departure.infant_price_vnd AS "infantPriceVnd",
@@ -86,7 +103,10 @@ type DepartureListOptions = {
 
 @Injectable()
 export class DepartureRepository {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly clock: BookingClock,
+  ) {}
 
   async list({
     locale,
@@ -103,18 +123,24 @@ export class DepartureRepository {
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const filter = `
         WHERE departure.deleted_at IS NULL
-        AND ($2 = '' OR strpos(lower(${departureCode}), lower($2)) > 0
-          OR strpos(lower(${tourTitle}), lower($2)) > 0
-          OR strpos(${departureDateText}, $2) > 0
-          OR strpos(to_char(departure.departure_date, 'DD/MM/YYYY'), $2) > 0)
-        AND ($3 = '' OR departure.status = $3)
-        AND (NOT $4::boolean OR (tour.deleted_at IS NULL AND departure.departure_date >= ${vietnamToday}))`;
-      const parameters = [locale, search, status ?? '', upcoming];
+        AND ($3 = '' OR strpos(lower(${departureCode}), lower($3)) > 0
+          OR strpos(lower(${tourTitle}), lower($3)) > 0
+          OR strpos(${departureDateText}, $3) > 0
+          OR strpos(to_char(departure.departure_date, 'DD/MM/YYYY'), $3) > 0)
+        AND ($4 = '' OR departure.status = $4)
+        AND (NOT $5::boolean OR (tour.deleted_at IS NULL AND departure.departure_date >= ${vietnamToday}))`;
+      const parameters = [
+        locale,
+        this.clock.now().toISOString(),
+        search,
+        status ?? '',
+        upcoming,
+      ];
 
       const items = await manager.query<DepartureRow[]>(
         `SELECT ${departureFields} ${departureRows} ${filter}
          ORDER BY ${orderBy}
-         LIMIT $5 OFFSET $6`,
+         LIMIT $6 OFFSET $7`,
         [...parameters, limit, (page - 1) * limit],
       );
       const [{ total }] = await manager.query<{ total: string }[]>(
@@ -133,8 +159,8 @@ export class DepartureRepository {
   ) {
     const [departure] = await manager.query<DepartureRow[]>(
       `SELECT ${departureFields} ${departureRows}
-       WHERE departure.id = $2 AND departure.deleted_at IS NULL`,
-      [locale, id],
+       WHERE departure.id = $3 AND departure.deleted_at IS NULL`,
+      [locale, this.clock.now().toISOString(), id],
     );
 
     return departure;
@@ -150,33 +176,51 @@ export class DepartureRepository {
   }
 
   async softDeleteMany(ids: string[], deletedBy: string) {
-    const result = await this.dataSource.manager.update(
-      DepartureEntity,
-      { id: In(ids), deletedAt: IsNull() },
-      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
-    );
+    return this.dataSource.transaction(async (manager) => {
+      await this.lockDepartures(manager, ids);
 
-    return result.affected ?? 0;
+      const [active] = await manager.query<{ id: string }[]>(
+        `SELECT departure_id AS id FROM bookings WHERE departure_id = ANY($1::uuid[])
+         AND (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $2::timestamptz)) LIMIT 1`,
+        [ids, this.clock.now().toISOString()],
+      );
+
+      if (active) {
+        throw new ConflictException('DEPARTURE_HAS_ACTIVE_BOOKINGS');
+      }
+
+      const result = await manager.update(
+        DepartureEntity,
+        { id: In(ids), deletedAt: IsNull() },
+        { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+      );
+
+      return result.affected ?? 0;
+    });
   }
 
   async updateStatusMany(ids: string[], status: DepartureStatus) {
-    const result = await this.dataSource
-      .createQueryBuilder()
-      .update(DepartureEntity)
-      .set({ status })
-      .where('id IN (:...ids)', { ids })
-      .andWhere('deleted_at IS NULL')
-      .andWhere('status <> :status', { status })
-      .andWhere(
-        `EXISTS (
+    return this.dataSource.transaction(async (manager) => {
+      await this.lockDepartures(manager, ids);
+
+      const result = await manager
+        .createQueryBuilder()
+        .update(DepartureEntity)
+        .set({ status })
+        .where('id IN (:...ids)', { ids })
+        .andWhere('deleted_at IS NULL')
+        .andWhere('status <> :status', { status })
+        .andWhere(
+          `EXISTS (
         SELECT 1 FROM tours AS tour
         WHERE tour.id = departures.tour_id AND tour.deleted_at IS NULL
         FOR SHARE
       )`,
-      )
-      .execute();
+        )
+        .execute();
 
-    return result.affected ?? 0;
+      return result.affected ?? 0;
+    });
   }
 
   write(
@@ -186,6 +230,29 @@ export class DepartureRepository {
     createScope?: CreateScope,
   ) {
     const write = async (manager: EntityManager) => {
+      if (id) {
+        await this.lockDepartures(manager, [id]);
+
+        const current = await this.get(id, locale, manager);
+
+        if (!current) {
+          throw new NotFoundException('Departure not found');
+        }
+
+        const occupiedSeats = current.heldSeats + current.confirmedSeats;
+
+        if (values.capacity < occupiedSeats) {
+          throw new ConflictException('DEPARTURE_CAPACITY_EXCEEDED');
+        }
+        if (
+          occupiedSeats > 0 &&
+          (current.tourId !== values.tourId ||
+            current.departureDate !== values.departureDate)
+        ) {
+          throw new ConflictException('DEPARTURE_HAS_ACTIVE_BOOKINGS');
+        }
+      }
+
       const tour = await manager.findOne(TourEntity, {
         select: { id: true },
         where: { id: values.tourId },
@@ -241,5 +308,12 @@ export class DepartureRepository {
     }
 
     return this.dataSource.transaction(write);
+  }
+
+  private lockDepartures(manager: EntityManager, ids: string[]) {
+    return manager.query(
+      'SELECT id FROM departures WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+      [ids],
+    );
   }
 }
