@@ -84,6 +84,55 @@ describe('Kafka consumer offsets', () => {
     },
   );
 
+  it('uses LATEST when retention invalidates a committed offset alongside Replay', async () => {
+    const topic = defineKafkaTopic(
+      fixture.topic('expired'),
+      'event',
+      PaymentPaidDto,
+    );
+    const groupId = fixture.groupId();
+    const amounts: number[] = [];
+
+    @Injectable()
+    class PaymentEvents {
+      @KafkaEvent(topic)
+      onPayment({ amount }: PaymentPaidDto) {
+        amounts.push(amount);
+      }
+    }
+
+    await fixture.createTopic(topic);
+    await fixture.createTopic(`${topic}.${groupId}.replay`);
+    const producer = await fixture.startApp([], { mode: 'PRODUCER' });
+    const publish = (amount: number) =>
+      producer
+        .get(KafkaService)
+        .publish(topic, { amount }, { key: 'booking-1' });
+
+    await publish(100);
+    await publish(200);
+    await publish(300);
+    await fixture.admin.setOffsets({
+      groupId,
+      topic,
+      partitions: [{ partition: 0, offset: '1' }],
+    });
+    await fixture.admin.deleteTopicRecords({
+      topic,
+      partitions: [{ partition: 0, offset: '2' }],
+    });
+
+    await fixture.startApp([PaymentEvents], {
+      groupId,
+      startPosition: 'LATEST',
+      consumeReplay: true,
+    });
+    await publish(400);
+    await waitForKafka(() => amounts.includes(400));
+
+    expect(amounts).toEqual([400]);
+  });
+
   it('redelivers the first unfinished message after restarting a LATEST group', async () => {
     const topic = defineKafkaTopic(
       fixture.topic('latest-interruption'),

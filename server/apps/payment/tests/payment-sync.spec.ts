@@ -2,6 +2,7 @@
 
 import { firstValueFrom } from 'rxjs';
 
+import type { ListTransactionsResponse } from '@common/interfaces/grpc/payment/v1/payment';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 
 import {
@@ -483,7 +484,10 @@ describePayment('Payment history sync', () => {
         const response = await post(http.base + '/payments/transactions', {
           headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
         });
-        const { data } = await response.json();
+        const { data } = (await response.json()) as {
+          data: ListTransactionsResponse;
+        };
+
         expect(data.total).toBe(1);
 
         const [{ providerTransactionId, transactionId }] = data.transactions;
@@ -615,7 +619,7 @@ describePayment('Payment history sync', () => {
 
     const { transactionId } = queue.transactions[0];
     const changes = (await payment.pendingAudit()).filter(
-      ({ target }) => target.id === transactionId,
+      ({ target }) => target?.id === transactionId,
     );
 
     expect(changes).toHaveLength(2);

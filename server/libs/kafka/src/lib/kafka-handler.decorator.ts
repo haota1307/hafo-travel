@@ -1,9 +1,10 @@
-import { SetMetadata } from '@nestjs/common';
+import { DiscoveryService } from '@nestjs/core';
 
 import type { KafkaRetryOptions } from './kafka-retry';
 import { getKafkaTopic, type KafkaTopic } from './kafka-topic';
 
-export const KAFKA_HANDLER = Symbol('KAFKA_HANDLER');
+export const KafkaHandlers =
+  DiscoveryService.createDecorator<KafkaHandlerMetadata[]>();
 
 export type KafkaFailurePolicy = 'DEAD_LETTER' | 'PAUSE_PARTITION';
 
@@ -13,8 +14,23 @@ export interface KafkaHandlerOptions {
   failurePolicy?: KafkaFailurePolicy;
 }
 
-export interface KafkaHandlerMetadata extends KafkaHandlerOptions {
+interface KafkaHandlerMetadata extends KafkaHandlerOptions {
   topic: string;
+  method: string | symbol;
+}
+
+function registerHandler(
+  topic: string,
+  options: KafkaHandlerOptions,
+): MethodDecorator {
+  return (target, method) => {
+    const handlers: KafkaHandlerMetadata[] =
+      Reflect.getMetadata(KafkaHandlers.KEY, target.constructor) ?? [];
+
+    KafkaHandlers([...handlers, { ...options, topic, method }])(
+      target.constructor,
+    );
+  };
 }
 
 export function KafkaEvent(
@@ -23,7 +39,7 @@ export function KafkaEvent(
 ): MethodDecorator {
   getKafkaTopic(topic, 'event');
 
-  return SetMetadata(KAFKA_HANDLER, { ...options, topic });
+  return registerHandler(topic, options);
 }
 
 export function KafkaCommand(
@@ -32,5 +48,5 @@ export function KafkaCommand(
 ): MethodDecorator {
   getKafkaTopic(topic, 'command');
 
-  return SetMetadata(KAFKA_HANDLER, { ...options, topic });
+  return registerHandler(topic, options);
 }

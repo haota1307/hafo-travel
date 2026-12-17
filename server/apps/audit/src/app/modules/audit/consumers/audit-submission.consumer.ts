@@ -1,7 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
-  Injectable,
+  Controller,
 } from '@nestjs/common';
 
 import type {
@@ -19,7 +19,7 @@ import { auditReceipt, auditSubmitted } from '@common/audit-delivery/topics';
 
 import { AuditService } from '@audit/services/audit.service';
 
-@Injectable()
+@Controller()
 export class AuditSubmissionConsumer {
   constructor(
     private readonly service: AuditService,

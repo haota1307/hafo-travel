@@ -1,4 +1,5 @@
 import { Injectable } from '@nestjs/common';
+import { Test } from '@nestjs/testing';
 import { IsInt, Min } from 'class-validator';
 
 import {
@@ -7,10 +8,12 @@ import {
   KafkaEvent,
   type KafkaMessageContext,
   KafkaMessageValidationError,
+  KafkaModule,
   KafkaService,
 } from '@common/kafka';
 
 import { KafkaFixture, PaymentPaidDto, waitForKafka } from './kafka-fixture';
+import { ProducerNetwork } from './kafka-producer-network';
 
 class CollectPaymentDto {
   @IsInt()
@@ -94,6 +97,81 @@ describe('Kafka business commands', () => {
     }
 
     await waitForKafka(() => collected);
+  });
+
+  it('rejects an unacknowledged command and preserves its identity on retry', async () => {
+    const network = new ProducerNetwork();
+    const groupId = fixture.groupId('payment');
+    const topic = defineKafkaTopic(
+      fixture.topic('collect-payment', 'command'),
+      'command',
+      CollectPaymentDto,
+      groupId,
+    );
+    const options = {
+      key: 'booking-42',
+      messageId: 'payment-request-42',
+      processId: 'checkout-42',
+      correlationId: 'reservation-42',
+      causationId: 'booking-created-42',
+    };
+    const received: KafkaMessageContext[] = [];
+
+    @Injectable()
+    class PaymentCommands {
+      @KafkaCommand(topic)
+      collect(_: CollectPaymentDto, context: KafkaMessageContext) {
+        received.push(context);
+      }
+    }
+
+    await fixture.createTopic(topic);
+    await fixture.startApp([PaymentCommands], { mode: 'CONSUMER', groupId });
+
+    const sender = await Test.createTestingModule({
+      imports: [
+        KafkaModule.forRootAsync({
+          useFactory: async () =>
+            fixture.options({
+              mode: 'PRODUCER',
+              groupId: undefined,
+              socketFactory: network.socketFactory,
+              retry: { retries: 0, initialRetryTime: 25, maxRetryTime: 100 },
+            }),
+        }),
+      ],
+    }).compile();
+    const send = (kafka: KafkaService) =>
+      kafka.sendCommand(topic, { amount: 450000 }, options);
+
+    try {
+      await sender.init();
+      network.dropAcknowledgementFor = options.messageId;
+
+      await expect(send(sender.get(KafkaService))).rejects.toMatchObject({
+        kind: 'unavailable',
+      });
+      await waitForKafka(() => received.length === 1);
+    } finally {
+      await sender.close();
+    }
+
+    const restarted = await fixture.startApp([], { mode: 'PRODUCER' });
+
+    await send(restarted.get(KafkaService));
+    await waitForKafka(() => received.length >= 2);
+
+    const { key, ...metadata } = options;
+
+    expect(received).toMatchObject(
+      ['0', '1'].map((offset) => ({
+        topic,
+        offset,
+        key,
+        metadata: { ...metadata, source: fixture.options().clientId },
+      })),
+    );
+    expect(await fixture.admin.listTopics()).not.toContain(`${topic}.reply`);
   });
 
   it('rejects a second recipient group even in a separate application', async () => {

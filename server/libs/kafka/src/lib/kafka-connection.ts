@@ -36,7 +36,7 @@ export class KafkaConnection {
   }
 
   async start(): Promise<void> {
-    await this.attempt(this.connect);
+    await this.attempt();
 
     if (
       this.failure &&
@@ -84,31 +84,41 @@ export class KafkaConnection {
     await this.operation;
   }
 
-  private async attempt(work: () => Promise<void>): Promise<void> {
+  private async attempt(): Promise<void> {
     const version = this.failureVersion;
     const started = performance.now();
 
     this.operation = (async () => {
       try {
-        await work();
+        if (this.connected) {
+          await this.probe?.();
 
-        if (this.failureVersion === version) {
-          if (!this.connected && !this.stopped) {
-            logKafka(
-              'log',
-              'connection',
-              this.failure ? 'reconnected' : 'connected',
-              {
-                ...this.context,
-                durationMs: performance.now() - started,
-              },
-            );
-          }
-
-          this.connected = true;
-          this.failure = undefined;
-          this.retryDelay = this.options.retry?.initialRetryTime ?? 300;
+          return;
         }
+
+        await this.connect();
+
+        if (this.failure && !this.stopped) {
+          await this.probe?.();
+        }
+
+        if (this.stopped || this.failureVersion !== version) {
+          return;
+        }
+
+        logKafka(
+          'log',
+          'connection',
+          this.failure ? 'reconnected' : 'connected',
+          {
+            ...this.context,
+            durationMs: performance.now() - started,
+          },
+        );
+
+        this.connected = true;
+        this.failure = undefined;
+        this.retryDelay = this.options.retry?.initialRetryTime ?? 300;
       } catch (error) {
         this.reportFailure(error);
       }
@@ -130,10 +140,8 @@ export class KafkaConnection {
     clearTimeout(this.reconnectTimer);
 
     if (this.connected) {
-      const probe = this.probe;
-
-      if (probe) {
-        this.reconnectTimer = setTimeout(() => void this.attempt(probe), 1000);
+      if (this.probe) {
+        this.reconnectTimer = setTimeout(() => void this.attempt(), 1000);
         this.reconnectTimer.unref();
       }
 
@@ -151,10 +159,7 @@ export class KafkaConnection {
     );
     this.retryDelay = Math.min(this.retryDelay * 2, maxRetryTime);
 
-    this.reconnectTimer = setTimeout(
-      () => void this.attempt(this.connect),
-      wait,
-    );
+    this.reconnectTimer = setTimeout(() => void this.attempt(), wait);
     this.reconnectTimer.unref();
   }
 }

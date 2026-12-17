@@ -1,43 +1,48 @@
 import {
   Inject,
   Injectable,
+  type INestMicroservice,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
 } from '@nestjs/common';
-import { type Consumer, type EachBatchPayload, Kafka } from 'kafkajs';
+import type { KafkaContext } from '@nestjs/microservices';
+import { Kafka } from 'kafkajs';
 
 import { KafkaConnection } from './kafka-connection';
 import { KafkaDeadLetter } from './kafka-dead-letter';
 import { KafkaDrain } from './kafka-drain';
-import { KafkaDispatcher } from './kafka-dispatcher';
-import { KafkaHandlerRegistry } from './kafka-handler.registry';
+import { dispatchKafkaMessage } from './kafka-dispatcher';
+import {
+  KafkaGroupServer,
+  type KafkaGroupConsumer,
+} from './kafka-group-server';
+import {
+  KafkaHandlerRegistry,
+  type KafkaHandlerRegistration,
+} from './kafka-handler.registry';
 import { logKafka } from './kafka-logging';
 import { KafkaLatestOffsets } from './kafka-latest-offsets';
-import { kafkaReplaySuffix, kafkaReplayTopic } from './kafka-replay-record';
+import type { KafkaRecordContext } from './kafka-message';
 import { KAFKA_OPTIONS, type KafkaModuleOptions } from './kafka.options';
 
-interface KafkaPartitionRetry {
-  topic: string;
-  partition: number;
-  offset: string;
+interface KafkaPartitionRetry extends Omit<KafkaRecordContext, 'key'> {
   nextAttempt: number;
-  timer: NodeJS.Timeout;
-  resume: () => void;
+  timer?: NodeJS.Timeout;
+}
+
+interface KafkaAssignment {
+  retries: Map<string, KafkaPartitionRetry>;
+  latest?: KafkaLatestOffsets;
+  generation: number;
+  partitions: Record<string, number[]>;
 }
 
 @Injectable()
 export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
-  private readonly consumers = new Map<Consumer, KafkaConnection>();
+  readonly connections = new Map<INestMicroservice, KafkaConnection>();
   private readonly drain = new KafkaDrain();
-  private readonly retries = new Map<
-    Consumer,
-    Map<string, KafkaPartitionRetry>
-  >();
+  private readonly assignments = new Map<KafkaGroupConsumer, KafkaAssignment>();
   private discovered = false;
-
-  get connections(): ReadonlyMap<Consumer, KafkaConnection> {
-    return this.consumers;
-  }
 
   get discovering(): boolean {
     return (
@@ -51,7 +56,6 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
     private readonly kafka: Kafka,
     @Inject(KAFKA_OPTIONS) private readonly options: KafkaModuleOptions,
     private readonly registry: KafkaHandlerRegistry,
-    private readonly dispatcher: KafkaDispatcher,
     private readonly deadLetter: KafkaDeadLetter,
   ) {}
 
@@ -67,94 +71,69 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
     }
 
     const groups = this.registry.discover(defaultGroupId);
-    const latest = this.options.startPosition === 'LATEST';
 
     for (const [groupId, handlers] of groups) {
-      const consumer = this.kafka.consumer({
+      const server = new KafkaGroupServer(
+        this.options,
         groupId,
-        allowAutoTopicCreation: false,
-        maxWaitTimeInMs: 250,
-        retry: {
-          ...this.options.retry,
-          ...(latest ? { retries: 0 } : {}),
-          restartOnFailure: async () => false,
+        async (consumer, start) => {
+          const reportFailure = (error: unknown) =>
+            connection.reportFailure(error);
+          const latest =
+            this.options.startPosition === 'LATEST'
+              ? new KafkaLatestOffsets(
+                  this.kafka,
+                  consumer,
+                  groupId,
+                  [...handlers.keys()],
+                  this.drain,
+                  reportFailure,
+                )
+              : undefined;
+
+          this.trackAssignment(consumer, latest);
+          consumer.on(consumer.events.CRASH, ({ payload }) =>
+            reportFailure(payload.error),
+          );
+
+          if (latest) {
+            await latest.start(start);
+          } else {
+            await start();
+          }
         },
-      });
-      const latestOffsets = latest
-        ? new KafkaLatestOffsets(
-            this.kafka,
-            consumer,
-            groupId,
-            [...handlers.keys()],
-            this.drain,
-            (error) => connection.reportFailure(error),
-          )
-        : undefined;
+      );
+      const app = await server.createMicroservice(
+        handlers.values(),
+        this.options.consumeReplay === true,
+        (handler, value, context) =>
+          this.drain.track(() => this.consume(handler, value, context)),
+      );
+      const connection = new KafkaConnection(
+        this.options,
+        async () => {
+          await server.close();
 
-      const connect = async () => {
-        await consumer.connect();
+          if (this.drain.accepting) {
+            try {
+              await app.listen();
+            } catch (error) {
+              await server.close();
 
-        if (!this.drain.accepting) {
-          await consumer.disconnect();
+              throw error;
+            }
+          }
+        },
+        { role: 'consumer', groupId },
+      );
 
-          return;
-        }
-
-        await consumer.subscribe({
-          topics: [...handlers.keys()],
-          fromBeginning: !latest,
-        });
-
-        if (this.options.consumeReplay) {
-          await consumer.subscribe({
-            topics: [...handlers.keys()].map((topic) =>
-              kafkaReplayTopic(topic, groupId),
-            ),
-            fromBeginning: true,
-          });
-        }
-
-        if (!this.drain.accepting) {
-          await consumer.disconnect();
-
-          return;
-        }
-
-        const run = () =>
-          consumer.run({
-            autoCommit: false,
-            eachBatchAutoResolve: false,
-            partitionsConsumedConcurrently: 4,
-            eachBatch: (batch) => {
-              const consume = () => this.consume(consumer, groupId, batch);
-
-              return latestOffsets ? latestOffsets.consume(consume) : consume();
-            },
-          });
-
-        if (latestOffsets) {
-          await latestOffsets.start(run);
-        } else {
-          await run();
-        }
-      };
-      const connection = new KafkaConnection(this.options, connect, {
-        role: 'consumer',
-        groupId,
-      });
-
-      consumer.on(consumer.events.CRASH, ({ payload }) => {
-        connection.reportFailure(payload.error);
-      });
-
-      this.consumers.set(consumer, connection);
-      this.trackPartitionRetries(consumer);
+      this.connections.set(app, connection);
     }
 
     this.discovered = true;
 
     await Promise.all(
-      [...this.consumers.values()].map((connection) => connection.start()),
+      [...this.connections.values()].map((connection) => connection.start()),
     );
   }
 
@@ -162,21 +141,26 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
     const timeoutMs = this.options.shutdownTimeoutMs ?? 30000;
     const timeout = setTimeout(() => this.drain.abort(), timeoutMs);
 
-    for (const connection of this.consumers.values()) {
+    for (const connection of this.connections.values()) {
       connection.stop();
       void this.drain.track(() => connection.waitForOperation());
     }
 
     const draining = this.drain.stop(timeoutMs);
-    this.clearRetryTimers();
+
+    for (const { retries } of this.assignments.values()) {
+      for (const retry of retries.values()) {
+        clearTimeout(retry.timer);
+      }
+    }
 
     try {
       await draining;
       await this.drain.waitFor(
         Promise.all(
-          [...this.consumers.entries()].map(async ([consumer, connection]) => {
-            await this.drain.waitFor(connection.waitForOperation());
-            await consumer.disconnect();
+          [...this.connections.entries()].map(async ([app, connection]) => {
+            await connection.waitForOperation();
+            await app.close();
           }),
         ),
       );
@@ -185,94 +169,94 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
     }
   }
 
-  private trackPartitionRetries(consumer: Consumer): void {
-    const retries = new Map<string, KafkaPartitionRetry>();
+  private trackAssignment(
+    consumer: KafkaGroupConsumer,
+    latest?: KafkaLatestOffsets,
+  ): void {
+    const assignment: KafkaAssignment = {
+      retries: new Map(),
+      generation: 0,
+      partitions: {},
+      latest,
+    };
+    const { retries } = assignment;
 
-    this.retries.set(consumer, retries);
+    this.assignments.set(consumer, assignment);
     consumer.on(
       consumer.events.GROUP_JOIN,
       ({ payload: { memberAssignment } }) => {
-        for (const [key, retry] of retries) {
-          if (memberAssignment[retry.topic]?.includes(retry.partition)) {
-            continue;
-          }
+        assignment.generation += 1;
+        assignment.partitions = memberAssignment;
 
-          clearTimeout(retry.timer);
-          retry.resume();
-          retries.delete(key);
+        for (const [key, retry] of retries) {
+          if (!memberAssignment[retry.topic]?.includes(retry.partition)) {
+            clearTimeout(retry.timer);
+            consumer.resume([
+              { topic: retry.topic, partitions: [retry.partition] },
+            ]);
+            retries.delete(key);
+          }
         }
       },
     );
-    consumer.on(consumer.events.DISCONNECT, () => {
-      for (const { timer } of retries.values()) {
-        clearTimeout(timer);
+
+    const release = () => {
+      for (const retry of retries.values()) {
+        clearTimeout(retry.timer);
       }
 
       retries.clear();
-    });
+      this.assignments.delete(consumer);
+    };
+
+    consumer.on(consumer.events.STOP, release);
+    consumer.on(consumer.events.DISCONNECT, release);
   }
 
-  private clearRetryTimers(): void {
-    for (const retries of this.retries.values()) {
-      for (const { timer } of retries.values()) {
-        clearTimeout(timer);
-      }
+  private async consume(
+    handler: KafkaHandlerRegistration,
+    value: Buffer | null,
+    context: KafkaContext,
+  ): Promise<void> {
+    const consumer = context.getConsumer();
+    const assignment = this.assignments.get(consumer);
 
-      retries.clear();
+    if (!assignment) {
+      return;
     }
-  }
 
-  private consume(
-    consumer: Consumer,
-    groupId: string,
-    batch: EachBatchPayload,
-  ): Promise<void> {
-    return this.drain.track(() => this.consumeBatch(consumer, groupId, batch));
-  }
-
-  private async consumeBatch(
-    consumer: Consumer,
-    groupId: string,
-    {
-      batch,
-      heartbeat,
-      isRunning,
-      isStale,
-      pause,
-      resolveOffset,
-    }: EachBatchPayload,
-  ): Promise<void> {
-    const { topic, partition, messages } = batch;
+    const { generation, retries, latest } = assignment;
     const isActive = () =>
-      isRunning() && !isStale() && !this.drain.signal.aborted;
-    const retries = this.retries.get(consumer);
-    const partitionKey = `${topic}:${partition}`;
-    const replaySuffix = kafkaReplaySuffix(groupId);
-    const sourceTopic = topic.endsWith(replaySuffix)
-      ? topic.slice(0, -replaySuffix.length)
-      : topic;
+      this.assignments.has(consumer) &&
+      generation === assignment.generation &&
+      !this.drain.signal.aborted;
+    const topic = context.getTopic();
+    const partition = context.getPartition();
+    const { offset, key } = context.getMessage();
+    const position = { topic, partition, offset };
+    const record = { ...position, key };
 
-    for (const message of messages) {
-      if (!this.drain.accepting || !isActive() || !retries) {
+    try {
+      if (latest && !(await latest.accepts(record))) {
         return;
       }
 
+      if (!this.drain.accepting || !isActive()) {
+        return;
+      }
+
+      const partitionKey = `${topic}:${partition}`;
+      const { groupId, topic: sourceTopic } = handler;
+      const partitions = [{ topic, partitions: [partition] }];
       const retry = retries.get(partitionKey);
-      const attempt = retry?.offset === message.offset ? retry.nextAttempt : 1;
+      const attempt = retry?.offset === offset ? retry.nextAttempt : 1;
       const started = performance.now();
-      const record = {
-        topic,
-        partition,
-        offset: message.offset,
-        key: message.key,
-      };
 
       const result = await this.drain.waitFor(
-        this.dispatcher.dispatch(
-          sourceTopic,
-          message.value,
+        dispatchKafkaMessage(
+          handler,
+          value,
           record,
-          groupId,
           attempt,
           isActive,
           this.drain.signal,
@@ -284,10 +268,8 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
       }
 
       const trace = {
-        topic,
+        ...position,
         groupId,
-        partition,
-        offset: message.offset,
         messageId: result.metadata?.messageId,
         processId: result.metadata?.processId,
         attempts: attempt,
@@ -298,16 +280,19 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
           return;
         }
 
-        const resume = pause();
-        const timer = setTimeout(resume, result.delayMs).unref();
+        consumer.pause(partitions);
+
+        const timer = setTimeout(() => {
+          if (this.drain.accepting && this.assignments.has(consumer)) {
+            consumer.seek(position);
+            consumer.resume(partitions);
+          }
+        }, result.delayMs).unref();
 
         retries.set(partitionKey, {
-          topic,
-          partition,
-          offset: message.offset,
+          ...position,
           nextAttempt: attempt + 1,
           timer,
-          resume,
         });
         logKafka('warn', 'receive', 'retry', {
           ...trace,
@@ -324,13 +309,7 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
         const acknowledged =
           result.failurePolicy === 'DEAD_LETTER' &&
           (await this.drain.waitFor(
-            this.deadLetter.write(
-              groupId,
-              sourceTopic,
-              record,
-              message.value,
-              result,
-            ),
+            this.deadLetter.write(groupId, sourceTopic, record, value, result),
           ));
 
         if (!isActive()) {
@@ -338,7 +317,8 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
         }
 
         if (!acknowledged) {
-          pause();
+          consumer.pause(partitions);
+          retries.set(partitionKey, { ...position, nextAttempt: 1 });
 
           if (result.failurePolicy === 'PAUSE_PARTITION') {
             logKafka('error', 'receive', 'paused', {
@@ -353,7 +333,7 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
         }
       }
 
-      await heartbeat();
+      await context.getHeartbeat()();
 
       if (!isActive()) {
         return;
@@ -363,16 +343,24 @@ export class KafkaConsumer implements OnApplicationBootstrap, OnModuleDestroy {
         {
           topic,
           partition,
-          offset: (BigInt(message.offset) + 1n).toString(),
+          offset: (BigInt(offset) + 1n).toString(),
         },
       ]);
-      resolveOffset(message.offset);
 
       if (result.status === 'processed') {
         logKafka('debug', 'receive', 'processed', {
           ...trace,
           durationMs: performance.now() - started,
         });
+      }
+    } finally {
+      if (
+        this.drain.accepting &&
+        this.assignments.has(consumer) &&
+        generation !== assignment.generation &&
+        assignment.partitions[topic]?.includes(partition)
+      ) {
+        consumer.seek(position);
       }
     }
   }

@@ -1,15 +1,18 @@
-import { type Consumer, type Kafka, KafkaJSProtocolError } from 'kafkajs';
+import { type Kafka, KafkaJSProtocolError } from 'kafkajs';
 
 import { KafkaConnectionError } from './kafka-connection.error';
 import type { KafkaDrain } from './kafka-drain';
+import type { KafkaGroupConsumer } from './kafka-group-server';
+import type { KafkaRecordContext } from './kafka-message';
 
 export class KafkaLatestOffsets {
+  private readonly initial = new Map<string, bigint>();
   private assignment?: Promise<void>;
   private starting = false;
 
   constructor(
     private readonly kafka: Kafka,
-    private readonly consumer: Consumer,
+    private readonly consumer: KafkaGroupConsumer,
     private readonly groupId: string,
     private readonly topics: string[],
     private readonly drain: KafkaDrain,
@@ -49,21 +52,31 @@ export class KafkaLatestOffsets {
     }
   }
 
-  async consume(work: () => Promise<void>): Promise<void> {
+  async accepts({
+    topic,
+    partition,
+    offset,
+  }: KafkaRecordContext): Promise<boolean> {
     const pending = this.assignment;
     const initialized = await pending?.then(
       () => true,
       () => false,
     );
 
-    if (initialized && pending === this.assignment) {
-      await work();
+    if (!initialized || pending !== this.assignment) {
+      return false;
     }
+
+    const start = this.initial.get(`${topic}:${partition}`);
+
+    return start === undefined || BigInt(offset) >= start;
   }
 
   private onAssignment(
     memberAssignment: Record<string, number[]>,
   ): Promise<void> {
+    this.initial.clear();
+
     const pending: Promise<void> = this.initializeOffsets(
       memberAssignment,
       () => pending === this.assignment && this.drain.accepting,
@@ -110,21 +123,25 @@ export class KafkaLatestOffsets {
         await Promise.all(
           committed.map(async ({ topic, partitions }) => {
             const assigned = memberAssignment[topic];
-            const uncommitted = partitions.filter(
-              ({ partition, offset }) =>
-                offset === '-1' && assigned.includes(partition),
+            const committedByPartition = new Map(
+              partitions.map(({ partition, offset }) => [
+                partition,
+                BigInt(offset),
+              ]),
             );
-
-            if (uncommitted.length === 0) {
-              return [];
-            }
-
             const offsets = await admin.fetchTopicOffsets(topic);
 
             return offsets
-              .filter(({ partition }) =>
-                uncommitted.some((entry) => entry.partition === partition),
-              )
+              .filter(({ partition, low, high }) => {
+                const offset = committedByPartition.get(partition);
+
+                return (
+                  assigned.includes(partition) &&
+                  (offset === undefined ||
+                    offset < BigInt(low) ||
+                    offset > BigInt(high))
+                );
+              })
               .map(({ partition, high }) => ({
                 topic,
                 partition,
@@ -142,6 +159,10 @@ export class KafkaLatestOffsets {
 
       if (isCurrent()) {
         for (const offset of initialOffsets) {
+          this.initial.set(
+            `${offset.topic}:${offset.partition}`,
+            BigInt(offset.offset),
+          );
           this.consumer.seek(offset);
         }
       }

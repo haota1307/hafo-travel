@@ -1,12 +1,14 @@
-import { Injectable, type OnApplicationShutdown } from '@nestjs/common';
-import { Kafka, type Message, type Producer } from 'kafkajs';
+import { Inject, Injectable } from '@nestjs/common';
+import type { ClientKafka } from '@nestjs/microservices';
+import { lastValueFrom, timeout } from 'rxjs';
 
 import type { KafkaDispatchFailure } from './kafka-dispatcher';
 import { logKafka } from './kafka-logging';
 import { type KafkaRecordContext, parseKafkaEnvelope } from './kafka-message';
-import { KAFKA_ACKS_ALL, kafkaProducerOptions } from './kafka-producer-options';
-
-const DEAD_LETTER_TIMEOUT_MS = 5000;
+import {
+  DEAD_LETTER_TIMEOUT_MS,
+  KAFKA_DEAD_LETTER_PRODUCER,
+} from './kafka-producer-options';
 
 export interface KafkaDeadLetterRecord {
   topic: string;
@@ -48,12 +50,10 @@ function readIdentity(
 }
 
 @Injectable()
-export class KafkaDeadLetter implements OnApplicationShutdown {
-  private producer?: Producer;
-  private connection?: Promise<void>;
-  private closed = false;
-
-  constructor(private readonly kafka: Kafka) {}
+export class KafkaDeadLetter {
+  constructor(
+    @Inject(KAFKA_DEAD_LETTER_PRODUCER) private readonly producer: ClientKafka,
+  ) {}
 
   async write(
     groupId: string,
@@ -89,18 +89,13 @@ export class KafkaDeadLetter implements OnApplicationShutdown {
       errorCode,
       failedAt: new Date().toISOString(),
     };
-    let timer: NodeJS.Timeout | undefined;
 
     try {
-      await Promise.race([
-        this.send(deadLetterTopic, { key, value: JSON.stringify(record) }),
-        new Promise<never>((_, reject) => {
-          timer = setTimeout(
-            () => reject(new Error('Kafka dead letter write timed out')),
-            DEAD_LETTER_TIMEOUT_MS,
-          );
-        }),
-      ]);
+      await lastValueFrom(
+        this.producer
+          .emit(deadLetterTopic, { key, value: JSON.stringify(record) })
+          .pipe(timeout(DEAD_LETTER_TIMEOUT_MS)),
+      );
     } catch {
       logKafka(
         'warn',
@@ -111,8 +106,6 @@ export class KafkaDeadLetter implements OnApplicationShutdown {
       );
 
       return false;
-    } finally {
-      clearTimeout(timer);
     }
 
     logKafka('error', 'dead-letter', 'written', {
@@ -121,41 +114,5 @@ export class KafkaDeadLetter implements OnApplicationShutdown {
     });
 
     return true;
-  }
-
-  async onApplicationShutdown(): Promise<void> {
-    this.closed = true;
-    await this.producer?.disconnect();
-  }
-
-  private async send(topic: string, message: Message): Promise<void> {
-    if (this.closed) {
-      throw new Error('Kafka dead letter producer is closed');
-    }
-
-    const producer = (this.producer ??= this.kafka.producer({
-      ...kafkaProducerOptions,
-      retry: { retries: 1 },
-    }));
-
-    this.connection ??= producer.connect().catch((error: unknown) => {
-      this.connection = undefined;
-
-      throw error;
-    });
-    await this.connection;
-
-    if (this.closed) {
-      await producer.disconnect();
-
-      throw new Error('Kafka dead letter producer is closed');
-    }
-
-    await producer.send({
-      topic,
-      acks: KAFKA_ACKS_ALL,
-      timeout: DEAD_LETTER_TIMEOUT_MS,
-      messages: [message],
-    });
   }
 }

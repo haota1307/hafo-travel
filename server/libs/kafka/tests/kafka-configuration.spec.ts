@@ -4,6 +4,7 @@ import { Test } from '@nestjs/testing';
 import {
   defineKafkaTopic,
   KafkaEvent,
+  type KafkaMessageContext,
   KafkaModule,
   KafkaService,
 } from '@common/kafka';
@@ -23,14 +24,15 @@ describe('Kafka module configuration', () => {
       'event',
       PaymentPaidDto,
     );
-    const received: unknown[] = [];
+    const received: { payload: PaymentPaidDto; key: string }[] = [];
+
     await fixture.createTopic(topic);
 
     @Injectable()
     class Handler {
       @KafkaEvent(topic)
-      handle(payload: unknown) {
-        received.push(payload);
+      handle(payload: PaymentPaidDto, { key }: KafkaMessageContext) {
+        received.push({ payload, key });
       }
     }
 
@@ -55,6 +57,7 @@ describe('Kafka module configuration', () => {
         BusinessModule,
       ],
     }).compile();
+
     await consumer.init();
 
     try {
@@ -62,11 +65,14 @@ describe('Kafka module configuration', () => {
         mode: 'PRODUCER',
         groupId: undefined,
       });
+
       await producer
         .get(KafkaService)
         .publish(topic, { amount: 1 }, { key: 'order-1' });
       await waitForKafka(() => received.length === 1);
-      expect(received).toEqual([{ amount: 1 }]);
+
+      expect(received).toEqual([{ payload: { amount: 1 }, key: 'order-1' }]);
+      expect(await fixture.admin.listTopics()).not.toContain(`${topic}.reply`);
     } finally {
       await consumer.close();
     }
