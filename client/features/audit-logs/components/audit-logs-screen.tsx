@@ -13,6 +13,7 @@ import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
+import { Checkbox } from "@/components/ui/checkbox";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
@@ -24,7 +25,8 @@ import {
   AuditActionSchema,
   AuditDateRangeSchema,
   AuditListSortSchema,
-  type AuditAction,
+  AuditModuleSchema,
+  AuditActorTypeSchema,
   type AuditDateRange,
   type AuditEvent,
 } from "../audit-logs.schema";
@@ -91,8 +93,17 @@ function AuditLogsTable({
     : undefined;
   const dateRange = columnFilters.find(({ id }) => id === "time")?.value as
     AuditDateRange | undefined;
-  const actions = columnFilters.find(({ id }) => id === "action")?.value as
-    AuditAction[] | undefined;
+
+  function selectedValues(key: string) {
+    return (
+      (
+        columnFilters.find(({ id }) => id === key)?.value as
+          string[] | undefined
+      )?.toSorted() ?? []
+    );
+  }
+
+  const excludeDrafts = columnFilters.some(({ id }) => id === "target");
   const range = dateRange ? AuditDateRangeSchema.parse(dateRange) : undefined;
   const isSearching = search.trim() !== debouncedSearch;
   const query = useGetAuditLogs(
@@ -102,7 +113,10 @@ function AuditLogsTable({
       from: range?.from,
       to: range?.to,
       search: debouncedSearch,
-      actions: actions?.toSorted() ?? [],
+      actions: selectedValues("action"),
+      modules: selectedValues("module"),
+      actorTypes: selectedValues("actorType"),
+      excludeDrafts,
       page: pagination.pageIndex + 1,
       limit: pagination.pageSize,
       sort,
@@ -110,7 +124,8 @@ function AuditLogsTable({
     !isSearching,
   );
   const pending = isSearching || query.isPending || query.isPlaceholderData;
-  const columns = useAuditLogsColumns(container, setSelected);
+  const catalog = query.data?.catalog;
+  const columns = useAuditLogsColumns(container, setSelected, catalog);
   const table = useDataTable({
     columns,
     data: pending ? noEvents : (query.data?.events ?? noEvents),
@@ -162,16 +177,38 @@ function AuditLogsTable({
         table={table}
         container={container}
         label={(id) => t("fields." + id)}
-        searchPlaceholder={dashboard("filterSearch")}
+        searchPlaceholder={t("search")}
         searchMaxLength={100}
         filters={[
           {
             columnId: "action",
             title: t("fields.action"),
             counts,
-            options: AuditActionSchema.options.map((value) => ({
+            options: [
+              ...AuditActionSchema.options.map((value) => ({
+                value,
+                label: t("actions." + value),
+              })),
+              ...(catalog ?? []).map((entry) => ({
+                value: entry.action,
+                label: locale === "vi" ? entry.vi : entry.en,
+              })),
+            ],
+          },
+          {
+            columnId: "module",
+            title: t("fields.module"),
+            options: AuditModuleSchema.options.map((value) => ({
               value,
-              label: t("actions." + value),
+              label: t("modules." + value),
+            })),
+          },
+          {
+            columnId: "actorType",
+            title: t("fields.actorType"),
+            options: AuditActorTypeSchema.options.map((value) => ({
+              value,
+              label: t("actorTypes." + value),
             })),
           },
         ]}
@@ -182,6 +219,17 @@ function AuditLogsTable({
           container={container}
           onChange={(value) => table.getColumn("time")?.setFilterValue(value)}
         />
+        <label className="flex items-center gap-2 text-sm">
+          <Checkbox
+            checked={excludeDrafts}
+            onCheckedChange={(checked) =>
+              table
+                .getColumn("target")
+                ?.setFilterValue(checked ? true : undefined)
+            }
+          />
+          {t("excludeDrafts")}
+        </label>
       </DataTableToolbar>
       <DataTableGrid table={table} empty={empty} />
       <DataTablePagination
@@ -192,6 +240,7 @@ function AuditLogsTable({
       {selected && (
         <AuditLogDetail
           event={selected}
+          entry={catalog?.find((item) => item.action === selected.action)}
           onClose={() => setSelected(undefined)}
         />
       )}

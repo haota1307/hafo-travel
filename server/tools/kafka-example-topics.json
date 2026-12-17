@@ -1,4 +1,6 @@
 {
+  "audit.event.submitted.v1": ["audit"],
+  "audit.event.receipt.v1": ["identity", "booking", "media", "payment"],
   "payment.command.capture.v1": ["payment"],
   "payment.event.capture-result.v1": ["booking", "notification"],
   "payment.event.succeeded.v1": [],

@@ -109,15 +109,14 @@ export class DepartureService {
     return mapDeparture(departure);
   }
 
-  async create({
-    actorUserId,
-    idempotencyKey,
-    ...request
-  }: WriteDepartureRequest) {
+  async create(
+    { actorUserId, idempotencyKey, ...request }: WriteDepartureRequest,
+    processId?: string,
+  ) {
     if (request.id !== undefined) {
       throw new BadRequestException('Creation does not accept a departure ID');
     }
-    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+    if (!actorUserId?.trim()) {
       throw new BadRequestException('Missing create actor');
     }
 
@@ -131,36 +130,45 @@ export class DepartureService {
           };
 
     return this.write(
-      { ...request, status: request.status || 'closed' },
+      { ...request, actorUserId, status: request.status || 'closed' },
+      processId,
       scope,
     );
   }
 
-  update(request: WriteDepartureRequest) {
-    return this.write({ ...request, id: requireBookingId(request.id) });
+  update(request: WriteDepartureRequest, processId?: string) {
+    return this.write(
+      { ...request, id: requireBookingId(request.id) },
+      processId,
+    );
   }
 
-  async updateStatusMany({
-    ids = [],
-    status,
-  }: BulkUpdateDepartureStatusRequest) {
+  async updateStatusMany(
+    { ids = [], status, actorUserId }: BulkUpdateDepartureStatusRequest,
+    processId?: string,
+  ) {
     const departureStatus = DEPARTURE_STATUSES.find(
       (value) => value === status,
     );
 
-    if (!departureStatus) {
+    if (!departureStatus || !actorUserId?.trim()) {
       throw new BadRequestException('Invalid departure status update');
     }
 
     const updatedCount = await this.departures.updateStatusMany(
       requireDepartureIds(ids),
       departureStatus,
+      actorUserId,
+      processId,
     );
 
     return { updatedCount };
   }
 
-  async bulkDelete({ ids = [], actorUserId }: BulkDeleteDeparturesRequest) {
+  async bulkDelete(
+    { ids = [], actorUserId }: BulkDeleteDeparturesRequest,
+    processId?: string,
+  ) {
     if (!actorUserId?.trim() || actorUserId.length > 128) {
       throw new BadRequestException('Invalid actor ID');
     }
@@ -168,6 +176,7 @@ export class DepartureService {
     const deleted = await this.departures.softDeleteMany(
       requireDepartureIds(ids),
       actorUserId,
+      processId,
     );
 
     return { deleted };
@@ -176,6 +185,7 @@ export class DepartureService {
   private async write(
     {
       id,
+      actorUserId,
       locale,
       tourId: value,
       departureDate,
@@ -187,8 +197,13 @@ export class DepartureService {
       clearInfantPriceVnd,
       status,
     }: WriteDepartureRequest,
+    processId?: string,
     createScope?: CreateScope,
   ) {
+    if (!actorUserId?.trim()) {
+      throw new BadRequestException('Invalid actor ID');
+    }
+
     const tourId = requireBookingId(value);
     const departureStatus = DEPARTURE_STATUSES.find(
       (value) => value === status,
@@ -221,6 +236,8 @@ export class DepartureService {
         infantPriceVnd: requireFareChange(infantPriceVnd, clearInfantPriceVnd),
         status: departureStatus,
       },
+      actorUserId,
+      processId,
       createScope,
     );
 

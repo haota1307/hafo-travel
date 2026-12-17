@@ -4,7 +4,8 @@ import { SchemaTypes, type Model } from 'mongoose';
 import { BaseSchema, createSchema } from './base.schema';
 
 export type AuditActor = {
-  userId: string;
+  userId?: string;
+  type?: string;
   displayName?: string;
 };
 
@@ -16,6 +17,7 @@ export type AuditDisplayNames = {
 
 export type AuditTarget = {
   type: string;
+  code?: string;
   id: string;
 } & AuditDisplayNames;
 
@@ -64,6 +66,7 @@ export type UserUpdate = {
   phoneNumberChanged?: boolean;
   addressChanged?: boolean;
   supportStaffChanged?: boolean;
+  supportStaff?: TextChange;
 };
 
 export type UserStatusChange = {
@@ -72,6 +75,7 @@ export type UserStatusChange = {
 };
 
 export type AuditChanges = {
+  details?: { fields: (TextChange & { name: string })[] };
   roleCreated?: RoleSnapshot;
   roleUpdated?: RoleUpdate;
   roleDeleted?: RoleSnapshot;
@@ -114,6 +118,11 @@ export class AuditEvent extends BaseSchema {
 export const AuditEventModelName = AuditEvent.name;
 export const AuditEventSchema = createSchema(AuditEvent);
 AuditEventSchema.index({ occurredAt: -1, eventId: -1 });
+AuditEventSchema.index({
+  'actor.userId': 1,
+  occurredAt: -1,
+  eventId: -1,
+});
 AuditEventSchema.index({
   'target.type': 1,
   'target.id': 1,

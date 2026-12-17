@@ -44,6 +44,12 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { getProcessId } from '@common/utils/string.util';
+import {
+  recordBookingAudit,
+  type BookingAuditContext,
+} from '@booking/common/booking-audit';
+import type { InquiryEntity } from '@common/schemas/inquiry.entity';
 import { normalizeError } from '@common/utils/error.util';
 import {
   type GrpcCallContext,
@@ -106,6 +112,7 @@ export class InquiryService implements OnModuleInit {
       ...contact
     }: CreatePublicInquiryRequest,
     replayOnly = false,
+    processId = getProcessId(),
   ): Promise<CreatePublicInquiryResponse> {
     let replayed = false;
     let writeFailed = false;
@@ -115,14 +122,19 @@ export class InquiryService implements OnModuleInit {
         { operation: 'inquiry.public', key: idempotencyKey },
         { contact, departureSelection },
         async (manager) => {
-          const { id } = await this.create(
+          const inquiry = await this.create(
             contact,
             {},
             departureSelection,
             manager,
           );
 
-          return { id };
+          await this.recordCreation(manager, inquiry, {
+            actor: { type: 'guest' },
+            processId,
+          });
+
+          return { id: inquiry.id };
         },
         {
           replayOnly,
@@ -156,7 +168,7 @@ export class InquiryService implements OnModuleInit {
     }: CreateManagedInquiryRequest,
     context: GrpcCallContext,
   ) {
-    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+    if (!actorUserId?.trim()) {
       throw new BadRequestException('Missing create actor');
     }
 
@@ -195,6 +207,11 @@ export class InquiryService implements OnModuleInit {
         });
 
         const inquiry = await this.create(contact, changes, undefined, manager);
+
+        await this.recordCreation(manager, inquiry, {
+          actor: { type: 'staff', userId: actorUserId },
+          processId: context.processId ?? getProcessId(),
+        });
 
         return mapInquiry(inquiry);
       },
@@ -262,31 +279,38 @@ export class InquiryService implements OnModuleInit {
     return mapInquiry(inquiry);
   }
 
-  delete(id: string, actorUserId: string) {
+  delete(id: string, actorUserId: string, processId = getProcessId()) {
     if (!isUUID(id, '4') || !actorUserId?.trim() || actorUserId.length > 128) {
       throw new BadRequestException('Invalid inquiry deletion');
     }
 
-    return this.inquiries.softDelete(id, actorUserId);
+    return this.inquiries.softDelete(id, actorUserId, processId);
   }
 
-  async bulkDelete({ ids = [], actorUserId }: BulkDeleteInquiriesRequest) {
+  async bulkDelete(
+    { ids = [], actorUserId }: BulkDeleteInquiriesRequest,
+    processId = getProcessId(),
+  ) {
     const uniqueIds = requireInquiryIds(ids, 'Invalid inquiry deletion');
 
     if (!actorUserId?.trim() || actorUserId.length > 128) {
       throw new BadRequestException('Invalid inquiry deletion');
     }
 
-    const deleted = await this.inquiries.softDeleteMany(uniqueIds, actorUserId);
+    const deleted = await this.inquiries.softDeleteMany(
+      uniqueIds,
+      actorUserId,
+      processId,
+    );
 
     return { deleted };
   }
 
   async update(
-    { id, processing }: UpdateInquiryRequest,
+    { id, processing, actorUserId }: UpdateInquiryRequest,
     context: GrpcCallContext,
   ) {
-    if (!isUUID(id, '4') || !processing) {
+    if (!isUUID(id, '4') || !processing || !actorUserId?.trim()) {
       throw new BadRequestException('Invalid inquiry update');
     }
 
@@ -296,24 +320,33 @@ export class InquiryService implements OnModuleInit {
       throw new BadRequestException('Provide an inquiry field to update');
     }
 
-    const inquiry = await this.inquiries.update(id, changes);
+    const inquiry = await this.inquiries.update(id, changes, {
+      actor: { type: 'staff', userId: actorUserId },
+      processId: context.processId ?? getProcessId(),
+    });
 
     return mapInquiry(inquiry);
   }
 
   async bulkUpdate(
-    { ids = [], status, ownerUserId }: BulkUpdateInquiriesRequest,
+    { ids = [], status, ownerUserId, actorUserId }: BulkUpdateInquiriesRequest,
     context: GrpcCallContext,
   ) {
     const message = 'Provide inquiry IDs and one field to update';
     const uniqueIds = requireInquiryIds(ids, message);
 
-    if ((status === undefined) === (ownerUserId === undefined)) {
+    if (
+      !actorUserId?.trim() ||
+      (status === undefined) === (ownerUserId === undefined)
+    ) {
       throw new BadRequestException(message);
     }
 
     const changes = await this.getChanges({ status, ownerUserId }, context);
-    const updated = await this.inquiries.updateMany(uniqueIds, changes);
+    const updated = await this.inquiries.updateMany(uniqueIds, changes, {
+      actor: { type: 'staff', userId: actorUserId },
+      processId: context.processId ?? getProcessId(),
+    });
 
     return { updated };
   }
@@ -322,6 +355,27 @@ export class InquiryService implements OnModuleInit {
     const { recent, ...counts } = await this.inquiries.overview();
 
     return { ...counts, recent: recent.map(mapInquiry) };
+  }
+
+  private recordCreation(
+    manager: EntityManager,
+    inquiry: InquiryEntity,
+    context: BookingAuditContext,
+  ) {
+    return recordBookingAudit(
+      manager,
+      context,
+      'inquiry.create',
+      { id: inquiry.id },
+      [
+        { name: 'status', after: inquiry.status },
+        ...(inquiry.ownerUserId
+          ? [{ name: 'ownerUserId', after: inquiry.ownerUserId }]
+          : []),
+        ...(inquiry.note ? [{ name: 'note' }] : []),
+        ...(inquiry.followUp ? [{ name: 'followUp' }] : []),
+      ],
+    );
   }
 
   private async create(

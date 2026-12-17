@@ -21,6 +21,7 @@ import type {
   MediaAsset,
   MediaImageMetadata,
 } from '@common/schemas/media-asset.schema';
+import { getProcessId } from '@common/utils/string.util';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import { mediaImageProfileMapper } from '@media/mappers/media-image.mapper';
@@ -108,6 +109,7 @@ export class MediaService {
       mediaId,
       ownerUserId,
       image,
+      context.processId ?? getProcessId(),
     );
 
     return this.readyImage(

@@ -8,6 +8,7 @@ import { ConfigService } from '@nestjs/config';
 import { isUUID } from 'class-validator';
 
 import type { ReconcileTransactionRequest } from '@common/interfaces/grpc/payment/v1/payment';
+import { getProcessId } from '@common/utils/string.util';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
 import { IncomingTransferRepository } from '@payment/transaction/repositories/incoming-transfer.repository';
@@ -29,7 +30,7 @@ export class ReconciliationService {
       action,
       paymentId,
     }: ReconcileTransactionRequest,
-    processId?: string,
+    processId = getProcessId(),
   ) {
     if (
       !isUUID(transactionId) ||
@@ -90,6 +91,7 @@ export class ReconciliationService {
             payment,
             transactionId,
             processId,
+            actorUserId,
           );
         }
 
@@ -102,6 +104,7 @@ export class ReconciliationService {
           },
           actorUserId,
           reason.trim(),
+          transfer.reconciliationReason,
           processId,
         );
       },

@@ -22,6 +22,19 @@ const roleEvent: AuditEventInput = {
   processId: 'process-1',
 };
 
+const expiryEvent: AuditEventInput = {
+  ...roleEvent,
+  source: 'payment',
+  actor: { type: 'system' },
+  action: 'payment.expire',
+  target: { type: 'payment', id: 'payment-1' },
+  changes: {
+    details: {
+      fields: [{ name: 'status', before: 'PENDING', after: 'EXPIRED' }],
+    },
+  },
+};
+
 const userTarget = {
   type: 'user',
   id: 'internal-user',
@@ -95,6 +108,39 @@ describe('AuditService', () => {
         processId: 'different-process',
       }),
     ).rejects.toBeInstanceOf(ConflictException);
+  });
+
+  it('rejects a replay with extra data in a status field', async () => {
+    repository.create.mockRejectedValue(duplicateEventId);
+    repository.getByEventId.mockResolvedValue(normalizeAuditEvent(expiryEvent));
+
+    const status = {
+      name: 'status',
+      before: 'PENDING',
+      after: 'EXPIRED',
+      note: 'private',
+    };
+
+    await expect(
+      service.appendAuditEvent({
+        ...expiryEvent,
+        changes: { details: { fields: [status] } },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
+  });
+
+  it.each([
+    [],
+    [{ name: 'status', before: 'EXPIRED', after: 'PENDING' }],
+    [{ name: 'status', after: 'EXPIRED' }],
+    [{ name: 'status', before: 'PENDING' }],
+  ])('rejects incomplete or reversed payment expiry %j', async (...fields) => {
+    await expect(
+      service.appendAuditEvent({
+        ...expiryEvent,
+        changes: { details: { fields } },
+      }),
+    ).rejects.toBeInstanceOf(BadRequestException);
   });
 
   it('stores name snapshots and a newly added localized role name', async () => {

@@ -5,9 +5,16 @@ import { AppConfiguration } from '@common/configuration/app.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
+import { KafkaConfiguration } from '@common/configuration/kafka.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 
 class Configuration extends BaseConfiguration {
+  KAFKA_CONFIG = new KafkaConfiguration({
+    clientId: 'booking',
+    groupId: 'booking',
+    mode: 'BOTH',
+  });
+
   @ValidateNested()
   @Type(() => GrpcConfiguration)
   GRPC_SERV = new GrpcConfiguration();

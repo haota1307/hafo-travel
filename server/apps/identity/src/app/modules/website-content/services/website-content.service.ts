@@ -1,3 +1,4 @@
+import { isDeepStrictEqual } from 'node:util';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -21,6 +22,11 @@ import type {
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
+import {
+  auditMutation,
+  type AuditContext,
+  type AuditMutation,
+} from '@identity/audit-outbox/services/audit-outbox.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import {
   mapPageSummary,
@@ -96,14 +102,20 @@ export class WebsiteContentService implements OnModuleInit {
     return page;
   }
 
-  private async mutate(id: string, action: (page: Page) => void) {
+  private async mutate(
+    input: AuditContext & { id: string },
+    action: (page: Page) => AuditMutation | undefined,
+  ) {
     for (let attempt = 0; attempt < 10; attempt++) {
-      const page = await this.get(id);
-      const revision = page.revision;
-      action(page);
+      const page = await this.get(input.id);
+      const event = action(page);
+
+      if (!event) {
+        return page;
+      }
 
       try {
-        const updated = await this.pages.update(id, revision, page);
+        const updated = await this.pages.update(input, page, event);
 
         if (updated) {
           return updated;
@@ -126,11 +138,12 @@ export class WebsiteContentService implements OnModuleInit {
     return owners.map(({ userId, name }) => ({ id: userId, name }));
   }
 
-  async create(input: {
-    title: string;
-    actorUserId?: string;
-    idempotencyKey?: string;
-  }) {
+  async create(
+    input: AuditContext & {
+      title: string;
+      idempotencyKey?: string;
+    },
+  ) {
     const title = input.title?.trim();
     const { actorUserId, idempotencyKey } = input;
 
@@ -175,6 +188,7 @@ export class WebsiteContentService implements OnModuleInit {
     return this.pages.create(
       page,
       (created) => this.detail(created, 'vi'),
+      input,
       scope || undefined,
     );
   }
@@ -185,13 +199,15 @@ export class WebsiteContentService implements OnModuleInit {
     return this.detail(await this.get(input.id), locale);
   }
 
-  async write(input: {
-    id: string;
-    locale: Locale;
-    version: number;
-    page: ContentData;
-    publish: boolean;
-  }) {
+  async write(
+    input: AuditContext & {
+      id: string;
+      locale: Locale;
+      version: number;
+      page: ContentData;
+      publish: boolean;
+    },
+  ) {
     const { locale } = input;
 
     if (
@@ -203,7 +219,7 @@ export class WebsiteContentService implements OnModuleInit {
       throw new BadRequestException('Invalid page');
     }
 
-    const updated = await this.mutate(input.id, (page) => {
+    const updated = await this.mutate(input, (page) => {
       if (page.archived) {
         throw new BadRequestException('Page is archived');
       }
@@ -241,6 +257,14 @@ export class WebsiteContentService implements OnModuleInit {
         }
       }
 
+      if (
+        (!input.publish ||
+          translation.publishedVersion === translation.version) &&
+        isDeepStrictEqual(translation.draft, input.page)
+      ) {
+        return undefined;
+      }
+
       translation.version++;
       translation.draft = input.page;
 
@@ -250,33 +274,52 @@ export class WebsiteContentService implements OnModuleInit {
       }
 
       page.translations[locale] = translation;
+
+      return auditMutation(
+        input.publish ? 'page.publish' : 'page.draft',
+        { type: 'page', id: page._id },
+        [
+          { name: 'locale', after: locale },
+          { name: 'version', after: String(translation.version) },
+        ],
+      );
     });
 
     return this.detail(updated, locale);
   }
 
-  async unpublish(input: { id: string; locale: Locale }) {
+  async unpublish(input: AuditContext & { id: string; locale: Locale }) {
     const { locale } = input;
-    await this.mutate(input.id, (page) => {
+    await this.mutate(input, (page) => {
       if (page.kind === 'builtin' || page.archived) {
         throw new BadRequestException('Page cannot be unpublished');
       }
 
       const translation = page.translations[locale];
 
-      if (translation) {
-        translation.published = null;
-        translation.publishedVersion = null;
+      if (!translation?.published) {
+        return undefined;
       }
+
+      translation.published = null;
+      translation.publishedVersion = null;
+
+      return auditMutation('page.unpublish', { type: 'page', id: page._id }, [
+        { name: 'locale', after: locale },
+      ]);
     });
 
     return { ok: true };
   }
 
-  async archive(input: { id: string; archived: boolean }) {
-    await this.mutate(input.id, (page) => {
+  async archive(input: AuditContext & { id: string; archived: boolean }) {
+    await this.mutate(input, (page) => {
       if (page.kind === 'builtin') {
         throw new BadRequestException('Built-in pages cannot be archived');
+      }
+
+      if (page.archived === input.archived) {
+        return undefined;
       }
 
       page.archived = input.archived;
@@ -291,12 +334,17 @@ export class WebsiteContentService implements OnModuleInit {
           }
         }
       }
+
+      return auditMutation(input.archived ? 'page.archive' : 'page.restore', {
+        type: 'page',
+        id: page._id,
+      });
     });
 
     return { ok: true };
   }
 
-  async owner(input: { id: string; ownerId: string | null }) {
+  async owner(input: AuditContext & { id: string; ownerId: string | null }) {
     if (input.ownerId) {
       const [owner] = await this.accounts.listActiveStaff(input.ownerId);
 
@@ -305,12 +353,26 @@ export class WebsiteContentService implements OnModuleInit {
       }
     }
 
-    await this.mutate(input.id, (page) => {
+    await this.mutate(input, (page) => {
       if (page.archived) {
         throw new BadRequestException('Page is archived');
       }
 
+      const previous = page.ownerId;
+
+      if (previous === input.ownerId) {
+        return undefined;
+      }
+
       page.ownerId = input.ownerId;
+
+      return auditMutation('page.owner', { type: 'page', id: page._id }, [
+        {
+          name: 'ownerId',
+          before: previous ?? undefined,
+          after: page.ownerId ?? undefined,
+        },
+      ]);
     });
 
     return { ok: true };

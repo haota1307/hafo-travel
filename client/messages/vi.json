@@ -465,7 +465,7 @@
       "customers": "Tài khoản khách hàng",
       "roles": "Vai trò",
       "permissions": "Phân quyền",
-      "audit-logs": "Nhật ký quản trị"
+      "audit-logs": "Nhật ký hệ thống"
     },
     "descriptions": {
       "customers": "Quản lý tài khoản khách hàng, trạng thái và lời mời kích hoạt.",
@@ -479,7 +479,7 @@
       "users": "Tra cứu tài khoản nội bộ và vai trò được cấp.",
       "roles": "Quản lý vai trò và xem các tài khoản được gán.",
       "permissions": "Xem và cấp quyền cho từng vai trò theo trang.",
-      "audit-logs": "Xem lịch sử thay đổi vai trò, phân quyền và tài khoản nội bộ."
+      "audit-logs": "Tra cứu người thực hiện, thời điểm và thay đổi trên các phân hệ."
     },
     "primary": {
       "inquiries": "Họ tên",
@@ -899,9 +899,9 @@
       "customer_get_all": "Xem danh sách tài khoản khách hàng",
       "dashboard_roles": "Vai trò",
       "dashboard_permissions": "Phân quyền",
-      "dashboard_audit-logs": "Nhật ký quản trị",
+      "dashboard_audit-logs": "Nhật ký hệ thống",
       "dashboard_site-settings": "Cài đặt website",
-      "audit_get_all": "Xem nhật ký quản trị",
+      "audit_get_all": "Xem nhật ký hệ thống",
       "site-settings_update": "Sửa cài đặt website",
       "media_upload": "Tải ảnh lên",
       "media_get_by_id": "Xem thông tin ảnh đã tải lên",
@@ -942,7 +942,13 @@
       "time": "Thời điểm",
       "action": "Hành động",
       "actor": "Người thực hiện",
-      "target": "Đối tượng"
+      "target": "Đối tượng",
+      "module": "Phân hệ",
+      "actorType": "Loại tác nhân",
+      "processId": "Mã xử lý",
+      "targetId": "Mã đối tượng",
+      "actorId": "Mã tài khoản",
+      "code": "Mã tra cứu"
     },
     "actions": {
       "role": {
@@ -964,8 +970,8 @@
       "user": "Tài khoản"
     },
     "loading": "Đang tải nhật ký…",
-    "empty": "Chưa có hoạt động quản trị nào được ghi nhận.",
-    "noAccess": "Bạn chưa có quyền xem nhật ký quản trị.",
+    "empty": "Chưa ghi nhận hoạt động nào.",
+    "noAccess": "Bạn chưa có quyền xem nhật ký hệ thống.",
     "rowActions": "Thao tác",
     "viewDetails": "Xem chi tiết",
     "detail": "Chi tiết hoạt động",
@@ -980,7 +986,29 @@
     "permissionsAdded": "Quyền được thêm",
     "permissionsRemoved": "Quyền bị gỡ",
     "noPermissions": "Không có",
-    "unknownPermissions": "{count, number} quyền không rõ tên"
+    "unknownPermissions": "{count, number} quyền không rõ tên",
+    "modules": {
+      "roles": "Vai trò",
+      "accounts": "Tài khoản",
+      "email": "Email",
+      "settings": "Cài đặt",
+      "content": "Nội dung",
+      "media": "Hình ảnh",
+      "inquiries": "Tư vấn",
+      "tours": "Hành trình",
+      "departures": "Lịch khởi hành",
+      "bookings": "Đơn đặt tour",
+      "payments": "Thanh toán"
+    },
+    "actorTypes": {
+      "staff": "Nhân viên",
+      "customer": "Khách hàng",
+      "guest": "Khách chưa đăng nhập",
+      "system": "Hệ thống",
+      "unclassified": "Chưa phân loại"
+    },
+    "excludeDrafts": "Loại trừ lưu nháp",
+    "search": "Tìm theo tên, mã đối tượng hoặc mã xử lý"
   },
   "customers": {
     "add": "Thêm khách hàng",

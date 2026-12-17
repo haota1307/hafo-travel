@@ -5,6 +5,8 @@ import { isUUID } from 'class-validator';
 
 import {
   AUDIT_LIST_SORT_FIELDS,
+  AUDIT_MODULES,
+  AUDIT_ACTOR_TYPES,
   type AuditAction,
   type AuditListSortField,
 } from '@common/constants/audit.constants';
@@ -30,6 +32,9 @@ export type AuditListInput = {
   actions?: string[];
   search?: string;
   actorUserId?: string;
+  modules?: string[];
+  actorTypes?: string[];
+  excludeDrafts?: boolean;
   target?: AuditTarget;
   limit?: number;
   page?: number;
@@ -55,6 +60,9 @@ export type AuditQuery = {
   actions?: AuditAction[];
   search?: string;
   actorUserId?: string;
+  modules?: string[];
+  actorTypes?: string[];
+  excludeDrafts?: boolean;
   target?: AuditTarget;
   limit: number;
   page?: number;
@@ -69,6 +77,16 @@ export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
     input.from === undefined ? undefined : parseAuditDate(input.from);
   const to = input.to === undefined ? undefined : parseAuditDate(input.to);
 
+  if (
+    input.modules?.some(
+      (value) => !AUDIT_MODULES.some((key) => key === value),
+    ) ||
+    input.actorTypes?.some(
+      (value) => !AUDIT_ACTOR_TYPES.some((key) => key === value),
+    )
+  ) {
+    throw new BadRequestException('Invalid audit module or actor type');
+  }
   if (!Number.isInteger(limit) || limit < 1 || limit > 100) {
     throw new BadRequestException('Audit page size must be between 1 and 100');
   }
@@ -113,6 +131,9 @@ export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
     ...(search?.trim() && { search: search.trim() }),
     ...(page !== undefined && { page }),
     actorUserId,
+    ...(input.modules?.length && { modules: input.modules }),
+    ...(input.actorTypes?.length && { actorTypes: input.actorTypes }),
+    ...(input.excludeDrafts && { excludeDrafts: true }),
     target: target && normalizeAuditTarget(target),
     limit,
     cursor: input.cursor === undefined ? undefined : decodeCursor(input.cursor),

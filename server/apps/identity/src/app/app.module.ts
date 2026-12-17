@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import { KafkaModule } from '@common/kafka';
 import { MongoProvider } from '@common/configuration/mongo.config';
 
 import { AuthModule } from '@identity/auth/auth.module';
@@ -13,6 +14,10 @@ import { WebsiteContentModule } from '@identity/website-content/website-content.
 @Module({
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [() => CONFIGURATION] }),
+    KafkaModule.forRoot({
+      ...CONFIGURATION.KAFKA_CONFIG,
+      startPosition: 'EARLIEST',
+    }),
     MongoProvider,
     AuthModule,
     RoleModule,

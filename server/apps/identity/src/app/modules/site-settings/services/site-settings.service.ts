@@ -23,6 +23,11 @@ import {
   requestGrpcReadData,
 } from '@common/utils/rpc.util';
 
+import {
+  AuditOutboxService,
+  auditMutation,
+} from '@identity/audit-outbox/services/audit-outbox.service';
+import { changedSettingsFields } from '@identity/site-settings/mappers/site-settings.mapper';
 import { SiteSettingsRepository } from '@identity/site-settings/repositories/site-settings.repository';
 
 @Injectable()
@@ -30,6 +35,7 @@ export class SiteSettingsService implements OnModuleInit {
   private media: MediaServiceClient;
 
   constructor(
+    private readonly audit: AuditOutboxService,
     private readonly settingsRepository: SiteSettingsRepository,
     @Inject(GRPC_SERVICES.MEDIA_SERVICE)
     private readonly mediaClient: ClientGrpc,
@@ -46,6 +52,7 @@ export class SiteSettingsService implements OnModuleInit {
 
   async update(
     {
+      actorUserId,
       values,
       version,
       logoMediaId,
@@ -79,24 +86,46 @@ export class SiteSettingsService implements OnModuleInit {
       );
     }
 
-    try {
-      const updated = await this.settingsRepository.update(version, {
-        values,
-        logo,
-        favicon,
-        sharingImage,
-      });
+    return this.audit.transact(
+      { actorUserId, processId: context.processId },
+      async (session) => {
+        const updated = await this.settingsRepository
+          .update(
+            version,
+            {
+              values,
+              logo,
+              favicon,
+              sharingImage,
+            },
+            session,
+          )
+          .catch((error: unknown) => {
+            if (version === 0 && isMongoDuplicateKeyError(error)) {
+              throw new ConflictException(CODE_ERROR.SITE_SETTINGS_CHANGED);
+            }
 
-      if (updated) {
-        return updated;
-      }
-    } catch (error) {
-      if (version !== 0 || !isMongoDuplicateKeyError(error)) {
-        throw error;
-      }
-    }
+            throw error;
+          });
 
-    throw new ConflictException(CODE_ERROR.SITE_SETTINGS_CHANGED);
+        if (!updated) {
+          throw new ConflictException(CODE_ERROR.SITE_SETTINGS_CHANGED);
+        }
+
+        const fields = changedSettingsFields(current, updated);
+
+        return {
+          value: updated,
+          event: fields.length
+            ? auditMutation(
+                'settings.update',
+                { type: 'settings', id: updated._id },
+                fields,
+              )
+            : undefined,
+        };
+      },
+    );
   }
 
   private async resolveImage(

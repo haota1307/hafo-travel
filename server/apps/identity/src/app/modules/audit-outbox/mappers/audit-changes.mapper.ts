@@ -134,6 +134,7 @@ export function auditUserUpdated(
     birthDateChanged: before.birthDate !== after.birthDate || undefined,
     phoneNumberChanged: before.phoneNumber !== after.phoneNumber || undefined,
     addressChanged: before.address !== after.address || undefined,
+    supportStaff: textChange(before.supportStaffId, after.supportStaffId),
     supportStaffChanged:
       before.supportStaffId !== after.supportStaffId || undefined,
   };
@@ -162,7 +163,7 @@ export function auditUserStatusChanged(
   };
 }
 
-function accountTarget(user: AuditAccount) {
+export function accountTarget(user: AuditAccount) {
   return { type: 'user', id: user.userId, displayName: auditAccountName(user) };
 }
 

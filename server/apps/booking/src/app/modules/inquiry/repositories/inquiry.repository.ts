@@ -4,13 +4,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
-import {
-  Brackets,
-  type EntityManager,
-  In,
-  IsNull,
-  type Repository,
-} from 'typeorm';
+import { Brackets, type EntityManager, In, type Repository } from 'typeorm';
 
 import {
   DEPARTURE_UNAVAILABLE,
@@ -25,6 +19,11 @@ import type {
   InquiryOwnerCount,
   InquiryStatusCount,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
+import {
+  recordBookingAudit,
+  type BookingAuditContext,
+} from '@booking/common/booking-audit';
 import { InquiryEntity } from '@common/schemas/inquiry.entity';
 import { TourEntity } from '@common/schemas/tour.entity';
 
@@ -84,6 +83,10 @@ export class InquiryRepository {
     create: (transaction: EntityManager) => Promise<TResult>,
     options?: CreateOptions,
   ) {
+    if (scope.key === undefined && !options?.replayOnly) {
+      return this.inquiries.manager.transaction(create);
+    }
+
     return runIdempotentCreate(
       this.inquiries.manager,
       scope,
@@ -261,8 +264,8 @@ export class InquiryRepository {
     );
   }
 
-  async softDelete(id: string, deletedBy: string) {
-    const deleted = await this.softDeleteMany([id], deletedBy);
+  async softDelete(id: string, deletedBy: string, processId: string) {
+    const deleted = await this.softDeleteMany([id], deletedBy, processId);
 
     if (deleted !== 1) {
       throw new NotFoundException('Inquiry not found');
@@ -271,42 +274,123 @@ export class InquiryRepository {
     return { id };
   }
 
-  async softDeleteMany(ids: string[], deletedBy: string) {
-    const result = await this.inquiries.update(
-      { id: In(ids), deletedAt: IsNull() },
-      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
-    );
-
-    return result.affected ?? 0;
-  }
-
-  async update(id: string, changes: InquiryChanges) {
+  async softDeleteMany(ids: string[], deletedBy: string, processId: string) {
     return this.inquiries.manager.transaction(async (manager) => {
-      const inquiries = manager.getRepository(InquiryEntity);
-      const result = await inquiries.update(
-        { id, deletedAt: IsNull() },
-        changes,
-      );
+      const result = await manager
+        .createQueryBuilder()
+        .update(InquiryEntity)
+        .set({ deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy })
+        .where('id IN (:...ids) AND deleted_at IS NULL', { ids })
+        .returning('id')
+        .execute();
 
-      if (result.affected !== 1) {
-        throw new NotFoundException('Inquiry not found');
+      for (const { id } of result.raw as { id: string }[]) {
+        await recordBookingAudit(
+          manager,
+          { actor: { type: 'staff', userId: deletedBy }, processId },
+          'inquiry.delete',
+          { id },
+        );
       }
 
-      return inquiries.findOneByOrFail({ id });
+      return result.affected ?? 0;
     });
   }
 
-  async updateMany(ids: string[], changes: InquiryChanges) {
-    return this.inquiries.manager.transaction(async (manager) => {
-      const result = await manager
-        .getRepository(InquiryEntity)
-        .update({ id: In(ids), deletedAt: IsNull() }, changes);
+  async update(
+    id: string,
+    changes: InquiryChanges,
+    context: BookingAuditContext,
+  ) {
+    const [inquiry] = await this.applyChanges(
+      [id],
+      changes,
+      context,
+      'Inquiry not found',
+    );
 
-      if (result.affected !== ids.length) {
-        throw new NotFoundException('One or more inquiries were not found');
+    return inquiry;
+  }
+
+  async updateMany(
+    ids: string[],
+    changes: InquiryChanges,
+    context: BookingAuditContext,
+  ) {
+    const inquiries = await this.applyChanges(
+      ids,
+      changes,
+      context,
+      'One or more inquiries were not found',
+    );
+
+    return inquiries.length;
+  }
+
+  private applyChanges(
+    ids: string[],
+    changes: InquiryChanges,
+    context: BookingAuditContext,
+    missing: string,
+  ) {
+    return this.inquiries.manager.transaction(async (manager) => {
+      const inquiries = manager.getRepository(InquiryEntity);
+      const current = await inquiries
+        .createQueryBuilder('inquiry')
+        .where({ id: In(ids) })
+        .orderBy('inquiry.id')
+        .setLock('pessimistic_write')
+        .getMany();
+
+      if (current.length !== ids.length) {
+        throw new NotFoundException(missing);
       }
 
-      return result.affected;
+      await inquiries.update({ id: In(ids) }, changes);
+
+      for (const inquiry of current) {
+        const fields: AuditField[] = [];
+
+        for (const name of [
+          'status',
+          'ownerUserId',
+          'followUp',
+          'note',
+          'ownerName',
+        ] as const) {
+          const before = inquiry[name];
+          const after = changes[name];
+
+          if (
+            after === undefined ||
+            before === after ||
+            (name === 'ownerName' &&
+              changes.ownerUserId !== inquiry.ownerUserId)
+          ) {
+            continue;
+          }
+
+          fields.push(
+            name === 'status' || name === 'ownerUserId'
+              ? { name, before: before ?? undefined, after: after ?? undefined }
+              : { name },
+          );
+        }
+
+        if (fields.length) {
+          await recordBookingAudit(
+            manager,
+            context,
+            'inquiry.update',
+            { id: inquiry.id },
+            fields,
+          );
+        }
+
+        Object.assign(inquiry, changes);
+      }
+
+      return current;
     });
   }
 

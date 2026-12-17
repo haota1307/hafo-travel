@@ -4,7 +4,18 @@ import { AuditPageSchema, type AuditListParams } from "./audit-logs.schema";
 
 export const auditLogsApiRequest = {
   async list(
-    { from, to, actions, search, page, limit, sort }: AuditListParams,
+    {
+      from,
+      to,
+      actions,
+      modules,
+      actorTypes,
+      excludeDrafts,
+      search,
+      page,
+      limit,
+      sort,
+    }: AuditListParams,
     signal: AbortSignal,
   ) {
     const params = new URLSearchParams({
@@ -21,6 +32,18 @@ export const auditLogsApiRequest = {
     }
     if (search) {
       params.set("search", search);
+    }
+
+    if (excludeDrafts) {
+      params.set("excludeDrafts", "true");
+    }
+
+    for (const value of modules ?? []) {
+      params.append("modules", value);
+    }
+
+    for (const value of actorTypes ?? []) {
+      params.append("actorTypes", value);
     }
 
     for (const action of actions) {

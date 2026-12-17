@@ -4,6 +4,7 @@ import {
   ArrayMaxSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -19,6 +20,8 @@ import {
   type AuditAction,
   AUDIT_ACTION_TARGETS,
   AUDIT_LIST_SORT_FIELDS,
+  AUDIT_MODULES,
+  AUDIT_ACTOR_TYPES,
   type AuditListSortField,
 } from '@common/constants/audit.constants';
 
@@ -57,6 +60,36 @@ export class ListAuditEventsRequestDto extends ListSortQueryDto {
   @ArrayUnique()
   @IsIn(auditActions, { each: true })
   actions?: AuditAction[];
+
+  @ApiPropertyOptional({ enum: [...AUDIT_MODULES], isArray: true })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(AUDIT_MODULES.length)
+  @IsIn(AUDIT_MODULES, { each: true })
+  modules?: string[];
+
+  @ApiPropertyOptional({ enum: [...AUDIT_ACTOR_TYPES], isArray: true })
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string' ? [value] : value,
+  )
+  @IsArray()
+  @ArrayUnique()
+  @ArrayMaxSize(AUDIT_ACTOR_TYPES.length)
+  @IsIn(AUDIT_ACTOR_TYPES, { each: true })
+  actorTypes?: string[];
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Transform(({ value }: { value: unknown }) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsBoolean()
+  excludeDrafts?: boolean;
 
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()

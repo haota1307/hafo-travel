@@ -5,7 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { DataSource, In, IsNull, type EntityManager } from 'typeorm';
+import { DataSource, IsNull, type EntityManager } from 'typeorm';
 
 import {
   type TourLocale,
@@ -22,6 +22,11 @@ import { TourEntity } from '@common/schemas/tour.entity';
 import { TourLocaleEntity } from '@common/schemas/tour-locale.entity';
 
 import { reservedTourSlugs } from '@booking/catalog/catalog.constants';
+import {
+  staffBookingAudit,
+  recordBookingAudit,
+  type BookingAuditContext,
+} from '@booking/common/booking-audit';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
   departureCode,
@@ -223,29 +228,69 @@ export class CatalogRepository {
     return tour;
   }
 
-  async updateGuestAgeRules(id: string, rules: TourGuestAgeRules | null) {
-    const result = await this.dataSource.manager.update(
-      TourEntity,
-      { id, deletedAt: IsNull() },
-      {
+  async updateGuestAgeRules(
+    id: string,
+    rules: TourGuestAgeRules | null,
+    audit: BookingAuditContext,
+  ) {
+    await this.dataSource.transaction(async (manager) => {
+      const tour = await manager.findOne(TourEntity, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!tour) {
+        throw new NotFoundException('Tour not found');
+      }
+
+      const changes = {
         childMinAge: rules?.childMinAge ?? null,
         adultMinAge: rules?.adultMinAge ?? null,
-      },
-    );
+      };
+      const fields = (['childMinAge', 'adultMinAge'] as const)
+        .filter((name) => tour[name] !== changes[name])
+        .map((name) => ({
+          name,
+          before: tour[name]?.toString(),
+          after: changes[name]?.toString(),
+        }));
 
-    if (result.affected !== 1) {
-      throw new NotFoundException('Tour not found');
-    }
+      if (!fields.length) {
+        return;
+      }
+
+      await manager.update(TourEntity, { id }, changes);
+      await recordBookingAudit(
+        manager,
+        audit,
+        'tour.ageRules',
+        { id, code: String(tour.publicId) },
+        fields,
+      );
+    });
   }
 
-  async softDeleteMany(ids: string[], deletedBy: string) {
-    const result = await this.dataSource.manager.update(
-      TourEntity,
-      { id: In(ids), deletedAt: IsNull() },
-      { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
-    );
+  async softDeleteMany(ids: string[], deletedBy: string, processId?: string) {
+    return this.dataSource.transaction(async (manager) => {
+      const audit = staffBookingAudit(deletedBy, new Date(), processId);
+      const result = await manager
+        .createQueryBuilder()
+        .update(TourEntity)
+        .set({ deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy })
+        .whereInIds(ids)
+        .andWhere({ deletedAt: IsNull() })
+        .returning(['id', 'publicId'])
+        .execute();
 
-    return result.affected ?? 0;
+      for (const row of result.raw as { id: string; public_id: number }[]) {
+        await recordBookingAudit(manager, audit, 'tour.delete', {
+          id: row.id,
+          code: String(row.public_id),
+        });
+      }
+
+      return result.affected ?? 0;
+    });
   }
 
   withCreateKey<TResult>(
@@ -303,10 +348,11 @@ export class CatalogRepository {
     version: number,
     draftPage: TourPage,
     publish: boolean,
+    audit: BookingAuditContext | undefined,
   ) {
     return this.dataSource.transaction(async (manager) => {
       const tour = await manager.findOne(TourEntity, {
-        select: { id: true },
+        select: { id: true, publicId: true },
         where: { id },
         lock: { mode: 'pessimistic_read' },
       });
@@ -318,6 +364,8 @@ export class CatalogRepository {
       const publication = publish
         ? { publishedPage: draftPage, publishedAt: () => 'CURRENT_TIMESTAMP' }
         : {};
+
+      let written = false;
 
       if (version === 0) {
         const { raw } = await manager
@@ -335,9 +383,7 @@ export class CatalogRepository {
           .returning('version')
           .execute();
 
-        if (raw.length) {
-          return this.get(id, locale, manager);
-        }
+        written = raw.length === 1;
       } else if (version < maxUnsignedInteger) {
         const result = await manager
           .createQueryBuilder()
@@ -350,12 +396,27 @@ export class CatalogRepository {
           })
           .execute();
 
-        if (result.affected === 1) {
-          return this.get(id, locale, manager);
-        }
+        written = result.affected === 1;
       }
 
-      throw new ConflictException('TOUR_PAGE_CHANGED');
+      if (!written) {
+        throw new ConflictException('TOUR_PAGE_CHANGED');
+      }
+
+      if (audit) {
+        await recordBookingAudit(
+          manager,
+          audit,
+          publish ? 'tour.publish' : 'tour.draft',
+          { id, code: String(tour.publicId) },
+          [
+            { name: 'locale', after: locale },
+            { name: 'version', after: String(version + 1) },
+          ],
+        );
+      }
+
+      return this.get(id, locale, manager);
     });
   }
 

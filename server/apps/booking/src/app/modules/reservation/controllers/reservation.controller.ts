@@ -1,6 +1,7 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   BOOKING_SERVICE_METHODS,
   BOOKING_SERVICE_NAME,
@@ -29,8 +30,11 @@ export class ReservationController {
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.CHANGE_BOOKING_DEPARTURE,
   )
-  changeBookingDeparture(request: ChangeBookingDepartureRequest) {
-    return this.bookings.changeDeparture(request);
+  changeBookingDeparture(
+    @Payload() request: ChangeBookingDepartureRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.changeDeparture(request, processId);
   }
 
   @GrpcMethod(
@@ -58,8 +62,11 @@ export class ReservationController {
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_CONTACT,
   )
-  updateBookingContact(request: UpdateBookingContactRequest) {
-    return this.bookings.updateContact(request);
+  updateBookingContact(
+    @Payload() request: UpdateBookingContactRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.updateContact(request, processId);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.GET_BOOKING)
@@ -71,23 +78,35 @@ export class ReservationController {
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.ADJUST_BOOKING_PRICE,
   )
-  adjustBookingPrice(request: AdjustBookingPriceRequest) {
-    return this.bookings.adjustPrice(request);
+  adjustBookingPrice(
+    @Payload() request: AdjustBookingPriceRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.adjustPrice(request, processId);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CANCEL_BOOKING)
-  cancelBooking(request: CancelBookingRequest) {
-    return this.bookings.cancel(request);
+  cancelBooking(
+    @Payload() request: CancelBookingRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.cancel(request, processId);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CONFIRM_BOOKING)
-  confirmBooking(request: ConfirmBookingRequest) {
-    return this.bookings.confirm(request);
+  confirmBooking(
+    @Payload() request: ConfirmBookingRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.confirm(request, processId);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.EXTEND_BOOKING_HOLD)
-  extendBookingHold(request: ExtendBookingHoldRequest) {
-    return this.bookings.extendHold(request);
+  extendBookingHold(
+    @Payload() request: ExtendBookingHoldRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.extendHold(request, processId);
   }
 
   @GrpcMethod(
@@ -102,21 +121,30 @@ export class ReservationController {
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_COUNTS,
   )
-  updateBookingCounts(request: UpdateBookingCountsRequest) {
-    return this.bookings.updateCounts(request);
+  updateBookingCounts(
+    @Payload() request: UpdateBookingCountsRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.updateCounts(request, processId);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CREATE_BOOKING)
-  createBooking(request: CreateBookingRequest) {
-    return this.bookings.create(request);
+  createBooking(
+    @Payload() request: CreateBookingRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.create(request, processId);
   }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_PASSENGERS,
   )
-  updateBookingPassengers(request: UpdateBookingPassengersRequest) {
-    return this.bookings.updatePassengers(request);
+  updateBookingPassengers(
+    @Payload() request: UpdateBookingPassengersRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.updatePassengers(request, processId);
   }
 
   @GrpcMethod(

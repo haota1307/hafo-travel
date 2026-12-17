@@ -6,6 +6,7 @@ import {
   websiteContentModel,
 } from '@common/schemas/website-content.schema';
 
+import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { UserModule } from '@identity/user/user.module';
 import { WebsiteContentController } from '@identity/website-content/controllers/website-content.controller';
 import { WebsiteContentRepository } from '@identity/website-content/repositories/website-content.repository';
@@ -14,6 +15,7 @@ import { WebsiteContentService } from '@identity/website-content/services/websit
 @Module({
   imports: [
     MongooseModule.forFeature([websiteContentModel, websiteContentCreateModel]),
+    AuditOutboxModule,
     UserModule,
   ],
   controllers: [WebsiteContentController],

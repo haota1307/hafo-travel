@@ -157,9 +157,10 @@ export class WebsiteContentController implements OnModuleInit {
     @Param('id') id: string,
     @Param() { locale }: ContentLocaleDto,
     @Body() body: WriteContentDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
-    return this.write(id, locale, body, false, processId);
+    return this.write(id, locale, body, false, actor.userId, processId);
   }
 
   @Post(':id/publish/:locale')
@@ -173,9 +174,10 @@ export class WebsiteContentController implements OnModuleInit {
     @Param('id') id: string,
     @Param() { locale }: ContentLocaleDto,
     @Body() body: WriteContentDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
-    return this.write(id, locale, body, true, processId);
+    return this.write(id, locale, body, true, actor.userId, processId);
   }
 
   @Post(':id/unpublish/:locale')
@@ -187,11 +189,12 @@ export class WebsiteContentController implements OnModuleInit {
   unpublish(
     @Param('id') id: string,
     @Param() { locale }: ContentLocaleDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.content.unpublishWebsitePage,
-      { id, locale },
+      { id, locale, actorUserId: actor.userId },
       { processId },
     );
   }
@@ -205,11 +208,12 @@ export class WebsiteContentController implements OnModuleInit {
   archive(
     @Param('id') id: string,
     @Body() { archived }: ChangeContentArchiveDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.content.archiveWebsitePage,
-      { id, archived },
+      { id, archived, actorUserId: actor.userId },
       { processId },
     );
   }
@@ -223,11 +227,12 @@ export class WebsiteContentController implements OnModuleInit {
   setOwner(
     @Param('id') id: string,
     @Body() { ownerId }: ChangeContentOwnerDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.content.setWebsitePageOwner,
-      { id, ownerId: ownerId ?? undefined },
+      { id, actorUserId: actor.userId, ownerId: ownerId ?? undefined },
       { processId },
     );
   }
@@ -237,6 +242,7 @@ export class WebsiteContentController implements OnModuleInit {
     locale: ContentLocaleDto['locale'],
     { version, page }: WriteContentDto,
     publish: boolean,
+    actorUserId: string,
     processId: string,
   ) {
     return requestGrpc(
@@ -247,6 +253,7 @@ export class WebsiteContentController implements OnModuleInit {
         version,
         page: toWebsitePage(validateContentData(page)),
         publish,
+        actorUserId,
       },
       { processId },
     ).pipe(map(fromWebsiteDetail));

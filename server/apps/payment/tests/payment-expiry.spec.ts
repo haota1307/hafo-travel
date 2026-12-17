@@ -54,6 +54,24 @@ describePayment('Payment expiry', () => {
       status: 'EXPIRED',
     });
     await expect(fixture.get(balance.paymentId)).resolves.toEqual(balance);
+    await fixture.get(deposit.paymentId);
+
+    expect(
+      (await fixture.pendingAudit()).filter(
+        ({ target, action }) =>
+          target?.id === deposit.paymentId && action === 'payment.expire',
+      ),
+    ).toMatchObject([
+      {
+        actor: { type: 'system' },
+        occurredAt: '2026-01-05T03:15:01.000Z',
+        changes: {
+          details: {
+            fields: [{ name: 'status', before: 'PENDING', after: 'EXPIRED' }],
+          },
+        },
+      },
+    ]);
 
     jest.setSystemTime(new Date('2026-01-05T03:20:01Z'));
 
@@ -183,6 +201,19 @@ describePayment('Payment expiry events', () => {
         },
       }),
     ]);
+    expect(
+      (await fixture.pendingAudit()).filter(
+        ({ target, action }) =>
+          target?.id === payment.paymentId && action === 'payment.expire',
+      ),
+    ).toMatchObject([
+      {
+        actor: { type: 'system' },
+        processId: kafka.messages.find(({ key }) => key === payment.paymentId)
+          ?.metadata.processId,
+      },
+    ]);
+
     await expect(fixture.get(payment.paymentId)).resolves.toEqual({
       ...payment,
       status: 'EXPIRED',

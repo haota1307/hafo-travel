@@ -100,7 +100,36 @@ describePayment('Late payment notifications', () => {
       ...request,
       idempotencyKey: randomUUID(),
     });
-    const { transactionId } = await fixture.receive(transfer);
+    const processId = randomUUID();
+    const { transactionId } = await fixture.receive(transfer, processId);
+    const changes = (await fixture.pendingAudit()).filter(
+      (event) => event.processId === processId,
+    );
+
+    expect(changes).toHaveLength(3);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'transaction.receive',
+          target: { type: 'transaction', id: transactionId },
+        }),
+        expect.objectContaining({
+          action: 'payment.succeed',
+          target: expect.objectContaining({ code: original.paymentCode }),
+          changes: {
+            details: {
+              fields: [
+                { name: 'status', before: 'EXPIRED', after: 'SUCCEEDED' },
+              ],
+            },
+          },
+        }),
+        expect.objectContaining({
+          action: 'payment.cancel',
+          target: expect.objectContaining({ code: replacement.paymentCode }),
+        }),
+      ]),
+    );
 
     await expect(fixture.get(original.paymentId)).resolves.toMatchObject({
       status: 'SUCCEEDED',

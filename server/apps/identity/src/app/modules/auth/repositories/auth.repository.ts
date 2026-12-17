@@ -7,6 +7,7 @@ import {
   type AuthSessionModel,
   AuthSessionModelName,
 } from '@common/schemas/auth-session.schema';
+import { UserModelName, type UserWithRoles } from '@common/schemas/user.schema';
 
 const CONCURRENT_LOGOUT_WINDOW_MS = 30_000;
 
@@ -22,8 +23,9 @@ export class AuthSessionRepository {
       AuthSession,
       'profileId' | 'refreshHash' | 'refreshExpiresAt' | 'credentialVersion'
     >,
+    transaction: ClientSession,
   ) {
-    return this.sessionModel.create(session);
+    return new this.sessionModel(session).save({ session: transaction });
   }
 
   getByRefreshHash(refreshHash: string, now: Date) {
@@ -58,17 +60,27 @@ export class AuthSessionRepository {
     return result.modifiedCount === 1;
   }
 
-  async deleteByRefreshHash(refreshHash: string, now: Date): Promise<void> {
-    await this.sessionModel
-      .deleteOne({
-        refreshExpiresAt: { $gt: now },
-        $or: [
-          { refreshHash },
-          {
-            previousRefreshHash: refreshHash,
-            previousRefreshValidUntil: { $gt: now },
-          },
-        ],
+  deleteByRefreshHash(refreshHash: string, now: Date, session: ClientSession) {
+    return this.sessionModel
+      .findOneAndDelete(
+        {
+          refreshExpiresAt: { $gt: now },
+          $or: [
+            { refreshHash },
+            {
+              previousRefreshHash: refreshHash,
+              previousRefreshValidUntil: { $gt: now },
+            },
+          ],
+        },
+        { session },
+      )
+      .select('profileId')
+      .populate<{ profileId: UserWithRoles | null }>({
+        path: 'profileId',
+        model: UserModelName,
+        select: 'userId roles fullName firstName lastName',
+        populate: { path: 'roles', select: 'name' },
       })
       .exec();
   }

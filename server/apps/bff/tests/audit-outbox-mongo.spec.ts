@@ -1,20 +1,21 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
-import { setTimeout as delay } from 'node:timers/promises';
 
 import {
   type INestApplication,
   type INestMicroservice,
   Logger,
-  ServiceUnavailableException,
   ValidationPipe,
 } from '@nestjs/common';
-import { ClientGrpcProxy, type ClientGrpc } from '@nestjs/microservices';
+import { ClientGrpcProxy } from '@nestjs/microservices';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { createConnection, type Connection } from 'mongoose';
-import { mergeMap, of, Subject, throwError } from 'rxjs';
+
+import { auditDigest } from '@common/audit-delivery/delivery';
+import { KafkaService } from '@common/kafka';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 
 import { AuditModule } from '@audit/audit.module';
 import { AuditController } from '@bff/audit/controllers/audit.controller';
@@ -22,16 +23,15 @@ import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
 import type { ResponseDto } from '@common/interfaces/gateway/response.interface';
-import {
-  AUDIT_SERVICE_NAME,
-  type AppendAuditEventResponse,
-  type AuditServiceClient,
-  type ListAuditEventsResponse,
+import type {
+  AuditEvent,
+  ListAuditEventsResponse,
 } from '@common/interfaces/grpc/audit/v1/audit';
 import { AuditOutboxDestination } from '@common/schemas/audit-outbox.schema';
 import { RoleDestination } from '@common/schemas/role.schema';
 import { UserDestination } from '@common/schemas/user.schema';
-import { requestGrpcData } from '@common/utils/rpc.util';
+
+import { AuditReceiptConsumer } from '@identity/audit-outbox/consumers/audit-receipt.consumer';
 import { AuditOutboxRepository } from '@identity/audit-outbox/repositories/audit-outbox.repository';
 import { AuditOutboxPublisher } from '@identity/audit-outbox/services/audit-outbox.publisher';
 import {
@@ -39,9 +39,22 @@ import {
   AuditOutboxService,
 } from '@identity/audit-outbox/services/audit-outbox.service';
 
+import {
+  auditKafka,
+  auditKafkaModule,
+  createAuditTopics,
+  topics,
+} from '@bff/test/audit-kafka-fixture';
+
 import { dropOutboxTestDatabases } from '@bff/test/outbox-mongo-fixture';
 
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
 const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const checkRetention = process.env['AUDIT_TEST_RETENTION'] === 'true';
 const describeWithMongo = mongoUri ? describe : describe.skip;
 
 async function freePort() {
@@ -59,33 +72,58 @@ async function freePort() {
   return port;
 }
 
-async function waitFor(expectation: () => void) {
-  for (let attempt = 0; attempt < 30; attempt++) {
-    try {
-      expectation();
-
-      return;
-    } catch {
-      await delay(100);
-    }
-  }
-
-  expectation();
-}
-
 describeWithMongo('Audit delivery through the Identity outbox', () => {
   let connection: Connection;
   let secondConnection: Connection;
   let audit: INestMicroservice;
+  let auditOptions: ReturnType<typeof grpcOptions>;
   let auditClient: ClientGrpcProxy;
   let bff: INestApplication;
   let writes: AuditOutboxService;
   let firstRepository: AuditOutboxRepository;
   let secondRepository: AuditOutboxRepository;
-  let receiver: AuditServiceClient;
+
   const dbName = `audit_outbox_test_${randomUUID()}`;
   const auditDbName = `${dbName}_history`;
   const publishers: AuditOutboxPublisher[] = [];
+
+  async function startAudit() {
+    const auditModule = await Test.createTestingModule({
+      imports: [
+        auditKafkaModule('audit'),
+        MongooseModule.forRoot(mongoUri, { dbName: auditDbName }),
+        AuditModule,
+      ],
+    }).compile();
+    audit = auditModule.createNestMicroservice({
+      ...auditOptions,
+      logger: false,
+    });
+    audit.useGlobalInterceptors(new GrpcLoggingInterceptor());
+    await audit.listen();
+  }
+
+  async function startSource() {
+    const identity = await auditKafka.startApp(
+      [
+        { provide: AuditOutboxRepository, useValue: secondRepository },
+        AuditReceiptConsumer,
+      ],
+      {
+        clientId: 'identity',
+        groupId: auditKafka.groupId('identity'),
+        startPosition: 'EARLIEST',
+      },
+    );
+    const worker = new AuditOutboxPublisher(
+      identity.get(KafkaService),
+      secondRepository,
+    );
+    publishers.push(worker);
+    await worker.onModuleInit();
+
+    return { identity, worker };
+  }
 
   beforeAll(async () => {
     const options = { dbName, serverSelectionTimeoutMS: 5000 };
@@ -105,23 +143,12 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     secondRepository = makeRepository(secondConnection);
     writes = new AuditOutboxService(connection, firstRepository);
 
+    await createAuditTopics(checkRetention ? 10_000 : undefined);
     const endpoint = { host: '127.0.0.1', port: await freePort() };
-    const auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, endpoint);
-    const auditModule = await Test.createTestingModule({
-      imports: [
-        MongooseModule.forRoot(mongoUri, { dbName: auditDbName }),
-        AuditModule,
-      ],
-    }).compile();
-    audit = auditModule.createNestMicroservice({
-      ...auditOptions,
-      logger: false,
-    });
-    audit.useGlobalInterceptors(new GrpcLoggingInterceptor());
-    await audit.listen();
-
+    auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, endpoint);
+    await startAudit();
     auditClient = new ClientGrpcProxy(auditOptions.options);
-    receiver = auditClient.getService<AuditServiceClient>(AUDIT_SERVICE_NAME);
+
     const bffModule = await Test.createTestingModule({
       controllers: [AuditController],
       providers: [
@@ -140,33 +167,19 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
       publishers.splice(0).map((publisher) => publisher.onModuleDestroy()),
     );
     jest.restoreAllMocks();
+    await connection.collection('audit_outbox').deleteMany({});
   });
 
   afterAll(async () => {
     await bff?.close();
     auditClient?.close();
     await audit?.close();
+    await auditKafka.close();
     await secondConnection?.close();
 
     await connection?.close();
     await dropOutboxTestDatabases(mongoUri, [dbName, auditDbName]);
   });
-
-  async function publisher(
-    repository: AuditOutboxRepository,
-    appendAuditEvent: AuditServiceClient['appendAuditEvent'],
-  ) {
-    const client: ClientGrpc = {
-      getService: <T>() => ({ ...receiver, appendAuditEvent }) as T,
-      getClientByServiceName:
-        auditClient.getClientByServiceName.bind(auditClient),
-    };
-    const worker = new AuditOutboxPublisher(client, repository);
-    publishers.push(worker);
-    await worker.onModuleInit();
-
-    return worker;
-  }
 
   function roleChanged(id: string): AuditMutation {
     return {
@@ -176,11 +189,29 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     };
   }
 
-  function enqueue(roleId: string) {
-    return writes.transact({ actorUserId: 'admin-1' }, async () => ({
-      value: roleId,
-      event: roleChanged(roleId),
-    }));
+  async function enqueue(roleId: string) {
+    const roles = connection.model(
+      RoleDestination.name,
+      RoleDestination.schema,
+    );
+    await roles.create({ _id: roleId, name: roleId });
+
+    await writes.transact({ actorUserId: 'admin-1' }, async (session) => {
+      await roles.updateOne(
+        { _id: roleId },
+        { $set: { displayNameVi: 'Điều hành' } },
+        { session },
+      );
+
+      return { value: roleId, event: roleChanged(roleId) };
+    });
+
+    const row = await connection
+      .collection('audit_outbox')
+      .findOne({ 'event.target.id': roleId });
+    assert(row);
+
+    return row;
   }
 
   async function historyFor(id: string) {
@@ -192,132 +223,290 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     return history.data?.events.filter((event) => event.target?.id === id);
   }
 
-  it('lets a new Identity worker recover after the first lease expires and ignores the old acknowledgement', async () => {
-    const firstReply = new Subject<AppendAuditEventResponse>();
-    const firstCall = jest.fn<
-      ReturnType<AuditServiceClient['appendAuditEvent']>,
-      Parameters<AuditServiceClient['appendAuditEvent']>
-    >(() => firstReply);
-    const secondCall = jest
-      .fn(receiver.appendAuditEvent)
-      .mockReturnValueOnce(throwError(() => new ServiceUnavailableException()));
-    const first = await publisher(firstRepository, firstCall);
-    const second = await publisher(secondRepository, secondCall);
-    const roleId = '000000000000000000000001';
-    await enqueue(roleId);
-    const now = jest.spyOn(Date, 'now');
-
-    try {
-      first.onApplicationBootstrap();
-      await waitFor(() => expect(firstCall).toHaveBeenCalledTimes(1));
-      await second.runDue();
-      expect(secondCall).not.toHaveBeenCalled();
-
-      now.mockReturnValue(Date.now() + 31_000);
-      await second.runDue();
-      expect(secondCall).toHaveBeenCalledTimes(1);
-      const { event } = firstCall.mock.calls[0][0];
-      assert(event);
-      const { eventId } = event;
-      firstReply.next({ eventId, duplicate: false });
-      await first.onModuleDestroy();
-
-      now.mockReturnValue(Date.now() + 60_000);
-      await second.runDue();
-      expect(secondCall).toHaveBeenCalledTimes(2);
-      expect(await historyFor(roleId)).toEqual([
-        expect.objectContaining({ eventId }),
-      ]);
-    } finally {
-      firstReply.complete();
-    }
-  }, 10000);
-
-  it('keeps retrying after the tenth failure and deduplicates a lost acknowledgement', async () => {
-    const logger = jest
-      .spyOn(Logger.prototype, 'error')
-      .mockImplementation(() => undefined);
-    const warning = jest
-      .spyOn(Logger.prototype, 'warn')
-      .mockImplementation(() => undefined);
-    const send = jest.fn(receiver.appendAuditEvent);
-
-    for (let attempt = 0; attempt < 10; attempt++) {
-      send.mockReturnValueOnce(
-        throwError(() => new ServiceUnavailableException()),
-      );
-    }
-
-    send.mockImplementationOnce((...args) =>
-      receiver
-        .appendAuditEvent(...args)
-        .pipe(
-          mergeMap(() => throwError(() => new ServiceUnavailableException())),
-        ),
-    );
-    const worker = await publisher(firstRepository, send);
-    const roleId = '000000000000000000000002';
-    await enqueue(roleId);
-    const now = jest.spyOn(Date, 'now');
-
-    for (let attempt = 1; attempt <= 11; attempt++) {
-      await worker.runDue();
-      expect(send).toHaveBeenCalledTimes(attempt);
-      now.mockReturnValue(Date.now() + 60_000);
-    }
-
-    const saved = await historyFor(roleId);
-    expect(saved).toHaveLength(1);
-    await worker.runDue();
-    expect(send).toHaveBeenCalledTimes(12);
-    expect(send.mock.calls[11][0]).toEqual(send.mock.calls[0][0]);
-    expect(await historyFor(roleId)).toEqual(saved);
-    expect(
-      logger.mock.calls.filter(([entry]) => entry.outbox === 'audit'),
-    ).toHaveLength(11);
-    expect(warning).toHaveBeenCalledTimes(1);
-    expect(warning).toHaveBeenCalledWith(
-      expect.objectContaining({ outbox: 'audit', attempt: 10 }),
-    );
-  });
-
-  it('keeps a permanently rejected event for investigation and retries a wrong acknowledgement', async () => {
-    const roleId = '000000000000000000000003';
-    const send = jest.fn(receiver.appendAuditEvent);
-    send.mockReturnValueOnce(of({ eventId: randomUUID(), duplicate: false }));
-    send.mockImplementationOnce(({ event }, ...args) => {
-      assert(event);
-
-      return receiver.appendAuditEvent(
-        { event: { ...event, processId: 'different' } },
-        ...args,
-      );
-    });
-    const worker = await publisher(firstRepository, send);
-    await enqueue(roleId);
-    await worker.runDue();
-    const enqueued = send.mock.calls[0][0];
-    await requestGrpcData(receiver.appendAuditEvent, enqueued);
-    const now = jest.spyOn(Date, 'now').mockReturnValue(Date.now() + 60_000);
-    await worker.runDue();
-
-    now.mockReturnValue(Date.now() + 60_000);
-    await worker.runDue();
-    expect(send).toHaveBeenCalledTimes(2);
-    expect(await historyFor(roleId)).toEqual([
-      expect.objectContaining({ eventId: enqueued.event?.eventId }),
+  async function expectOriginal(id: string, event: AuditEvent) {
+    expect(await historyFor(id)).toMatchObject([
+      {
+        eventId: event.eventId,
+        processId: event.processId,
+        occurredAt: event.occurredAt,
+        actor: { userId: 'admin-1' },
+        changes: { roleUpdated: { displayNameVi: { after: 'Điều hành' } } },
+      },
     ]);
-    const outbox = connection.model(AuditOutboxDestination.name);
-    expect(
-      await outbox.findOne({ eventId: enqueued.event?.eventId }).lean(),
-    ).toMatchObject({
-      failedAt: expect.any(Date),
+  }
+
+  async function waitForCommit(service: string, topic: string) {
+    const [partition] = await auditKafka.admin.fetchTopicOffsets(topic);
+
+    await waitForKafka(async () => {
+      const [committed] = await auditKafka.admin.fetchOffsets({
+        groupId: auditKafka.groupId(service),
+        topics: [topic],
+      });
+
+      return committed.partitions[0].offset === partition.high;
     });
+  }
+
+  it('recovers a lost broker acknowledgement from the receipt on restart', async () => {
+    const id = '000000000000000000000006';
+    const row = await enqueue(id);
+    const pending = connection.collection('audit_outbox');
+
+    const source = await auditKafka.startApp([], {
+      clientId: 'identity',
+      mode: 'PRODUCER',
+    });
+    const kafka = source.get(KafkaService);
+    const publish = kafka.publish.bind(kafka);
+    jest
+      .spyOn(kafka, 'publish')
+      .mockImplementationOnce(async (topic, payload, options) => {
+        await publish(topic, payload, options);
+        throw new Error('Broker acknowledgement lost');
+      });
+    const worker = new AuditOutboxPublisher(kafka, firstRepository);
+    await worker.onModuleInit();
+    await worker.runDue();
+    await worker.onModuleDestroy();
+    await auditKafka.closeApp(source);
+    await waitForCommit('audit', topics.auditSubmitted);
+    expect(await pending.findOne({ _id: row._id })).toMatchObject({
+      event: row.event,
+      attempts: 1,
+    });
+
+    const restarted = await startSource();
+    await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
+    await expectOriginal(id, row.event);
+    await auditKafka.closeApp(restarted.identity);
+  }, 30_000);
+
+  (checkRetention ? it : it.skip)(
+    'recovers a role change after both services stop and Kafka expires the submission',
+    async () => {
+      await audit.close();
+      const id = '000000000000000000000005';
+      const row = await enqueue(id);
+      const pending = connection.collection('audit_outbox');
+
+      const source = await startSource();
+      await source.worker.runDue();
+      const topic = topics.auditSubmitted;
+      const [sent] = await auditKafka.admin.fetchTopicOffsets(topic);
+      expect(BigInt(sent.high)).toBeGreaterThan(BigInt(sent.low));
+      await source.worker.onModuleDestroy();
+      await auditKafka.closeApp(source.identity);
+
+      await waitForKafka(async () => {
+        const [offset] = await auditKafka.admin.fetchTopicOffsets(topic);
+
+        return offset.low === sent.high;
+      }, 330_000);
+      expect(await pending.findOne({ _id: row._id })).toMatchObject({
+        event: row.event,
+        attempts: 1,
+      });
+
+      await startAudit();
+      const restarted = await startSource();
+      expect(await historyFor(id)).toEqual([]);
+      await restarted.worker.runDue();
+      await waitForKafka(
+        async () => !(await pending.findOne({ _id: row._id })),
+      );
+      await expectOriginal(id, row.event);
+      await auditKafka.closeApp(restarted.identity);
+    },
+    390_000,
+  );
+
+  it('backs off after missing receipts, warns when the tenth expires and still delivers', async () => {
+    const id = '000000000000000000000007';
+    const row = await enqueue(id);
+    const pending = connection.collection('audit_outbox');
+
+    const { worker, identity } = await startSource();
+    const warnings = jest.spyOn(Logger.prototype, 'warn');
+    const receipts = jest
+      .spyOn(audit.get(KafkaService), 'publish')
+      .mockResolvedValue(undefined);
+
+    for (const [index, ceiling] of [
+      1000, 2000, 4000, 8000, 16000, 32000, 60000, 60000, 60000, 60000,
+    ].entries()) {
+      const start = Date.now();
+      await worker.runDue();
+      const finish = Date.now();
+      await waitForCommit('audit', topics.auditSubmitted);
+      const retry = await pending.findOne({ _id: row._id });
+      assert(retry);
+      expect(retry.attempts).toBe(index + 1);
+      expect(retry.nextAttemptAt.getTime()).toBeGreaterThanOrEqual(
+        start + ceiling / 2,
+      );
+      expect(retry.nextAttemptAt.getTime()).toBeLessThan(finish + ceiling);
+      await pending.updateOne(
+        { _id: row._id },
+        { $set: { nextAttemptAt: new Date() } },
+      );
+    }
+
+    expect(await historyFor(id)).toMatchObject([{ eventId: row.eventId }]);
+    expect(warnings).not.toHaveBeenCalledWith(
+      expect.objectContaining({ entryId: row.eventId }),
+    );
+
+    receipts.mockRestore();
+    await worker.runDue();
+    await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
+    expect(warnings).toHaveBeenCalledWith({
+      outbox: 'audit',
+      entryId: row.eventId,
+      attempt: 10,
+      message: 'Audit acknowledgement overdue',
+    });
+    await expectOriginal(id, row.event);
+    await auditKafka.closeApp(identity);
+  }, 45_000);
+
+  it('keeps pending writes when Kafka is disabled and never uses the read channel', async () => {
+    const id = '000000000000000000000001';
+    await enqueue(id);
+
+    const offline = await auditKafka.startApp([], { enabled: false });
+    const worker = new AuditOutboxPublisher(
+      offline.get(KafkaService),
+      firstRepository,
+    );
+    await worker.onModuleInit();
+    await worker.runDue();
+
+    expect(await historyFor(id)).toEqual([]);
+    expect(
+      await connection
+        .collection('audit_outbox')
+        .countDocuments({ 'event.target.id': id }),
+    ).toBe(1);
   });
+
+  it('resumes after restart and forwards the original pending event through Kafka exactly once', async () => {
+    const id = '000000000000000000000002';
+    const row = await enqueue(id);
+    const pending = connection.collection('audit_outbox');
+
+    const warnings = jest.spyOn(Logger.prototype, 'warn');
+    const invalid = {
+      ...row.event,
+      eventId: randomUUID(),
+      actor: { type: 'unknown', userId: 'admin-1' },
+    };
+    await pending.insertOne({
+      eventId: invalid.eventId,
+      event: invalid,
+      nextAttemptAt: new Date(),
+    });
+
+    const { identity, worker } = await startSource();
+    const receipt = {
+      source: 'identity',
+      eventId: row.eventId,
+      digest: auditDigest(row.event),
+      result: 'stored' as const,
+    };
+    const metadata = {
+      key: id,
+      processId: row.event.processId,
+      causationId: row.eventId,
+    };
+    const topic = topics.auditReceipt;
+
+    await identity.get(KafkaService).publish(topic, receipt, metadata);
+
+    for (const mismatch of [
+      { source: 'media' },
+      { eventId: randomUUID() },
+      { digest: 'a'.repeat(64) },
+    ]) {
+      await audit
+        .get(KafkaService)
+        .publish(topic, { ...receipt, ...mismatch }, metadata);
+    }
+
+    await waitForCommit('identity', topic);
+
+    expect(await pending.findOne({ _id: row._id })).not.toBeNull();
+
+    await worker.runDue();
+    await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
+
+    await waitForKafka(
+      async () =>
+        !!(await pending.findOne({
+          eventId: invalid.eventId,
+          failedAt: { $ne: null },
+        })),
+    );
+    expect(await pending.findOne({ eventId: invalid.eventId })).toMatchObject({
+      failureCode: 'invalid',
+    });
+
+    await pending.insertOne({ ...row, nextAttemptAt: new Date() });
+    await worker.runDue();
+    await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
+
+    await pending.insertOne({
+      ...row,
+      event: { ...row.event, actor: { userId: 'another-admin' } },
+      nextAttemptAt: new Date(),
+    });
+    await worker.runDue();
+    await waitForKafka(
+      async () =>
+        !!(await pending.findOne({ _id: row._id, failureCode: 'conflict' })),
+    );
+
+    const [before] = await auditKafka.admin.fetchTopicOffsets(
+      topics.auditSubmitted,
+    );
+    await pending.updateMany(
+      { failedAt: { $ne: null } },
+      { $set: { nextAttemptAt: new Date() } },
+    );
+
+    const nextId = '000000000000000000000008';
+    await enqueue(nextId);
+    await worker.runDue();
+    await waitForKafka(
+      async () => !(await pending.findOne({ 'event.target.id': nextId })),
+    );
+    const [after] = await auditKafka.admin.fetchTopicOffsets(
+      topics.auditSubmitted,
+    );
+    expect(BigInt(after.high) - BigInt(before.high)).toBe(1n);
+    expect(await historyFor(nextId)).toHaveLength(1);
+
+    for (const [entryId, code] of [
+      [invalid.eventId, 'invalid'],
+      [row.eventId, 'conflict'],
+    ]) {
+      expect(warnings).toHaveBeenCalledWith({
+        outbox: 'audit',
+        entryId,
+        code,
+        message: 'Audit rejected event',
+      });
+      expect(await pending.findOne({ eventId: entryId })).toMatchObject({
+        failureCode: code,
+        failedAt: expect.any(Date),
+      });
+    }
+
+    await expectOriginal(id, row.event);
+    await auditKafka.closeApp(identity);
+  }, 30_000);
 
   it('rolls back the business write when MongoDB rejects the outbox write', async () => {
-    const send = jest.fn(receiver.appendAuditEvent);
-    const worker = await publisher(firstRepository, send);
     const roleId = '000000000000000000000004';
     const roles = connection.model(
       RoleDestination.name,
@@ -341,8 +530,7 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
         }),
       ).rejects.toThrow('Document failed validation');
       expect(await roles.exists({ name: 'cancelled-role' })).toBeNull();
-      await worker.runDue();
-      expect(send).not.toHaveBeenCalled();
+
       expect(await historyFor(roleId)).toEqual([]);
     } finally {
       await database.command({ collMod: 'audit_outbox', validator: {} });

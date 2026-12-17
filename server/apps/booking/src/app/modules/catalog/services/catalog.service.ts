@@ -1,3 +1,5 @@
+import { isDeepStrictEqual } from 'node:util';
+
 import {
   BadRequestException,
   ConflictException,
@@ -44,6 +46,10 @@ import {
 } from '@booking/catalog/mappers/tour.mapper';
 import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
+import {
+  recordBookingAudit,
+  staffBookingAudit,
+} from '@booking/common/booking-audit';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
   requireBookingId,
@@ -98,11 +104,15 @@ export class CatalogService {
     return mapTourDetail(tour, locale);
   }
 
-  async updateGuestAgeRules({
-    id,
-    guestAgeRules,
-    clearGuestAgeRules,
-  }: UpdateTourGuestAgeRulesRequest) {
+  async updateGuestAgeRules(
+    {
+      id,
+      guestAgeRules,
+      clearGuestAgeRules,
+      actorUserId,
+    }: UpdateTourGuestAgeRulesRequest,
+    processId?: string,
+  ) {
     if (
       (guestAgeRules && clearGuestAgeRules) ||
       (!guestAgeRules && !clearGuestAgeRules)
@@ -125,12 +135,16 @@ export class CatalogService {
     await this.catalog.updateGuestAgeRules(
       requireBookingId(id),
       guestAgeRules ?? null,
+      staffBookingAudit(actorUserId, new Date(), processId),
     );
 
     return { guestAgeRules };
   }
 
-  async bulkDelete({ ids = [], actorUserId }: BulkDeleteToursRequest) {
+  async bulkDelete(
+    { ids = [], actorUserId }: BulkDeleteToursRequest,
+    processId?: string,
+  ) {
     if (
       !ids.length ||
       ids.length > TOUR_BULK_DELETE_LIMIT ||
@@ -142,19 +156,26 @@ export class CatalogService {
 
     const uniqueIds = requireDistinctBookingIds(ids, 'Duplicate tour IDs');
 
-    const deleted = await this.catalog.softDeleteMany(uniqueIds, actorUserId);
+    const deleted = await this.catalog.softDeleteMany(
+      uniqueIds,
+      actorUserId,
+      processId,
+    );
 
     return { deleted };
   }
 
-  async create({
-    title: name,
-    locationLabel: destination,
-    durationDays,
-    actorUserId,
-    idempotencyKey,
-  }: CreateTourRequest): Promise<TourDetail> {
-    if (idempotencyKey !== undefined && !actorUserId?.trim()) {
+  async create(
+    {
+      title: name,
+      locationLabel: destination,
+      durationDays,
+      actorUserId,
+      idempotencyKey,
+    }: CreateTourRequest,
+    processId?: string,
+  ): Promise<TourDetail> {
+    if (!actorUserId?.trim()) {
       throw new BadRequestException('Missing create actor');
     }
 
@@ -202,13 +223,30 @@ export class CatalogService {
       async (manager) => {
         const tour = await this.catalog.create(baseSlug, draft, manager);
 
+        await recordBookingAudit(
+          manager,
+          staffBookingAudit(actorUserId, new Date(), processId),
+          'tour.create',
+          { id: tour.id, code: String(tour.publicId) },
+          [
+            { name: 'locale', after: 'vi' },
+            { name: 'version', after: '1' },
+          ],
+        );
+
         return mapTourDetail(tour, 'vi');
       },
     );
   }
 
   async write(
-    { id: value, locale: requestedLocale, version, page }: WriteTourPageRequest,
+    {
+      id: value,
+      locale: requestedLocale,
+      version,
+      page,
+      actorUserId,
+    }: WriteTourPageRequest,
     publish: boolean,
     context: GrpcCallContext,
   ) {
@@ -254,6 +292,10 @@ export class CatalogService {
       version,
       values,
       publish,
+      publish ||
+        !isDeepStrictEqual(current.page, JSON.parse(JSON.stringify(values)))
+        ? staffBookingAudit(actorUserId, new Date(), context.processId)
+        : undefined,
     );
 
     return mapTourDetail(updated, locale);

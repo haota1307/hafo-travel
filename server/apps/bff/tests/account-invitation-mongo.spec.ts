@@ -14,6 +14,7 @@ import { JwtService } from '@nestjs/jwt';
 import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
 import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
+import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { createConnection, type Connection } from 'mongoose';
 
 import { AuditModule } from '@audit/audit.module';
@@ -36,6 +37,7 @@ import { HttpResponseInterceptor } from '@common/interceptors/http-response.inte
 import type { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import type { ListAuditEventsResponse } from '@common/interfaces/grpc/audit/v1/audit';
 import type {
+  AuthTokenPair,
   CustomerAccount,
   InternalUser,
   InternalUserInvitationResponse,
@@ -50,7 +52,18 @@ import { AuditOutboxPublisher } from '@identity/audit-outbox/services/audit-outb
 import { EmailOutboxPublisher } from '@identity/email-outbox/services/email-outbox.publisher';
 import { NotificationModule } from '@notification/notification.module';
 
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import {
+  auditKafka,
+  auditKafkaModule,
+  createAuditTopics,
+} from '@bff/test/audit-kafka-fixture';
 import { dropOutboxTestDatabases } from '@bff/test/outbox-mongo-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
 
 const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const describeWithMongo = mongoUri ? describe : describe.skip;
@@ -96,6 +109,9 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
   const originalFetch = global.fetch;
   const originalAccessKey = process.env['AC_TOKEN_KEY'];
   const keys = {
+    GOOGLE_CLIENT_ID: 'google-test-client',
+    ACCESS_TTL_SECONDS: 300,
+    REFRESH_TTL_SECONDS: 3600,
     RF_TOKEN_KEY: 'refresh-token-secret-for-invitation-test',
     PUBLIC_ORIGIN: 'https://accounts.example.test',
   };
@@ -153,6 +169,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     notification.useGlobalInterceptors(new GrpcLoggingInterceptor());
     await notification.listen();
 
+    await createAuditTopics();
     auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, {
       host: '127.0.0.1',
       port: await freePort(),
@@ -160,6 +177,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     const auditModule = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(mongoUri, { dbName: auditDbName }),
+        auditKafkaModule('audit'),
         AuditModule,
       ],
     }).compile();
@@ -218,12 +236,12 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
                 [GRPC_SERVICES.MEDIA_SERVICE]: grpcOptions(
                   GRPC_SERVICES.MEDIA_SERVICE,
                 ),
-                [GRPC_SERVICES.AUDIT_SERVICE]: auditOptions,
               },
             }),
           ],
         }),
         MongooseModule.forRoot(mongoUri, { dbName }),
+        auditKafkaModule('identity', options === identityOptions),
         AuthModule,
       ],
     }).compile();
@@ -250,7 +268,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
   }
 
   beforeEach(async () => {
-    await identity.get(AuditOutboxPublisher).runDue();
+    await deliverAudit();
     provider
       .mockReset()
       .mockImplementation(async () => Response.json({ id: 'accepted' }));
@@ -274,6 +292,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     await identity?.close();
     await notification?.close();
     await audit?.close();
+    await auditKafka.close();
 
     await connection?.close();
     await dropOutboxTestDatabases(mongoUri, [dbName, auditDbName]);
@@ -327,6 +346,16 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     return call(`${path}/invitation`, 'POST', { locale: 'en' }, permissions);
   }
 
+  async function deliverAudit() {
+    await waitForKafka(async () => {
+      await identity.get(AuditOutboxPublisher).runDue();
+
+      return (
+        (await connection.collection('audit_outbox').countDocuments()) === 0
+      );
+    });
+  }
+
   function deliverDue() {
     return identity.get(EmailOutboxPublisher).runDue();
   }
@@ -355,6 +384,82 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       .map(([request]) => request)
       .filter((request) => String(request.body).includes(email));
   }
+
+  it('records one registration request for duplicate submissions without exposing contact data', async () => {
+    const email = 'registration-audit@example.test';
+    const register = () =>
+      call('auth/register', 'POST', { email, locale: 'en' });
+
+    expect((await register()).status).toBe(200);
+    expect((await register()).status).toBe(200);
+    await deliverAudit();
+
+    const entries = (await auditEvents()).filter(
+      ({ action }) => action === 'registration.request',
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actor: { type: 'guest' },
+      target: { type: 'registration', id: expect.any(String) },
+    });
+    await deliverDue();
+    const [request] = deliveryTo(email);
+    expect(entries[0].target?.id).toBe(
+      new Headers(request.headers).get('idempotency-key'),
+    );
+    const token = new URL(
+      JSON.parse(String(request.body)).text.split('\n\n')[1],
+    ).hash.slice(1);
+    const password = 'registration password fixture';
+    const verify = () =>
+      call('auth/verify-email', 'POST', {
+        token,
+        password,
+        fullName: 'Registration Fixture',
+      });
+
+    const database = connection.db;
+    assert(database);
+    await database.command({
+      collMod: 'audit_outbox',
+      validator: { eventId: { $eq: 'blocked-for-test' } },
+    });
+
+    try {
+      expect((await verify()).ok).toBe(false);
+    } finally {
+      await database.command({ collMod: 'audit_outbox', validator: {} });
+    }
+
+    expect((await verify()).status).toBe(200);
+    expect((await verify()).status).toBe(400);
+    expect((await register()).status).toBe(200);
+    await deliverAudit();
+
+    const { customers } = await responseData<ListCustomersResponse>(
+      await call('user/customers?search=' + email),
+    );
+    const history = (await auditEvents()).filter(({ action }) =>
+      action.startsWith('registration.'),
+    );
+    expect(history).toMatchObject([
+      {
+        action: 'registration.verify',
+        actor: { type: 'guest' },
+        target: { type: 'user', id: customers[0].userId },
+        changes: {
+          details: {
+            fields: [{ name: 'requestId', after: entries[0].target?.id }],
+          },
+        },
+      },
+      { action: 'registration.request' },
+    ]);
+
+    for (const secret of [email, token, password]) {
+      expect(JSON.stringify(history)).not.toContain(secret);
+    }
+  }, 15_000);
 
   it('reads only requested internal accounts in a list request with the existing permission', async () => {
     const { user } = await responseData<InternalUserInvitationResponse>(
@@ -399,7 +504,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
 
       now.mockRestore();
       await deliverDue();
-      await identity.get(AuditOutboxPublisher).runDue();
+      await deliverAudit();
       const [request] = deliveryTo(email);
       assert(request);
       const { user } = data;
@@ -437,7 +542,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     async (audience) => {
       const email = `resend-${audience}@example.test`;
       let clock = Date.now();
-      jest.spyOn(Date, 'now').mockImplementation(() => clock);
+      const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
       provider.mockResolvedValueOnce(new Response(null, { status: 503 }));
       const { user } = await responseData<InternalUserInvitationResponse>(
         await createAccount(audience, email),
@@ -486,6 +591,41 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       const attempts = deliveryTo(email);
       expect(attempts).toHaveLength(3);
       expect((await activate(attempts[2])).status).toBe(200);
+      expect((await activate(attempts[2])).status).toBe(400);
+      now.mockRestore();
+      await deliverAudit();
+
+      const entries = (await auditEvents()).filter(
+        ({ target }) => target?.id === user.userId,
+      );
+      const staff = { type: 'staff', userId: actor.userId };
+      const field = {
+        name: 'audience',
+        after: audience === 'internal' ? 'internal' : 'customer',
+      };
+
+      expect(entries).toMatchObject([
+        { action: 'invitation.accept', actor: { type: 'guest' } },
+        { action: 'invitation.resend', actor: staff },
+        {
+          action: 'invitation.create',
+          actor: staff,
+          changes: {
+            details: {
+              fields: [field, { name: 'roleId', after: expect.any(String) }],
+            },
+          },
+        },
+      ]);
+
+      for (const secret of [
+        email,
+        'invitation password fixture',
+        'https://',
+        'eyJ',
+      ]) {
+        expect(JSON.stringify(entries)).not.toContain(secret);
+      }
     },
     15_000,
   );
@@ -509,7 +649,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     }
 
     await deliverDue();
-    await identity.get(AuditOutboxPublisher).runDue();
+    await deliverAudit();
     const data = await responseData<ListCustomersResponse>(
       await call(`user/customers?search=${email}`),
     );
@@ -518,7 +658,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     expect(await auditEvents()).toEqual(history);
     expect((await createAccount('customers', email)).status).toBe(201);
     await deliverDue();
-    await identity.get(AuditOutboxPublisher).runDue();
+    await deliverAudit();
   }, 15_000);
 
   it('delivers both records after restarting Identity when the create response is lost', async () => {
@@ -538,7 +678,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     now.mockRestore();
     identity = await startIdentity();
     await deliverDue();
-    await identity.get(AuditOutboxPublisher).runDue();
+    await deliverAudit();
 
     const data = await responseData<ListCustomersResponse>(
       await call(`user/customers?search=${email}`),
@@ -610,7 +750,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
         await deliverDue();
       }
 
-      await identity.get(AuditOutboxPublisher).runDue();
+      await deliverAudit();
     },
     15_000,
   );
@@ -693,7 +833,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     const realNow = Date.now.bind(Date);
     const wallTime = realNow();
     let clock = wallTime;
-    jest.spyOn(Date, 'now').mockImplementation(() => clock);
+    const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
     const retained: string[] = [];
     const dueForPurge: string[] = [];
     const accounts: { userId: string; email: string }[] = [];
@@ -792,7 +932,8 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     await deliverDue();
     const activeEmail = 'retention-active@example.test';
     expect((await createAccount('customers', activeEmail)).status).toBe(201);
-    await identity.get(AuditOutboxPublisher).runDue();
+    now.mockRestore();
+    await deliverAudit();
     const targetIds = new Set(accounts.map(({ userId }) => userId));
     const historyBefore = (await auditEvents()).filter(({ target }) =>
       target ? targetIds.has(target.id) : false,
@@ -860,4 +1001,216 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       );
     }
   }, 120_000);
+
+  async function rejectAuditWrite(operation: () => Promise<Response>) {
+    const database = connection.db;
+    assert(database);
+    await database.command({
+      collMod: 'audit_outbox',
+      validator: { eventId: { $eq: 'blocked-for-test' } },
+    });
+
+    try {
+      expect((await operation()).ok).toBe(false);
+    } finally {
+      await database.command({ collMod: 'audit_outbox', validator: {} });
+    }
+  }
+
+  it('session audit records only successful login and effective logout', async () => {
+    const email = 'session-staff@example.test';
+    const password = 'invitation password fixture';
+    const { user } = await responseData<InternalUserInvitationResponse>(
+      await createAccount('internal', email),
+    );
+    assert(user);
+    await deliverDue();
+    expect((await activate(deliveryTo(email)[0])).status).toBe(200);
+    await deliverAudit();
+
+    const login = (value: string) =>
+      call('auth/login', 'POST', { email, password: value });
+    expect((await login('incorrect password')).status).toBe(401);
+
+    const sessions = connection.collection('auth_sessions');
+    const before = await sessions.countDocuments();
+    await rejectAuditWrite(() => login(password));
+
+    expect(await sessions.countDocuments()).toBe(before);
+
+    const pair = await responseData<AuthTokenPair>(await login(password));
+    const rotated = await responseData<AuthTokenPair>(
+      await call('auth/refresh', 'POST', { refreshToken: pair.refreshToken }),
+    );
+
+    await rejectAuditWrite(() =>
+      call('auth/logout', 'POST', { refreshToken: rotated.refreshToken }),
+    );
+
+    for (const refreshToken of [pair.refreshToken, rotated.refreshToken]) {
+      expect((await call('auth/logout', 'POST', { refreshToken })).status).toBe(
+        200,
+      );
+    }
+
+    const pending = await connection
+      .collection('audit_outbox')
+      .find()
+      .toArray();
+    expect(pending).toHaveLength(2);
+    await deliverAudit();
+
+    const events = (await auditEvents()).filter(
+      (event) =>
+        event.target?.id === user.userId && event.action.startsWith('session.'),
+    );
+    expect(events.map((event) => event.action).sort()).toEqual([
+      'session.login',
+      'session.logout',
+    ]);
+
+    for (const event of events) {
+      expect(event.actor).toMatchObject({
+        type: 'staff',
+        userId: user.userId,
+        displayName: 'Invitation Fixture',
+      });
+      expect(event.target?.displayName).toBe('Invitation Fixture');
+    }
+
+    for (const secret of [
+      email,
+      password,
+      pair.accessToken,
+      pair.refreshToken,
+      rotated.refreshToken,
+    ]) {
+      expect(JSON.stringify([pending, events])).not.toContain(secret);
+    }
+  }, 30_000);
+
+  it('session audit records only applied password resets and rolls back redemption on write failure', async () => {
+    const email = 'reset-customer@example.test';
+    const { user } = await responseData<InternalUserInvitationResponse>(
+      await createAccount('customers', email),
+    );
+    assert(user);
+    await deliverDue();
+    expect((await activate(deliveryTo(email)[0])).status).toBe(200);
+    await deliverAudit();
+    expect((await call('auth/forgot-password', 'POST', { email })).status).toBe(
+      200,
+    );
+    await deliverDue();
+
+    const resetRequest = deliveryTo(email)[1];
+    const link = new URL(
+      JSON.parse(String(resetRequest.body)).text.split('\n\n')[1],
+    );
+    const password = 'new reset password fixture';
+    const reset = () =>
+      call('auth/reset-password', 'POST', {
+        token: link.hash.slice(1),
+        password,
+      });
+
+    await rejectAuditWrite(reset);
+
+    expect((await reset()).status).toBe(200);
+    expect((await reset()).status).toBe(400);
+    const pending = await connection
+      .collection('audit_outbox')
+      .find()
+      .toArray();
+    expect(pending).toHaveLength(1);
+    await deliverAudit();
+
+    const events = (await auditEvents()).filter(
+      (event) =>
+        event.target?.id === user.userId && event.action === 'password.reset',
+    );
+    expect(events).toMatchObject([
+      { actor: { type: 'guest' }, changes: { details: { fields: [] } } },
+    ]);
+
+    for (const secret of [email, password, link.hash.slice(1), link.href]) {
+      expect(JSON.stringify([pending, events])).not.toContain(secret);
+    }
+  }, 30_000);
+
+  it.each(['create', 'link'])(
+    'session audit records Google %s once across repeated sign-ins',
+    async (kind) => {
+      const email = 'google-' + kind + '@gmail.com';
+      const sub = 'google-subject-' + kind;
+      const credential = 'private-google-credential';
+
+      if (kind === 'link') {
+        await createAccount('customers', email);
+        await deliverDue();
+        expect((await activate(deliveryTo(email)[0])).status).toBe(200);
+        await deliverAudit();
+      }
+
+      jest.spyOn(OAuth2Client.prototype, 'verifyIdToken').mockImplementation(
+        async () =>
+          new LoginTicket(undefined, {
+            iss: 'https://accounts.google.com',
+            aud: keys.GOOGLE_CLIENT_ID,
+            sub,
+            email,
+            email_verified: true,
+            iat: 1,
+            exp: 2,
+          }),
+      );
+
+      const signIn = () => call('auth/google', 'POST', { credential });
+      const pair = await responseData<AuthTokenPair>(await signIn());
+      const { sub: userId } = await bff
+        .get(JwtService)
+        .verifyAsync(pair.accessToken);
+      expect((await signIn()).status).toBe(200);
+
+      const pending = await connection
+        .collection('audit_outbox')
+        .find()
+        .toArray();
+      expect(pending).toHaveLength(3);
+      await deliverAudit();
+      const events = (await auditEvents()).filter(
+        (event) =>
+          event.target?.id === userId &&
+          (event.action.startsWith('google.') ||
+            event.action === 'session.login'),
+      );
+      const google = events.filter(
+        (event) => event.action === 'google.' + kind,
+      );
+      expect(google).toMatchObject([{ actor: { type: 'guest' } }]);
+      const sessions = events.filter(
+        (event) => event.action === 'session.login',
+      );
+      expect(sessions).toHaveLength(2);
+
+      for (const session of sessions) {
+        expect(session.actor).toMatchObject({ userId, type: 'customer' });
+      }
+
+      expect(
+        sessions.filter((event) => event.processId === google[0].processId),
+      ).toHaveLength(1);
+
+      for (const secret of [
+        email,
+        sub,
+        credential,
+        pair.accessToken,
+        pair.refreshToken,
+      ]) {
+        expect(JSON.stringify([pending, events])).not.toContain(secret);
+      }
+    },
+    30_000,
+  );
 });

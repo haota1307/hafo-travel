@@ -19,8 +19,10 @@ import type { Role } from '@common/schemas/role.schema';
 import { isAccountFullNameValid } from '@common/utils/account-name.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
-import { auditUserCreated } from '@identity/audit-outbox/mappers/audit-changes.mapper';
-import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
+import {
+  auditMutation,
+  AuditOutboxService,
+} from '@identity/audit-outbox/services/audit-outbox.service';
 import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
@@ -122,7 +124,14 @@ export class AccountInvitationService {
 
             return {
               value: profile,
-              event: auditUserCreated({ fullName, userId }, currentRole),
+              event: auditMutation(
+                'invitation.create',
+                { type: 'user', id: userId, displayName: fullName },
+                [
+                  { name: 'audience', after: invitation.audience },
+                  { name: 'roleId', after: currentRole._id.toHexString() },
+                ],
+              ),
             };
           },
         );
@@ -202,6 +211,11 @@ export class AccountInvitationService {
                 user: internalUserProfileMapper(updated, actorUserId),
                 invitationDelivery: 'pending',
               },
+              event: auditMutation(
+                'invitation.resend',
+                { type: 'user', id: userId },
+                [{ name: 'audience', after: audience }],
+              ),
             };
           }),
         audience,
@@ -221,6 +235,7 @@ export class AccountInvitationService {
     passwordHash: string,
     audience: AccountAudience = 'internal',
     deliveryId?: string,
+    processId?: string,
   ) {
     try {
       return await this.writes.withCurrentRole(
@@ -233,24 +248,35 @@ export class AccountInvitationService {
             passwordHash,
           };
 
+          const accept = async (session: ClientSession) => {
+            if (
+              !(await this.managedAccounts.acceptInvitation(input, session))
+            ) {
+              throw new BadRequestException('Invalid or used link');
+            }
+
+            await this.audit.record(
+              session,
+              { type: 'guest' },
+              processId,
+              auditMutation('invitation.accept', { type: 'user', id: userId }, [
+                { name: 'audience', after: audience },
+              ]),
+            );
+
+            return true;
+          };
+
           if (deliveryId) {
             return this.emailOutbox.redeem(
               'accept-invitation',
               userId,
               deliveryId,
-              async (session) => {
-                if (
-                  !(await this.managedAccounts.acceptInvitation(input, session))
-                ) {
-                  throw new BadRequestException('Invalid or used link');
-                }
-
-                return true;
-              },
+              accept,
             );
           }
 
-          return this.managedAccounts.acceptInvitation(input);
+          return this.audit.transaction(accept);
         },
         audience,
       );

@@ -13,8 +13,12 @@ import { getPermissionLabel, getRoleName } from "@/features/roles/roles-ui";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 
 import { formatDateTime } from "@/lib/format-date-time";
-import { getAuditTargetName } from "../audit-logs-ui";
-import type { AuditEvent } from "../audit-logs.schema";
+import { getAuditActorName, getAuditTargetName } from "../audit-logs-ui";
+import {
+  isLegacyAuditEvent,
+  type AuditCatalogEntry,
+  type AuditEvent,
+} from "../audit-logs.schema";
 
 type TextChange = { before?: string; after?: string };
 
@@ -111,11 +115,39 @@ function TextComparisons({
   );
 }
 
-function AuditEventChanges({ event }: { event: AuditEvent }) {
+function AuditEventChanges({
+  event,
+  entry,
+}: {
+  event: AuditEvent;
+  entry?: AuditCatalogEntry;
+}) {
   const t = useTranslations("auditLogs");
   const roles = useTranslations("roles");
   const users = useTranslations("users");
   const locale = useLocale();
+
+  if (!isLegacyAuditEvent(event)) {
+    function label(key: string) {
+      const value = entry?.labels?.[key];
+
+      return value ? (locale === "vi" ? value.vi : value.en) : key;
+    }
+
+    return event.changes.details.fields.map(({ name, before, after }) =>
+      before === undefined && after === undefined ? (
+        <p key={name}>{t("fieldUpdated", { field: label(name) })}</p>
+      ) : (
+        <Comparison
+          key={name}
+          label={label(name)}
+          before={before === undefined ? t("unavailableValue") : label(before)}
+          after={after === undefined ? t("unavailableValue") : label(after)}
+        />
+      ),
+    );
+  }
+
   const { action, changes } = event;
   const permissionLabel = roles("permissionSummary");
   const roleLabel = users("fields.role");
@@ -240,6 +272,10 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
                 label: users("fields.firstName"),
                 change: changes.userUpdated.firstName,
               },
+              {
+                label: users("fields.supportStaff"),
+                change: changes.userUpdated.supportStaff,
+              },
             ]}
           />
           {(
@@ -252,6 +288,7 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
             ] as const
           ).map(
             (field) =>
+              !(field === "supportStaff" && changes.userUpdated.supportStaff) &&
               changes.userUpdated[`${field}Changed`] && (
                 <p key={field}>
                   {t("fieldUpdated", { field: users(`fields.${field}`) })}
@@ -282,7 +319,9 @@ function AuditEventChanges({ event }: { event: AuditEvent }) {
 export function AuditLogDetail({
   event,
   onClose,
+  entry,
 }: {
+  entry?: AuditCatalogEntry;
   event: AuditEvent;
   onClose: () => void;
 }) {
@@ -291,12 +330,34 @@ export function AuditLogDetail({
   const locale = useLocale();
   const fields = [
     {
+      label: t("fields.module"),
+      value: t(
+        "modules." +
+          (event.module ??
+            (event.target.type === "role" ? "roles" : "accounts")),
+      ),
+    },
+    {
+      label: t("fields.actorType"),
+      value: t("actorTypes." + (event.actor.type ?? "unclassified")),
+    },
+    ...(event.actor.userId
+      ? [{ label: t("fields.actorId"), value: event.actor.userId }]
+      : []),
+    { label: t("fields.targetId"), value: event.target.id },
+    ...(event.target.code
+      ? [{ label: t("fields.code"), value: event.target.code }]
+      : []),
+    ...(event.processId
+      ? [{ label: t("fields.processId"), value: event.processId }]
+      : []),
+    {
       label: t("fields.time"),
       value: formatDateTime(event.occurredAt),
     },
     {
       label: t("fields.actor"),
-      value: event.actor.displayName?.trim() || t("unknownActor"),
+      value: getAuditActorName(event, t),
     },
     {
       label: t("fields.target"),
@@ -311,7 +372,11 @@ export function AuditLogDetail({
       <SheetHeader className="gap-1 border-b p-5 pe-12">
         <SheetDescription>{t("detail")}</SheetDescription>
         <SheetTitle className="text-xl font-semibold">
-          {t(`actions.${event.action}`)}
+          {entry
+            ? locale === "vi"
+              ? entry.vi
+              : entry.en
+            : t(`actions.${event.action}`)}
         </SheetTitle>
       </SheetHeader>
       <div className="grid gap-5 px-5 pb-6">
@@ -328,7 +393,7 @@ export function AuditLogDetail({
         </dl>
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold">{t("changes")}</h3>
-          <AuditEventChanges event={event} />
+          <AuditEventChanges event={event} entry={entry} />
         </section>
       </div>
     </DashboardSheet>

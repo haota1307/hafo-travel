@@ -11,6 +11,7 @@ import {
   REFRESH_TOKEN_MAX_LENGTH,
   REFRESH_TOKEN_USE,
 } from '@common/constants/access-token.constants';
+import { ROLE } from '@common/constants/enum/role.enum';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import type {
   AuthTokenPair,
@@ -22,6 +23,14 @@ import {
   verifyPassword,
 } from '@common/utils/password.util';
 
+import {
+  accountTarget,
+  auditAccountName,
+} from '@identity/audit-outbox/mappers/audit-changes.mapper';
+import {
+  AuditOutboxService,
+  auditMutation,
+} from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { effectiveAccountPermissions } from '@identity/role/role-permissions';
@@ -39,11 +48,15 @@ export class AuthService {
     private readonly sessions: AuthSessionRepository,
     private readonly jwt: JwtService,
     configuration: ConfigService,
+    private readonly audit: AuditOutboxService,
   ) {
     this.config = configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
   }
 
-  async login({ email, password }: LoginRequest): Promise<AuthTokenPair> {
+  async login(
+    { email, password }: LoginRequest,
+    processId?: string,
+  ): Promise<AuthTokenPair> {
     const normalizedEmail = typeof email === 'string' ? email.trim() : '';
 
     if (
@@ -62,12 +75,13 @@ export class AuthService {
       throw new UnauthorizedException(CODE_ERROR.INVALID_CREDENTIALS);
     }
 
-    return this.startSession(user, profileLookupStartedAt);
+    return this.startSession(user, profileLookupStartedAt, processId);
   }
 
   async startSession(
     user: UserWithRoles | null,
     profileLookupStartedAt: number,
+    processId?: string,
   ): Promise<AuthTokenPair> {
     if (!this.hasValidRole(user)) {
       throw new UnauthorizedException(CODE_ERROR.INVALID_CREDENTIALS);
@@ -83,13 +97,25 @@ export class AuthService {
       refreshExpiresAt,
     );
 
-    await this.sessions.create({
-      profileId: user._id,
-      ...(user.credentialVersion && {
-        credentialVersion: user.credentialVersion,
-      }),
-      refreshHash: this.hashRefreshToken(pair.refreshToken),
-      refreshExpiresAt,
+    await this.audit.transaction(async (session) => {
+      await this.sessions.create(
+        {
+          profileId: user._id,
+          ...(user.credentialVersion && {
+            credentialVersion: user.credentialVersion,
+          }),
+          refreshHash: this.hashRefreshToken(pair.refreshToken),
+          refreshExpiresAt,
+        },
+        session,
+      );
+
+      await this.audit.record(
+        session,
+        sessionActor(user),
+        processId,
+        auditMutation('session.login', accountTarget(user)),
+      );
     });
 
     return pair;
@@ -139,13 +165,28 @@ export class AuthService {
     return pair;
   }
 
-  async logout(refreshToken: string): Promise<void> {
-    if (await this.isValidRefreshToken(refreshToken)) {
-      await this.sessions.deleteByRefreshHash(
+  async logout(refreshToken: string, processId?: string): Promise<void> {
+    if (!(await this.isValidRefreshToken(refreshToken))) {
+      return;
+    }
+
+    await this.audit.transaction(async (session) => {
+      const deleted = await this.sessions.deleteByRefreshHash(
         this.hashRefreshToken(refreshToken),
         new Date(),
+        session,
       );
-    }
+      const user = deleted?.profileId;
+
+      if (user) {
+        await this.audit.record(
+          session,
+          sessionActor(user),
+          processId,
+          auditMutation('session.logout', accountTarget(user)),
+        );
+      }
+    });
   }
 
   private hasValidRole(user: UserWithRoles | null): user is UserWithRoles {
@@ -261,4 +302,12 @@ export class AuthService {
   private hashRefreshToken(token: string): string {
     return createHash('sha256').update(token).digest('hex');
   }
+}
+
+function sessionActor(user: UserWithRoles) {
+  return {
+    type: user.roles[0]?.name === ROLE.CLIENT ? 'customer' : 'staff',
+    userId: user.userId,
+    displayName: auditAccountName(user),
+  };
 }

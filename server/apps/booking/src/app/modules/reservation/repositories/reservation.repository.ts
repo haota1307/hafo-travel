@@ -1,4 +1,6 @@
+import { getProcessId } from '@common/utils/string.util';
 import { randomUUID } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 
 import {
   BadRequestException,
@@ -8,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
+import { bookingEditActions } from '@common/constants/audit/booking-edit';
 import type { BookingSortField } from '@common/constants/booking.constants';
 import type {
   Booking,
@@ -27,6 +30,10 @@ import type {
   ChangeBookingDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import {
+  recordBookingAudit,
+  staffBookingAudit,
+} from '@booking/common/booking-audit';
 import { createBookingData } from '@booking/reservation/domain/booking-creation';
 import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
 import {
@@ -252,7 +259,10 @@ export class ReservationRepository {
     return { items };
   }
 
-  async updateContact(request: UpdateBookingContactRequest) {
+  async updateContact(
+    request: UpdateBookingContactRequest,
+    processId?: string,
+  ) {
     return this.withLockedBooking(
       request,
       'BOOKING_CONTACT_UNAVAILABLE',
@@ -285,12 +295,22 @@ export class ReservationRepository {
           updated,
         );
 
+        await this.recordEdit(
+          manager,
+          'booking.contact',
+          request.actorUserId,
+          now,
+          current,
+          updated,
+          processId,
+        );
+
         return updated;
       },
     );
   }
 
-  create(request: CreateBookingRequest) {
+  create(request: CreateBookingRequest, processId?: string) {
     return this.dataSource.transaction((manager) =>
       runIdempotentCreate(
         manager,
@@ -300,7 +320,7 @@ export class ReservationRepository {
           key: request.idempotencyKey,
         },
         request,
-        (transaction) => this.write(transaction, request),
+        (transaction) => this.write(transaction, request, processId),
       ),
     );
   }
@@ -327,15 +347,15 @@ export class ReservationRepository {
     };
   }
 
-  changeDeparture(request: ChangeBookingDepartureRequest) {
-    return changeBookingDeparture(this, request);
+  changeDeparture(request: ChangeBookingDepartureRequest, processId?: string) {
+    return changeBookingDeparture(this, request, processId);
   }
 
-  updateCounts(request: UpdateBookingCountsRequest) {
-    return updateBookingCounts(this, request);
+  updateCounts(request: UpdateBookingCountsRequest, processId?: string) {
+    return updateBookingCounts(this, request, processId);
   }
 
-  async adjustPrice(request: AdjustBookingPriceRequest) {
+  async adjustPrice(request: AdjustBookingPriceRequest, processId?: string) {
     return this.withLockedBooking(
       request,
       'BOOKING_ADJUSTMENT_UNAVAILABLE',
@@ -379,16 +399,26 @@ export class ReservationRepository {
           updated,
         );
 
+        await this.recordEdit(
+          manager,
+          'booking.price',
+          request.actorUserId,
+          now,
+          current,
+          updated,
+          processId,
+        );
+
         return updated;
       },
     );
   }
 
-  cancel(request: CancelBookingRequest) {
-    return cancelBooking(this, request);
+  cancel(request: CancelBookingRequest, processId?: string) {
+    return cancelBooking(this, request, processId);
   }
 
-  async confirm(request: ConfirmBookingRequest) {
+  async confirm(request: ConfirmBookingRequest, processId?: string) {
     return this.withLockedBooking(
       request,
       'BOOKING_CONFIRM_UNAVAILABLE',
@@ -420,12 +450,20 @@ export class ReservationRepository {
           saved,
         );
 
+        await recordBookingAudit(
+          manager,
+          staffBookingAudit(request.actorUserId, now, processId),
+          'booking.confirm',
+          { id: saved.id, code: saved.code },
+          [{ name: 'status', before: current.status, after: saved.status }],
+        );
+
         return saved;
       },
     );
   }
 
-  async extendHold(request: ExtendBookingHoldRequest) {
+  async extendHold(request: ExtendBookingHoldRequest, processId?: string) {
     return this.withLockedBooking(
       request,
       'BOOKING_HOLD_UNAVAILABLE',
@@ -461,9 +499,60 @@ export class ReservationRepository {
           updated,
         );
 
+        await recordBookingAudit(
+          manager,
+          staffBookingAudit(request.actorUserId, now, processId),
+          'booking.extendHold',
+          { id: updated.id, code: updated.code },
+          [
+            {
+              name: 'holdExpiresAt',
+              before: current.holdExpiresAt,
+              after: updated.holdExpiresAt,
+            },
+          ],
+        );
+
         return updated;
       },
     );
+  }
+
+  async recordEdit(
+    manager: EntityManager,
+    action: keyof typeof bookingEditActions,
+    actorUserId: string,
+    now: Date,
+    before: Booking,
+    after: Booking,
+    processId?: string,
+  ) {
+    const rules: Record<string, string> = bookingEditActions[action].fields;
+    const fields = (Object.keys(rules) as (keyof Booking)[])
+      .filter(
+        (name) => !isDeepStrictEqual(before[name] ?? null, after[name] ?? null),
+      )
+      .map((name) => {
+        if (rules[name] === 'changed') {
+          return { name };
+        }
+
+        return {
+          name,
+          before: String(before[name]),
+          after: String(after[name]),
+        };
+      });
+
+    if (fields.length) {
+      await recordBookingAudit(
+        manager,
+        staffBookingAudit(actorUserId, now, processId),
+        action,
+        { id: after.id, code: after.code },
+        fields,
+      );
+    }
   }
 
   async recordHistory(
@@ -585,9 +674,23 @@ export class ReservationRepository {
         JSON.stringify(saved),
       ],
     );
+
+    await recordBookingAudit(
+      manager,
+      { actor: { type: 'system' }, occurredAt: now, processId: getProcessId() },
+      'booking.expire',
+      { id: current.id, code: current.code },
+      [
+        { name: 'status', before: current.status, after: saved.status },
+        { name: 'cancellationReason', after: saved.cancellationReason },
+      ],
+    );
   }
 
-  async updatePassengers(request: UpdateBookingPassengersRequest) {
+  async updatePassengers(
+    request: UpdateBookingPassengersRequest,
+    processId?: string,
+  ) {
     return this.withLockedBooking(
       request,
       'BOOKING_UPDATE_UNAVAILABLE',
@@ -615,6 +718,16 @@ export class ReservationRepository {
           now,
           current,
           saved,
+        );
+
+        await this.recordEdit(
+          manager,
+          'booking.passengers',
+          request.actorUserId,
+          now,
+          current,
+          saved,
+          processId,
         );
 
         return saved;
@@ -654,16 +767,24 @@ export class ReservationRepository {
     };
   }
 
-  private async write(manager: EntityManager, request: CreateBookingRequest) {
+  private async write(
+    manager: EntityManager,
+    request: CreateBookingRequest,
+    processId?: string,
+  ) {
+    let inquiryStatus: string | undefined;
+
     if (request.inquiryId) {
-      const [inquiry] = await manager.query<{ id: string }[]>(
-        'SELECT id FROM inquiries WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
+      const [inquiry] = await manager.query<{ status: string }[]>(
+        'SELECT status FROM inquiries WHERE id = $1 AND deleted_at IS NULL FOR UPDATE',
         [request.inquiryId],
       );
 
       if (!inquiry) {
         throw new NotFoundException('BOOKING_INQUIRY_UNAVAILABLE');
       }
+
+      inquiryStatus = inquiry.status;
     }
 
     await manager.query('SELECT id FROM departures WHERE id = $1 FOR UPDATE', [
@@ -717,10 +838,27 @@ export class ReservationRepository {
       ],
     );
 
-    if (request.inquiryId) {
+    const context = staffBookingAudit(request.actorUserId, now, processId);
+
+    await recordBookingAudit(
+      manager,
+      context,
+      'booking.create',
+      { id, code: saved.code },
+      [{ name: 'status', after: status }],
+    );
+
+    if (request.inquiryId && inquiryStatus && inquiryStatus !== 'closed') {
       await manager.query(
         "UPDATE inquiries SET status = 'closed' WHERE id = $1",
         [request.inquiryId],
+      );
+      await recordBookingAudit(
+        manager,
+        context,
+        'inquiry.update',
+        { id: request.inquiryId },
+        [{ name: 'status', before: inquiryStatus, after: 'closed' }],
       );
     }
 

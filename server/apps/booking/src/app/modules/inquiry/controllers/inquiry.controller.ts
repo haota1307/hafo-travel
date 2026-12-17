@@ -28,8 +28,12 @@ export class InquiryController {
     INQUIRY_SERVICE_NAME,
     INQUIRY_SERVICE_METHODS.CREATE_PUBLIC_INQUIRY,
   )
-  createPublicInquiry(request: CreatePublicInquiryRequest) {
-    return this.inquiries.createPublic(request);
+  createPublicInquiry(request: CreatePublicInquiryRequest, metadata: Metadata) {
+    return this.inquiries.createPublic(
+      request,
+      false,
+      grpcCallContext(metadata).processId,
+    );
   }
 
   @GrpcMethod(
@@ -68,16 +72,23 @@ export class InquiryController {
   }
 
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.DELETE_INQUIRY)
-  deleteInquiry({ id, actorUserId }: DeleteInquiryRequest) {
-    return this.inquiries.delete(id, actorUserId);
+  deleteInquiry({ id, actorUserId }: DeleteInquiryRequest, metadata: Metadata) {
+    return this.inquiries.delete(
+      id,
+      actorUserId,
+      grpcCallContext(metadata).processId,
+    );
   }
 
   @GrpcMethod(
     INQUIRY_SERVICE_NAME,
     INQUIRY_SERVICE_METHODS.BULK_DELETE_INQUIRIES,
   )
-  bulkDeleteInquiries(request: BulkDeleteInquiriesRequest) {
-    return this.inquiries.bulkDelete(request);
+  bulkDeleteInquiries(request: BulkDeleteInquiriesRequest, metadata: Metadata) {
+    return this.inquiries.bulkDelete(
+      request,
+      grpcCallContext(metadata).processId,
+    );
   }
 
   @GrpcMethod(INQUIRY_SERVICE_NAME, INQUIRY_SERVICE_METHODS.UPDATE_INQUIRY)

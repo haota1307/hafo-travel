@@ -1,10 +1,12 @@
 import type { DataSource, EntityManager } from 'typeorm';
 
 import type { PaymentCancelledDto } from '@common/interfaces/kafka/payment-events.dto';
+import { getProcessId } from '@common/utils/string.util';
 import { PaymentEntity } from '@common/schemas/payment.entity';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import type { PaymentEvents } from '@payment/transaction/payment-events';
+import { enqueuePaymentAudit } from '@payment/transaction/repositories/payment-audit.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
 import {
   expireIfDue,
@@ -37,7 +39,8 @@ export async function cancelPayment(
   events: PaymentEvents,
   payment: PaymentEntity,
   reason: PaymentCancelledDto['reason'],
-  processId?: string,
+  processId = getProcessId(),
+  actorUserId?: string,
 ): Promise<PaymentEntity> {
   if (
     payment.status !== 'PENDING' ||
@@ -63,6 +66,18 @@ export async function cancelPayment(
       reason,
     },
     processId,
+  );
+
+  await enqueuePaymentAudit(
+    transaction,
+    payment,
+    'payment.cancel',
+    processId,
+    [
+      { name: 'status', before: payment.status, after: 'CANCELLED' },
+      { name: 'reason', after: reason },
+    ],
+    actorUserId,
   );
 
   return { ...payment, status: 'CANCELLED', statusVersion };

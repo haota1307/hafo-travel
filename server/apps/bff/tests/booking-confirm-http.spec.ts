@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
 import {
+  Module,
   type INestApplication,
   type INestMicroservice,
   ValidationPipe,
@@ -32,6 +33,21 @@ import type {
   BookingListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+@Module({})
+class DatabaseModule {}
+
+const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
 
@@ -121,9 +137,11 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
 
     bff = httpModule.createNestApplication({ logger: false });
     const authenticate: RequestHandler = (request, response, next) => {
+      Reflect.set(request, 'processId', request.get('x-test-process'));
       Reflect.set(request, MetadataKeys.USER_DATA, {
         userId: request.get('x-test-actor') ?? 'booking-staff',
         permissions: [
+          'booking.cancel',
           ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
           ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
           ...(request.get('x-test-read-only') ? [] : ['booking.create']),
@@ -477,4 +495,230 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
       ),
     ).toHaveLength(1);
   });
+
+  it('records one system cancellation when a staff request races expiry', async () => {
+    now = new Date('2029-12-01T03:00:00Z');
+    const input = {
+      ...body,
+      departureId: await departure(),
+      holdExpiresAt: '2029-12-01T04:00:00.000Z',
+    };
+    const saved = (await (await create(input)).json()) as Booking;
+
+    now = new Date(input.holdExpiresAt);
+    const repository = booking.get(ReservationRepository);
+    const [response] = await Promise.all([
+      fetch(`${base}/bookings/${saved.id}/confirm`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      }),
+      repository.expire(),
+    ]);
+    await repository.expire();
+
+    expect(response.status).toBe(409);
+    const rows = await postgres.query(
+      "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1 AND event->>'action' <> 'booking.create'",
+      [saved.id],
+    );
+    expect(rows).toMatchObject([
+      {
+        event: {
+          actor: { type: 'system' },
+          action: 'booking.expire',
+          occurredAt: now.toISOString(),
+          target: { type: 'booking', id: saved.id, code: saved.code },
+          changes: {
+            details: {
+              fields: [
+                { name: 'status', before: 'pending', after: 'cancelled' },
+                { name: 'cancellationReason', after: 'hold_expired' },
+              ],
+            },
+          },
+        },
+      },
+    ]);
+  });
+  testAudit(
+    'exposes only committed status changes and safe hold details by booking code',
+    async () => {
+      now = new Date('2029-12-01T03:00:00Z');
+      const input = {
+        ...body,
+        departureId: await departure(20),
+        holdExpiresAt: '2029-12-01T04:00:00.000Z',
+      };
+      const saved = (await (await create(input)).json()) as Booking;
+      const extendUntil = '2029-12-01T05:00:00.000Z';
+      const post = (
+        id: string,
+        path: string,
+        data: Record<string, string>,
+        processId: string,
+      ) =>
+        fetch(`${base}/bookings/${id}/${path}`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-test-process': processId,
+            'x-test-actor': 'status-staff',
+          },
+          body: JSON.stringify(data),
+        });
+      const extension = randomUUID();
+      const confirmation = randomUUID();
+      const cancellation = randomUUID();
+
+      now = new Date('2029-12-01T03:10:00Z');
+      expect(
+        (
+          await post(
+            saved.id,
+            'extend-hold',
+            { holdExpiresAt: extendUntil },
+            extension,
+          )
+        ).status,
+      ).toBe(201);
+      now = new Date('2029-12-01T03:20:00Z');
+      expect(
+        (
+          await post(
+            saved.id,
+            'confirm',
+            { note: 'private confirmation' },
+            confirmation,
+          )
+        ).status,
+      ).toBe(201);
+      expect((await post(saved.id, 'confirm', {}, randomUUID())).status).toBe(
+        409,
+      );
+      now = new Date('2029-12-01T03:30:00Z');
+      expect(
+        (
+          await post(
+            saved.id,
+            'cancel',
+            { reason: 'other', note: 'private cancellation' },
+            cancellation,
+          )
+        ).status,
+      ).toBe(201);
+
+      const overdue = (await (await create(input)).json()) as Booking;
+
+      now = new Date(input.holdExpiresAt);
+      expect(
+        (
+          await post(
+            overdue.id,
+            'extend-hold',
+            { holdExpiresAt: extendUntil },
+            randomUUID(),
+          )
+        ).status,
+      ).toBe(409);
+
+      const pending = await postgres.query(
+        "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1",
+        [saved.id],
+      );
+      expect(pending).toHaveLength(4);
+      expect(JSON.stringify(pending)).not.toMatch(/private|an@example/);
+
+      const history = new AuditHistoryFixture(mongoUri);
+      const delivery = await Test.createTestingModule({
+        imports: [
+          {
+            global: true,
+            module: DatabaseModule,
+            providers: [{ provide: DataSource, useValue: postgres }],
+            exports: [DataSource],
+          },
+          auditKafkaModule('booking'),
+          PostgresAuditModule.forRoot('booking'),
+        ],
+      }).compile();
+
+      try {
+        await history.start();
+        await delivery.init();
+        await waitForKafka(
+          async () =>
+            (await postgres.query('SELECT event_id FROM audit_outbox'))
+              .length === 0,
+          30000,
+        );
+
+        const expired = await history.events(overdue.code);
+        expect(expired).toMatchObject([
+          {
+            action: 'booking.expire',
+            actor: { type: 'system' },
+            target: { id: overdue.id, code: overdue.code },
+          },
+          { action: 'booking.create' },
+        ]);
+
+        const events = await history.events(saved.code);
+        expect(events).toHaveLength(4);
+        const staff = { type: 'staff', userId: 'status-staff' };
+        const target = { type: 'booking', id: saved.id, code: saved.code };
+        expect(events).toMatchObject([
+          {
+            action: 'booking.cancel',
+            processId: cancellation,
+            actor: staff,
+            target,
+            changes: {
+              details: {
+                fields: [
+                  { name: 'status', before: 'confirmed', after: 'cancelled' },
+                ],
+              },
+            },
+          },
+          {
+            action: 'booking.confirm',
+            processId: confirmation,
+            actor: staff,
+            target,
+            changes: {
+              details: {
+                fields: [
+                  { name: 'status', before: 'pending', after: 'confirmed' },
+                ],
+              },
+            },
+          },
+          {
+            action: 'booking.extendHold',
+            processId: extension,
+            actor: staff,
+            target,
+            changes: {
+              details: {
+                fields: [
+                  {
+                    name: 'holdExpiresAt',
+                    before: input.holdExpiresAt,
+                    after: extendUntil,
+                  },
+                ],
+              },
+            },
+          },
+          { action: 'booking.create' },
+        ]);
+        expect(JSON.stringify(events)).not.toMatch(/private|an@example/);
+      } finally {
+        await delivery.close();
+        await history.close();
+      }
+    },
+    60000,
+  );
 });

@@ -2,18 +2,40 @@ import type { useTranslations } from "next-intl";
 
 import { getRoleName } from "@/features/roles/roles-ui";
 
-import type { AuditEvent } from "./audit-logs.schema";
+import { isLegacyAuditEvent, type AuditEvent } from "./audit-logs.schema";
+
+export function getAuditActorName(
+  { actor }: AuditEvent,
+  t: ReturnType<typeof useTranslations<"auditLogs">>,
+) {
+  if (actor.displayName?.trim()) {
+    return actor.displayName.trim();
+  }
+
+  return actor.type === "guest" || actor.type === "system"
+    ? t("actorTypes." + actor.type)
+    : actor.userId?.trim() || t("unknownActor");
+}
 
 export function getAuditTargetName(
   event: AuditEvent,
   t: ReturnType<typeof useTranslations<"roles">>,
   locale: string,
 ) {
-  const { action, target, changes } = event;
+  if (!isLegacyAuditEvent(event) || event.target.type === "user") {
+    const { target } = event;
 
-  if (target.type === "user") {
-    return target.displayName?.trim();
+    return (
+      (locale === "vi" ? target.displayNameVi : target.displayNameEn) ||
+      target.displayName ||
+      target.displayNameVi ||
+      target.displayNameEn ||
+      target.code ||
+      target.id
+    ).trim();
   }
+
+  const { action, target, changes } = event;
 
   const snapshot =
     action === "role.create"

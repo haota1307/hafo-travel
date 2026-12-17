@@ -724,6 +724,9 @@ describe('BFF HTTP over real gRPC services', () => {
     for (const query of [
       'limit=101',
       'action=user.unknown',
+      'modules=unknown',
+      'actorTypes=unknown',
+      'excludeDrafts=invalid',
       'from=invalid',
       'page=0',
       'actions=user.unknown',
@@ -758,7 +761,9 @@ describe('BFF HTTP over real gRPC services', () => {
           eventId: auditEvent.eventId,
           occurredAt: auditEvent.occurredAt,
           action: auditEvent.action,
-          actor: auditEvent.actor,
+          actor: { ...auditEvent.actor, type: 'unclassified' },
+          processId: auditEvent.processId,
+          module: 'roles',
           target: auditEvent.target,
           changes: auditEvent.changes,
         },
@@ -842,12 +847,16 @@ describe('BFF HTTP over real gRPC services', () => {
 
     expect(response.status).toBe(200);
     expect(response.headers.get('cache-control')).toBe('no-store');
-    expect(await response.json()).toMatchObject({
+    const loginBody = (await response.json()) as ResponseDto<unknown>;
+    expect(loginBody).toMatchObject({
       statusCode: 200,
       code: 'Success',
       data: tokenPair,
     });
-    expect(authService.login).toHaveBeenCalledWith(loginInput);
+    expect(authService.login).toHaveBeenCalledWith(
+      loginInput,
+      loginBody.processId,
+    );
 
     const refreshed = await postAuth('refresh', {
       refreshToken: tokenPair.refreshToken,
@@ -866,8 +875,12 @@ describe('BFF HTTP over real gRPC services', () => {
 
     expect(loggedOut.status).toBe(200);
     expect(loggedOut.headers.get('cache-control')).toBe('no-store');
-    expect(await loggedOut.json()).toMatchObject({ data: { loggedOut: true } });
-    expect(authService.logout).toHaveBeenCalledWith(refreshedPair.refreshToken);
+    const logoutBody = (await loggedOut.json()) as ResponseDto<unknown>;
+    expect(logoutBody).toMatchObject({ data: { loggedOut: true } });
+    expect(authService.logout).toHaveBeenCalledWith(
+      refreshedPair.refreshToken,
+      logoutBody.processId,
+    );
 
     expect((await getProtected('role', refreshedPair.accessToken)).status).toBe(
       200,
