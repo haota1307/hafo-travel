@@ -33,4 +33,6 @@ HTTP DTO → BFF controller → gRPC v1 → controller của service → service
 
 Khi một RPC gọi tiếp service khác, truyền process ID và deadline còn lại qua helper chung. Process ID dùng để nối log giữa các chặng. Các cổng gRPC nội bộ chỉ dành cho service tin cậy. [RPC helper](../server/libs/utils/src/lib/rpc.util.ts)
 
+Với lệnh bất đồng bộ và sự kiện, dùng [KafkaModule](../server/libs/kafka/README.md) theo [ADR 0010](adr/0010-nestjs-kafka-transport.md). Khai báo typed topic và đăng ký controller có `@KafkaEvent()` hoặc `@KafkaCommand()` ở module sở hữu. `Transport.GRPC` phục vụ RPC và `Transport.KAFKA` xử lý thông điệp một chiều với vòng đời riêng. Chỉ áp dụng `GrpcLoggingInterceptor` cho gRPC. Nghiệp vụ giữ khóa chống trùng khi Kafka giao lại thông điệp.
+
 Trước khi đổi contract, lần theo cả HTTP DTO, proto, mapper và nơi tiêu thụ response. Test của app nằm ở `apps/<app>/tests/`, test thư viện ở `libs/<lib>/tests/`. Chạy lint/test của phần bị ảnh hưởng và build các app dùng contract khi contract thay đổi. [Lệnh kiểm tra](../server/README.md#kiểm-tra)

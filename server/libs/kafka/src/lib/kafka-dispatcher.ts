@@ -1,12 +1,10 @@
-import { Injectable } from '@nestjs/common';
-
 import type { KafkaFailurePolicy } from './kafka-handler.decorator';
 import {
   KafkaNonRetryableError,
   KafkaRetryableError,
   KafkaUnknownOutcomeError,
 } from './kafka-handler.error';
-import { KafkaHandlerRegistry } from './kafka-handler.registry';
+import type { KafkaHandlerRegistration } from './kafka-handler.registry';
 import {
   decodeKafkaKey,
   decodeKafkaMessage,
@@ -56,80 +54,71 @@ function handlerErrorCode(error: unknown): KafkaDispatchFailure['errorCode'] {
   return 'UNCLASSIFIED_ERROR';
 }
 
-@Injectable()
-export class KafkaDispatcher {
-  constructor(private readonly registry: KafkaHandlerRegistry) {}
+export async function dispatchKafkaMessage(
+  { handle, retry, failurePolicy, topic }: KafkaHandlerRegistration,
+  value: Buffer | null,
+  context: KafkaRecordContext,
+  attempt: number,
+  isActive: () => boolean,
+  signal: AbortSignal,
+): Promise<KafkaDispatchResult> {
+  const { key: rawKey } = context;
 
-  async dispatch(
-    sourceTopic: string,
-    value: Buffer | null,
-    context: KafkaRecordContext,
-    groupId: string,
-    attempt: number,
-    isActive: () => boolean,
-    signal: AbortSignal,
-  ): Promise<KafkaDispatchResult> {
-    const { key: rawKey } = context;
-    const { handle, retry, failurePolicy } = this.registry.get(
-      sourceTopic,
-      groupId,
+  let key: string;
+  let payload: unknown;
+  let metadata: KafkaMessageContext['metadata'];
+
+  try {
+    key = decodeKafkaKey(rawKey);
+
+    const { payload: decodedPayload, ...decodedMetadata } =
+      await decodeKafkaMessage(value, topic);
+
+    payload = decodedPayload;
+    metadata = decodedMetadata;
+  } catch (error) {
+    if (!(error instanceof KafkaMessageValidationError)) {
+      throw error;
+    }
+
+    return {
+      status: 'failed',
+      failurePolicy,
+      attempts: 0,
+      errorCode: 'INVALID_MESSAGE',
+    };
+  }
+
+  if (!isActive()) {
+    return { status: 'interrupted' };
+  }
+
+  try {
+    await kafkaProcessContext.run(metadata.processId, () =>
+      handle(payload, {
+        ...context,
+        key,
+        metadata: { ...metadata },
+        signal,
+      }),
     );
-    let key: string;
-    let payload: unknown;
-    let metadata: KafkaMessageContext['metadata'];
 
-    try {
-      key = decodeKafkaKey(rawKey);
-
-      const { payload: decodedPayload, ...decodedMetadata } =
-        await decodeKafkaMessage(value, sourceTopic);
-
-      payload = decodedPayload;
-      metadata = decodedMetadata;
-    } catch (error) {
-      if (!(error instanceof KafkaMessageValidationError)) {
-        throw error;
-      }
-
+    return { status: 'processed', metadata };
+  } catch (error) {
+    if (error instanceof KafkaRetryableError && attempt < retry.maxAttempts) {
       return {
-        status: 'failed',
-        failurePolicy,
-        attempts: 0,
-        errorCode: 'INVALID_MESSAGE',
-      };
-    }
-
-    if (!isActive()) {
-      return { status: 'interrupted' };
-    }
-
-    try {
-      await kafkaProcessContext.run(metadata.processId, () =>
-        handle(payload, {
-          ...context,
-          key,
-          metadata: { ...metadata },
-          signal,
-        }),
-      );
-
-      return { status: 'processed', metadata };
-    } catch (error) {
-      if (error instanceof KafkaRetryableError && attempt < retry.maxAttempts) {
-        return {
-          status: 'retry',
-          delayMs: kafkaRetryDelay(retry, attempt),
-          metadata,
-        };
-      }
-
-      return {
-        status: 'failed',
-        failurePolicy,
-        attempts: attempt,
-        errorCode: handlerErrorCode(error),
+        status: 'retry',
+        delayMs: kafkaRetryDelay(retry, attempt),
         metadata,
       };
     }
+
+    return {
+      status: 'failed',
+      failurePolicy,
+      attempts: attempt,
+      errorCode: handlerErrorCode(error),
+      metadata,
+    };
   }
 }

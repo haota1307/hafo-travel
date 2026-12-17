@@ -1,4 +1,8 @@
-import { KafkaJSError, KafkaJSProtocolError } from 'kafkajs';
+import {
+  KafkaJSError,
+  KafkaJSGroupCoordinatorNotFound,
+  KafkaJSProtocolError,
+} from 'kafkajs';
 
 import {
   classifyKafkaSecurityError,
@@ -48,7 +52,10 @@ export function kafkaConnectionFailure(error: unknown): KafkaConnectionFailure {
     return new KafkaConnectionError('missing-topic');
   }
 
-  if (error instanceof KafkaJSError && error.retriable) {
+  if (
+    error instanceof KafkaJSGroupCoordinatorNotFound ||
+    (error instanceof KafkaJSError && error.retriable)
+  ) {
     return new KafkaConnectionError('unavailable');
   }
 

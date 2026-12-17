@@ -18,6 +18,7 @@ import {
   PaymentPaidDto,
   waitForKafka,
 } from './kafka-fixture';
+import { ProducerNetwork } from './kafka-producer-network';
 
 describe('Kafka dead letters', () => {
   let fixture: KafkaFixture;
@@ -255,69 +256,99 @@ describe('Kafka dead letters', () => {
     }
   });
 
-  it('retains the source offset and warns when its DLT is missing', async () => {
-    const topic = defineKafkaTopic(
-      fixture.topic('paid'),
-      'event',
-      PaymentPaidDto,
-    );
-    const groupId = fixture.groupId();
-    const deadLetterTopic = `${topic}.${groupId}.dlt`;
-    const observed: number[] = [];
-    let failing = true;
+  it.each(['missing topic', 'lost acknowledgement'])(
+    'retains the source offset and warns on DLT failure (%s)',
+    async (failure) => {
+      const topic = defineKafkaTopic(
+        fixture.topic('paid'),
+        'event',
+        PaymentPaidDto,
+      );
+      const groupId = fixture.groupId();
+      const deadLetterTopic = `${topic}.${groupId}.dlt`;
+      const network = new ProducerNetwork();
+      const messageId = 'payment-101';
+      const observed: number[] = [];
+      let failing = true;
 
-    @Injectable()
-    class PaymentEvents {
-      @KafkaEvent(topic)
-      onPaid({ amount }: PaymentPaidDto) {
-        observed.push(amount);
+      @Injectable()
+      class PaymentEvents {
+        @KafkaEvent(topic)
+        onPaid({ amount }: PaymentPaidDto) {
+          observed.push(amount);
 
-        if (amount === 101 && failing) {
-          throw new KafkaNonRetryableError('Payment could not be completed');
+          if (amount === 101 && failing) {
+            throw new KafkaNonRetryableError('Payment could not be completed');
+          }
         }
       }
-    }
 
-    await fixture.createTopic(topic);
-    const warning = jest.spyOn(Logger.prototype, 'warn');
+      await fixture.createTopic(topic);
 
-    try {
-      const consumer = await fixture.startApp([PaymentEvents], {
-        mode: 'CONSUMER',
-        retry: { retries: 0 },
-      });
-      const producer = await fixture.startApp([], { mode: 'PRODUCER' });
-      const kafka = producer.get(KafkaService);
+      if (failure === 'lost acknowledgement') {
+        await fixture.createTopic(deadLetterTopic);
+        network.dropAcknowledgementFor = messageId;
+      }
 
-      await kafka.publish(topic, { amount: 101 }, { key: 'booking-42' });
-      await kafka.publish(topic, { amount: 102 }, { key: 'booking-42' });
+      const warning = jest.spyOn(Logger.prototype, 'warn');
 
-      await waitForKafka(() => warning.mock.calls.length > 0);
-      expect(warning).toHaveBeenCalledWith(
-        expect.objectContaining({
-          message: 'Kafka dead letter write failed. Source offset retained',
-          deadLetterTopic,
-          offset: '0',
-          errorCode: 'NON_RETRYABLE_ERROR',
-        }),
-      );
-      expect(observed).toEqual([101]);
-      expect(await fixture.admin.listTopics()).not.toContain(deadLetterTopic);
-      const [committed] = await fixture.admin.fetchOffsets({
-        groupId,
-        topics: [topic],
-      });
-      expect(committed.partitions).toContainEqual(
-        expect.objectContaining({ partition: 0, offset: '-1' }),
-      );
+      try {
+        const consumer = await fixture.startApp([PaymentEvents], {
+          mode: 'CONSUMER',
+          socketFactory: network.socketFactory,
+          retry: { retries: 0 },
+        });
+        const producer = await fixture.startApp([], { mode: 'PRODUCER' });
+        const kafka = producer.get(KafkaService);
 
-      await fixture.closeApp(consumer);
-      failing = false;
-      await fixture.startApp([PaymentEvents], { mode: 'CONSUMER' });
-      await waitForKafka(() => observed.length >= 3);
-      expect(observed).toEqual([101, 101, 102]);
-    } finally {
-      warning.mockRestore();
-    }
-  });
+        await kafka.publish(
+          topic,
+          { amount: 101 },
+          { key: 'booking-42', messageId },
+        );
+        await kafka.publish(topic, { amount: 102 }, { key: 'booking-42' });
+
+        await waitForKafka(() => warning.mock.calls.length > 0);
+
+        expect(warning).toHaveBeenCalledWith(
+          expect.objectContaining({
+            message: 'Kafka dead letter write failed. Source offset retained',
+            deadLetterTopic,
+            offset: '0',
+            errorCode: 'NON_RETRYABLE_ERROR',
+          }),
+        );
+        expect(observed).toEqual([101]);
+
+        if (failure === 'lost acknowledgement') {
+          expect(
+            await fixture.admin.fetchTopicOffsets(deadLetterTopic),
+          ).toEqual([expect.objectContaining({ high: '1' })]);
+        } else {
+          expect(await fixture.admin.listTopics()).not.toContain(
+            deadLetterTopic,
+          );
+        }
+
+        const [committed] = await fixture.admin.fetchOffsets({
+          groupId,
+          topics: [topic],
+        });
+
+        expect(committed.partitions).toContainEqual(
+          expect.objectContaining({ partition: 0, offset: '-1' }),
+        );
+
+        await fixture.closeApp(consumer);
+        failing = false;
+
+        await fixture.startApp([PaymentEvents], { mode: 'CONSUMER' });
+        await waitForKafka(() => observed.length >= 3);
+
+        expect(observed).toEqual([101, 101, 102]);
+      } finally {
+        warning.mockRestore();
+      }
+    },
+  );
 });

@@ -15,10 +15,9 @@ import { MediaService } from '@media/services/media.service';
   imports: [
     MongooseModule.forFeature([MediaAssetDestination, AuditOutboxDestination]),
   ],
-  controllers: [MediaController],
+  controllers: [MediaController, MediaAuditWorker],
   providers: [
     MongoAuditDelivery,
-    MediaAuditWorker,
     CloudinaryProvider,
     MediaRepository,
     MediaService,

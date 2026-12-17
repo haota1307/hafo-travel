@@ -1,5 +1,5 @@
 import {
-  Injectable,
+  Controller,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
   type OnModuleInit,
@@ -16,7 +16,7 @@ import {
   KafkaService,
 } from '@common/kafka';
 
-@Injectable()
+@Controller()
 export class MediaAuditWorker
   implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
 {

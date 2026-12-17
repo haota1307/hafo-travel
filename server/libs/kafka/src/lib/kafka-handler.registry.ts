@@ -1,10 +1,9 @@
 import { Injectable } from '@nestjs/common';
-import { DiscoveryService, MetadataScanner } from '@nestjs/core';
+import { DiscoveryService } from '@nestjs/core';
 
 import {
-  KAFKA_HANDLER,
+  KafkaHandlers,
   type KafkaFailurePolicy,
-  type KafkaHandlerMetadata,
 } from './kafka-handler.decorator';
 import type { KafkaMessageContext } from './kafka-message';
 import { type KafkaRetryPolicy, resolveKafkaRetryPolicy } from './kafka-retry';
@@ -12,7 +11,9 @@ import { getKafkaTopic } from './kafka-topic';
 
 type KafkaHandler = (payload: unknown, context: KafkaMessageContext) => unknown;
 
-interface KafkaHandlerRegistration {
+export interface KafkaHandlerRegistration {
+  topic: string;
+  groupId: string;
   handle: KafkaHandler;
   retry: KafkaRetryPolicy;
   failurePolicy: KafkaFailurePolicy;
@@ -20,44 +21,33 @@ interface KafkaHandlerRegistration {
 
 @Injectable()
 export class KafkaHandlerRegistry {
-  private readonly groups = new Map<
-    string,
-    Map<string, KafkaHandlerRegistration>
-  >();
-
-  constructor(
-    private readonly discovery: DiscoveryService,
-    private readonly scanner: MetadataScanner,
-  ) {}
+  constructor(private readonly discovery: DiscoveryService) {}
 
   discover(
     defaultGroupId: string,
   ): ReadonlyMap<string, ReadonlyMap<string, KafkaHandlerRegistration>> {
-    this.groups.clear();
+    const groups = new Map<string, Map<string, KafkaHandlerRegistration>>();
 
-    for (const { instance } of this.discovery.getProviders()) {
-      if (!instance || typeof instance !== 'object') {
+    const candidates = [
+      ...this.discovery.getControllers(),
+      ...this.discovery.getProviders(),
+    ];
+
+    for (const candidate of candidates) {
+      const { instance, isAlias } = candidate;
+
+      if (isAlias || !instance || typeof instance !== 'object') {
         continue;
       }
 
-      const prototype = Object.getPrototypeOf(instance);
+      const registrations = this.discovery.getMetadataByDecorator(
+        KafkaHandlers,
+        candidate,
+      );
 
-      if (!prototype) {
-        continue;
-      }
-
-      for (const name of this.scanner.getAllMethodNames(prototype)) {
-        const method: KafkaHandler = prototype[name];
-        const metadata: KafkaHandlerMetadata | undefined = Reflect.getMetadata(
-          KAFKA_HANDLER,
-          method,
-        );
-
-        if (!metadata) {
-          continue;
-        }
-
+      for (const metadata of registrations ?? []) {
         const {
+          method,
           topic,
           groupId = defaultGroupId,
           failurePolicy = 'DEAD_LETTER',
@@ -85,8 +75,7 @@ export class KafkaHandlerRegistry {
         }
 
         const handlers =
-          this.groups.get(groupId) ??
-          new Map<string, KafkaHandlerRegistration>();
+          groups.get(groupId) ?? new Map<string, KafkaHandlerRegistration>();
 
         if (handlers.has(topic)) {
           throw new Error(
@@ -95,26 +84,16 @@ export class KafkaHandlerRegistry {
         }
 
         handlers.set(topic, {
-          handle: method.bind(instance),
+          topic,
+          groupId,
+          handle: (instance[method] as KafkaHandler).bind(instance),
           retry: resolveKafkaRetryPolicy(metadata.retry),
           failurePolicy,
         });
-        this.groups.set(groupId, handlers);
+        groups.set(groupId, handlers);
       }
     }
 
-    return this.groups;
-  }
-
-  get(topic: string, groupId: string): KafkaHandlerRegistration {
-    const handler = this.groups.get(groupId)?.get(topic);
-
-    if (!handler) {
-      throw new Error(
-        `No Kafka handler for topic "${topic}" in group "${groupId}"`,
-      );
-    }
-
-    return handler;
+    return groups;
   }
 }

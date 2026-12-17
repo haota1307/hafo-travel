@@ -10,8 +10,8 @@ import { AuditService } from '@audit/services/audit.service';
 
 @Module({
   imports: [MongooseModule.forFeature([AuditEventDestination])],
-  controllers: [AuditController],
-  providers: [AuditSubmissionConsumer, AuditRepository, AuditService],
+  controllers: [AuditController, AuditSubmissionConsumer],
+  providers: [AuditRepository, AuditService],
   exports: [AuditService],
 })
 export class AuditModule {}

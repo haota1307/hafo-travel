@@ -6,6 +6,7 @@ import {
   type INestApplication,
   type INestMicroservice,
   Logger,
+  Module,
   ValidationPipe,
 } from '@nestjs/common';
 import { ClientGrpcProxy } from '@nestjs/microservices';
@@ -57,6 +58,9 @@ const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const checkRetention = process.env['AUDIT_TEST_RETENTION'] === 'true';
 const describeWithMongo = mongoUri ? describe : describe.skip;
 
+@Module({})
+class AuditTestModule {}
+
 async function freePort() {
   const server = createServer();
   await new Promise<void>((resolve, reject) => {
@@ -105,15 +109,21 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
 
   async function startSource() {
     const identity = await auditKafka.startApp(
-      [
-        { provide: AuditOutboxRepository, useValue: secondRepository },
-        AuditReceiptConsumer,
-      ],
+      [],
       {
         clientId: 'identity',
         groupId: auditKafka.groupId('identity'),
         startPosition: 'EARLIEST',
       },
+      [
+        {
+          module: AuditTestModule,
+          controllers: [AuditReceiptConsumer],
+          providers: [
+            { provide: AuditOutboxRepository, useValue: secondRepository },
+          ],
+        },
+      ],
     );
     const worker = new AuditOutboxPublisher(
       identity.get(KafkaService),
@@ -327,6 +337,9 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     const pending = connection.collection('audit_outbox');
 
     const { worker, identity } = await startSource();
+    const [before] = await auditKafka.admin.fetchTopicOffsets(
+      topics.auditSubmitted,
+    );
     const warnings = jest.spyOn(Logger.prototype, 'warn');
     const receipts = jest
       .spyOn(audit.get(KafkaService), 'publish')
@@ -360,6 +373,11 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     receipts.mockRestore();
     await worker.runDue();
     await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
+    const [after] = await auditKafka.admin.fetchTopicOffsets(
+      topics.auditSubmitted,
+    );
+
+    expect(BigInt(after.high) - BigInt(before.high)).toBe(11n);
     expect(warnings).toHaveBeenCalledWith({
       outbox: 'audit',
       entryId: row.eventId,
@@ -421,6 +439,8 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
     };
     const topic = topics.auditReceipt;
 
+    const auditKafkaService = audit.get(KafkaService);
+
     await identity.get(KafkaService).publish(topic, receipt, metadata);
 
     for (const mismatch of [
@@ -428,14 +448,27 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
       { eventId: randomUUID() },
       { digest: 'a'.repeat(64) },
     ]) {
-      await audit
-        .get(KafkaService)
-        .publish(topic, { ...receipt, ...mismatch }, metadata);
+      await auditKafkaService.publish(
+        topic,
+        { ...receipt, ...mismatch },
+        metadata,
+      );
+    }
+
+    for (const mismatch of [
+      { key: randomUUID() },
+      { processId: randomUUID() },
+      { causationId: randomUUID() },
+    ]) {
+      await auditKafkaService.publish(topic, receipt, {
+        ...metadata,
+        ...mismatch,
+      });
     }
 
     await waitForCommit('identity', topic);
 
-    expect(await pending.findOne({ _id: row._id })).not.toBeNull();
+    expect(await pending.findOne({ _id: row._id })).toEqual(row);
 
     await worker.runDue();
     await waitForKafka(async () => !(await pending.findOne({ _id: row._id })));
@@ -447,6 +480,14 @@ describeWithMongo('Audit delivery through the Identity outbox', () => {
           failedAt: { $ne: null },
         })),
     );
+    expect(await pending.findOne({ eventId: invalid.eventId })).toMatchObject({
+      failureCode: 'invalid',
+    });
+
+    await auditKafkaService.publish(topic, receipt, metadata);
+    await waitForCommit('identity', topic);
+
+    expect(await pending.findOne({ _id: row._id })).toBeNull();
     expect(await pending.findOne({ eventId: invalid.eventId })).toMatchObject({
       failureCode: 'invalid',
     });

@@ -1,48 +1,39 @@
 import {
+  type BeforeApplicationShutdown,
   Inject,
   Injectable,
   type OnApplicationBootstrap,
-  type OnApplicationShutdown,
 } from '@nestjs/common';
-import {
-  type Admin,
-  Kafka,
-  type Message,
-  type Producer,
-  type RecordMetadata,
-} from 'kafkajs';
+import type { ClientKafka } from '@nestjs/microservices';
+import { type Admin, Kafka, type Message, type RecordMetadata } from 'kafkajs';
+import { lastValueFrom } from 'rxjs';
 
 import { KafkaConnection } from './kafka-connection';
 import {
   KafkaConnectionError,
   kafkaConnectionFailure,
 } from './kafka-connection.error';
-import { KAFKA_ACKS_ALL, kafkaProducerOptions } from './kafka-producer-options';
+import { KAFKA_PRODUCER } from './kafka-producer-options';
 import { KAFKA_OPTIONS, type KafkaModuleOptions } from './kafka.options';
 
 @Injectable()
 export class KafkaProducer
-  implements OnApplicationBootstrap, OnApplicationShutdown
+  implements OnApplicationBootstrap, BeforeApplicationShutdown
 {
-  private readonly producer?: Producer;
   private readonly probe?: Admin;
   readonly connection?: KafkaConnection;
 
   constructor(
     kafka: Kafka,
+    @Inject(KAFKA_PRODUCER) private readonly producer: ClientKafka,
     @Inject(KAFKA_OPTIONS) options: KafkaModuleOptions,
   ) {
     if (options.enabled === false || options.mode === 'CONSUMER') {
       return;
     }
 
-    const producer = kafka.producer({
-      ...kafkaProducerOptions,
-      retry: { retries: Math.max(options.retry?.retries ?? 5, 1) },
-    });
     const admin = kafka.admin({ retry: { retries: 0 } });
 
-    this.producer = producer;
     this.probe = admin;
     this.connection = new KafkaConnection(
       options,
@@ -51,6 +42,10 @@ export class KafkaProducer
       },
       { role: 'producer' },
       async () => {
+        if (this.connection?.error) {
+          await admin.disconnect();
+        }
+
         await admin.describeCluster();
       },
     );
@@ -61,7 +56,7 @@ export class KafkaProducer
   }
 
   async send(topic: string, message: Message): Promise<RecordMetadata[]> {
-    if (!this.producer || !this.connection) {
+    if (!this.connection) {
       throw new Error('Kafka producer is disabled');
     }
 
@@ -70,11 +65,9 @@ export class KafkaProducer
     }
 
     try {
-      return await this.producer.send({
-        topic,
-        acks: KAFKA_ACKS_ALL,
-        messages: [message],
-      });
+      return await lastValueFrom(
+        this.producer.emit<RecordMetadata[], Message>(topic, message),
+      );
     } catch (error) {
       const failure = kafkaConnectionFailure(error);
 
@@ -86,10 +79,10 @@ export class KafkaProducer
     }
   }
 
-  async onApplicationShutdown(): Promise<void> {
+  async beforeApplicationShutdown(): Promise<void> {
     this.connection?.stop();
     await this.connection?.waitForOperation();
 
-    await Promise.all([this.producer?.disconnect(), this.probe?.disconnect()]);
+    await this.probe?.disconnect();
   }
 }

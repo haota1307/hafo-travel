@@ -13,12 +13,8 @@ import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox
   imports: [
     MongooseModule.forFeature([AuditOutboxDestination, UserDestination]),
   ],
-  providers: [
-    AuditReceiptConsumer,
-    AuditOutboxRepository,
-    AuditOutboxService,
-    AuditOutboxPublisher,
-  ],
+  controllers: [AuditReceiptConsumer],
+  providers: [AuditOutboxRepository, AuditOutboxService, AuditOutboxPublisher],
   exports: [AuditOutboxService],
 })
 export class AuditOutboxModule {}

@@ -227,6 +227,14 @@ export class PaymentFixture {
     return this.rejectWrites('audit_outbox', reject);
   }
 
+  async pendingEventIds() {
+    const rows = await this.root.query<{ id: string }[]>(
+      `SELECT id FROM "${this.schema}".payment_outbox`,
+    );
+
+    return rows.map(({ id }) => id);
+  }
+
   private async rejectWrites(
     table: 'payment_idempotency' | 'payment_outbox' | 'audit_outbox',
     reject: boolean,

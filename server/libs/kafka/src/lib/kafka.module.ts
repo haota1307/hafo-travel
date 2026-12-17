@@ -5,17 +5,23 @@ import {
   type Provider,
 } from '@nestjs/common';
 import { DiscoveryModule } from '@nestjs/core';
-import { Kafka, logLevel } from 'kafkajs';
+import { ClientsModule } from '@nestjs/microservices';
+import { Kafka } from 'kafkajs';
 
 import { KafkaConsumer } from './kafka-consumer';
 import { KafkaDeadLetter } from './kafka-dead-letter';
-import { KafkaDispatcher } from './kafka-dispatcher';
 import { KafkaHandlerRegistry } from './kafka-handler.registry';
 import { KafkaHealthService } from './kafka-health.service';
 import { KafkaProducer } from './kafka-producer';
+import {
+  KAFKA_DEAD_LETTER_PRODUCER,
+  KAFKA_PRODUCER,
+  kafkaProducerClient,
+} from './kafka-producer-options';
 import { KafkaReplayService } from './kafka-replay.service';
 import {
   KAFKA_OPTIONS,
+  kafkaClientConfig,
   type KafkaModuleOptions,
   type KafkaModuleAsyncOptions,
   validateKafkaOptions,
@@ -50,40 +56,36 @@ export class KafkaModule {
     return {
       module: KafkaModule,
       global: true,
-      imports: [DiscoveryModule, ...imports],
+      imports: [
+        DiscoveryModule,
+        ClientsModule.registerAsync([
+          {
+            name: KAFKA_PRODUCER,
+            imports,
+            extraProviders: [optionsProvider],
+            inject: [KAFKA_OPTIONS],
+            useFactory: (options: KafkaModuleOptions) =>
+              kafkaProducerClient(options),
+          },
+          {
+            name: KAFKA_DEAD_LETTER_PRODUCER,
+            inject: [KAFKA_OPTIONS],
+            useFactory: (options: KafkaModuleOptions) =>
+              kafkaProducerClient(options, 'dead-letter'),
+          },
+        ]),
+      ],
       providers: [
-        optionsProvider,
         {
           provide: Kafka,
           inject: [KAFKA_OPTIONS],
           useFactory: (options: KafkaModuleOptions) =>
-            new Kafka({
-              ...options,
-              brokers:
-                options.enabled === false
-                  ? ['localhost:9092']
-                  : options.brokers,
-              ssl:
-                options.enabled !== false && options.ssl
-                  ? {
-                      ...(typeof options.ssl === 'object' ? options.ssl : {}),
-                      rejectUnauthorized: true,
-                    }
-                  : false,
-              sasl:
-                options.enabled !== false && options.sasl
-                  ? { ...options.sasl }
-                  : undefined,
-              retry: { retries: 5, ...options.retry },
-              logLevel: logLevel.NOTHING,
-              logCreator: () => () => undefined,
-            }),
+            new Kafka(kafkaClientConfig(options)),
         },
         KafkaProducer,
         KafkaConsumer,
         KafkaDeadLetter,
         KafkaHandlerRegistry,
-        KafkaDispatcher,
         KafkaHealthService,
         KafkaReplayService,
         KafkaService,

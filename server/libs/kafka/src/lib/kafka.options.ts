@@ -1,4 +1,4 @@
-import type { KafkaConfig } from 'kafkajs';
+import { type KafkaConfig, logLevel } from 'kafkajs';
 import type { FactoryProvider, ModuleMetadata } from '@nestjs/common';
 
 import {
@@ -25,6 +25,26 @@ export interface KafkaModuleAsyncOptions extends Pick<
 > {
   inject?: FactoryProvider['inject'];
   useFactory: FactoryProvider<KafkaModuleOptions>['useFactory'];
+}
+
+export function kafkaClientConfig(options: KafkaModuleOptions): KafkaConfig {
+  const enabled = options.enabled !== false;
+
+  return {
+    ...options,
+    brokers: enabled ? options.brokers : ['localhost:9092'],
+    ssl:
+      enabled && options.ssl
+        ? {
+            ...(typeof options.ssl === 'object' ? options.ssl : {}),
+            rejectUnauthorized: true,
+          }
+        : false,
+    sasl: enabled && options.sasl ? { ...options.sasl } : undefined,
+    retry: { retries: 5, ...options.retry },
+    logLevel: logLevel.NOTHING,
+    logCreator: () => () => undefined,
+  };
 }
 
 export function validateKafkaOptions(

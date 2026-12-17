@@ -17,7 +17,6 @@ import { UserDestination } from '@common/schemas/user.schema';
 import { RoleDestination } from '@common/schemas/role.schema';
 import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuditOutboxRepository } from '@identity/audit-outbox/repositories/audit-outbox.repository';
-import { AuditSubmissionConsumer } from '@audit/consumers/audit-submission.consumer';
 import { AuditModule } from '@audit/audit.module';
 import { AuditController } from '@bff/audit/controllers/audit.controller';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
@@ -25,6 +24,7 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
 import type { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import { dropOutboxTestDatabases } from '@bff/test/outbox-mongo-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
 
 const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const describeWithMongo = mongoUri ? describe : describe.skip;
@@ -58,13 +58,11 @@ describeWithMongo('System audit history through BFF', () => {
     const auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, endpoint);
     const auditModule = await Test.createTestingModule({
       imports: [
+        auditKafkaModule('audit', false),
         MongooseModule.forRoot(mongoUri, { dbName: auditDbName }),
         AuditModule,
       ],
-    })
-      .overrideProvider(AuditSubmissionConsumer)
-      .useValue({})
-      .compile();
+    }).compile();
     audit = auditModule.createNestMicroservice({
       ...auditOptions,
       logger: false,

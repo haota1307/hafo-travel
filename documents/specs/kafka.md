@@ -75,7 +75,7 @@ Xây dựng thư viện NestJS `@common/kafka` theo ADR 0006. Service gửi lệ
 
 ### Trách nhiệm của từng thành phần
 
-- Module toàn cục đóng gói KafkaJS trực tiếp và quản lý kết nối theo vòng đời NestJS. Giữ nguyên cách khởi động gRPC. Khi Kafka được bật, chọn `PRODUCER`, `CONSUMER` hoặc mặc định `BOTH`. Mỗi service truyền `clientId` khi đăng ký module và khai báo `groupId` nếu bật nhận. Hai định danh này không lấy từ biến môi trường dùng chung.
+- Module toàn cục dùng [NestJS Kafka Transport](kafka-transport.md) cho cả gửi và nhận. Giữ nguyên cách khởi động gRPC. Khi Kafka được bật, chọn `PRODUCER`, `CONSUMER` hoặc mặc định `BOTH`. Mỗi service truyền `clientId` khi đăng ký module và khai báo `groupId` nếu bật nhận. Hai định danh này không lấy từ biến môi trường dùng chung.
 - Producer bật idempotency, yêu cầu `acks: -1` và tắt tự tạo topic. Khi gửi thất bại, trả lỗi cho bên gọi. Xác nhận của broker chỉ cho biết tiến độ gửi thông điệp. Kết quả nghiệp vụ đến từ bên xử lý.
 - Consumer dùng cơ chế giao ít nhất một lần và tắt tự động commit offset. Chỉ commit sau khi handler thành công hoặc broker xác nhận đã ghi DLT. Nếu ghi DLT thất bại, giữ offset, cảnh báo và không cho thông điệp sau vượt qua vị trí lỗi.
 - Module nghiệp vụ đặt consumer riêng với controller gRPC. Cả hai gọi service nghiệp vụ. Service chịu trách nhiệm chống trùng bằng ID thông điệp và khóa nghiệp vụ, quyết định dùng Outbox và chuyển tín hiệu cho Saga. Thư viện Kafka độc lập với kho dữ liệu, Saga và Outbox.

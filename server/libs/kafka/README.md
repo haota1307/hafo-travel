@@ -4,7 +4,9 @@ Dùng `@common/kafka` để gửi lệnh nghiệp vụ cho một nhóm chịu tr
 
 ## Đăng ký trong NestJS
 
-Đăng ký `KafkaModule` một lần ở module gốc. Module nghiệp vụ inject `KafkaService` để gửi và đăng ký các class có handler trong `providers`. Mỗi service khai báo `clientId` khi đăng ký module và thêm `groupId` nếu nhận thông điệp. Các instance của cùng service dùng chung group. Các service cần nhận sự kiện độc lập dùng group riêng. Ví dụ Booking đọc cấu hình kết nối từ môi trường.
+Theo [ADR 0006](../../../documents/adr/0006-kafka-messaging.md), dùng gRPC khi cần kết quả ngay và Kafka cho sự kiện hoặc lệnh bất đồng bộ. Theo [ADR 0010](../../../documents/adr/0010-nestjs-kafka-transport.md), cả hai chiều Kafka dùng [NestJS Kafka Transport](https://docs.nestjs.com/microservices/kafka).
+
+Đăng ký `KafkaModule` một lần ở module gốc. Module nghiệp vụ inject `KafkaService` để gửi và đăng ký class có handler trong `controllers`. Thư viện vẫn khám phá các handler typed đã đăng ký qua `providers`. Mỗi service khai báo `clientId` khi đăng ký module và thêm `groupId` nếu nhận thông điệp. Các instance của cùng service dùng chung group. Các service cần nhận sự kiện độc lập dùng group riêng. Ví dụ Booking đọc cấu hình kết nối từ môi trường.
 
 ```dotenv
 KAFKA_ENABLED=true
@@ -46,7 +48,9 @@ class KafkaSettingsModule {}
 class ExampleModule {}
 ```
 
-Payment có thể đăng ký trực tiếp với `KafkaModule.forRoot(new KafkaConfiguration({ clientId: 'payment', groupId: 'payment' }))`. `KAFKA_ENABLED` mặc định tắt khi dùng `KafkaConfiguration`. Với Kafka tùy chọn, chức năng độc lập vẫn hoạt động khi broker gián đoạn và bên gửi nhận lỗi. `KafkaHealthService.check()` cho biết trạng thái kết nối. [Cấu hình TLS, SASL và health check](../../README.md#kafka-với-tls-và-sasl)
+Payment có thể đăng ký trực tiếp với `KafkaModule.forRoot(new KafkaConfiguration({ clientId: 'payment', groupId: 'payment' }))`. `KAFKA_ENABLED` mặc định tắt khi dùng `KafkaConfiguration`. Khi nâng cấp từng service, giữ nguyên `clientId` để bảo toàn `source` và `groupId` để đọc tiếp từ offset đã commit.
+
+Khi Kafka tùy chọn gián đoạn, gRPC vẫn phục vụ các chức năng độc lập và `ready` vẫn là `true`. Xem riêng `producer` và `consumer` trong `KafkaHealthService.check()`. Thư viện kiểm tra broker ngay cả khi producer nhàn rỗi và xác minh lại kết nối trước khi báo phục hồi. Nếu đặt `KAFKA_REQUIRED=true`, ứng dụng báo lỗi khởi động khi broker không khả dụng và chuyển `ready` thành `false` nếu mất kết nối khi đang chạy. [Cấu hình TLS, SASL và health check](../../README.md#kafka-với-tls-và-sasl)
 
 | Chế độ     | Trách nhiệm                                                  | Thiết lập group            |
 | ---------- | ------------------------------------------------------------ | -------------------------- |
@@ -54,7 +58,17 @@ Payment có thể đăng ký trực tiếp với `KafkaModule.forRoot(new KafkaC
 | `CONSUMER` | Nhận và xử lý thông điệp, có thể ghi DLT theo chính sách lỗi | Đặt `groupId` cho ứng dụng |
 | `BOTH`     | Gửi và nhận, như Payment nhận lệnh rồi phát kết quả          | Đặt `groupId` cho ứng dụng |
 
-Mặc định một group mới đọc từ bản ghi sớm nhất còn giữ. Đặt `startPosition: 'LATEST'` nếu group mới chỉ cần các bản ghi đến sau khi bắt đầu nhận. Khi đã có offset, lần khởi động lại tiếp tục từ vị trí đã commit.
+Mặc định một group mới đọc từ bản ghi sớm nhất còn giữ. Đặt `startPosition: 'LATEST'` nếu group mới chỉ cần các bản ghi đến sau khi bắt đầu nhận. Khi được phân công partition, group ưu tiên offset đã commit còn hợp lệ. Với `LATEST`, nếu offset thiếu hoặc đã hết hạn, thư viện ghi nhận vị trí cuối hiện tại của topic nghiệp vụ. Topic replay vẫn đọc từ đầu khi chưa có offset.
+
+## Kết nối và tiến độ đọc
+
+`ClientsModule.registerAsync()` tạo hai `ClientKafka` ở chế độ chỉ gửi. Client thứ hai kết nối khi cần ghi DLT, kể cả trong chế độ `CONSUMER`. Cả hai dùng `emit()`, producer idempotent, `acks: -1` và tắt tự tạo topic. Đặt `postfixId: ''` cho cả client và server. Sau khi mất kết nối, thư viện mở lại kết nối Admin để kiểm tra broker trước khi báo producer khỏe.
+
+Mỗi group dùng một Nest microservice riêng với `ServerKafka`. Controller của group nhận qua `@EventPattern()`, `@Payload()` và `@Ctx()`, giữ nguyên byte key và envelope trước khi kiểm tra DTO. Ứng dụng giữ listener gRPC và interceptor metadata gRPC riêng. Không cần đợi `startAllMicroservices()` khởi động lại Kafka tùy chọn.
+
+Thư viện tắt auto commit. Khi cần thử lại, nó dừng riêng partition, đợi backoff có jitter, gọi `seek` về offset lỗi rồi mới tiếp tục. Nếu đổi phân công trong lúc xử lý, handler cũ không được xác nhận thay cho lần phân công mới. Handler thành công hoặc DLT được broker xác nhận thì thư viện kiểm tra heartbeat và commit offset tiếp theo. Ghi DLT thất bại hoặc chính sách `PAUSE_PARTITION` giữ partition ở trạng thái dừng.
+
+KafkaJS trực tiếp phục vụ Admin (health và offset), Kafka Init, replay thủ công theo vị trí và điều khiển consumer của NestJS. Việc nhận bản ghi replay vẫn đi qua controller của group đích.
 
 ## Khai báo topic và gửi lệnh
 
@@ -93,7 +107,30 @@ async function requestPayment(
 }
 ```
 
-`sendCommand()` xác nhận broker nhận lệnh. Handler nhận payload và `KafkaMessageContext` gồm key, metadata và tín hiệu hủy khi shutdown. Payment ghi nhận kết quả và đợi `KafkaService.publish(captureResult, ...)` thành công trước khi hoàn tất handler. Khi phát sự kiện kết quả, dùng ID sự kiện ổn định, giữ key và `correlationId`, đặt `causationId` thành `messageId` của lệnh. Dùng `messageId` và `commandKey` để phát hiện giao lại cùng thông điệp hoặc gửi lại cùng nghiệp vụ.
+Chờ `publish()` hoặc `sendCommand()` bằng `await`. Thành công chỉ xác nhận broker đã nhận thông điệp. Nếu mất xác nhận, broker có thể đã ghi dữ liệu. Khi gửi lại từ Outbox, giữ nguyên `messageId`, key và `processId`. Payment có thể xóa sự kiện thanh toán sau xác nhận của broker. Với nhật ký hệ thống, nguồn giữ sự kiện đến khi nhận `stored` hợp lệ từ Audit.
+
+Handler nhận payload và `KafkaMessageContext` gồm key, metadata và tín hiệu hủy khi shutdown. Trong ví dụ này, Payment ghi nhận kết quả và đợi `KafkaService.publish(captureResult, ...)` thành công trước khi hoàn tất handler. Khi phát sự kiện kết quả, dùng ID sự kiện ổn định, giữ key và `correlationId`, đặt `causationId` thành `messageId` của lệnh. Dùng `messageId` và `commandKey` để phát hiện giao lại cùng thông điệp hoặc gửi lại cùng nghiệp vụ.
+
+Ví dụ controller của Booking trong `controllers: [CaptureResultConsumer]` của module nghiệp vụ. Xem thêm [kiểm thử controller với Kafka thật](tests/kafka-controller.spec.ts).
+
+```ts
+import { Controller } from '@nestjs/common';
+import { KafkaEvent, type KafkaMessageContext } from '@common/kafka';
+
+import { BookingService } from './booking.service';
+import { CaptureResultDto } from './payment.dto';
+import { captureResult } from './payment.topics';
+
+@Controller()
+export class CaptureResultConsumer {
+  constructor(private readonly bookings: BookingService) {}
+
+  @KafkaEvent(captureResult)
+  receive(result: CaptureResultDto, context: KafkaMessageContext) {
+    return this.bookings.recordPayment(result, context.metadata.messageId);
+  }
+}
+```
 
 Khi gửi từ HTTP, lấy `processId` từ `@ProcessId()` và truyền vào options. Khi gửi từ gRPC, lấy `processId` từ `grpcCallContext(metadata)` và truyền tương tự. Lệnh hoặc sự kiện gửi trong handler Kafka tự kế thừa `processId` của thông điệp đang xử lý, kể cả qua các lời gọi service bất đồng bộ trong handler. `options.processId` được ưu tiên. Nếu gửi ngoài handler và không truyền `processId`, thư viện sinh UUID mới.
 

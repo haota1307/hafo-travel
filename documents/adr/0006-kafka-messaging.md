@@ -6,7 +6,7 @@ Service nghiệp vụ quyết định khi nào cần kết hợp Kafka với Out
 
 ## Tích hợp với NestJS
 
-Dự án chọn đóng gói KafkaJS trực tiếp trong `@common/kafka` để quản lý vòng đời kết nối và tiến độ đọc thông điệp mà vẫn giữ cách khởi động gRPC hiện tại. Đổi lại, thư viện phải tự tìm và đăng ký các consumer qua `DiscoveryService`, đồng thời chờ các tác vụ đang xử lý khi ứng dụng dừng.
+[ADR 0010](0010-nestjs-kafka-transport.md) thay thế lựa chọn đóng gói KafkaJS trực tiếp. `@common/kafka` dùng NestJS Kafka Transport cho cả gửi và nhận. Thư viện quản lý tiến độ từng partition và chờ các tác vụ đang xử lý khi ứng dụng dừng. Giữ cách khởi động gRPC hiện tại.
 
 Mỗi ứng dụng đăng ký `KafkaModule` toàn cục qua `forRoot()` hoặc `forRootAsync()`. Mặc định ứng dụng vừa gửi vừa nhận, có thể chọn chỉ gửi hoặc chỉ nhận. Chỉ ứng dụng bật nhận thông điệp mới cần `groupId`.
 

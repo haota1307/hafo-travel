@@ -1,6 +1,6 @@
 import {
   type DynamicModule,
-  Injectable,
+  Controller,
   Module,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
@@ -19,7 +19,7 @@ import { auditDeliveryWorker } from './delivery';
 import { PostgresAuditDelivery } from './postgres';
 import { auditReceipt } from './topics';
 
-@Injectable()
+@Controller()
 class PostgresAuditWorker implements OnApplicationBootstrap, OnModuleDestroy {
   private readonly worker;
 
@@ -52,13 +52,13 @@ export class PostgresAuditModule {
   static forRoot(source: 'booking' | 'payment'): DynamicModule {
     return {
       module: PostgresAuditModule,
+      controllers: [PostgresAuditWorker],
       providers: [
         {
           provide: PostgresAuditDelivery,
           inject: [DataSource],
           useFactory: (db: DataSource) => new PostgresAuditDelivery(source, db),
         },
-        PostgresAuditWorker,
       ],
     };
   }
