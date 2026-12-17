@@ -11,6 +11,10 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { map } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import {
+  AUDIT_ACTIONS,
+  type AuditAction,
+} from '@common/constants/audit.constants';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
@@ -41,7 +45,7 @@ export class AuditController implements OnModuleInit {
   @Get()
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.AUDIT_GET_ALL])
-  @ApiOperation({ summary: 'List administrative audit events' })
+  @ApiOperation({ summary: 'List system audit events' })
   list(
     @Query()
     {
@@ -49,6 +53,9 @@ export class AuditController implements OnModuleInit {
       to,
       action,
       actions,
+      modules,
+      actorTypes,
+      excludeDrafts,
       search,
       limit,
       page,
@@ -66,6 +73,9 @@ export class AuditController implements OnModuleInit {
         to,
         action,
         actions: actions ?? [],
+        modules: modules ?? [],
+        actorTypes: actorTypes ?? [],
+        excludeDrafts,
         search,
         limit,
         page,
@@ -76,17 +86,40 @@ export class AuditController implements OnModuleInit {
     ).pipe(
       map(({ events, nextCursor, total, actionCounts }) => ({
         events: events.map(
-          ({ eventId, occurredAt, action, actor, target, changes }) => ({
+          ({
             eventId,
             occurredAt,
             action,
             actor,
             target,
             changes,
+            processId,
+          }) => ({
+            eventId,
+            occurredAt,
+            action,
+            actor: { ...actor, type: actor?.type ?? 'unclassified' },
+            processId,
+            module: AUDIT_ACTIONS[action as AuditAction].module,
+            target,
+            changes,
           }),
         ),
         ...(nextCursor && { nextCursor }),
-        ...(total !== undefined && { total, actionCounts: actionCounts ?? [] }),
+        ...(total !== undefined && {
+          total,
+          catalog: Object.entries(AUDIT_ACTIONS)
+            .filter(([, entry]) => entry.fields)
+            .map(([action, { vi, en, labels, target, module }]) => ({
+              action,
+              vi,
+              en,
+              labels,
+              target,
+              module,
+            })),
+          actionCounts: actionCounts ?? [],
+        }),
       })),
     );
   }

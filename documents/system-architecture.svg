@@ -1,9 +1,12 @@
 <svg xmlns="http://www.w3.org/2000/svg" width="1160" height="822" viewBox="0 0 1160 822" role="img" aria-labelledby="title desc">
   <title id="title">Kiến trúc hệ thống Hafo Travel</title>
-  <desc id="desc">Next.js gọi BFF qua HTTP. BFF kết nối Payment, Booking, Identity, Audit và Media qua gRPC. Kết nối BFF đến AI Agent là dự kiến. Identity gọi Notification để gửi email. Trình duyệt xin chữ ký và yêu cầu xác nhận ảnh qua Next.js, BFF và Media. Tệp ảnh được gửi trực tiếp đến Cloudinary.</desc>
+  <desc id="desc">Next.js gọi BFF qua HTTP. BFF kết nối Payment, Booking, Identity, Audit và Media qua gRPC. Identity, Booking, Payment và Media gửi nhật ký qua Kafka và nhận xác nhận từ Audit qua Kafka. BFF chỉ đọc nhật ký từ Audit. Kết nối BFF đến AI Agent là dự kiến. Identity gọi Notification để gửi email. Trình duyệt xin chữ ký và yêu cầu xác nhận ảnh qua Next.js, BFF và Media. Tệp ảnh được gửi trực tiếp đến Cloudinary.</desc>
   <defs>
     <marker id="arrow" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto">
       <path d="M0 0 10 5 0 10Z" fill="#536885"/>
+    </marker>
+    <marker id="kafka" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto">
+      <path d="M0 0 10 5 0 10Z" fill="#b42b71"/>
     </marker>
   </defs>
   <rect width="1160" height="822" rx="16" fill="#fff"/>
@@ -15,7 +18,7 @@
     <rect x="16" y="682" width="1128" height="124" rx="12" fill="#fffbf3" stroke="#e8c68e"/>
     <text x="178" y="62" font-size="16" font-weight="700" fill="#425776">ỨNG DỤNG VÀ API</text>
     <text x="218" y="257" font-size="16" font-weight="700" fill="#425776">DỊCH VỤ NESTJS</text>
-    <text x="162" y="639" font-size="15" font-weight="700" fill="#923665">MESSAGE BROKER</text>
+    <text x="162" y="639" font-size="14" font-weight="700" fill="#923665">Nhật ký · Thanh toán</text>
     <text x="439" y="639" font-size="16" font-weight="700" fill="#20604d">TẦNG DỮ LIỆU</text>
     <text x="420" y="750" font-size="16" font-weight="700" fill="#895317">DỊCH VỤ BÊN NGOÀI</text>
     <path d="M800 60H691" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
@@ -27,7 +30,7 @@
     <text x="657" y="257" font-size="16" font-weight="700" fill="#192f4b">gRPC nội bộ</text>
     <path d="M140 278H1020" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
     <path d="M140 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
-    <path d="M316 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M316 278V302" stroke-dasharray="4 4" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M492 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M668 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M844 278V302" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
@@ -35,29 +38,53 @@
     <path d="M35 156V744H73" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5"/>
     <path d="M35 156H469" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <text x="186" y="144" font-size="15" font-weight="400" fill="#192f4b">Webhook</text>
-    <path d="M74 725H55V405H99V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
+    <path d="M99 370V405H55V725H73" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <text x="108" y="428" font-size="15" font-weight="400" fill="#192f4b">Tra lịch sử</text>
     <path d="M976 60H1124V744H1109" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <text x="1010" y="125" font-size="15" font-weight="400" fill="#192f4b">2. Gửi ảnh kèm chữ ký</text>
     <path d="M1060 370V405H1105V694H1060V710" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <text x="956" y="429" font-size="15" font-weight="400" fill="#192f4b">Đối chiếu ảnh</text>
     <path d="M566 336H593" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
-    <path d="M742 336H769" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <text x="316" y="394" font-size="15" fill="#425776">Kết nối dự kiến</text>
+    <text x="886" y="296" font-size="14" fill="#425776">Chỉ đọc</text>
     <path d="M668 370V422" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M668 490V709" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
-    <path d="M162 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" stroke-dasharray="6 5" marker-end="url(#arrow)"/>
     <path d="M190 370V452H467V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M492 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M844 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M1020 370V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M731 370V381H756V453H790V541" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
-    <path d="M500 190V215H404V511H366" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
-    <path d="M366 511V541" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <path d="M500 190V215H404V480H366" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
+    <path d="M366 480V541" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M404 268V288 M404 444V460" fill="none" stroke="#f7f8ff" stroke-width="7"/>
     <path d="M404 268V288 M404 444V460" stroke="#25816e" stroke-width="1.8" stroke-linejoin="round" fill="none"/>
     <path d="M698 391H966 M530 401H990" fill="none" stroke="#f7f8ff" stroke-width="7"/>
     <path d="M698 370V391H966V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
     <path d="M530 370V401H990V371" stroke="#536885" stroke-width="1.8" stroke-linejoin="round" fill="none" marker-end="url(#arrow)"/>
+    <g fill="none" stroke="#b42b71" stroke-width="2.2" stroke-linejoin="round">
+      <path d="M162 510H1040 M442 464V440 M576 410V383H610V374 M880 416V378" stroke="#fff" stroke-width="7"/>
+      <path d="M162 510H1040"/>
+      <g marker-end="url(#kafka)">
+        <path d="M162 510V371"/>
+        <path d="M442 510V371"/>
+        <path d="M576 510V383H610V371"/>
+        <path d="M880 510V371"/>
+        <path d="M1040 510V371"/>
+        <path d="M162 482V505"/>
+        <path d="M442 482V505"/>
+        <path d="M576 482V505"/>
+        <path d="M880 482V505"/>
+        <path d="M1040 482V505"/>
+        <path d="M162 510V541"/>
+      </g>
+    </g>
+    <g fill="#b42b71">
+      <circle cx="162" cy="510" r="4"/>
+      <circle cx="442" cy="510" r="4"/>
+      <circle cx="576" cy="510" r="4"/>
+      <circle cx="880" cy="510" r="4"/>
+      <circle cx="1040" cy="510" r="4"/>
+    </g>
     <rect x="800" y="26" width="176" height="68" rx="12" fill="#fff" stroke="#91a2b8"/>
     <text x="888" y="55" font-size="19" font-weight="700" fill="#192f4b">Trình duyệt</text>
     <text x="888" y="79" font-size="16" font-weight="400" fill="#384f69">Khách và nhân viên</text>

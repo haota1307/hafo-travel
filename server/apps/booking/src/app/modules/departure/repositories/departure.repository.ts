@@ -28,6 +28,11 @@ import {
   runIdempotentCreate,
   type CreateScope,
 } from '@booking/idempotency/create-idempotency';
+import {
+  recordBookingAudit,
+  staffBookingAudit,
+} from '@booking/common/booking-audit';
+import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
 import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
 
 const tourLabels = `
@@ -100,6 +105,33 @@ type DepartureListOptions = {
   sortBy?: DepartureSortField;
   descending: boolean;
 };
+
+function departureChanges(current: DepartureRow, saved: DepartureRow) {
+  const fields: AuditField[] = [];
+
+  for (const name of ['tourId', 'capacity', 'status'] as const) {
+    if (current[name] !== saved[name]) {
+      fields.push({
+        name,
+        before: String(current[name]),
+        after: String(saved[name]),
+      });
+    }
+  }
+
+  for (const name of [
+    'departureDate',
+    'priceVnd',
+    'childPriceVnd',
+    'infantPriceVnd',
+  ] as const) {
+    if (current[name] !== saved[name]) {
+      fields.push({ name });
+    }
+  }
+
+  return fields;
+}
 
 @Injectable()
 export class DepartureRepository {
@@ -175,9 +207,9 @@ export class DepartureRepository {
     );
   }
 
-  async softDeleteMany(ids: string[], deletedBy: string) {
+  async softDeleteMany(ids: string[], deletedBy: string, processId?: string) {
     return this.dataSource.transaction(async (manager) => {
-      await this.lockDepartures(manager, ids);
+      const locked = await this.lockDepartures(manager, ids);
 
       const [active] = await manager.query<{ id: string }[]>(
         `SELECT departure_id AS id FROM bookings WHERE departure_id = ANY($1::uuid[])
@@ -195,13 +227,27 @@ export class DepartureRepository {
         { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
       );
 
+      const context = staffBookingAudit(deletedBy, this.clock.now(), processId);
+
+      for (const { id, code } of locked) {
+        await recordBookingAudit(manager, context, 'departure.delete', {
+          id,
+          code,
+        });
+      }
+
       return result.affected ?? 0;
     });
   }
 
-  async updateStatusMany(ids: string[], status: DepartureStatus) {
+  async updateStatusMany(
+    ids: string[],
+    status: DepartureStatus,
+    actorUserId: string,
+    processId?: string,
+  ) {
     return this.dataSource.transaction(async (manager) => {
-      await this.lockDepartures(manager, ids);
+      const locked = await this.lockDepartures(manager, ids);
 
       const result = await manager
         .createQueryBuilder()
@@ -217,7 +263,29 @@ export class DepartureRepository {
         FOR SHARE
       )`,
         )
+        .returning('id')
         .execute();
+
+      const changed = new Set(
+        (result.raw as { id: string }[]).map((row) => row.id),
+      );
+      const context = staffBookingAudit(
+        actorUserId,
+        this.clock.now(),
+        processId,
+      );
+
+      for (const { id, code, status: before } of locked) {
+        if (changed.has(id)) {
+          await recordBookingAudit(
+            manager,
+            context,
+            'departure.status',
+            { id, code },
+            [{ name: 'status', before, after: status }],
+          );
+        }
+      }
 
       return result.affected ?? 0;
     });
@@ -227,13 +295,17 @@ export class DepartureRepository {
     id: string | undefined,
     locale: TourLocale,
     values: DepartureValues,
+    actorUserId: string,
+    processId?: string,
     createScope?: CreateScope,
   ) {
     const write = async (manager: EntityManager) => {
+      let current: DepartureRow | undefined;
+
       if (id) {
         await this.lockDepartures(manager, [id]);
 
-        const current = await this.get(id, locale, manager);
+        current = await this.get(id, locale, manager);
 
         if (!current) {
           throw new NotFoundException('Departure not found');
@@ -277,7 +349,7 @@ export class DepartureRepository {
             : infantPriceVnd,
       };
 
-      if (id) {
+      if (id && current) {
         const result = await manager.update(
           DepartureEntity,
           { id, deletedAt: IsNull() },
@@ -288,14 +360,39 @@ export class DepartureRepository {
           throw new NotFoundException('Departure not found');
         }
 
-        return this.get(id, locale, manager);
+        const saved = await this.get(current.id, locale, manager);
+        const fields = departureChanges(current, saved);
+
+        if (fields.length) {
+          await recordBookingAudit(
+            manager,
+            staffBookingAudit(actorUserId, this.clock.now(), processId),
+            fields.length === 1 && fields[0].name === 'status'
+              ? 'departure.status'
+              : 'departure.update',
+            { id: saved.id, code: saved.code },
+            fields,
+          );
+        }
+
+        return saved;
       }
 
       const newId = randomUUID();
 
       await manager.insert(DepartureEntity, { id: newId, ...data });
 
-      return this.get(newId, locale, manager);
+      const saved = await this.get(newId, locale, manager);
+
+      await recordBookingAudit(
+        manager,
+        staffBookingAudit(actorUserId, this.clock.now(), processId),
+        'departure.create',
+        { id: newId, code: saved.code },
+        [{ name: 'status', after: saved.status }],
+      );
+
+      return saved;
     };
 
     if (createScope) {
@@ -311,8 +408,11 @@ export class DepartureRepository {
   }
 
   private lockDepartures(manager: EntityManager, ids: string[]) {
-    return manager.query(
-      'SELECT id FROM departures WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE',
+    return manager.query<
+      { id: string; code: string; status: DepartureStatus }[]
+    >(
+      `SELECT id, ${departureCode} AS code, status FROM departures AS departure
+       WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
       [ids],
     );
   }

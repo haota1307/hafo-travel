@@ -12,6 +12,16 @@ Thông tin về một việc đã xảy ra, chẳng hạn khách đã thanh toá
 
 Yêu cầu một bên chịu trách nhiệm thực hiện một việc cụ thể, chẳng hạn nhả chỗ đã giữ. Việc gửi lệnh chưa xác nhận công việc đã hoàn tất.
 
+## Nhật ký hệ thống
+
+**Nhật ký hệ thống**
+
+Lịch sử các thay đổi nghiệp vụ đã được lưu trên toàn hệ thống. Mỗi mục cho biết thời điểm, **Tác nhân**, thao tác, đối tượng chịu tác động và nội dung thay đổi.
+
+**Tác nhân**
+
+Người hoặc hệ thống thực hiện thay đổi được ghi trong **Nhật ký hệ thống**. Tác nhân có thể là nhân viên, khách hàng, khách chưa đăng nhập hoặc hệ thống tự động.
+
 ## Nội dung website
 
 **Trang nội dung**

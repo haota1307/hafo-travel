@@ -1,3 +1,4 @@
+import { AUDIT_ACTIONS } from '@common/constants/audit.constants';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { PipelineStage, QueryFilter } from 'mongoose';
@@ -16,6 +17,9 @@ const eventOrder = { occurredAt: -1, eventId: -1 } as const;
 
 const searchFields = [
   'actor.displayName',
+  'target.id',
+  'target.code',
+  'processId',
   'target.displayName',
   'target.displayNameVi',
   'target.displayNameEn',
@@ -70,10 +74,13 @@ export class AuditRepository implements OnModuleInit {
 
   list(query: AuditQuery) {
     const { limit, cursor } = query;
-    const filter = { ...this.baseFilter(query), ...this.actionFilter(query) };
+    const filter: QueryFilter<AuditEvent> = {
+      $and: [this.baseFilter(query), this.actionFilter(query)],
+    };
 
     if (cursor) {
       filter.$and = [
+        ...(filter.$and ?? []),
         {
           $or: [
             { occurredAt: { $lt: cursor.occurredAt } },
@@ -83,11 +90,16 @@ export class AuditRepository implements OnModuleInit {
       ];
     }
 
+    const names = this.actorNames();
+
     return this.auditEventModel
-      .find(filter)
-      .sort(eventOrder)
-      .limit(limit + 1)
-      .lean()
+      .aggregate<AuditEventData>([
+        { $match: filter },
+        ...(query.search ? [...names, this.searchFilter(query.search)] : []),
+        { $sort: eventOrder },
+        { $limit: limit + 1 },
+        ...(query.search ? [] : names),
+      ])
       .exec();
   }
 
@@ -96,6 +108,8 @@ export class AuditRepository implements OnModuleInit {
     const actionFilter = this.actionFilter(query);
     const skip = (page - 1) * limit;
     const direction = sort?.direction ?? -1;
+    const names = this.actorNames();
+    const resolveBeforePaging = query.search || sort?.field === 'actor';
     const order: PipelineStage[] =
       sort && sort.field !== 'time'
         ? [
@@ -106,6 +120,8 @@ export class AuditRepository implements OnModuleInit {
         : [{ $sort: { occurredAt: direction, eventId: direction } }];
     const aggregate = this.auditEventModel.aggregate<AuditPage>([
       { $match: this.baseFilter(query) },
+      ...(resolveBeforePaging ? names : []),
+      ...(query.search ? [this.searchFilter(query.search)] : []),
       ...order,
       {
         $facet: {
@@ -113,6 +129,7 @@ export class AuditRepository implements OnModuleInit {
             { $match: actionFilter },
             { $skip: skip },
             { $limit: limit },
+            ...(resolveBeforePaging ? [] : names),
           ],
           totals: [{ $match: actionFilter }, { $count: 'count' }],
           actionCounts: [
@@ -136,9 +153,86 @@ export class AuditRepository implements OnModuleInit {
     };
   }
 
-  private baseFilter({ from, to, actorUserId, target, search }: AuditQuery) {
+  private actorNames(): PipelineStage.FacetPipelineStage[] {
+    return [
+      {
+        $lookup: {
+          from: this.auditEventModel.collection.name,
+          let: {
+            id: {
+              $cond: [
+                {
+                  $and: [
+                    { $in: ['$actor.type', ['staff', 'customer']] },
+                    { $not: ['$actor.displayName'] },
+                    '$actor.userId',
+                  ],
+                },
+                '$actor.userId',
+                false,
+              ],
+            },
+            at: '$occurredAt',
+          },
+          pipeline: [
+            {
+              $match: {
+                'actor.displayName': { $gt: '' },
+                $expr: {
+                  $and: [
+                    { $eq: ['$actor.userId', '$$id'] },
+                    { $lte: ['$occurredAt', '$$at'] },
+                  ],
+                },
+              },
+            },
+            { $sort: eventOrder },
+            { $limit: 1 },
+            { $project: { _id: 0, name: '$actor.displayName' } },
+          ],
+          as: 'actorHistory',
+        },
+      },
+      {
+        $set: {
+          'actor.displayName': {
+            $ifNull: ['$actor.displayName', { $first: '$actorHistory.name' }],
+          },
+        },
+      },
+      { $unset: 'actorHistory' },
+    ];
+  }
+
+  private baseFilter({
+    from,
+    to,
+    actorUserId,
+    target,
+    modules,
+    actorTypes,
+    excludeDrafts,
+  }: AuditQuery) {
     const filter: QueryFilter<AuditEvent> = {};
 
+    if (modules?.length || excludeDrafts) {
+      filter.action = {
+        $in: Object.entries(AUDIT_ACTIONS)
+          .filter(
+            ([, entry]) =>
+              (!modules?.length || modules.includes(entry.module)) &&
+              !(excludeDrafts && entry.draft),
+          )
+          .map(([key]) => key),
+      };
+    }
+    if (actorTypes?.length) {
+      filter['actor.type'] = {
+        $in: actorTypes.includes('unclassified')
+          ? [...actorTypes, null]
+          : actorTypes,
+      };
+    }
     if (from || to) {
       filter.occurredAt = {
         ...(from && { $gte: from }),
@@ -152,22 +246,23 @@ export class AuditRepository implements OnModuleInit {
       filter['target.type'] = target.type;
       filter['target.id'] = target.id;
     }
-    if (search) {
-      const pattern = search
-        .normalize('NFD')
-        .toLowerCase()
-        .replace(/\p{M}/gu, '')
-        .replaceAll('đ', 'd')
-        .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-        .replace(
-          /[adeiouy]/g,
-          (letter) => '[' + vietnameseLetters[letter] + ']',
-        );
-      const name = new RegExp(pattern, 'i');
-      filter.$or = searchFields.map((field) => ({ [field]: name }));
-    }
 
     return filter;
+  }
+
+  private searchFilter(search: string): PipelineStage.Match {
+    const pattern = search
+      .normalize('NFD')
+      .toLowerCase()
+      .replace(/\p{M}/gu, '')
+      .replaceAll('đ', 'd')
+      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      .replace(/[adeiouy]/g, (letter) => '[' + vietnameseLetters[letter] + ']');
+    const name = new RegExp(pattern, 'i');
+
+    return {
+      $match: { $or: searchFields.map((field) => ({ [field]: name })) },
+    };
   }
 
   private actionFilter({

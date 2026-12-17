@@ -7,6 +7,7 @@ import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { EmailOutboxDestination } from '@common/schemas/email-outbox.schema';
 import { UserDestination } from '@common/schemas/user.schema';
 
+import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { AccountEmailService } from '@identity/auth/services/account-email.service';
 import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
 import { EmailOutboxRepository } from '@identity/email-outbox/repositories/email-outbox.repository';
@@ -16,6 +17,7 @@ import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox
 @Module({
   imports: [
     AccessTokenModule,
+    AuditOutboxModule,
     ClientsModule.registerAsync([
       GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
     ]),

@@ -93,7 +93,6 @@ services:
     restart: unless-stopped
 
   kafka:
-    profiles: [kafka]
     image: apache/kafka:4.1.2
     ports:
       - 127.0.0.1:9092:9092
@@ -131,7 +130,7 @@ services:
     restart: unless-stopped
 
   kafbat-ui:
-    profiles: [kafka]
+    profiles: [kafbat-ui]
     image: ghcr.io/kafbat/kafka-ui:v1.4.2
     ports:
       - 127.0.0.1:8080:8080
@@ -148,7 +147,6 @@ services:
     restart: unless-stopped
 
   kafka-init:
-    profiles: [kafka]
     build:
       context: .
       dockerfile: tools/Dockerfile.kafka-init

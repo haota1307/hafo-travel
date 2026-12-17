@@ -151,12 +151,17 @@ export class PaymentSyncService {
     const { count } = await this.sync(
       { from: start, to: end, signal },
       processId,
+      actorUserId,
     );
 
     return { processed: count };
   }
 
-  private async sync(query: HistoryQuery, processId: string = getProcessId()) {
+  private async sync(
+    query: HistoryQuery,
+    processId: string = getProcessId(),
+    actorUserId?: string,
+  ) {
     let count = 0;
     let lastId = query.sinceId;
 
@@ -164,7 +169,12 @@ export class PaymentSyncService {
       for (const transfer of page.transfers) {
         query.signal?.throwIfAborted();
 
-        await this.transfers.receive(transfer, processId);
+        await this.transfers.receive(
+          transfer,
+          processId,
+          undefined,
+          actorUserId,
+        );
         count++;
       }
 

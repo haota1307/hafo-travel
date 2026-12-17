@@ -111,7 +111,7 @@ export class ReservationService {
     });
   }
 
-  updateContact(request: UpdateBookingContactRequest) {
+  updateContact(request: UpdateBookingContactRequest, processId?: string) {
     const name = request.name?.trim();
     const email = request.email?.trim();
     const phoneNumber = request.phoneNumber?.trim();
@@ -133,18 +133,21 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.updateContact({
-      ...request,
-      name,
-      email,
-      phoneNumber,
-      note,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.updateContact(
+      {
+        ...request,
+        name,
+        email,
+        phoneNumber,
+        note,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 
-  cancel(request: CancelBookingRequest) {
+  cancel(request: CancelBookingRequest, processId?: string) {
     const note = request.note?.trim() ?? '';
 
     if (
@@ -162,15 +165,18 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.cancel({
-      ...request,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-      note,
-    });
+    return this.bookings.cancel(
+      {
+        ...request,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+        note,
+      },
+      processId,
+    );
   }
 
-  confirm(request: ConfirmBookingRequest) {
+  confirm(request: ConfirmBookingRequest, processId?: string) {
     const note = request.note?.trim() ?? '';
 
     if (
@@ -181,15 +187,18 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.confirm({
-      ...request,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-      note,
-    });
+    return this.bookings.confirm(
+      {
+        ...request,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+        note,
+      },
+      processId,
+    );
   }
 
-  extendHold(request: ExtendBookingHoldRequest) {
+  extendHold(request: ExtendBookingHoldRequest, processId?: string) {
     if (
       !request.actorUserId?.trim() ||
       request.actorUserId.length > 128 ||
@@ -199,24 +208,30 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_HOLD_INVALID');
     }
 
-    return this.bookings.extendHold({
-      ...request,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.extendHold(
+      {
+        ...request,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 
-  adjustPrice(request: AdjustBookingPriceRequest) {
+  adjustPrice(request: AdjustBookingPriceRequest, processId?: string) {
     if (!request.actorUserId?.trim() || request.actorUserId.length > 128) {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.adjustPrice({
-      ...request,
-      ...this.priceAdjustments(request),
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.adjustPrice(
+      {
+        ...request,
+        ...this.priceAdjustments(request),
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 
   private priceAdjustments(
@@ -246,7 +261,7 @@ export class ReservationService {
     return { discountVnd, surchargeVnd, discountReason, surchargeReason };
   }
 
-  create(request: CreateBookingRequest) {
+  create(request: CreateBookingRequest, processId?: string) {
     const name = request.name?.trim();
     const email = request.email?.trim();
     const phoneNumber = request.phoneNumber?.trim();
@@ -284,19 +299,22 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_HOLD_INVALID');
     }
 
-    return this.bookings.create({
-      ...request,
-      ...this.priceAdjustments(request),
-      name,
-      email,
-      phoneNumber,
-      note,
-      departureId: requireBookingId(request.departureId),
-      inquiryId: request.inquiryId
-        ? requireBookingId(request.inquiryId)
-        : undefined,
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.create(
+      {
+        ...request,
+        ...this.priceAdjustments(request),
+        name,
+        email,
+        phoneNumber,
+        note,
+        departureId: requireBookingId(request.departureId),
+        inquiryId: request.inquiryId
+          ? requireBookingId(request.inquiryId)
+          : undefined,
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 
   countOptions(request: BookingIdRequest) {
@@ -313,7 +331,7 @@ export class ReservationService {
     );
   }
 
-  changeDeparture(request: ChangeBookingDepartureRequest) {
+  changeDeparture(request: ChangeBookingDepartureRequest, processId?: string) {
     const reason = request.reason?.trim() ?? '';
 
     if (
@@ -324,16 +342,19 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.changeDeparture({
-      ...request,
-      id: requireBookingId(request.id),
-      departureId: requireBookingId(request.departureId),
-      locale: requireTourLocale(request.locale),
-      reason,
-    });
+    return this.bookings.changeDeparture(
+      {
+        ...request,
+        id: requireBookingId(request.id),
+        departureId: requireBookingId(request.departureId),
+        locale: requireTourLocale(request.locale),
+        reason,
+      },
+      processId,
+    );
   }
 
-  updateCounts(request: UpdateBookingCountsRequest) {
+  updateCounts(request: UpdateBookingCountsRequest, processId?: string) {
     const reason = request.reason?.trim() ?? '';
     const counts = [
       request.adultCount,
@@ -353,23 +374,32 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.updateCounts({
-      ...request,
-      reason,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.updateCounts(
+      {
+        ...request,
+        reason,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 
-  updatePassengers(request: UpdateBookingPassengersRequest) {
+  updatePassengers(
+    request: UpdateBookingPassengersRequest,
+    processId?: string,
+  ) {
     if (!request.actorUserId?.trim() || request.actorUserId.length > 128) {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.bookings.updatePassengers({
-      ...request,
-      id: requireBookingId(request.id),
-      locale: requireTourLocale(request.locale),
-    });
+    return this.bookings.updatePassengers(
+      {
+        ...request,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
   }
 }

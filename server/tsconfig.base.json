@@ -16,6 +16,7 @@
     "isolatedModules": true,
     "strictPropertyInitialization": false,
     "paths": {
+      "@common/audit-delivery/*": ["./libs/audit-delivery/src/lib/*"],
       "@common/kafka": ["./libs/kafka/src/index.ts"],
       "@common/kafka-test/*": ["./libs/kafka/tests/*"],
       "@common/saga-orchestration": ["./libs/saga-orchestration/src/index.ts"],

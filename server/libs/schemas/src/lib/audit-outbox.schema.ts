@@ -23,6 +23,9 @@ export class AuditOutbox extends BaseSchema {
   failedAt?: Date;
 
   @Prop({ type: String })
+  failureCode?: string;
+
+  @Prop({ type: String })
   leaseToken?: string;
 
   @Prop({ type: Date })

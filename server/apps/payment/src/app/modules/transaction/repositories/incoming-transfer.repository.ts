@@ -4,9 +4,14 @@ import { DataSource, type EntityManager } from 'typeorm';
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
 import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
 import { PaymentEntity } from '@common/schemas/payment.entity';
+import { getProcessId } from '@common/utils/string.util';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';
+import {
+  enqueuePaymentAudit,
+  enqueueTransactionAudit,
+} from '@payment/transaction/repositories/payment-audit.repository';
 import { cancelPayment } from '@payment/transaction/repositories/payment-cancellation.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
 
@@ -22,7 +27,8 @@ export class IncomingTransferRepository {
     {
       conflictingCode,
       processId,
-    }: { conflictingCode?: string; processId?: string },
+      actorUserId,
+    }: { conflictingCode?: string; processId: string; actorUserId?: string },
     process: (transaction: EntityManager) => Promise<void>,
   ) {
     return this.database.transaction(async (transaction) => {
@@ -36,6 +42,7 @@ export class IncomingTransferRepository {
               existing,
               conflictingCode,
               processId,
+              actorUserId,
             );
           }
 
@@ -80,7 +87,8 @@ export class IncomingTransferRepository {
     transaction: EntityManager,
     id: string,
     code: string,
-    processId?: string,
+    processId: string,
+    actorUserId?: string,
   ) {
     const transfer = await transaction.findOneOrFail(IncomingTransferEntity, {
       where: { id },
@@ -101,6 +109,7 @@ export class IncomingTransferRepository {
       'CONFLICTING_CODE',
       processId,
       transfer.paymentId,
+      actorUserId,
     );
   }
 
@@ -182,8 +191,9 @@ export class IncomingTransferRepository {
     transaction: EntityManager,
     transfer: IncomingTransferEntity,
     reason: ReconciliationReason,
-    processId?: string,
+    processId: string,
     candidatePaymentId?: string,
+    actorUserId?: string,
   ) {
     await transaction.update(IncomingTransferEntity, transfer.id, {
       code: transfer.code,
@@ -204,13 +214,32 @@ export class IncomingTransferRepository {
       },
       processId,
     );
+
+    await enqueueTransactionAudit(
+      transaction,
+      transfer.id,
+      transfer.paymentId
+        ? 'transaction.requireReconciliation'
+        : 'transaction.receive',
+      processId,
+      [
+        {
+          name: 'status',
+          ...(transfer.paymentId && { before: 'MATCHED' }),
+          after: 'RECONCILIATION_REQUIRED',
+        },
+        { name: 'reason', after: reason },
+      ],
+      actorUserId,
+    );
   }
 
   async confirm(
     transaction: EntityManager,
     payment: PaymentEntity,
     transactionId: string,
-    processId?: string,
+    processId = getProcessId(),
+    actorUserId?: string,
   ) {
     const event = mapNextPaymentStatus(payment);
     const { statusVersion } = event;
@@ -234,6 +263,15 @@ export class IncomingTransferRepository {
       processId,
     );
 
+    await enqueuePaymentAudit(
+      transaction,
+      payment,
+      'payment.succeed',
+      processId,
+      [{ name: 'status', before: payment.status, after: 'SUCCEEDED' }],
+      actorUserId,
+    );
+
     if (payment.status === 'EXPIRED') {
       const replacement = await transaction.findOneBy(PaymentEntity, {
         collectionId: payment.collectionId,
@@ -247,6 +285,7 @@ export class IncomingTransferRepository {
           replacement,
           'COLLECTION_PAID',
           processId,
+          actorUserId,
         );
       }
     }

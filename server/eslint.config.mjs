@@ -82,6 +82,21 @@ export default [
   },
   createTestBoundaryRule(['libs/kafka/tests/**/*.ts'], ['@common/kafka']),
   createTestBoundaryRule(
+    ['apps/bff/tests/audit-history-fixture.ts'],
+    ['@audit/audit.module'],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/media-audit.spec.ts'],
+    ['@media/media.module', '@media/providers/cloudinary.provider'],
+  ),
+  createTestBoundaryRule(
+    [
+      'apps/payment/tests/payment-request-audit.spec.ts',
+      'apps/payment/tests/payment-reconciliation-audit.spec.ts',
+    ],
+    ['@bff/test/audit-history-fixture', '@bff/test/audit-kafka-fixture'],
+  ),
+  createTestBoundaryRule(
     ['apps/payment/tests/payment-http-fixture.ts'],
     ['@bff/payment/payment.module'],
   ),
@@ -107,12 +122,24 @@ export default [
     ],
   ),
   createTestBoundaryRule(
-    ['apps/bff/tests/audit-outbox-mongo.spec.ts'],
+    [
+      'apps/bff/tests/audit-history.spec.ts',
+      'apps/bff/tests/audit-outbox-mongo.spec.ts',
+    ],
     [
       '@audit/audit.module',
+      '@audit/consumers/audit-submission.consumer',
+      '@identity/audit-outbox/consumers/audit-receipt.consumer',
       '@identity/audit-outbox/repositories/audit-outbox.repository',
       '@identity/audit-outbox/services/audit-outbox.publisher',
       '@identity/audit-outbox/services/audit-outbox.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/site-settings-audit.spec.ts'],
+    [
+      '@identity/audit-outbox/services/audit-outbox.publisher',
+      '@identity/site-settings/site-settings.module',
     ],
   ),
   createTestBoundaryRule(
@@ -135,6 +162,7 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/website-content-create-http.spec.ts'],
     [
+      '@audit/audit.module',
       '@identity/user/services/managed-account.service',
       '@identity/user/user.module',
       '@identity/website-content/website-content.module',

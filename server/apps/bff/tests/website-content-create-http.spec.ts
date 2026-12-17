@@ -29,7 +29,25 @@ import { UserModule } from '@identity/user/user.module';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { WebsiteContentModule } from '@identity/website-content/website-content.module';
 
-const databaseUrl = process.env['IDENTITY_TEST_DATABASE_URL'];
+import { AuditModule } from '@audit/audit.module';
+import { AuditController } from '@bff/audit/controllers/audit.controller';
+import {
+  auditKafka,
+  auditKafkaModule,
+  createAuditTopics,
+} from '@bff/test/audit-kafka-fixture';
+import type { ListAuditEventsResponse } from '@common/interfaces/grpc/audit/v1/audit';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+const withAudit = Boolean(process.env['OUTBOX_TEST_MONGODB_URL']);
+const databaseUrl =
+  process.env['IDENTITY_TEST_DATABASE_URL'] ??
+  process.env['OUTBOX_TEST_MONGODB_URL'];
 const describeMongo = databaseUrl ? describe : describe.skip;
 
 type CreateClaimFixture = {
@@ -44,12 +62,14 @@ type CreateClaimFixture = {
   providers: [
     {
       provide: ManagedAccountService,
-      useValue: { listActiveStaff: async () => [] },
+      useValue: {
+        listActiveStaff: async () => [{ userId: 'editor-b', name: 'Owner' }],
+      },
     },
   ],
   exports: [ManagedAccountService],
 })
-class EmptyAccountsModule {}
+class StaffAccountsModule {}
 
 function freePort(): Promise<number> {
   const server = createServer();
@@ -66,6 +86,9 @@ function freePort(): Promise<number> {
 
 describeMongo('website page creation over HTTP and Identity gRPC', () => {
   const dbName = `website_test_${randomUUID().replaceAll('-', '')}`;
+  let audit: INestMicroservice;
+  let auditClient: ClientGrpcProxy;
+  let auditMongo: Connection;
   let identity: INestMicroservice;
   let bff: INestApplication;
   let identityClient: ClientGrpcProxy;
@@ -75,6 +98,32 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
   let base: string;
 
   beforeAll(async () => {
+    if (withAudit) {
+      await createAuditTopics();
+      const auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, {
+        host: '127.0.0.1',
+        port: await freePort(),
+      });
+      const history = await Test.createTestingModule({
+        imports: [
+          auditKafkaModule('audit'),
+          MongooseModule.forRoot(databaseUrl ?? '', {
+            dbName: dbName + '_history',
+          }),
+          AuditModule,
+        ],
+      }).compile();
+
+      auditMongo = history.get<Connection>(getConnectionToken());
+      audit = history.createNestMicroservice<GrpcOptions>({
+        ...auditOptions,
+        logger: false,
+      });
+      audit.useGlobalInterceptors(new GrpcLoggingInterceptor());
+      await audit.listen();
+      auditClient = new ClientGrpcProxy(auditOptions.options);
+    }
+
     const options = grpcOptions(GRPC_SERVICES.IDENTITY_SERVICE, {
       host: '127.0.0.1',
       port: await freePort(),
@@ -82,11 +131,12 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     const rpcModule = await Test.createTestingModule({
       imports: [
         MongooseModule.forRoot(databaseUrl ?? '', { dbName }),
+        auditKafkaModule('identity', withAudit),
         WebsiteContentModule,
       ],
     })
       .overrideModule(UserModule)
-      .useModule(EmptyAccountsModule)
+      .useModule(StaffAccountsModule)
       .compile();
 
     mongo = rpcModule.get<Connection>(getConnectionToken());
@@ -96,6 +146,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     }
 
     database = mongo.db;
+    await database.collection('users').insertOne({ userId: 'editor-a' });
     claims = database.collection<CreateClaimFixture>('website_content_creates');
     identity = rpcModule.createNestMicroservice<GrpcOptions>({
       ...options,
@@ -106,8 +157,14 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
 
     identityClient = new ClientGrpcProxy(options.options);
     const httpModule = await Test.createTestingModule({
-      controllers: [WebsiteContentController],
+      controllers: [
+        WebsiteContentController,
+        ...(withAudit ? [AuditController] : []),
+      ],
       providers: [
+        ...(withAudit
+          ? [{ provide: GRPC_SERVICES.AUDIT_SERVICE, useValue: auditClient }]
+          : []),
         { provide: GRPC_SERVICES.IDENTITY_SERVICE, useValue: identityClient },
       ],
     }).compile();
@@ -120,6 +177,9 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
           PERMISSION.UI_DASHBOARD_CONTENT,
           PERMISSION.WEBSITE_CONTENT_READ,
           PERMISSION.WEBSITE_CONTENT_UPDATE,
+          PERMISSION.WEBSITE_CONTENT_PUBLISH,
+          PERMISSION.WEBSITE_CONTENT_ARCHIVE,
+          PERMISSION.AUDIT_GET_ALL,
           ...(request.get('x-test-read-only')
             ? []
             : [PERMISSION.WEBSITE_CONTENT_CREATE]),
@@ -137,13 +197,17 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     bff.useGlobalPipes(new ValidationPipe({ transform: true }));
     await bff.listen(0, '127.0.0.1');
     base = `${await bff.getUrl()}/website-content`;
-  });
+  }, 30000);
 
   afterAll(async () => {
     await bff?.close();
     identityClient?.close();
     await mongo?.dropDatabase();
     await identity?.close();
+    auditClient?.close();
+    await auditMongo?.dropDatabase();
+    await audit?.close();
+    await auditKafka.close();
   });
 
   function create(
@@ -174,6 +238,131 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
       items: ContentSummary[];
     }>;
   }
+
+  (withAudit ? it : it.skip)(
+    'audits each page change once across languages without disclosing drafts',
+    async () => {
+      const from = new Date().toISOString();
+      const key = randomUUID();
+      const title = 'Private draft';
+      const initial = (await (
+        await create(key, title)
+      ).json()) as ContentDetail;
+      const id = initial.summary.id;
+
+      expect(await (await create(key, title)).json()).toEqual(initial);
+
+      const write = async (path: string, body: object, status = 200) => {
+        const response = await fetch(base + '/' + id + '/' + path, {
+          method:
+            path.startsWith('publish') || path.startsWith('unpublish')
+              ? 'POST'
+              : 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        });
+
+        expect(response.status).toBe(status);
+
+        return response.json();
+      };
+
+      const page = { ...initial.page, description: 'Secret paragraph' };
+      const edited = { ...page, description: 'Secret paragraph edited' };
+
+      await write('owner', { ownerId: 'editor-b' });
+      await write('owner', { ownerId: 'editor-b' });
+      await write('drafts/vi', { version: 1, page });
+      await write('drafts/vi', { version: 1, page: edited }, 409);
+      await write('drafts/vi', { version: 2, page: edited });
+      expect(
+        await write('drafts/vi', { version: 3, page: edited }),
+      ).toMatchObject({ version: 3 });
+      await write('publish/vi', { version: 3, page: edited }, 201);
+      await write('publish/en', { version: 0, page }, 201);
+      await write('unpublish/en', {}, 201);
+      await write('publish/en', { version: 1, page }, 201);
+      await write('archive', { archived: true });
+      await write('archive', { archived: false });
+
+      const history = async (excludeDrafts = false, locale = 'vi') => {
+        const filters = new URLSearchParams({
+          page: '1',
+          modules: 'content',
+          search: id,
+          from,
+          locale,
+          excludeDrafts: String(excludeDrafts),
+        });
+        const response = await fetch(
+          `${await bff.getUrl()}/audit/events?${filters}`,
+        );
+
+        expect(response.status).toBe(200);
+
+        return response.json() as Promise<ListAuditEventsResponse>;
+      };
+
+      await waitForKafka(async () => (await history()).total === 10);
+      const result = await history();
+
+      for (const event of result.events) {
+        expect(event).toMatchObject({
+          actor: { type: 'staff', userId: 'editor-a' },
+          target: { type: 'page', id },
+        });
+      }
+
+      expect(result.events.map((event) => event.action).sort()).toEqual([
+        'page.archive',
+        'page.create',
+        'page.draft',
+        'page.draft',
+        'page.owner',
+        'page.publish',
+        'page.publish',
+        'page.publish',
+        'page.restore',
+        'page.unpublish',
+      ]);
+      const fields = (action: string) =>
+        result.events
+          .filter((event) => event.action === action)
+          .map((event) => event.changes?.details?.fields);
+
+      expect(fields('page.draft')).toEqual(
+        expect.arrayContaining(
+          ['2', '3'].map((after) => [
+            { name: 'locale', after: 'vi' },
+            { name: 'version', after },
+          ]),
+        ),
+      );
+      expect(fields('page.unpublish')).toEqual([
+        [{ name: 'locale', after: 'en' }],
+      ]);
+      expect(fields('page.owner')).toEqual([
+        [{ name: 'ownerId', after: 'editor-b' }],
+      ]);
+      expect(JSON.stringify(result.events)).not.toContain('Secret paragraph');
+
+      for (const locale of ['vi', 'en']) {
+        const filtered = await history(true, locale);
+
+        expect(filtered.total).toBe(8);
+        expect(
+          filtered.events.some((event) => event.action === 'page.draft'),
+        ).toBe(false);
+        expect(filtered.actionCounts).toContainEqual({
+          action: 'page.publish',
+          count: 3,
+        });
+      }
+
+      expect(JSON.stringify(result.events)).not.toContain(title);
+    },
+    30000,
+  );
 
   it('filters by both languages before paginating with Vietnamese title fallback', async () => {
     const prefix = randomUUID();

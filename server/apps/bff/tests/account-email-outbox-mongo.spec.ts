@@ -16,18 +16,34 @@ import { Test } from '@nestjs/testing';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { createConnection, mongo, type Connection } from 'mongoose';
 
+import { firstValueFrom } from 'rxjs';
+
+import {
+  IDENTITY_SERVICE_NAME,
+  type IdentityServiceClient,
+} from '@common/interfaces/grpc/identity/v1/identity';
+import { UserDestination } from '@common/schemas/user.schema';
 import { AuthController } from '@bff/auth/controllers/auth.controller';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { ROLE } from '@common/constants/enum/role.enum';
 import { ExceptionInterceptor } from '@common/interceptors/exception.interceptor';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { AuditOutboxPublisher } from '@identity/audit-outbox/services/audit-outbox.publisher';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
 import { RoleDestination } from '@common/schemas/role.schema';
 import { AuthModule } from '@identity/auth/auth.module';
 import { EmailOutboxPublisher } from '@identity/email-outbox/services/email-outbox.publisher';
 import { NotificationModule } from '@notification/notification.module';
 
 import { dropOutboxTestDatabases } from '@bff/test/outbox-mongo-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
 
 const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const describeWithMongo = mongoUri ? describe : describe.skip;
@@ -57,6 +73,7 @@ describeWithMongo(
     let notificationOptions: GrpcOptions;
     let identityClient: ClientGrpcProxy;
     let bff: INestApplication;
+    const history = new AuditHistoryFixture(mongoUri);
     const dbName = `account_email_outbox_${randomUUID()}`;
     const provider = jest.fn<Promise<Response>, [RequestInit]>();
     const originalFetch = global.fetch;
@@ -70,6 +87,7 @@ describeWithMongo(
     let originalAccessKey: string | undefined;
 
     beforeAll(async () => {
+      await history.start();
       originalAccessKey = process.env['AC_TOKEN_KEY'];
       process.env['AC_TOKEN_KEY'] =
         'access-token-secret-for-account-outbox-test';
@@ -152,7 +170,11 @@ describeWithMongo(
               }),
             ],
           }),
-          MongooseModule.forRoot(mongoUri, { dbName }),
+          MongooseModule.forRoot(mongoUri, {
+            dbName,
+            heartbeatFrequencyMS: 60 * 60_000,
+          }),
+          auditKafkaModule('identity', options === identityOptions),
           AuthModule,
         ],
       }).compile();
@@ -161,6 +183,9 @@ describeWithMongo(
         logger: false,
       });
       service.useGlobalInterceptors(new GrpcLoggingInterceptor());
+      const auditScheduler = jest
+        .spyOn(service.get(AuditOutboxPublisher), 'onApplicationBootstrap')
+        .mockImplementation(() => undefined);
       const scheduler = jest
         .spyOn(service.get(EmailOutboxPublisher), 'onApplicationBootstrap')
         .mockImplementation(() => undefined);
@@ -169,6 +194,7 @@ describeWithMongo(
         await service.listen();
       } finally {
         scheduler.mockRestore();
+        auditScheduler.mockRestore();
       }
 
       return service;
@@ -194,6 +220,7 @@ describeWithMongo(
       identityClient?.close();
       await identity?.close();
       await notification?.close();
+      await history.close();
 
       await connection?.close();
       await dropOutboxTestDatabases(mongoUri, [dbName]);
@@ -225,6 +252,25 @@ describeWithMongo(
       }
 
       expectation();
+    }
+
+    async function emailResults(request: RequestInit) {
+      const id = new Headers(request.headers).get('idempotency-key');
+      assert(id);
+
+      await waitForKafka(async () => {
+        await identity.get(AuditOutboxPublisher).runDue();
+
+        return (
+          (await connection
+            .collection('audit_outbox')
+            .countDocuments({ 'event.target.id': id })) === 0
+        );
+      }, 20_000);
+
+      return (await history.events(id)).filter(
+        ({ target }) => target?.type === 'emailRequest',
+      );
     }
 
     function deliveredLink(request: RequestInit) {
@@ -362,6 +408,8 @@ describeWithMongo(
         new Headers(first.headers).get('idempotency-key'),
       );
 
+      expect(await emailResults(retry)).toEqual([]);
+
       const link = deliveredLink(retry);
       expect(link.pathname).toBe('/en/auth/reset-password');
       const passwords = ['first reset fixture', 'second reset fixture'];
@@ -377,7 +425,7 @@ describeWithMongo(
       expect(logins.map(({ status }) => status)).toEqual(
         redemptions.map(({ status }) => (status === 200 ? 200 : 401)),
       );
-    }, 15_000);
+    }, 30_000);
 
     it.each([
       ['lockedAt', 'reset-locked'],
@@ -571,6 +619,45 @@ describeWithMongo(
       ).toBe(200);
     }, 15_000);
 
+    it('records the invitation result against the mail request', async () => {
+      const role = await connection
+        .model(RoleDestination.name)
+        .create({ name: ROLE.ADMINISTRATOR });
+      const admin = await connection
+        .model(UserDestination.name, UserDestination.schema)
+        .create({
+          email: 'admin@example.test',
+          fullName: 'Invitation Admin',
+          userId: randomUUID(),
+          roles: [role._id],
+        });
+      const client = identityClient.getService<IdentityServiceClient>(
+        IDENTITY_SERVICE_NAME,
+      );
+      provider.mockResolvedValueOnce(Response.json({ id: 'accepted' }));
+
+      await firstValueFrom(
+        client.inviteCustomer({
+          actorUserId: admin.userId,
+          fullName: 'Invited Customer',
+          email: 'invited@example.test',
+          locale: 'vi',
+        }),
+      );
+      await deliverDue();
+
+      expect(await emailResults(provider.mock.calls[0][0])).toMatchObject([
+        {
+          action: 'email.sent',
+          changes: {
+            details: {
+              fields: [{ name: 'purpose', after: 'accept-invitation' }],
+            },
+          },
+        },
+      ]);
+    }, 30_000);
+
     it('guides Google sign-in during a provider outage and redeems the retried email only once', async () => {
       let clock = Date.now();
       jest.spyOn(Date, 'now').mockImplementation(() => clock);
@@ -598,8 +685,30 @@ describeWithMongo(
       );
       expect(first.body).toBe(second.body);
 
+      const results = await emailResults(second);
+      expect(results).toMatchObject([
+        {
+          action: 'email.sent',
+          actor: { type: 'system' },
+          target: { id: new Headers(first.headers).get('idempotency-key') },
+          changes: {
+            details: { fields: [{ name: 'purpose', after: 'verify-google' }] },
+          },
+        },
+      ]);
+
       const link = deliveredLink(second);
       expect(link.pathname).toBe('/en/auth/verify-google');
+
+      for (const secret of [
+        'google-outage',
+        link.origin,
+        link.hash.slice(1),
+        JSON.parse(String(second.body)).subject,
+      ]) {
+        expect(JSON.stringify(results)).not.toContain(secret);
+      }
+
       const token = link.hash.slice(1);
       const redemptions = await Promise.all([
         googleLogin(token),
@@ -609,7 +718,7 @@ describeWithMongo(
         200, 400,
       ]);
       expect((await googleLogin()).status).toBe(200);
-    }, 15_000);
+    }, 30_000);
 
     it('only accepts the latest link with the matching Google account and email', async () => {
       let clock = Date.now();
@@ -923,7 +1032,22 @@ describeWithMongo(
       expect(
         new Headers(provider.mock.calls[6][0].headers).get('idempotency-key'),
       ).not.toBe(keys[0]);
-    });
+
+      expect(await emailResults(provider.mock.calls[0][0])).toMatchObject([
+        {
+          action: 'email.failed',
+          target: { id: keys[0] },
+          changes: {
+            details: { fields: [{ name: 'purpose', after: 'verify-email' }] },
+          },
+        },
+      ]);
+      expect(await emailResults(provider.mock.calls[6][0])).toMatchObject([
+        {
+          action: 'email.sent',
+        },
+      ]);
+    }, 30_000);
 
     it('retries a concurrent provider acknowledgement and stops on an incompatible payload', async () => {
       let clock = Date.now();

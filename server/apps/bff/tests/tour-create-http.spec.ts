@@ -3,6 +3,7 @@ import { createServer, type AddressInfo } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 
 import {
+  Module,
   type INestApplication,
   type INestMicroservice,
   ValidationPipe,
@@ -13,6 +14,11 @@ import { Test } from '@nestjs/testing';
 import type { RequestHandler } from 'express';
 import { DataSource } from 'typeorm';
 
+import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
 import { PERMISSION } from '@common/constants/enum/role.enum';
@@ -33,6 +39,16 @@ import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+@Module({})
+class DatabaseModule {}
+
+const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
 
@@ -112,7 +128,12 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
           PERMISSION.TOUR_GET_ALL,
           ...(request.get('x-test-read-only')
             ? []
-            : [PERMISSION.TOUR_CREATE, PERMISSION.TOUR_UPDATE]),
+            : [
+                PERMISSION.TOUR_CREATE,
+                PERMISSION.TOUR_UPDATE,
+                PERMISSION.TOUR_PUBLISH,
+                PERMISSION.TOUR_DELETE,
+              ]),
         ],
       });
 
@@ -127,7 +148,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     bff.useGlobalPipes(new ValidationPipe({ transform: true }));
     await bff.listen(0, '127.0.0.1');
     base = await bff.getUrl();
-  }, 20_000);
+  }, 60_000);
 
   afterAll(async () => {
     await bff?.close();
@@ -141,7 +162,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
       await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await root.destroy();
     }
-  }, 20_000);
+  }, 60_000);
 
   function create(
     key: string | undefined,
@@ -196,6 +217,14 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     });
     expect(await replay.json()).toEqual(original);
     expect(await list(title)).toEqual(saved);
+
+    expect(await eventsFor(saved.items[0].id)).toMatchObject([
+      {
+        action: 'tour.create',
+        actor: { type: 'staff', userId: 'tour-staff-a' },
+        target: { type: 'tour', code: expect.stringMatching(/^\d+$/) },
+      },
+    ]);
 
     const changed = await fetch(
       `${base}/tours/${saved.items[0].id}/drafts/vi`,
@@ -383,4 +412,188 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
       'separate-tour-4',
     ]);
   });
+
+  async function createForAudit(title: string) {
+    const response = await create(undefined, title);
+    expect(response.status).toBe(201);
+
+    const { tour, page } = (await response.json()) as TourDetail;
+
+    if (!tour) {
+      throw new Error('Missing created tour');
+    }
+
+    return { id: tour.id, page };
+  }
+
+  async function eventsFor(id: string) {
+    const rows = await postgres.query<{ event: AuditEvent }[]>(
+      "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1 ORDER BY retry_at",
+      [id],
+    );
+
+    return rows.map(({ event }) => event);
+  }
+
+  function change(path: string, body: object, method = 'PATCH') {
+    return fetch(base + '/tours/' + path, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-actor': 'editor-b',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('records only changed drafts and publication with the editor and locale version', async () => {
+    const { id, page: initial } = await createForAudit('Private title');
+    const page = {
+      ...initial,
+      description: 'Sensitive draft',
+      images: [{ asset: '/public-site/images/am-thuc-da-lat-01.webp' }],
+    };
+    const draft = (version: number) =>
+      change(id + '/drafts/en', { version, page });
+
+    expect((await draft(0)).status).toBe(200);
+    expect((await draft(0)).status).toBe(409);
+
+    page.description = 'Sensitive revision';
+    expect((await draft(1)).status).toBe(200);
+
+    const same = await draft(2);
+    expect(same.status).toBe(200);
+
+    const { version } = (await same.json()) as TourDetail;
+    expect(
+      (await change(id + '/publish/en', { version, page }, 'POST')).status,
+    ).toBe(200);
+
+    const events = await eventsFor(id);
+    expect(JSON.stringify(events)).not.toMatch(/Private title|Sensitive/);
+    expect(events.slice(1)).toMatchObject(
+      ['tour.draft', 'tour.draft', 'tour.publish'].map((action, index) => ({
+        action,
+        actor: { type: 'staff', userId: 'editor-b' },
+        changes: {
+          details: {
+            fields: [
+              { name: 'locale', after: 'en' },
+              {
+                name: 'version',
+                after: String(index === 2 ? version + 1 : index + 1),
+              },
+            ],
+          },
+        },
+      })),
+    );
+  });
+
+  it('audits tour age changes once and groups only newly deleted tours', async () => {
+    const ids: string[] = [];
+
+    for (const title of ['First', 'Second', 'Third']) {
+      const { id } = await createForAudit(title);
+      ids.push(id);
+    }
+
+    const [id, second, third] = ids;
+    const ages = (childMinAge: number | null) =>
+      change(id + '/guest-age-rules', {
+        guestAgeRules:
+          childMinAge === null ? null : { childMinAge, adultMinAge: 12 },
+      });
+    expect((await ages(13)).status).toBe(400);
+
+    for (const age of [3, 3, 5, null]) {
+      expect((await ages(age)).status).toBe(200);
+    }
+
+    const remove = (ids: string[]) => change('bulk-delete', { ids }, 'POST');
+    expect(await (await remove([third])).json()).toEqual({ deleted: 1 });
+    expect(await (await remove(ids)).json()).toEqual({ deleted: 2 });
+
+    const events = await eventsFor(id);
+    expect(events.map((event) => event.action)).toEqual([
+      'tour.create',
+      'tour.ageRules',
+      'tour.ageRules',
+      'tour.ageRules',
+      'tour.delete',
+    ]);
+    expect(
+      events.slice(1, 4).map((event) => event.changes?.details?.fields),
+    ).toEqual([
+      [
+        { name: 'childMinAge', after: '3' },
+        { name: 'adultMinAge', after: '12' },
+      ],
+      [{ name: 'childMinAge', before: '3', after: '5' }],
+      [
+        { name: 'childMinAge', before: '5' },
+        { name: 'adultMinAge', before: '12' },
+      ],
+    ]);
+
+    const deleted = events[4];
+    expect(deleted.actor).toEqual({ type: 'staff', userId: 'editor-b' });
+    expect((await eventsFor(second))[1].processId).toEqual(deleted.processId);
+
+    const previous = await eventsFor(third);
+    expect(previous).toHaveLength(2);
+    expect(previous[1].processId).not.toEqual(deleted.processId);
+  });
+
+  testAudit(
+    'finds the tour history by public code through the dashboard API',
+    async () => {
+      const history = new AuditHistoryFixture(mongoUri);
+      await postgres.query(
+        'ALTER TABLE tours ALTER COLUMN public_id RESTART WITH 123456789',
+      );
+      const { id, page } = await createForAudit('Private name');
+      const response = await change(id + '/drafts/vi', {
+        version: 1,
+        page: { ...page, description: 'Secret revision' },
+      });
+      expect(response.status).toBe(200);
+
+      const delivery = await Test.createTestingModule({
+        imports: [
+          {
+            global: true,
+            module: DatabaseModule,
+            providers: [{ provide: DataSource, useValue: postgres }],
+            exports: [DataSource],
+          },
+          auditKafkaModule('booking'),
+          PostgresAuditModule.forRoot('booking'),
+        ],
+      }).compile();
+
+      try {
+        await history.start();
+        await delivery.init();
+        await waitForKafka(
+          async () => (await history.events('123456789')).length === 2,
+          30000,
+        );
+
+        const events = await history.events('123456789');
+        expect(events.map((event) => event.action).sort()).toEqual([
+          'tour.create',
+          'tour.draft',
+        ]);
+        expect(JSON.stringify(events)).not.toMatch(
+          /Private name|Secret revision/,
+        );
+      } finally {
+        await delivery.close();
+        await history.close();
+      }
+    },
+    60000,
+  );
 });

@@ -77,14 +77,14 @@ export class AccountRepository {
     });
   }
 
-  async replacePassword(
+  replacePassword(
     profileId: string,
     version: string,
     passwordHash: string,
-    session?: ClientSession,
+    session: ClientSession,
   ) {
-    const result = await this.users
-      .updateOne(
+    return this.users
+      .findOneAndUpdate(
         {
           _id: profileId,
           passwordHash: { $exists: true },
@@ -95,8 +95,7 @@ export class AccountRepository {
         { $set: { passwordHash, credentialVersion: randomUUID() } },
         { session },
       )
+      .select('userId')
       .exec();
-
-    return result.modifiedCount === 1;
   }
 }

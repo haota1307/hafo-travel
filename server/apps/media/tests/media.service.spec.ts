@@ -201,6 +201,7 @@ describe('MediaService', () => {
         assetId: ready.image.assetId,
         bytes: publicImage.bytes,
       }),
+      expect.any(String),
     );
     expect(fetchImage).toHaveBeenCalledWith(
       `https://api.cloudinary.com/v1_1/media-test/resources/image/upload/${encodeURIComponent(publicId)}`,

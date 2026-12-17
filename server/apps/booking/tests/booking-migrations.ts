@@ -11,6 +11,7 @@ export const bookingCreateMigrations = [
   require('@booking/migrations/1796256000005-add-tour-public-id.cjs'),
   require('@booking/migrations/1796256000006-create-idempotency.cjs'),
   require('@booking/migrations/1796256000007-create-bookings.cjs'),
+  require('@booking/migrations/1796256000008-create-audit-outbox.cjs'),
 ].flatMap((migration) => Object.values(migration)) as BookingMigration[];
 
 export const bookingInquiryMigrations = [

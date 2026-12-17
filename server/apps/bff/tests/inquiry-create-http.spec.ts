@@ -5,6 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import {
   Controller,
+  Module,
   type INestApplication,
   type INestMicroservice,
   ValidationPipe,
@@ -21,6 +22,13 @@ import type { RequestHandler } from 'express';
 import { Redis } from 'ioredis';
 import { NEVER, type Observable } from 'rxjs';
 import { DataSource } from 'typeorm';
+
+import { KafkaService } from '@common/kafka';
+import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
 
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { RedisProvider } from '@common/configuration/redis.config';
@@ -49,6 +57,13 @@ import { InquiryService } from '@booking/inquiry/services/inquiry.service';
 
 import { bookingInquiryMigrations } from '@booking/test/booking-migrations';
 
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const redisUrl = process.env['BOOKING_TEST_REDIS_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
@@ -175,7 +190,11 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
           PERMISSION.INQUIRY_GET_ALL,
           ...(request.get('x-test-read-only')
             ? []
-            : [PERMISSION.INQUIRY_CREATE, PERMISSION.INQUIRY_UPDATE]),
+            : [
+                PERMISSION.INQUIRY_CREATE,
+                PERMISSION.INQUIRY_UPDATE,
+                PERMISSION.INQUIRY_DELETE,
+              ]),
         ],
       });
 
@@ -250,6 +269,99 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
       body: JSON.stringify(changes),
     });
   }
+
+  it('queues one redacted staff creation per saved inquiry, including replay', async () => {
+    const key = randomUUID();
+    const processing = { ownerUserId: staff.userId, note: 'internal secret' };
+    const name = 'Private inquiry name';
+    const inquiry = (await (
+      await create(key, name, {}, processing)
+    ).json()) as Inquiry;
+    await create(key, name, {}, processing);
+
+    const entries = await postgres.query(
+      "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1",
+      [inquiry.id],
+    );
+
+    expect(entries).toMatchObject([
+      {
+        event: {
+          action: 'inquiry.create',
+          actor: { type: 'staff', userId: 'staff-a' },
+          changes: {
+            details: {
+              fields: expect.arrayContaining([
+                { name: 'status', after: 'new' },
+                { name: 'ownerUserId', after: staff.userId },
+                { name: 'note' },
+              ]),
+            },
+          },
+        },
+      },
+    ]);
+    expect(JSON.stringify(entries)).not.toMatch(
+      /Private inquiry name|internal secret|inquiry@example/,
+    );
+  });
+
+  it('groups changed inquiries by operation, skips no-ops and rolls back on audit failure', async () => {
+    const ids = await Promise.all(
+      ['First', 'Second'].map(
+        async (name) =>
+          ((await (await create(undefined, name)).json()) as Inquiry).id,
+      ),
+    );
+    const headers = { 'x-test-actor': 'staff-editor' };
+    await patch(ids[0], { status: 'working', note: 'private note' }, headers);
+    await patch('bulk', { ids, status: 'working' }, headers);
+    await patch('bulk', { ids, ownerUserId: staff.userId }, headers);
+    await postgres.query(
+      'ALTER TABLE audit_outbox ADD CONSTRAINT fail_write CHECK(false) NOT VALID',
+    );
+
+    try {
+      expect((await patch(ids[0], { status: 'closed' })).status).toBe(500);
+      expect(
+        await (await fetch(base + '/inquiries/' + ids[0])).json(),
+      ).toMatchObject({ status: 'working' });
+      expect((await create(undefined, 'Rollback inquiry')).status).toBe(500);
+      expect(
+        await (
+          await fetch(base + '/inquiries?search=Rollback%20inquiry')
+        ).json(),
+      ).toMatchObject({ total: 0 });
+    } finally {
+      await postgres.query(
+        'ALTER TABLE audit_outbox DROP CONSTRAINT fail_write',
+      );
+    }
+
+    const removed = await fetch(base + '/inquiries/bulk-delete', {
+      method: 'POST',
+      headers: { ...headers, 'Content-Type': 'application/json' },
+      body: JSON.stringify({ ids }),
+    });
+    expect(removed.status).toBe(200);
+
+    const entries = (await postgres.query(
+      "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=ANY($1) AND event->>'action'<>'inquiry.create' ORDER BY retry_at",
+      [ids],
+    )) as { event: AuditEvent }[];
+    const events = entries.map(({ event }) => event);
+    expect(events.map((e) => e.action)).toEqual([
+      ...Array(4).fill('inquiry.update'),
+      'inquiry.delete',
+      'inquiry.delete',
+    ]);
+    expect(new Set(events.map((e) => e.processId)).size).toBe(4);
+    expect(events.every((e) => e.actor?.userId === 'staff-editor')).toBe(true);
+    expect(events[1].changes?.details?.fields).toEqual([
+      { name: 'status', before: 'new', after: 'working' },
+    ]);
+    expect(JSON.stringify(events)).not.toContain('private note');
+  });
 
   function ownerLookupUnavailable(): never {
     throw new RpcException({
@@ -514,6 +626,15 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
 
       expect(replay.status).toBe(201);
       const result = (await replay.json()) as Pick<Inquiry, 'id'>;
+      const guest = await postgres.query(
+        "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1",
+        [result.id],
+      );
+
+      expect(guest).toMatchObject([
+        { event: { actor: { type: 'guest' }, action: 'inquiry.create' } },
+      ]);
+      expect(JSON.stringify(guest)).not.toContain(name);
 
       expect(await list.json()).toMatchObject({
         total: 1,
@@ -875,4 +996,93 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
     ).toBe(3);
     expect(await list.json()).toMatchObject({ total: 3 });
   });
+
+  testAudit(
+    'retries failed Kafka sends and clears acknowledged inquiry events',
+    async () => {
+      const history = new AuditHistoryFixture(mongoUri);
+      const { id } = (await (
+        await create(undefined, 'Private name')
+      ).json()) as Inquiry;
+      await patch(id, { note: 'sensitive note', status: 'closed' });
+
+      @Module({})
+      class DatabaseModule {}
+
+      const delivery = await Test.createTestingModule({
+        imports: [
+          {
+            global: true,
+            module: DatabaseModule,
+            providers: [{ provide: DataSource, useValue: postgres }],
+            exports: [DataSource],
+          },
+          auditKafkaModule('booking'),
+          PostgresAuditModule.forRoot('booking'),
+        ],
+      }).compile();
+
+      try {
+        await history.start();
+        const publish = jest
+          .spyOn(delivery.get(KafkaService), 'publish')
+          .mockRejectedValue(new Error('Broker unavailable'));
+
+        await delivery.init();
+        await waitForKafka(
+          async () =>
+            (
+              await postgres.query(
+                "SELECT event_id FROM audit_outbox WHERE event->'target'->>'id'=$1 AND attempts>0",
+                [id],
+              )
+            ).length === 2,
+          15000,
+        );
+        expect(await history.events(id)).toHaveLength(0);
+        expect(
+          await (await fetch(base + '/inquiries/' + id)).json(),
+        ).toMatchObject({
+          status: 'closed',
+        });
+
+        publish.mockRestore();
+        await waitForKafka(
+          async () =>
+            (
+              await postgres.query(
+                "SELECT event_id FROM audit_outbox WHERE event->'target'->>'id'=$1",
+                [id],
+              )
+            ).length === 0,
+          30000,
+        );
+
+        const events = await history.events(id);
+        expect(events).toHaveLength(2);
+        expect(JSON.stringify(events)).not.toMatch(
+          /Private name|sensitive note|inquiry@example/,
+        );
+        const updated = events.find(
+          (event) => event.action === 'inquiry.update',
+        );
+        expect(updated).toMatchObject({
+          actor: { type: 'staff', userId: 'staff-a' },
+          changes: {
+            details: {
+              fields: expect.arrayContaining([
+                { name: 'status', before: 'new', after: 'closed' },
+                { name: 'note' },
+              ]),
+            },
+          },
+        });
+        expect(await history.events(updated?.processId ?? '')).toHaveLength(1);
+      } finally {
+        await delivery.close();
+        await history.close();
+      }
+    },
+    60000,
+  );
 });

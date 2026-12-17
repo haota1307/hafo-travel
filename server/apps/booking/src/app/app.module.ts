@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { KafkaModule } from '@common/kafka';
 import { TypeOrmProviders } from '@common/configuration/type-orm.config';
 
 import { CatalogModule } from '@booking/catalog/catalog.module';
@@ -14,6 +16,11 @@ import { ReservationModule } from '@booking/reservation/reservation.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [() => CONFIGURATION] }),
     TypeOrmProviders,
+    KafkaModule.forRoot({
+      ...CONFIGURATION.KAFKA_CONFIG,
+      startPosition: 'EARLIEST',
+    }),
+    PostgresAuditModule.forRoot('booking'),
     CatalogModule,
     CheckoutModule,
     DepartureModule,

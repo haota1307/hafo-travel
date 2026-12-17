@@ -31,6 +31,9 @@ const {
 const {
   CreateBookings1796256000007,
 } = require('../apps/booking/migrations/1796256000007-create-bookings.cjs');
+const {
+  CreateAuditOutbox1796256000008,
+} = require('../apps/booking/migrations/1796256000008-create-audit-outbox.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -43,4 +46,5 @@ migratePostgres('Booking', [
   AddTourPublicId1796256000005,
   CreateIdempotency1796256000006,
   CreateBookings1796256000007,
+  CreateAuditOutbox1796256000008,
 ]);

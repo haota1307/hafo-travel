@@ -10,6 +10,7 @@ import type { ReservationRepository } from '@booking/reservation/repositories/re
 export async function updateBookingCounts(
   bookings: ReservationRepository,
   request: UpdateBookingCountsRequest,
+  processId?: string,
 ) {
   return bookings.withLockedBooking(
     request,
@@ -127,6 +128,16 @@ export async function updateBookingCounts(
         now,
         current,
         { ...updated, reason: request.reason },
+      );
+
+      await bookings.recordEdit(
+        manager,
+        'booking.counts',
+        request.actorUserId,
+        now,
+        current,
+        updated,
+        processId,
       );
 
       return updated;

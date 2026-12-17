@@ -45,7 +45,7 @@ Xây dựng thư viện NestJS `@common/kafka` theo ADR 0006. Service gửi lệ
 
 ### Hạ tầng và cấu hình
 
-- Dùng profile `kafka` trong Docker Compose hiện tại, mạng `backend-nw`, một broker Apache Kafka chạy KRaft, vùng lưu dữ liệu bền vững riêng theo quy ước các provider, Kafbat UI và Kafka Init. Máy phát triển truy cập broker qua cổng 9092 và UI qua cổng 8080.
+- Docker Compose khởi động Kafka và Kafka Init mặc định trong project `backend-provider` trên mạng `backend-nw`. Một broker Apache Kafka chạy KRaft và lưu dữ liệu trong volume riêng. Máy phát triển truy cập broker qua cổng 9092. Kafbat UI dùng profile `kafbat-ui` và chỉ mở cổng 8080 khi được bật riêng.
 - Khai báo `KafkaConfiguration` trong thư viện cấu hình chung, đọc `KAFKA_CONFIG` theo quy ước dự án. Mặc định tắt Kafka. Khi bật, kiểm tra brokers, timeout, retry và cấu hình xác thực. Local dùng mạng giới hạn. Hỗ trợ TLS, SASL PLAIN qua TLS và SCRAM-SHA-256/512. Mỗi ứng dụng chọn client ID, group và chế độ gửi, nhận hoặc cả hai.
 - Dùng chung danh sách khai báo topic cho Kafka Init và `npm run kafka:init`. Chỉ tạo topic còn thiếu, bao gồm DLT và replay theo group. Báo sai lệch mà không tự sửa hoặc xóa topic. Local mặc định 3 partition, 1 replica, 1 replica đồng bộ tối thiểu, cleanup policy `delete`. Giữ event và command 7 ngày, DLT 30 ngày. Cho phép cấu hình riêng. Khi đủ broker, khuyến nghị production dùng 3 replica và tối thiểu 2 replica đồng bộ.
 - Khi tắt Kafka, thư viện không mở kết nối. Khi bật, cấu hình broker sai định dạng, thiếu group khi nhận hoặc trùng handler cho cùng cặp topic và group trong một ứng dụng sẽ chặn khởi động. Lỗi xác thực phải được báo rõ và không thử lại vô hạn. Nếu thiếu topic, báo lỗi và chờ khởi tạo. Khi broker gián đoạn, tự kết nối lại.

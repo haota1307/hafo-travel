@@ -16,6 +16,8 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import { UpdateSiteSettingsRequestDto } from '@common/interfaces/gateway/site-settings/site-settings-request.dto';
 import {
   IDENTITY_SERVICE_NAME,
@@ -64,6 +66,7 @@ export class SiteSettingsController implements OnModuleInit {
   @ApiOperation({ summary: 'Update the public website settings' })
   update(
     @Body() request: UpdateSiteSettingsRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     const {
@@ -76,7 +79,14 @@ export class SiteSettingsController implements OnModuleInit {
 
     return requestGrpc(
       this.identity.updateSiteSettings,
-      { version, values, logoMediaId, faviconMediaId, sharingImageMediaId },
+      {
+        version,
+        values,
+        logoMediaId,
+        faviconMediaId,
+        sharingImageMediaId,
+        actorUserId: actor.userId,
+      },
       { processId },
     );
   }

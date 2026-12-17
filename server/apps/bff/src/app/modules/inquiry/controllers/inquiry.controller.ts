@@ -234,11 +234,12 @@ export class InquiryController implements OnModuleInit {
   @ApiOperation({ summary: 'Update status or owner of multiple inquiries' })
   bulkUpdate(
     @Body() { ids, status, ownerUserId }: BulkUpdateInquiriesRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.inquiries.bulkUpdateInquiries,
-      { ids, status, ownerUserId },
+      { ids, status, ownerUserId, actorUserId: actor.userId },
       { processId },
     );
   }
@@ -284,11 +285,16 @@ export class InquiryController implements OnModuleInit {
   update(
     @Param() { id }: InquiryIdDto,
     @Body() { status, ownerUserId, followUp, note }: UpdateInquiryRequestDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.inquiries.updateInquiry,
-      { id, processing: { status, ownerUserId, followUp, note } },
+      {
+        id,
+        actorUserId: actor.userId,
+        processing: { status, ownerUserId, followUp, note },
+      },
       { processId },
     );
   }

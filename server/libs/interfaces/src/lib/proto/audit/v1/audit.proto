@@ -3,18 +3,19 @@ syntax = "proto3";
 package audit.v1;
 
 service AuditService {
-  rpc AppendAuditEvent(AppendAuditEventRequest) returns (AppendAuditEventResponse);
   rpc ListAuditEvents(ListAuditEventsRequest) returns (ListAuditEventsResponse);
 }
 
 message AuditActor {
-  string user_id = 1;
+  optional string user_id = 1;
+  optional string type = 3;
   optional string display_name = 2;
 }
 
 message AuditTarget {
   string type = 1;
   string id = 2;
+  optional string code = 6;
   optional string display_name = 3;
   optional string display_name_vi = 4;
   optional string display_name_en = 5;
@@ -71,11 +72,22 @@ message AuditUserUpdate {
   optional bool avatar_changed = 6;
   optional bool support_staff_changed = 7;
   AuditTextChange full_name = 8;
+  AuditTextChange support_staff = 9;
 }
 
 message AuditUserStatusChange {
   string before = 1;
   string after = 2;
+}
+
+message AuditField {
+  string name = 1;
+  optional string before = 2;
+  optional string after = 3;
+}
+
+message AuditDetails {
+  repeated AuditField fields = 1;
 }
 
 message AuditChanges {
@@ -86,6 +98,7 @@ message AuditChanges {
   AuditUserRoleChange user_roles_assigned = 5;
   AuditUserUpdate user_updated = 6;
   AuditUserStatusChange user_status_changed = 7;
+  AuditDetails details = 8;
 }
 
 message AuditEvent {
@@ -98,15 +111,6 @@ message AuditEvent {
   AuditTarget target = 7;
   AuditChanges changes = 8;
   string process_id = 9;
-}
-
-message AppendAuditEventRequest {
-  AuditEvent event = 1;
-}
-
-message AppendAuditEventResponse {
-  string event_id = 1;
-  bool duplicate = 2;
 }
 
 message AuditListSortOptions {
@@ -127,6 +131,9 @@ message ListAuditEventsRequest {
   repeated string actions = 9;
   optional string search = 10;
   AuditListSortOptions sort = 11;
+  repeated string modules = 12;
+  repeated string actor_types = 13;
+  optional bool exclude_drafts = 14;
 }
 
 message AuditActionCount {

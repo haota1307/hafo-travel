@@ -1,16 +1,149 @@
-export const AUDIT_ACTION_TARGETS = {
-  'role.create': 'role',
-  'role.update': 'role',
-  'role.delete': 'role',
-  'user.create': 'user',
-  'user.assign_roles': 'user',
-  'user.update': 'user',
-  'user.lock': 'user',
-  'user.unlock': 'user',
-  'user.delete': 'user',
-} as const;
+import { registrationActions } from './audit/registration';
+import { sessionsActions } from './audit/sessions';
+import { emailActions } from './audit/email';
+import { settingsActions } from './audit/settings';
+import { contentActions } from './audit/content';
+import { mediaActions } from './audit/media';
+import { inquiriesActions } from './audit/inquiries';
+import { toursActions } from './audit/tours';
+import { departuresActions } from './audit/departures';
+import { bookingCreationActions } from './audit/booking-creation';
+import { bookingEditActions } from './audit/booking-edit';
+import { bookingStatusActions } from './audit/booking-status';
+import { paymentRequestsActions } from './audit/payment-requests';
+import { transactionsActions } from './audit/transactions';
+import { reconciliationActions } from './audit/reconciliation';
 
-export type AuditAction = keyof typeof AUDIT_ACTION_TARGETS;
+export const AUDIT_ACTOR_TYPES = [
+  'staff',
+  'customer',
+  'guest',
+  'system',
+  'unclassified',
+] as const;
+
+export const AUDIT_MODULES = [
+  'roles',
+  'accounts',
+  'email',
+  'settings',
+  'content',
+  'media',
+  'inquiries',
+  'tours',
+  'departures',
+  'bookings',
+  'payments',
+] as const;
+
+export type AuditLabel = { vi: string; en: string };
+
+type AuditTransition = {
+  before?: readonly string[];
+  after: readonly string[];
+};
+
+type AuditFieldRule =
+  readonly string[] | 'id' | 'integer' | 'changed' | AuditTransition;
+
+export type AuditActionDefinition = AuditLabel & {
+  source: 'identity' | 'booking' | 'media' | 'payment';
+  module: (typeof AUDIT_MODULES)[number];
+  target: string;
+  draft?: boolean;
+  fields?: Record<string, AuditFieldRule>;
+  labels?: Record<string, AuditLabel>;
+};
+
+const actions = {
+  'role.create': {
+    vi: 'Tạo vai trò',
+    en: 'Create role',
+    source: 'identity',
+    target: 'role',
+    module: 'roles',
+  },
+  'role.update': {
+    vi: 'Cập nhật vai trò',
+    en: 'Update role',
+    source: 'identity',
+    target: 'role',
+    module: 'roles',
+  },
+  'role.delete': {
+    vi: 'Xóa vai trò',
+    en: 'Delete role',
+    source: 'identity',
+    target: 'role',
+    module: 'roles',
+  },
+  'user.create': {
+    vi: 'Tạo tài khoản',
+    en: 'Create account',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  'user.update': {
+    vi: 'Sửa thông tin',
+    en: 'Edit information',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  'user.assign_roles': {
+    vi: 'Đổi vai trò',
+    en: 'Change role',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  'user.lock': {
+    vi: 'Khóa tài khoản',
+    en: 'Lock account',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  'user.unlock': {
+    vi: 'Mở khóa tài khoản',
+    en: 'Unlock account',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  'user.delete': {
+    vi: 'Xóa tài khoản',
+    en: 'Delete account',
+    source: 'identity',
+    target: 'user',
+    module: 'accounts',
+  },
+  ...registrationActions,
+  ...sessionsActions,
+  ...emailActions,
+  ...settingsActions,
+  ...contentActions,
+  ...mediaActions,
+  ...inquiriesActions,
+  ...toursActions,
+  ...departuresActions,
+  ...bookingCreationActions,
+  ...bookingEditActions,
+  ...bookingStatusActions,
+  ...paymentRequestsActions,
+  ...transactionsActions,
+  ...reconciliationActions,
+} as const satisfies Record<string, AuditActionDefinition>;
+
+export type AuditAction = keyof typeof actions;
+
+export const AUDIT_ACTIONS: Record<AuditAction, AuditActionDefinition> =
+  actions;
+
+export const AUDIT_ACTION_TARGETS = Object.fromEntries(
+  Object.entries(actions).map(([action, { target }]) => [action, target]),
+) as Record<AuditAction, string>;
 
 export const AUDIT_LIST_SORT_FIELDS = [
   'action',

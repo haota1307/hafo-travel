@@ -227,6 +227,7 @@ message UpdateTourGuestAgeRulesRequest {
   string id = 1;
   optional TourGuestAgeRules guest_age_rules = 2;
   bool clear_guest_age_rules = 3;
+  string actor_user_id = 4;
 }
 
 message TourGuestAgeRulesResponse {
@@ -246,6 +247,7 @@ message WriteTourPageRequest {
   string locale = 2;
   optional uint32 version = 3;
   TourPage page = 4;
+  string actor_user_id = 5;
 }
 
 message PublicTourListQuery {
@@ -305,6 +307,7 @@ message DepartureListQuery {
 message BulkUpdateDepartureStatusRequest {
   repeated string ids = 1;
   string status = 2;
+  string actor_user_id = 3;
 }
 
 message BulkUpdateDepartureStatusResponse {
@@ -494,12 +497,14 @@ message InquiryOwnerCount {
 message UpdateInquiryRequest {
   string id = 1;
   InquiryProcessing processing = 2;
+  string actor_user_id = 3;
 }
 
 message BulkUpdateInquiriesRequest {
   repeated string ids = 1;
   optional string status = 2;
   optional string owner_user_id = 3;
+  string actor_user_id = 4;
 }
 
 message BulkUpdateInquiriesResponse {

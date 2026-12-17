@@ -10,6 +10,8 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { firstValueFrom } from 'rxjs';
 import { DataSource, type MigrationInterface } from 'typeorm';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import {
@@ -112,11 +114,14 @@ export class PaymentFixture {
         }),
         KafkaModule.forRoot({
           brokers: [],
-          ...this.kafka?.options(this.producerOptions),
-          clientId: 'payment',
           enabled: Boolean(this.kafka),
           mode: 'PRODUCER',
+          ...this.kafka?.options(this.producerOptions),
+          clientId: 'payment',
         }),
+        ...(this.producerOptions.mode === 'BOTH'
+          ? [PostgresAuditModule.forRoot('payment')]
+          : []),
         TransactionModule,
       ],
     });
@@ -182,8 +187,48 @@ export class PaymentFixture {
     return this.rejectWrites('payment_outbox', reject);
   }
 
+  async pendingAudit() {
+    const rows = await this.root.query<{ event: AuditEvent }[]>(
+      `SELECT event FROM "${this.schema}".audit_outbox`,
+    );
+
+    return rows.map(({ event }) => event);
+  }
+
+  async insertAuditWithoutTarget(eventId: string) {
+    const event = {
+      eventId,
+      source: 'payment',
+      processId: randomUUID(),
+      schemaVersion: 1,
+      action: 'payment.create',
+      actor: { type: 'system' },
+      occurredAt: new Date().toISOString(),
+      changes: { details: { fields: [] } },
+    };
+
+    await this.root.query(
+      `INSERT INTO "${this.schema}".audit_outbox (event_id, event) VALUES ($1, $2)`,
+      [eventId, event],
+    );
+  }
+
+  async auditFailure(eventId: string) {
+    const [row] = await this.root.query<{ failure_code: string }[]>(
+      `SELECT failure_code FROM "${this.schema}".audit_outbox
+       WHERE event_id = $1 AND failed_at IS NOT NULL`,
+      [eventId],
+    );
+
+    return row?.failure_code;
+  }
+
+  rejectAuditWrites(reject: boolean) {
+    return this.rejectWrites('audit_outbox', reject);
+  }
+
   private async rejectWrites(
-    table: 'payment_idempotency' | 'payment_outbox',
+    table: 'payment_idempotency' | 'payment_outbox' | 'audit_outbox',
     reject: boolean,
   ) {
     const change = reject

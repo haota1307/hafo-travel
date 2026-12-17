@@ -4,6 +4,28 @@ import { RoleSummarySchema } from "@/features/roles/roles.schema";
 import { UserStatusSchema } from "@/features/users/users.schema";
 import { routing } from "@/i18n/routing";
 
+export const AuditModuleSchema = z.enum([
+  "roles",
+  "accounts",
+  "email",
+  "settings",
+  "content",
+  "media",
+  "inquiries",
+  "tours",
+  "departures",
+  "bookings",
+  "payments",
+]);
+
+export const AuditActorTypeSchema = z.enum([
+  "staff",
+  "customer",
+  "guest",
+  "system",
+  "unclassified",
+]);
+
 export const AuditActionSchema = z.enum([
   "role.create",
   "role.update",
@@ -40,7 +62,10 @@ export const AuditListSortSchema = z.object({
 });
 
 export type AuditListParams = z.output<typeof AuditDateRangeSchema> & {
-  actions: AuditAction[];
+  actions: string[];
+  modules?: string[];
+  actorTypes?: string[];
+  excludeDrafts?: boolean;
   search: string;
   page: number;
   limit: number;
@@ -50,12 +75,16 @@ export type AuditListParams = z.output<typeof AuditDateRangeSchema> & {
 const AuditEventBaseSchema = z.object({
   eventId: z.uuid(),
   occurredAt: z.iso.datetime(),
+  module: AuditModuleSchema.optional(),
+  processId: z.string().optional(),
   actor: z.object({
-    userId: z.string().min(1),
+    userId: z.string().min(1).optional(),
+    type: AuditActorTypeSchema.optional(),
     displayName: z.string().optional(),
   }),
   target: z.object({
-    type: z.enum(["role", "user"]),
+    type: z.string().min(1),
+    code: z.string().optional(),
     id: z.string().min(1),
     displayName: z.string().optional(),
     displayNameVi: z.string().optional(),
@@ -73,7 +102,7 @@ const RoleSnapshotSchema = RoleSummarySchema.omit({ id: true }).extend({
   permissions: z.array(z.string()),
 });
 
-const AuditEventSchema = z.discriminatedUnion("action", [
+const LegacyAuditEventSchema = z.discriminatedUnion("action", [
   AuditEventBaseSchema.extend({
     action: z.literal("role.create"),
     changes: z.object({ roleCreated: RoleSnapshotSchema }),
@@ -122,6 +151,7 @@ const AuditEventSchema = z.discriminatedUnion("action", [
         phoneNumberChanged: z.boolean().optional(),
         addressChanged: z.boolean().optional(),
         supportStaffChanged: z.boolean().optional(),
+        supportStaff: TextChangeSchema.optional(),
       }),
     }),
   }),
@@ -145,12 +175,68 @@ const AuditEventSchema = z.discriminatedUnion("action", [
   }),
 ]);
 
-export const AuditPageSchema = z.object({
-  events: z.array(AuditEventSchema),
-  total: z.int().nonnegative(),
-  actionCounts: z.array(
-    z.object({ action: AuditActionSchema, count: z.int().nonnegative() }),
-  ),
+const label = z.object({ vi: z.string(), en: z.string() });
+
+const entry = label.extend({
+  action: z.string(),
+  module: AuditModuleSchema,
+  target: z.string(),
+  labels: z.record(z.string(), label).optional(),
 });
+
+const AuditEventSchema = z.union([
+  LegacyAuditEventSchema,
+  AuditEventBaseSchema.extend({
+    action: z
+      .string()
+      .min(1)
+      .refine((value) => !AuditActionSchema.safeParse(value).success),
+    changes: z.object({
+      details: z.object({
+        fields: z.array(TextChangeSchema.extend({ name: z.string() })),
+      }),
+    }),
+  }),
+]);
+
+export type AuditCatalogEntry = z.infer<typeof entry>;
+
+export function isLegacyAuditEvent(
+  event: AuditEvent,
+): event is z.infer<typeof LegacyAuditEventSchema> {
+  return !("details" in event.changes);
+}
+
+export const AuditPageSchema = z
+  .object({
+    catalog: z.array(entry).optional(),
+    events: z.array(AuditEventSchema),
+    total: z.int().nonnegative(),
+    actionCounts: z.array(
+      z.object({ action: z.string(), count: z.int().nonnegative() }),
+    ),
+  })
+  .refine(({ events, catalog, actionCounts }) => {
+    const entries = new Map(catalog?.map((item) => [item.action, item]));
+
+    return (
+      events.every((event) => {
+        if (isLegacyAuditEvent(event)) {
+          return event.target.type === event.action.split(".")[0];
+        }
+
+        const definition = entries.get(event.action);
+
+        return (
+          definition?.target === event.target.type &&
+          definition.module === event.module
+        );
+      }) &&
+      actionCounts.every(
+        ({ action }) =>
+          entries.has(action) || AuditActionSchema.safeParse(action).success,
+      )
+    );
+  });
 
 export type AuditEvent = z.infer<typeof AuditEventSchema>;

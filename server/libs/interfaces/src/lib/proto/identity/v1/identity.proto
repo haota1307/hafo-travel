@@ -34,6 +34,7 @@ message WebsitePageListRequest {
 message WebsitePageTarget {
   string id = 1;
   string locale = 2;
+  optional string actor_user_id = 3;
 }
 
 message CreateWebsitePageRequest {
@@ -48,16 +49,19 @@ message WriteWebsitePageRequest {
   uint32 version = 3;
   WebsitePageContent page = 4;
   bool publish = 5;
+  optional string actor_user_id = 6;
 }
 
 message ArchiveWebsitePageRequest {
   string id = 1;
   bool archived = 2;
+  optional string actor_user_id = 3;
 }
 
 message SetWebsitePageOwnerRequest {
   string id = 1;
   optional string owner_id = 2;
+  optional string actor_user_id = 3;
 }
 
 message ListWebsitePageOwnersRequest {}
@@ -611,4 +615,5 @@ message UpdateSiteSettingsRequest {
   string logo_media_id = 3;
   string favicon_media_id = 4;
   string sharing_image_media_id = 5;
+  string actor_user_id = 6;
 }

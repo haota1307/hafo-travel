@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
 import {
+  Module,
   type INestApplication,
   type INestMicroservice,
   ValidationPipe,
@@ -35,8 +36,24 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import type {
   Booking,
   BookingListResponse,
+  BookingHistoryList,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+@Module({})
+class DatabaseModule {}
+
+const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
 
@@ -145,6 +162,7 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
 
     bff = httpModule.createNestApplication({ logger: false });
     const authenticate: RequestHandler = (request, response, next) => {
+      Reflect.set(request, 'processId', request.get('x-test-process'));
       Reflect.set(request, MetadataKeys.USER_DATA, {
         userId: request.get('x-test-actor') ?? 'booking-staff',
         permissions: [
@@ -156,7 +174,14 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
             : ['tour.get_all', 'departure.get_all']),
           ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
           ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
-          ...(request.get('x-test-read-only') ? [] : ['booking.create']),
+          ...(request.get('x-test-read-only')
+            ? []
+            : [
+                'booking.create',
+                'booking.update',
+                'booking.adjust_price',
+                'booking.change_departure',
+              ]),
         ],
       });
 
@@ -315,4 +340,313 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
       (await read<BookingListResponse>(`?inquiryId=${inquiryId}`)).total,
     ).toBe(0);
   });
+
+  it('rolls back the booking, inquiry and pending event if the closure cannot be recorded', async () => {
+    const inquiryId = randomUUID();
+    const processId = randomUUID();
+
+    await postgres.query(
+      "INSERT INTO inquiries (id, name, email) VALUES ($1, 'Consultation guest', 'guest@example.com')",
+      [inquiryId],
+    );
+    await postgres.query(
+      "ALTER TABLE audit_outbox ADD CONSTRAINT fail_close CHECK(event->>'action' <> 'inquiry.update') NOT VALID",
+    );
+
+    try {
+      const response = await create(
+        { ...body, inquiryId, departureId: await departure() },
+        { 'x-test-process': processId },
+      );
+
+      expect(response.status).toBe(500);
+      expect(await inquiryStatus(inquiryId)).toBe('new');
+      expect((await read(`?inquiryId=${inquiryId}`)).total).toBe(0);
+      expect(
+        await postgres.query(
+          "SELECT event_id FROM audit_outbox WHERE event->>'processId'=$1",
+          [processId],
+        ),
+      ).toHaveLength(0);
+    } finally {
+      await postgres.query(
+        'ALTER TABLE audit_outbox DROP CONSTRAINT fail_close',
+      );
+    }
+  });
+
+  testAudit(
+    'finds booking creation and edits by stable code and correlates only the first inquiry closure',
+    async () => {
+      const history = new AuditHistoryFixture(mongoUri);
+      const inquiryId = randomUUID();
+      const processId = randomUUID();
+      const input = { ...body, departureId: await departure(20) };
+      const headers = {
+        'Idempotency-Key': randomUUID(),
+        'x-test-process': processId,
+      };
+
+      await postgres.query(
+        "INSERT INTO inquiries (id, name, email) VALUES ($1, 'Consultation guest', 'guest@example.com')",
+        [inquiryId],
+      );
+
+      const direct = (await (await create(input)).json()) as Booking;
+      const linked = (await (
+        await create({ ...input, inquiryId }, headers)
+      ).json()) as Booking;
+
+      expect(
+        await (await create({ ...input, inquiryId }, headers)).json(),
+      ).toMatchObject({ id: linked.id });
+
+      const other = (await (
+        await create({ ...input, inquiryId })
+      ).json()) as Booking;
+
+      const pending = await postgres.query(
+        "SELECT event FROM audit_outbox WHERE event->>'processId'=$1",
+        [processId],
+      );
+
+      expect(pending).toHaveLength(2);
+      expect(JSON.stringify(pending)).not.toMatch(
+        /Nguyễn An|an@example|Liên hệ|Consultation guest|guest@example/,
+      );
+
+      const edited = (await (await create(input)).json()) as Booking;
+
+      const edit = async (
+        path: string,
+        payload: object,
+        expectedStatus = 201,
+      ) => {
+        const processId = randomUUID();
+        const response = await fetch(
+          base + '/bookings/' + edited.id + '/' + path + '?locale=vi',
+          {
+            method: ['counts', 'passengers'].includes(path) ? 'PATCH' : 'POST',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-test-process': processId,
+              'x-test-actor': 'booking-editor',
+            },
+            body: JSON.stringify(payload),
+          },
+        );
+
+        expect(response.status).toBe(expectedStatus);
+
+        return processId;
+      };
+
+      const contact = {
+        name: 'Private contact',
+        email: body.email,
+        note: body.note,
+      };
+
+      await postgres.query(
+        "ALTER TABLE audit_outbox ADD CONSTRAINT fail_edit CHECK(event->>'action' <> 'booking.contact') NOT VALID",
+      );
+
+      try {
+        await edit('contact', contact, 500);
+
+        expect((await read<Booking>('/' + edited.id + '?locale=vi')).name).toBe(
+          edited.name,
+        );
+      } finally {
+        await postgres.query(
+          'ALTER TABLE audit_outbox DROP CONSTRAINT fail_edit',
+        );
+      }
+
+      const contactId = await edit('contact', contact);
+      await edit('contact', contact);
+
+      const passengers = {
+        passengers: [
+          {
+            name: 'Private passenger',
+            ageGroup: 'adult',
+            note: 'Private message',
+          },
+        ],
+      };
+      const passengerId = await edit('passengers', passengers, 200);
+      await edit('passengers', passengers, 200);
+
+      const countsId = await edit(
+        'counts',
+        { adultCount: 3, childCount: 1, infantCount: 1 },
+        200,
+      );
+      const priceId = await edit('adjust-price', {
+        discountVnd: 123456,
+        discountReason: 'Private discount',
+      });
+      await edit('change-departure', { departureId: await departure(1) }, 409);
+
+      const destination = await departure(10, '2030-02-15');
+      const moveId = await edit('change-departure', {
+        departureId: destination,
+        reason: 'Private reason',
+      });
+      await edit('change-departure', { departureId: destination });
+
+      for (const locale of ['vi', 'en']) {
+        expect(
+          await read<Booking>('/' + edited.id + '?locale=' + locale),
+        ).toMatchObject({
+          code: edited.code,
+          departureId: destination,
+          name: contact.name,
+          adultCount: 3,
+          discountVnd: 123456,
+          passengers: passengers.passengers,
+        });
+        const local = await read<BookingHistoryList>(
+          '/' + edited.id + '/history?locale=' + locale,
+        );
+        expect(local.items.map((item) => item.action)).toEqual(
+          expect.arrayContaining([
+            'contact_updated',
+            'passengers_updated',
+            'counts_updated',
+            'price_adjusted',
+            'departure_changed',
+          ]),
+        );
+        expect(JSON.stringify(local)).toContain('Private passenger');
+      }
+
+      const delivery = await Test.createTestingModule({
+        imports: [
+          {
+            global: true,
+            module: DatabaseModule,
+            providers: [{ provide: DataSource, useValue: postgres }],
+            exports: [DataSource],
+          },
+          auditKafkaModule('booking'),
+          PostgresAuditModule.forRoot('booking'),
+        ],
+      }).compile();
+
+      try {
+        await history.start();
+        await delivery.init();
+        await waitForKafka(
+          async () =>
+            (await postgres.query('SELECT event_id FROM audit_outbox'))
+              .length === 0,
+          30000,
+        );
+
+        for (const saved of [direct, linked, other]) {
+          const events = await history.events(saved.code);
+
+          expect(events).toHaveLength(1);
+          expect(events[0]).toMatchObject({
+            action: 'booking.create',
+            actor: { type: 'staff', userId: 'booking-staff' },
+            target: { type: 'booking', id: saved.id, code: saved.code },
+            occurredAt: saved.createdAt,
+          });
+          expect(await history.events(events[0].processId)).toHaveLength(
+            saved === linked ? 2 : 1,
+          );
+        }
+
+        const edits = await history.events(edited.code);
+
+        expect(edits).toHaveLength(6);
+
+        for (const [processId, action, fields] of [
+          [contactId, 'booking.contact', [{ name: 'name' }]],
+          [passengerId, 'booking.passengers', [{ name: 'passengers' }]],
+          [
+            countsId,
+            'booking.counts',
+            [
+              { name: 'adultCount', before: '2', after: '3' },
+              { name: 'totalVnd' },
+            ],
+          ],
+          [
+            priceId,
+            'booking.price',
+            [
+              { name: 'discountVnd' },
+              { name: 'discountReason' },
+              { name: 'totalVnd' },
+            ],
+          ],
+          [
+            moveId,
+            'booking.departure',
+            [
+              {
+                name: 'departureCode',
+                before: edited.departureCode,
+                after: (await read<Booking>('/' + edited.id + '?locale=vi'))
+                  .departureCode,
+              },
+              {
+                name: 'departureDate',
+                before: '2030-01-12',
+                after: '2030-02-15',
+              },
+            ],
+          ],
+        ] as const) {
+          expect(
+            edits.find((event) => event.processId === processId),
+          ).toMatchObject({
+            action,
+            actor: { type: 'staff', userId: 'booking-editor' },
+            target: { type: 'booking', id: edited.id, code: edited.code },
+            occurredAt: now.toISOString(),
+            changes: { details: { fields } },
+          });
+        }
+
+        expect(JSON.stringify(edits)).not.toMatch(
+          /Private|an@example|"123456"/,
+        );
+
+        const pair = await history.events(processId);
+
+        expect(pair).toHaveLength(2);
+        expect(pair[0].eventId).not.toEqual(pair[1].eventId);
+        expect(pair).toContainEqual(
+          expect.objectContaining({
+            action: 'booking.create',
+            target: expect.objectContaining({ id: linked.id }),
+          }),
+        );
+        expect(pair).toContainEqual(
+          expect.objectContaining({
+            action: 'inquiry.update',
+            target: expect.objectContaining({ id: inquiryId }),
+            changes: expect.objectContaining({
+              details: {
+                fields: [{ name: 'status', before: 'new', after: 'closed' }],
+              },
+            }),
+          }),
+        );
+        expect(JSON.stringify(pair)).not.toMatch(
+          /Nguyễn An|an@example|Liên hệ|Consultation guest|guest@example/,
+        );
+        expect(await history.events(inquiryId)).toHaveLength(1);
+      } finally {
+        await delivery.close();
+        await history.close();
+      }
+    },
+    60000,
+  );
 });

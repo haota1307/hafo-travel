@@ -1,3 +1,7 @@
+import {
+  recordBookingAudit,
+  staffBookingAudit,
+} from '@booking/common/booking-audit';
 import { isBookingEditable } from '@booking/reservation/domain/booking-policy';
 
 import type { CancelBookingRequest } from '@common/interfaces/grpc/booking/v1/booking';
@@ -6,6 +10,7 @@ import type { ReservationRepository } from '@booking/reservation/repositories/re
 export async function cancelBooking(
   bookings: ReservationRepository,
   request: CancelBookingRequest,
+  processId?: string,
 ) {
   return bookings.withLockedBooking(
     request,
@@ -37,6 +42,14 @@ export async function cancelBooking(
         now,
         current,
         updated,
+      );
+
+      await recordBookingAudit(
+        manager,
+        staffBookingAudit(request.actorUserId, now, processId),
+        'booking.cancel',
+        { id: updated.id, code: updated.code },
+        [{ name: 'status', before: current.status, after: updated.status }],
       );
 
       return updated;
