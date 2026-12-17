@@ -241,8 +241,8 @@ test("dashboard and guest pages follow the current role across locales", async (
   permissions = [auditUiPermission, auditApiPermission];
 
   for (const [locale, label] of [
-    ["vi", "Nhật ký quản trị"],
-    ["en", "Audit log"],
+    ["vi", "Nhật ký hệ thống"],
+    ["en", "System audit log"],
   ]) {
     const page = await open(`/${locale}/dashboard/audit-logs`, signedIn);
     assert.equal(page.status, 200);

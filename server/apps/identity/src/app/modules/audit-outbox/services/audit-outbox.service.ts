@@ -4,8 +4,11 @@ import { BadRequestException, Injectable } from '@nestjs/common';
 import { InjectConnection } from '@nestjs/mongoose';
 import type { ClientSession, Connection } from 'mongoose';
 
+import { auditFields } from '@common/audit-delivery/fields';
 import type { AuditAction } from '@common/constants/audit.constants';
 import type {
+  AuditActor,
+  AuditField,
   AuditChanges,
   AuditTarget,
 } from '@common/interfaces/grpc/audit/v1/audit';
@@ -29,6 +32,18 @@ export type AuditWrite<T> = {
   value: T;
   event?: AuditMutation;
 };
+
+export function auditMutation(
+  action: AuditAction,
+  target: AuditTarget,
+  fields: AuditField[] = [],
+): AuditMutation {
+  return {
+    action,
+    target,
+    changes: { details: { fields: auditFields(action, fields) } },
+  };
+}
 
 @Injectable()
 export class AuditOutboxService {
@@ -59,41 +74,52 @@ export class AuditOutboxService {
       throw new BadRequestException('Missing authenticated audit actor');
     }
 
+    return this.transaction(async (session) => {
+      const actor = await this.repository.getActor(actorUserId, session);
+      const { value, events } = await write(session);
+
+      if (events.length) {
+        const auditActor = {
+          userId: actorUserId,
+          type: actor?.type,
+          displayName: actor ? auditAccountName(actor) : undefined,
+        };
+
+        await this.record(session, auditActor, processId, ...events);
+      }
+
+      return value;
+    });
+  }
+
+  async record(
+    session: ClientSession,
+    actor: AuditActor,
+    processId: string | undefined,
+    ...events: AuditMutation[]
+  ) {
+    const occurredAt = new Date().toISOString();
     const correlationId = processId || getProcessId();
 
-    return this.connection.transaction(
-      async (session) => {
-        const actor = await this.repository.getActor(actorUserId, session);
-        const { value, events } = await write(session);
-
-        if (events.length) {
-          const occurredAt = new Date().toISOString();
-          const auditActor = {
-            userId: actorUserId,
-            displayName: actor ? auditAccountName(actor) : undefined,
-          };
-
-          await this.repository.enqueueMany(
-            events.map((event) => ({
-              ...event,
-              eventId: randomUUID(),
-              schemaVersion: 1,
-              source: 'identity',
-              occurredAt,
-              actor: auditActor,
-              processId: correlationId,
-            })),
-            session,
-          );
-        }
-
-        return value;
-      },
-      {
-        readPreference: 'primary',
-        readConcern: { level: 'snapshot' },
-        writeConcern: { w: 'majority' },
-      },
+    await this.repository.enqueueMany(
+      events.map((event) => ({
+        ...event,
+        eventId: randomUUID(),
+        schemaVersion: 1,
+        source: 'identity',
+        occurredAt,
+        actor,
+        processId: correlationId,
+      })),
+      session,
     );
+  }
+
+  transaction<T>(write: (session: ClientSession) => Promise<T>) {
+    return this.connection.transaction(write, {
+      readPreference: 'primary',
+      readConcern: { level: 'snapshot' },
+      writeConcern: { w: 'majority' },
+    });
   }
 }

@@ -20,6 +20,12 @@ import {
 } from '@common/utils/create-idempotency.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
+import {
+  AuditOutboxService,
+  auditMutation,
+  type AuditContext,
+  type AuditMutation,
+} from '@identity/audit-outbox/services/audit-outbox.service';
 import { websiteContentSeed } from '@identity/website-content/data/website-content.seed';
 import {
   summaryFields,
@@ -88,6 +94,7 @@ const createResultLifetimeMs = 24 * 60 * 60 * 1_000;
 @Injectable()
 export class WebsiteContentRepository {
   constructor(
+    private readonly audit: AuditOutboxService,
     @InjectModel(websiteContentModel.name) private readonly pages: Model<Page>,
     @InjectModel(websiteContentCreateModel.name)
     private readonly creates: Model<CreateClaim>,
@@ -135,47 +142,53 @@ export class WebsiteContentRepository {
   async create(
     page: Partial<Page>,
     toResult: (page: Page) => Promise<ContentDetail>,
+    context: AuditContext,
     scope?: CreateScope,
   ) {
-    if (!scope) {
-      const created = await this.pages.create(page);
+    const claim = scope ? await this.claimCreate(scope) : undefined;
 
-      return toResult(created.toObject());
-    }
-
-    const claim = await this.claimCreate(scope);
-
-    if (claim.response) {
+    if (claim?.response) {
       return claim.response;
     }
 
-    const filter = { _id: scope._id, token: claim.token };
+    const filter = claim && { _id: claim._id, token: claim.token };
 
     try {
-      return await this.pages.db.transaction(async (session) => {
+      return await this.audit.transact(context, async (session) => {
         const created = await new this.pages(page).save({ session });
         const response = await toResult(created.toObject());
-        const result = await this.creates.updateOne(
-          filter,
-          {
-            $set: {
-              response,
-              expiresAt: new Date(Date.now() + createResultLifetimeMs),
-            },
-          },
-          { session },
-        );
 
-        if (!result.matchedCount) {
-          throw new ConflictException(IDEMPOTENCY_IN_PROGRESS);
+        if (filter) {
+          const result = await this.creates.updateOne(
+            filter,
+            {
+              $set: {
+                response,
+                expiresAt: new Date(Date.now() + createResultLifetimeMs),
+              },
+            },
+            { session },
+          );
+
+          if (!result.matchedCount) {
+            throw new ConflictException(IDEMPOTENCY_IN_PROGRESS);
+          }
         }
 
-        return response;
+        return {
+          value: response,
+          event: auditMutation('page.create', {
+            type: 'page',
+            id: created._id,
+          }),
+        };
       });
     } catch (error) {
-      await this.creates
-        .deleteOne({ ...filter, response: { $exists: false } })
-        .catch(() => undefined);
+      if (filter) {
+        await this.creates
+          .deleteOne({ ...filter, response: { $exists: false } })
+          .catch(() => undefined);
+      }
 
       throw error;
     }
@@ -241,23 +254,27 @@ export class WebsiteContentRepository {
     return this.pages.findById(id).lean().exec() as Promise<Page | null>;
   }
 
-  update(id: string, revision: number, page: Page) {
-    return this.pages
-      .findOneAndUpdate(
-        { _id: id, revision },
-        {
-          $set: {
-            translations: page.translations,
-            reservations: page.reservations,
-            archived: page.archived,
-            ownerId: page.ownerId,
+  update(context: AuditContext, page: Page, event: AuditMutation) {
+    return this.audit.transact(context, async (session) => {
+      const value = await this.pages
+        .findOneAndUpdate(
+          { _id: page._id, revision: page.revision },
+          {
+            $set: {
+              translations: page.translations,
+              reservations: page.reservations,
+              archived: page.archived,
+              ownerId: page.ownerId,
+            },
+            $inc: { revision: 1 },
           },
-          $inc: { revision: 1 },
-        },
-        { returnDocument: 'after' },
-      )
-      .lean()
-      .exec() as Promise<Page | null>;
+          { returnDocument: 'after', session },
+        )
+        .lean<Page>()
+        .exec();
+
+      return { value, event: value ? event : undefined };
+    });
   }
 
   findPublic(kind: 'builtin' | 'page', key: string, locale: Locale) {

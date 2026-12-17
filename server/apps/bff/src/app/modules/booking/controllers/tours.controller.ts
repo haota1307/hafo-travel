@@ -73,6 +73,7 @@ export class ToursController implements OnModuleInit {
   updateGuestAgeRules(
     @Param() { id }: CatalogIdDto,
     @Body() { guestAgeRules }: UpdateTourGuestAgeRulesDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     if (
@@ -88,6 +89,7 @@ export class ToursController implements OnModuleInit {
         id,
         guestAgeRules: guestAgeRules ?? undefined,
         clearGuestAgeRules: guestAgeRules === null,
+        actorUserId: actor.userId,
       },
       { processId },
     ).pipe(
@@ -171,11 +173,12 @@ export class ToursController implements OnModuleInit {
   saveDraft(
     @Param() { id, locale }: TourLocalePathDto,
     @Body() { version, page }: WriteTourPageDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.catalog.saveTourDraft,
-      { id, locale, version, page },
+      { id, locale, version, page, actorUserId: actor.userId },
       { processId },
     ).pipe(map(mapTourDetail));
   }
@@ -191,11 +194,12 @@ export class ToursController implements OnModuleInit {
   publish(
     @Param() { id, locale }: TourLocalePathDto,
     @Body() { version, page }: WriteTourPageDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.catalog.publishTour,
-      { id, locale, version, page },
+      { id, locale, version, page, actorUserId: actor.userId },
       { processId },
     ).pipe(map(mapTourDetail));
   }

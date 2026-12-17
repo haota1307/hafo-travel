@@ -89,8 +89,15 @@ export class AccountController {
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.ACCEPT_INVITATION)
-  acceptInvitation(request: ResetPasswordRequest) {
-    return this.accounts.acceptInvitation(request);
+  acceptInvitation(
+    request: ResetPasswordRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ResetPasswordRequest, unknown>,
+  ) {
+    return this.accounts.acceptInvitation(
+      request,
+      grpcCallContext(metadata, call).processId,
+    );
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.FORGOT_PASSWORD)
@@ -106,13 +113,27 @@ export class AccountController {
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.VERIFY_EMAIL)
-  verifyEmail(request: VerifyEmailRequest) {
-    return this.accounts.verifyEmail(request);
+  verifyEmail(
+    request: VerifyEmailRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<VerifyEmailRequest, unknown>,
+  ) {
+    return this.accounts.verifyEmail(
+      request,
+      grpcCallContext(metadata, call).processId,
+    );
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.RESET_PASSWORD)
-  resetPassword(request: ResetPasswordRequest) {
-    return this.accounts.resetPassword(request);
+  resetPassword(
+    request: ResetPasswordRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ResetPasswordRequest, unknown>,
+  ) {
+    return this.accounts.resetPassword(
+      request,
+      grpcCallContext(metadata, call).processId,
+    );
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GOOGLE_LOGIN)

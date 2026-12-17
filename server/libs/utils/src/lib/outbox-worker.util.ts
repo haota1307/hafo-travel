@@ -42,7 +42,7 @@ const LEASE_MS = 30_000;
 const BATCH_SIZE = 20;
 const MAX_RETRY_DELAY_MS = 60_000;
 
-function retryDelay(attempt: number) {
+export function retryDelay(attempt: number) {
   const ceiling = Math.min(1000 * 2 ** (attempt - 1), MAX_RETRY_DELAY_MS);
 
   return Math.floor(ceiling * (0.5 + Math.random() * 0.5));

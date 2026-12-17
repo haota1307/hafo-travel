@@ -8,20 +8,53 @@ import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-acti
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 
 import { formatDateTime } from "@/lib/format-date-time";
-import { getAuditTargetName } from "../audit-logs-ui";
-import type { AuditEvent } from "../audit-logs.schema";
+import { getAuditActorName, getAuditTargetName } from "../audit-logs-ui";
+import type { AuditCatalogEntry, AuditEvent } from "../audit-logs.schema";
 
 export function useAuditLogsColumns(
   container: HTMLElement | null,
   onSelect: (event: AuditEvent) => void,
+  catalog?: AuditCatalogEntry[],
 ) {
   const t = useTranslations("auditLogs");
   const dashboard = useTranslations("dashboard");
   const roles = useTranslations("roles");
   const locale = useLocale();
 
-  return useMemo<ColumnDef<AuditEvent>[]>(
-    () => [
+  return useMemo<ColumnDef<AuditEvent>[]>(() => {
+    function label(event: AuditEvent, key?: string) {
+      const entry = catalog?.find((item) => item.action === event.action);
+      const value = key ? entry?.labels?.[key] : entry;
+
+      if (value) {
+        return locale === "vi" ? value.vi : value.en;
+      }
+
+      return key
+        ? entry
+          ? key
+          : t("targets." + key)
+        : t("actions." + event.action);
+    }
+
+    return [
+      ...(["module", "actorType"] as const).map((id) => ({
+        id,
+        accessorFn: (event: AuditEvent) =>
+          id === "module" ? event.module : event.actor.type,
+        enableSorting: false,
+        header: () => t("fields." + id),
+        cell: ({ row }: { row: { original: AuditEvent } }) =>
+          id === "module"
+            ? t(
+                "modules." +
+                  (row.original.module ??
+                    (row.original.target.type === "role"
+                      ? "roles"
+                      : "accounts")),
+              )
+            : t("actorTypes." + (row.original.actor.type ?? "unclassified")),
+      })),
       {
         accessorKey: "action",
         header: ({ column }) => (
@@ -31,7 +64,7 @@ export function useAuditLogsColumns(
             title={t("fields.action")}
           />
         ),
-        cell: ({ row }) => t("actions." + row.original.action),
+        cell: ({ row }) => label(row.original),
       },
       {
         id: "target",
@@ -44,7 +77,7 @@ export function useAuditLogsColumns(
           />
         ),
         cell: ({ row }) => {
-          const targetType = t("targets." + row.original.target.type);
+          const targetType = label(row.original, row.original.target.type);
           const name = getAuditTargetName(row.original, roles, locale);
 
           return (
@@ -52,7 +85,9 @@ export function useAuditLogsColumns(
               <span className="truncate">{name || targetType}</span>
               {name && (
                 <span className="text-xs text-muted-foreground">
-                  {targetType}
+                  {targetType}{" "}
+                  {row.original.target.code !== name &&
+                    row.original.target.code}
                 </span>
               )}
             </div>
@@ -71,7 +106,7 @@ export function useAuditLogsColumns(
         ),
         cell: ({ row }) => (
           <span className="block max-w-64 truncate">
-            {row.original.actor.displayName?.trim() || t("unknownActor")}
+            {getAuditActorName(row.original, t)}
           </span>
         ),
       },
@@ -102,14 +137,13 @@ export function useAuditLogsColumns(
           <DataTableRowActionsMenu
             container={container}
             label={dashboard("viewRecord", {
-              name: t("actions." + row.original.action),
+              name: label(row.original),
             })}
             actions={[{ id: "view", label: t("viewDetails") }]}
             onAction={() => onSelect(row.original)}
           />
         ),
       },
-    ],
-    [container, dashboard, locale, onSelect, roles, t],
-  );
+    ];
+  }, [catalog, container, dashboard, locale, onSelect, roles, t]);
 }

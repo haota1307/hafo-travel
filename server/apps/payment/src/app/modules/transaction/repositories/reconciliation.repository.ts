@@ -2,10 +2,14 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import type { TransactionReconciliation } from '@common/interfaces/grpc/payment/v1/payment';
-import type { PaymentReconciledDto } from '@common/interfaces/kafka/payment-events.dto';
+import type {
+  PaymentReconciledDto,
+  ReconciliationReason,
+} from '@common/interfaces/kafka/payment-events.dto';
 import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
 
 import { PaymentEvents } from '@payment/transaction/payment-events';
+import { enqueueTransactionAudit } from '@payment/transaction/repositories/payment-audit.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
 import {
   lockPayment,
@@ -55,7 +59,8 @@ export class ReconciliationRepository {
     event: PaymentReconciledDto,
     actorUserId: string,
     reason: string,
-    processId?: string,
+    reconciliationReason: ReconciliationReason,
+    processId: string,
   ) {
     const reconciliation: TransactionReconciliation = {
       action: event.action,
@@ -73,6 +78,26 @@ export class ReconciliationRepository {
       event.transactionId,
       event,
       processId,
+    );
+
+    await enqueueTransactionAudit(
+      transaction,
+      event.transactionId,
+      'transaction.reconcile',
+      processId,
+      [
+        {
+          name: 'status',
+          before: 'RECONCILIATION_REQUIRED',
+          after: 'RECONCILED',
+        },
+        { name: 'reason', after: reconciliationReason },
+        { name: 'resolution', after: event.action },
+        ...(event.action === 'CONFIRMED'
+          ? [{ name: 'paymentId', after: event.paymentId }]
+          : []),
+      ],
+      actorUserId,
     );
   }
 }

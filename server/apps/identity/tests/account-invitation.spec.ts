@@ -4,6 +4,7 @@ import { JwtService } from '@nestjs/jwt';
 
 import { verifyPassword } from '@common/utils/password.util';
 
+import type { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
 import type { AccountRepository } from '@identity/auth/repositories/account.repository';
 import { AccountService } from '@identity/auth/services/account.service';
 import type { AuthService } from '@identity/auth/services/auth.service';
@@ -36,6 +37,7 @@ describe('legacy invitation links', () => {
     {} as RoleService,
     configuration,
     {} as EmailOutboxService,
+    {} as AuditOutboxService,
   );
 
   afterEach(() => {

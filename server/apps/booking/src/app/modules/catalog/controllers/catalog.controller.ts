@@ -1,7 +1,8 @@
 import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   CATALOG_SERVICE_METHODS,
   CATALOG_SERVICE_NAME,
@@ -34,21 +35,30 @@ export class CatalogController {
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.CREATE_TOUR)
-  createTour(request: CreateTourRequest) {
-    return this.catalog.create(request);
+  createTour(
+    @Payload() request: CreateTourRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.catalog.create(request, processId);
   }
 
   @GrpcMethod(
     CATALOG_SERVICE_NAME,
     CATALOG_SERVICE_METHODS.UPDATE_TOUR_GUEST_AGE_RULES,
   )
-  updateTourGuestAgeRules(request: UpdateTourGuestAgeRulesRequest) {
-    return this.catalog.updateGuestAgeRules(request);
+  updateTourGuestAgeRules(
+    @Payload() request: UpdateTourGuestAgeRulesRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.catalog.updateGuestAgeRules(request, processId);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.BULK_DELETE_TOURS)
-  bulkDeleteTours(request: BulkDeleteToursRequest) {
-    return this.catalog.bulkDelete(request);
+  bulkDeleteTours(
+    @Payload() request: BulkDeleteToursRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.catalog.bulkDelete(request, processId);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.SAVE_TOUR_DRAFT)

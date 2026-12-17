@@ -195,6 +195,7 @@ export interface UpdateTourGuestAgeRulesRequest {
   id: string;
   guestAgeRules?: TourGuestAgeRules | undefined;
   clearGuestAgeRules: boolean;
+  actorUserId: string;
 }
 
 export interface TourGuestAgeRulesResponse {
@@ -214,6 +215,7 @@ export interface WriteTourPageRequest {
   locale: string;
   version?: number | undefined;
   page?: TourPage | undefined;
+  actorUserId: string;
 }
 
 export interface PublicTourListQuery {
@@ -280,6 +282,7 @@ export interface DepartureListQuery {
 export interface BulkUpdateDepartureStatusRequest {
   ids: string[];
   status: string;
+  actorUserId: string;
 }
 
 export interface BulkUpdateDepartureStatusResponse {
@@ -469,12 +472,14 @@ export interface InquiryOwnerCount {
 export interface UpdateInquiryRequest {
   id: string;
   processing?: InquiryProcessing | undefined;
+  actorUserId: string;
 }
 
 export interface BulkUpdateInquiriesRequest {
   ids: string[];
   status?: string | undefined;
   ownerUserId?: string | undefined;
+  actorUserId: string;
 }
 
 export interface BulkUpdateInquiriesResponse {

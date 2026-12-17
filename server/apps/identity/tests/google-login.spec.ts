@@ -5,6 +5,7 @@ import { Test, type TestingModule } from '@nestjs/testing';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { Types } from 'mongoose';
 
+import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AccountRepository } from '@identity/auth/repositories/account.repository';
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
@@ -15,6 +16,7 @@ import { AccountInvitationService } from '@identity/user/services/account-invita
 import { UserService } from '@identity/user/services/user.service';
 
 describe('Google sign-in', () => {
+  const session = {};
   const accounts = {
     byGoogleSubject: jest.fn(),
     existingEmail: jest.fn(),
@@ -41,6 +43,14 @@ describe('Google sign-in', () => {
     module = await Test.createTestingModule({
       providers: [
         AccountService,
+        {
+          provide: AuditOutboxService,
+          useValue: {
+            transaction: (write: (transaction: object) => Promise<unknown>) =>
+              write(session),
+            record: async () => undefined,
+          },
+        },
         EmailActionTokenService,
         { provide: AccountRepository, useValue: accounts },
         { provide: AuthService, useValue: { startSession } },
@@ -97,10 +107,14 @@ describe('Google sign-in', () => {
     expect(accounts.linkRegisteredAccount).toHaveBeenCalledWith(
       'guest@gmail.com',
       profile.sub,
-      undefined,
+      session,
     );
     expect(accounts.create).not.toHaveBeenCalled();
-    expect(startSession).toHaveBeenCalledWith(registered, expect.any(Number));
+    expect(startSession).toHaveBeenCalledWith(
+      registered,
+      expect.any(Number),
+      undefined,
+    );
   });
 
   it('uses the complete Google name for new clients and the subject on later logins', async () => {
@@ -127,6 +141,7 @@ describe('Google sign-in', () => {
         roles: [clientRoleId],
         emailVerifiedAt: expect.any(Date),
       }),
+      session,
     );
     expect(accounts.linkRegisteredAccount).not.toHaveBeenCalled();
     expect(startSession).toHaveBeenCalledTimes(2);
@@ -149,6 +164,7 @@ describe('Google sign-in', () => {
 
       expect(accounts.create).toHaveBeenCalledWith(
         expect.objectContaining({ fullName }),
+        session,
       );
     },
   );

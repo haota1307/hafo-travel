@@ -1,54 +1,31 @@
 import type { Expression } from 'mongoose';
 
-import type {
-  AuditAction,
-  AuditListSortField,
+import {
+  AUDIT_ACTIONS,
+  type AuditListSortField,
 } from '@common/constants/audit.constants';
 import type { ListSortLocale } from '@common/constants/identity-list-sort.constants';
 
 const sortLabels = {
   vi: {
-    actions: {
-      'role.create': 'Tạo vai trò',
-      'role.update': 'Cập nhật vai trò',
-      'role.delete': 'Xóa vai trò',
-      'user.create': 'Tạo tài khoản',
-      'user.update': 'Sửa thông tin',
-      'user.assign_roles': 'Đổi vai trò',
-      'user.lock': 'Khóa tài khoản',
-      'user.unlock': 'Mở khóa tài khoản',
-      'user.delete': 'Xóa tài khoản',
-    },
     systemRoles: { administrator: 'Quản trị viên', client: 'Khách hàng' },
     role: 'Vai trò',
-    user: 'Tài khoản',
     unknownActor: 'Không rõ người thực hiện',
+    actorTypes: { guest: 'Khách chưa đăng nhập', system: 'Hệ thống' },
   },
   en: {
-    actions: {
-      'role.create': 'Create role',
-      'role.update': 'Update role',
-      'role.delete': 'Delete role',
-      'user.create': 'Create account',
-      'user.update': 'Edit information',
-      'user.assign_roles': 'Change role',
-      'user.lock': 'Lock account',
-      'user.unlock': 'Unlock account',
-      'user.delete': 'Delete account',
-    },
     systemRoles: { administrator: 'Administrator', client: 'Customer' },
     role: 'Role',
-    user: 'Account',
     unknownActor: 'Unknown person',
+    actorTypes: { guest: 'Guest', system: 'System' },
   },
 } satisfies Record<
   ListSortLocale,
   {
-    actions: Record<AuditAction, string>;
     systemRoles: Record<string, string>;
     role: string;
-    user: string;
     unknownActor: string;
+    actorTypes: Record<string, string>;
   }
 >;
 
@@ -75,12 +52,28 @@ export function auditSortLabel(
   const labels = sortLabels[locale];
 
   if (field === 'action') {
-    return labelFor('$action', labels.actions, '$action');
+    return labelFor(
+      '$action',
+      Object.fromEntries(
+        Object.entries(AUDIT_ACTIONS).map(([key, entry]) => [
+          key,
+          entry[locale],
+        ]),
+      ),
+      '$action',
+    );
   }
   if (field === 'actor') {
     return {
       $trim: {
-        input: { $ifNull: ['$actor.displayName', labels.unknownActor] },
+        input: {
+          $ifNull: [
+            '$actor.displayName',
+            labelFor('$actor.type', labels.actorTypes, {
+              $ifNull: ['$actor.userId', labels.unknownActor],
+            }),
+          ],
+        },
       },
     };
   }
@@ -108,8 +101,18 @@ export function auditSortLabel(
     $trim: {
       input: {
         $cond: {
-          if: { $eq: ['$target.type', 'user'] },
-          then: { $ifNull: ['$target.displayName', labels.user] },
+          if: { $ne: ['$target.type', 'role'] },
+          then: {
+            $ifNull: [
+              '$target.' +
+                (locale === 'vi' ? 'displayNameVi' : 'displayNameEn'),
+              '$target.displayName',
+              '$target.displayNameVi',
+              '$target.displayNameEn',
+              '$target.code',
+              '$target.id',
+            ],
+          },
           else: labelFor(roleCode, labels.systemRoles, {
             $ifNull: [...roleNames, roleCode, labels.role],
           }),

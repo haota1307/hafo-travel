@@ -6,13 +6,15 @@ export const protobufPackage = 'audit.v1';
 export const protobufFileName = 'audit/v1/audit.proto';
 
 export interface AuditActor {
-  userId: string;
+  userId?: string | undefined;
+  type?: string | undefined;
   displayName?: string | undefined;
 }
 
 export interface AuditTarget {
   type: string;
   id: string;
+  code?: string | undefined;
   displayName?: string | undefined;
   displayNameVi?: string | undefined;
   displayNameEn?: string | undefined;
@@ -69,11 +71,22 @@ export interface AuditUserUpdate {
   avatarChanged?: boolean | undefined;
   supportStaffChanged?: boolean | undefined;
   fullName?: AuditTextChange | undefined;
+  supportStaff?: AuditTextChange | undefined;
 }
 
 export interface AuditUserStatusChange {
   before: string;
   after: string;
+}
+
+export interface AuditField {
+  name: string;
+  before?: string | undefined;
+  after?: string | undefined;
+}
+
+export interface AuditDetails {
+  fields: AuditField[];
 }
 
 export interface AuditChanges {
@@ -84,6 +97,7 @@ export interface AuditChanges {
   userRolesAssigned?: AuditUserRoleChange | undefined;
   userUpdated?: AuditUserUpdate | undefined;
   userStatusChanged?: AuditUserStatusChange | undefined;
+  details?: AuditDetails | undefined;
 }
 
 export interface AuditEvent {
@@ -96,15 +110,6 @@ export interface AuditEvent {
   target?: AuditTarget | undefined;
   changes?: AuditChanges | undefined;
   processId: string;
-}
-
-export interface AppendAuditEventRequest {
-  event?: AuditEvent | undefined;
-}
-
-export interface AppendAuditEventResponse {
-  eventId: string;
-  duplicate: boolean;
 }
 
 export interface AuditListSortOptions {
@@ -125,6 +130,9 @@ export interface ListAuditEventsRequest {
   actions: string[];
   search?: string | undefined;
   sort?: AuditListSortOptions | undefined;
+  modules: string[];
+  actorTypes: string[];
+  excludeDrafts?: boolean | undefined;
 }
 
 export interface AuditActionCount {
@@ -142,10 +150,6 @@ export interface ListAuditEventsResponse {
 export const AUDIT_V1_PACKAGE_NAME = 'audit.v1';
 
 export interface AuditServiceClient {
-  appendAuditEvent(
-    request: AppendAuditEventRequest,
-    metadata?: Metadata,
-  ): Observable<AppendAuditEventResponse>;
   listAuditEvents(
     request: ListAuditEventsRequest,
     metadata?: Metadata,
@@ -153,13 +157,6 @@ export interface AuditServiceClient {
 }
 
 export interface AuditServiceController {
-  appendAuditEvent(
-    request: AppendAuditEventRequest,
-    metadata?: Metadata,
-  ):
-    | Promise<AppendAuditEventResponse>
-    | Observable<AppendAuditEventResponse>
-    | AppendAuditEventResponse;
   listAuditEvents(
     request: ListAuditEventsRequest,
     metadata?: Metadata,
@@ -172,6 +169,5 @@ export interface AuditServiceController {
 export const AUDIT_SERVICE_NAME = 'AuditService';
 
 export const AUDIT_SERVICE_METHODS = {
-  APPEND_AUDIT_EVENT: 'AppendAuditEvent',
   LIST_AUDIT_EVENTS: 'ListAuditEvents',
 } as const;

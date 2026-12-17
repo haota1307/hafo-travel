@@ -20,6 +20,10 @@ const {
   PaymentSync1797292800012,
 } = require('./1797292800012-payment-sync.cjs');
 
+const {
+  CreateAuditOutbox1797292800013,
+} = require('./1797292800013-create-audit-outbox.cjs');
+
 module.exports = [
   CreatePayments1797292800000,
   PaymentIdempotency1797292800001,
@@ -28,4 +32,5 @@ module.exports = [
   IndexPendingExpiry1797292800008,
   ManualReconciliation1797292800011,
   PaymentSync1797292800012,
+  CreateAuditOutbox1797292800013,
 ];

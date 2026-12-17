@@ -207,11 +207,12 @@ export class DeparturesController implements OnModuleInit {
   @ApiOperation({ summary: 'Open or close selected departures' })
   updateStatusMany(
     @Body() { ids, status }: BulkUpdateDepartureStatusDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.departures.bulkUpdateDepartureStatus,
-      { ids, status },
+      { ids, status, actorUserId: actor.userId },
       { processId },
     );
   }
@@ -226,11 +227,12 @@ export class DeparturesController implements OnModuleInit {
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
     @Body() body: WriteDepartureDto,
+    @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     return requestGrpc(
       this.departures.updateDeparture,
-      { ...mapDepartureWrite(body), id, locale },
+      { ...mapDepartureWrite(body), id, locale, actorUserId: actor.userId },
       { processId },
     );
   }

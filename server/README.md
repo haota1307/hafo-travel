@@ -8,7 +8,7 @@ Dùng Node.js theo `engines` trong [package.json](package.json) và npm đi kèm
 
 1. Chạy `npm ci`.
 2. Tạo `server/.env` từ [.env.example](.env.example). Điền thông tin kết nối và hai khóa JWT theo phần [khởi tạo tài khoản](#khởi-tạo-tài-khoản).
-3. Chạy `docker compose -f docker-compose.provider.yaml up -d --wait` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6 và pgAdmin 9.19.0. MongoDB local khởi tạo replica set `rs0` có xác thực. Dữ liệu nằm trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Các cổng mặc định cần còn trống.
+3. Chạy `docker compose -f docker-compose.provider.yaml up -d` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6, pgAdmin 9.19.0 và Kafka. MongoDB local khởi tạo replica set `rs0` có xác thực. Bốn dịch vụ đầu lưu dữ liệu trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Kafka dùng volume riêng. Các cổng mặc định cần còn trống.
 4. Chạy `npm run booking:migrate` để chuẩn bị PostgreSQL cho Booking. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
 5. Chạy `npm run dev-lite` để bật BFF, Identity, Booking, Notification, Audit và Media.
 
@@ -18,7 +18,7 @@ Các app dùng chung `server/.env`. Identity, AI Agent, Audit và Media chọn d
 
 Swagger theo cấu hình mẫu: http://localhost:3300/api/docs.
 
-Compose mặc định bật bốn dịch vụ, không cần profile. MongoDB dùng cổng 27017, Redis 6379, PostgreSQL 5432, và pgAdmin http://localhost:5050.
+Compose mặc định dùng project `backend-provider`. MongoDB dùng cổng 27017, Redis 6379, PostgreSQL 5432, pgAdmin 5050 và Kafka 9092. Kafbat UI chỉ dùng cổng 8080 khi được bật riêng.
 
 Next kết nối qua `API_URL`, mặc định local là `http://localhost:3300/api`. BFF gọi Identity qua `IDENTITY_SERVICE_HOST` và `IDENTITY_SERVICE_PORT`. Giới hạn các cổng gRPC trong mạng nội bộ.
 
@@ -43,10 +43,10 @@ Với cơ sở dữ liệu Identity đã có tài khoản, chạy `node tools/ac
 
 ### Kafka local
 
-Chạy từ `server` để bật riêng broker Kafka và Kafbat UI. Compose chờ broker sẵn sàng, chạy Kafka Init rồi bật UI.
+Compose chờ broker sẵn sàng rồi chạy Kafka Init. Kafka Init kết thúc với mã 0 khi thành công. Để kiểm tra kết quả và bật giao diện quản trị khi cần, chạy từ `server` như sau.
 
 ```sh
-docker compose -f docker-compose.provider.yaml --profile kafka up -d kafka kafbat-ui
+docker compose -f docker-compose.provider.yaml up -d kafbat-ui
 docker compose -f docker-compose.provider.yaml logs kafka-init
 ```
 
@@ -66,12 +66,12 @@ Trên môi trường Kafka local mới, chạy các lệnh sau để gửi một
 
 ```sh
 echo kafka-local-check | docker compose -f docker-compose.provider.yaml exec -T kafka /opt/kafka/bin/kafka-console-producer.sh --bootstrap-server kafka:29092 --topic payment.event.capture-result.v1
-docker compose -f docker-compose.provider.yaml --profile kafka up -d --force-recreate --wait kafka
+docker compose -f docker-compose.provider.yaml up -d --force-recreate --wait kafka
 npm run kafka:init
 docker compose -f docker-compose.provider.yaml exec -T kafka /opt/kafka/bin/kafka-console-consumer.sh --bootstrap-server kafka:29092 --topic payment.event.capture-result.v1 --from-beginning --max-messages 1 --timeout-ms 10000
 ```
 
-Dừng Kafka và Kafbat UI bằng `docker compose -f docker-compose.provider.yaml --profile kafka stop kafka kafbat-ui`. Dùng cùng Compose project ở lần khởi động sau để tiếp tục với volume đã có.
+Dừng riêng giao diện bằng `docker compose -f docker-compose.provider.yaml stop kafbat-ui`. Broker vẫn hoạt động. Dùng cùng Compose project ở lần khởi động sau để tiếp tục với volume đã có.
 
 ### Kafka với TLS và SASL
 
@@ -124,7 +124,11 @@ Identity ghi thư đăng ký, đặt lại mật khẩu, xác nhận Google và 
 
 Đăng ký và khôi phục tài khoản dùng `AUTH_PUBLIC_ORIGIN` để tạo liên kết về client. Chạy `node tools/auth-storage.cjs migrate` để chuẩn bị index và role `client`. Đăng nhập Google dùng `GOOGLE_CLIENT_ID` cùng giá trị với `NEXT_PUBLIC_GOOGLE_CLIENT_ID` của client. [Luồng xác thực](../documents/flows/auth-rbac.md)
 
-Chạy riêng Audit bằng `npx nx serve audit`. App lắng nghe gRPC ở cổng `5107` và ghi vào collection `audit_events` trong database `audit` theo mặc định. Identity lưu mục chờ gửi trong `audit_outbox` và tự gửi lại nếu Audit tạm dừng. Có thể theo dõi mục còn chờ qua `nextAttemptAt` và `attempts`, mục bị Audit từ chối qua `failedAt` và mã sự kiện trong server log. Chỉ mở gRPC Audit cho service nội bộ tin cậy.
+Chạy `npm run kafka:init` từ `server` để tạo các topic trong [danh sách topic](tools/kafka-example-topics.json). Đặt `KAFKA_ENABLED=true`, `KAFKA_REQUIRED=false` và `KAFKA_BROKERS=127.0.0.1:9092` trong `.env` cho môi trường local. Chạy Audit bằng `npx nx serve audit`, sau đó khởi động lại Identity. Cổng gRPC nội bộ `5107` chỉ phục vụ truy vấn lịch sử từ BFF.
+
+Identity tự chuyển các mục còn chờ trong `audit_outbox` qua `audit.event.submitted.v1`, giữ mã, thời điểm và dữ liệu gốc. Không cần nhập lại lịch sử. Khi Kafka tắt, thay đổi nghiệp vụ và mục chờ vẫn được lưu cùng giao dịch MongoDB. Bật lại cấu hình và khởi động lại các app nếu đã đổi `.env`. Nếu chỉ mất kết nối, các app tự kết nối lại.
+
+Để kiểm tra, sửa vai trò trên dashboard và mở chi tiết ở `/dashboard/audit-logs`. Đối chiếu `eventId` và `processId` với sự kiện và bản ghi trong `audit_events`. Nguồn chỉ xóa mục khi nhận đúng xác nhận lưu từ `audit.event.receipt.v1`. Theo dõi `nextAttemptAt` và `attempts` trên mục chưa có `failedAt`. Sau 10 lần không nhận được xác nhận có cảnh báo và vẫn thử lại. Mục bị từ chối giữ `failedAt` và `failureCode` (`invalid` hoặc `conflict`) để kiểm tra, không tự gửi lại.
 
 Media mặc định lắng nghe gRPC nội bộ ở cổng `5108` và dùng database `media`. Media hỗ trợ JPEG, PNG, WebP, SVG và ICO. Cài đặt website cho phép dùng ICO ở trường favicon. Để bật upload, điền `MEDIA_CLOUDINARY_CLOUD_NAME`, `MEDIA_CLOUDINARY_API_KEY` và `MEDIA_CLOUDINARY_API_SECRET` trong `server/.env`. Khi thiếu credential, thao tác cần Cloudinary trả `503`. Có thể chạy riêng app bằng `npx nx serve media`. [Luồng upload](../documents/flows/media-upload.md)
 
@@ -144,6 +148,35 @@ Trang **Cài đặt website** lưu nhận diện, liên hệ và SEO trong colle
 
 Identity xử lý lần lượt các thao tác ghi liên quan đến cùng một role trong một tiến trình. Triển khai hiện tại dùng một tiến trình Identity nhận các thao tác ghi role và gán role.
 
+### Chuyển đổi và phục hồi Nhật ký hệ thống
+
+1. Ghi lại mã, thời điểm và tác nhân của một mục Identity đang chờ trong môi trường thử. Chạy `npm run booking:migrate`, `npm run payment:migrate` và `npm run kafka:init`. Hai migration tạo bảng `audit_outbox` trống. Giữ nguyên lịch sử riêng của từng đơn.
+2. Dừng phiên bản Identity còn ghi qua gRPC trước khi chuyển Audit sang phiên bản chỉ đọc qua gRPC. Bật Kafka cho Audit và bốn nguồn. Khởi động Audit, BFF, Identity, Booking, Payment và Media. Trên dashboard lọc Chưa phân loại và tìm mã xử lý cũ. Đối chiếu một kết quả với thông tin đã lưu.
+3. Trong môi trường thử riêng, dừng Audit, tạo thay đổi ở mỗi nguồn rồi xác minh nghiệp vụ đã lưu. Kiểm tra `audit_outbox` ở MongoDB của Identity và Media, PostgreSQL của Booking và Payment. Khởi động lại Audit và nguồn, tra mỗi mã xử lý qua `GET /audit/events`. Đối chiếu từng mã sự kiện duy nhất với thời điểm ban đầu và kiểm tra mục chờ tương ứng đã biến mất.
+4. Khi có cảnh báo, kiểm tra kết nối, hai topic, nhóm nhận và thời điểm thử lại (`nextAttemptAt` hoặc `retry_at`). Với `failedAt` hoặc `failed_at`, đối chiếu mã lỗi và mã sự kiện với bản lưu tại Audit. Giữ nguyên bản bị từ chối để điều tra, kiểm tra một thay đổi hợp lệ tiếp theo và tránh đưa nội dung sự kiện vào log.
+
+### Đối chiếu [17 tiêu chí Nhật ký hệ thống](../documents/specs/system-audit-logs.md#tiêu-chí-nghiệm-thu)
+
+Các bộ kiểm thử dưới đây đã chạy theo từng nhóm nghiệp vụ. Tên viết gọn bỏ đuôi `.spec.ts`. Ca danh sách hỗn hợp dùng dữ liệu dựng sẵn trong MongoDB và truy vấn thật qua BFF và gRPC. Kiểm thử dashboard dùng HTML trả về, API giả lập và schema phía client. Chưa thao tác trực tiếp hộp thoại chi tiết trên trình duyệt.
+
+1. `audit-history` đọc đúng 17 mục xen kẽ trên 17 trang, gồm chín hành động cũ và bốn nguồn. `identity-http`, `dashboard-access.test.mjs` và `base.test.mjs` kiểm tra quyền độc lập, VI/EN và giá trị trước/sau.
+2. `account-email-outbox-mongo` và `account-invitation-mongo` phân biệt đăng ký, xác minh, mời, gửi lại và chấp nhận.
+3. `auth.service` và `account-email-outbox-mongo` kiểm tra phiên, đăng xuất lặp và đổi mật khẩu.
+4. `website-content-create-http`, `inquiry-create-http` và `audit-history` phân biệt người sửa, người phụ trách, khách và tài khoản khách hàng.
+5. `departure-create-http` và `booking-inquiry-http` đối chiếu bảy thay đổi trong mười chuyến, tạo đơn kèm đóng phiếu và phát lại.
+6. `booking-confirm-http` kiểm tra tự hủy do hết hạn khi lệnh bị từ chối. Lịch sử từng đơn vẫn có API riêng.
+7. `site-settings-audit` và `website-content-create-http` kiểm tra trường thay đổi, xóa mềm và khôi phục trang.
+8. `tour-create-http`, `website-content-create-http` và `audit-history` kiểm tra phiên bản, lưu không đổi, lọc cả hai loại nháp và giữ lần đăng.
+9. `media-audit` và `account-email-outbox-mongo` kiểm tra xác nhận ảnh và kết quả cuối của thư sau thử lại.
+10. `payment-request-audit` phân biệt yêu cầu hết hạn với yêu cầu thay thế.
+11. `payment-sync` và `payment-reconciliation-audit` kiểm tra giao dịch trùng và liên kết đối soát với yêu cầu thanh toán.
+12. Các ca theo nguồn kiểm tra dữ liệu nhạy cảm bằng mẫu giả ở những bước có quan sát. Chưa kiểm tra độc lập mọi trường trên cả bốn bước cho từng nguồn.
+13. `audit-outbox-mongo`, `media-audit`, `inquiry-create-http` và `payment-audit` kiểm tra hoàn tác ở cả bốn nguồn. Ca tắt Kafka dùng cấu hình ứng dụng.
+14. `audit-outbox-mongo` đã chạy với `AUDIT_TEST_RETENTION=true` và mất xác nhận. Các nguồn khác có ca giao nhận riêng, chưa lặp thử nghiệm hết hạn topic trên từng nguồn.
+15. `audit-outbox-mongo` chuyển tiếp đúng mã cũ. `audit-history` giữ tên và mã tác nhân thiếu loại. Kiểm tra migration bằng đọc mã, chưa nâng cấp bản sao dữ liệu sản xuất.
+16. `audit-outbox-mongo` kiểm tra cảnh báo lần thứ mười, xác nhận sai nguồn hoặc mã, xung đột và xử lý tiếp mục hợp lệ.
+17. `audit-history` và `base.test.mjs` kiểm tra lọc kết hợp, tìm kiếm, số lượng theo hành động và sắp xếp đa trang.
+
 ## Kiểm tra
 
 [Tích hợp Saga và chạy ví dụ giữ chỗ, thanh toán](libs/saga-orchestration/README.md) trên PostgreSQL và MongoDB bằng `SAGA_TEST_POSTGRES_URL` và `SAGA_TEST_MONGO_URL`.
@@ -161,8 +194,12 @@ Các suite BFF dùng dịch vụ dữ liệu thật tự bỏ qua khi thiếu bi
 | Biến                         | Môi trường thử nghiệm                                                                                                                     |
 | ---------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------- |
 | `OUTBOX_TEST_MONGODB_URL`    | URL MongoDB replica set có quyền tạo và xóa các database UUID cho Email Outbox, lời mời tài khoản và Audit Outbox.                        |
+| `KAFKA_TEST_BROKERS`         | Broker Kafka cho suite lời mời tài khoản và Audit Outbox, mặc định `127.0.0.1:9092`. Các suite tạo topic và nhóm nhận riêng.              |
+| `AUDIT_TEST_RETENTION`       | Đặt `true` để chạy thêm ca phục hồi sau khi thông điệp hết hạn trong `audit-outbox-mongo.spec.ts`.                                        |
 | `IDENTITY_TEST_DATABASE_URL` | URL MongoDB replica set cho suite tạo trang nội dung. Suite dùng database UUID riêng.                                                     |
 | `BOOKING_TEST_DATABASE_URL`  | URL PostgreSQL thử nghiệm cho yêu cầu tư vấn, hành trình và lịch khởi hành. Suite tạo schema riêng rồi áp dụng migration trong schema đó. |
 | `BOOKING_TEST_REDIS_URL`     | URL Redis thử nghiệm cho các ca giới hạn gửi phiếu tư vấn công khai.                                                                      |
+
+Ca hết hạn đặt thời gian lưu 10 giây trên topic thử và chờ tối đa 330 giây để broker dọn thông điệp. Sau khi khởi động lại Identity và Audit, kiểm tra mục chờ đã được xóa và API trả một mục có đúng `eventId`, `processId` và `occurredAt` ban đầu.
 
 Chạy `npm run booking:migrate` khi chuẩn bị database cho một stack Booking chạy riêng. Các suite BFF phía trên tự tạo và dọn schema hoặc database thử nghiệm của từng lượt chạy.

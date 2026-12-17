@@ -5,6 +5,10 @@ import type { EmailAction } from '@common/schemas/email-outbox.schema';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
 import {
+  AuditOutboxService,
+  auditMutation,
+} from '@identity/audit-outbox/services/audit-outbox.service';
+import {
   EmailOutboxRepository,
   type ClaimedEmail,
   type FinishedStatus,
@@ -24,7 +28,10 @@ function retentionDeadline(status: FinishedStatus, now: Date) {
 
 @Injectable()
 export class EmailOutboxService {
-  constructor(private readonly repository: EmailOutboxRepository) {}
+  constructor(
+    private readonly repository: EmailOutboxRepository,
+    private readonly audit: AuditOutboxService,
+  ) {}
 
   async enqueue(input: NewEmailRequest, session?: ClientSession) {
     const request = { ...input, email: input.email.trim().toLowerCase() };
@@ -70,6 +77,15 @@ export class EmailOutboxService {
       previous?.requestId,
       session,
     );
+
+    if (input.action === 'verify-email') {
+      await this.audit.record(
+        session,
+        { type: 'guest' },
+        input.processId,
+        auditMutation('registration.request', { type: 'registration', id }),
+      );
+    }
 
     return { id, acceptedAt, resendAt: resendDeadline(acceptedAt) };
   }
@@ -133,13 +149,35 @@ export class EmailOutboxService {
     now: Date,
     attempt?: number,
   ) {
-    return this.repository.finish(
-      entry,
-      status,
-      retentionDeadline(status, now),
-      resendDeadline(entry.acceptedAt),
-      attempt,
-    );
+    return this.repository.transaction(async (session) => {
+      const recorded = await this.repository.finish(
+        entry,
+        status,
+        retentionDeadline(status, now),
+        resendDeadline(entry.acceptedAt),
+        session,
+        attempt,
+      );
+
+      if (
+        recorded &&
+        entry.action !== 'reset-password' &&
+        (status === 'sent' || status === 'failed')
+      ) {
+        await this.audit.record(
+          session,
+          { type: 'system' },
+          entry.processId,
+          auditMutation(
+            status === 'sent' ? 'email.sent' : 'email.failed',
+            { type: 'emailRequest', id: entry.id },
+            [{ name: 'purpose', after: entry.action }],
+          ),
+        );
+      }
+
+      return recorded;
+    });
   }
 
   redeem<T>(

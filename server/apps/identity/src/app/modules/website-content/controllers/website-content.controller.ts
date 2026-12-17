@@ -1,4 +1,5 @@
-﻿import { BadRequestException, Controller } from '@nestjs/common';
+import type { Metadata } from '@grpc/grpc-js';
+import { BadRequestException, Controller } from '@nestjs/common';
 import { GrpcMethod } from '@nestjs/microservices';
 
 import {
@@ -20,6 +21,8 @@ import {
   toWebsiteDetail,
   toWebsiteSummary,
 } from '@common/interfaces/website-content/website-content.transport';
+
+import { grpcCallContext } from '@common/utils/rpc.util';
 
 import { WebsiteContentService } from '@identity/website-content/services/website-content.service';
 import {
@@ -59,21 +62,30 @@ export class WebsiteContentController implements WebsiteContentServiceController
     WEBSITE_CONTENT_SERVICE_NAME,
     WEBSITE_CONTENT_SERVICE_METHODS.CREATE_WEBSITE_PAGE,
   )
-  async createWebsitePage(request: CreateWebsitePageRequest) {
-    return toWebsiteDetail(await this.content.create(request));
+  async createWebsitePage(
+    request: CreateWebsitePageRequest,
+    metadata: Metadata,
+  ) {
+    return toWebsiteDetail(
+      await this.content.create({
+        ...request,
+        processId: grpcCallContext(metadata).processId,
+      }),
+    );
   }
 
   @GrpcMethod(
     WEBSITE_CONTENT_SERVICE_NAME,
     WEBSITE_CONTENT_SERVICE_METHODS.WRITE_WEBSITE_PAGE,
   )
-  async writeWebsitePage(request: WriteWebsitePageRequest) {
+  async writeWebsitePage(request: WriteWebsitePageRequest, metadata: Metadata) {
     if (!request.page) {
       throw new BadRequestException('Page is required');
     }
 
     return toWebsiteDetail(
       await this.content.write({
+        processId: grpcCallContext(metadata).processId,
         ...request,
         locale: requireContentLocale(request.locale),
         page: fromWebsitePage(request.page),
@@ -85,8 +97,9 @@ export class WebsiteContentController implements WebsiteContentServiceController
     WEBSITE_CONTENT_SERVICE_NAME,
     WEBSITE_CONTENT_SERVICE_METHODS.UNPUBLISH_WEBSITE_PAGE,
   )
-  unpublishWebsitePage(request: WebsitePageTarget) {
+  unpublishWebsitePage(request: WebsitePageTarget, metadata: Metadata) {
     return this.content.unpublish({
+      processId: grpcCallContext(metadata).processId,
       ...request,
       locale: requireContentLocale(request.locale),
     });
@@ -96,16 +109,23 @@ export class WebsiteContentController implements WebsiteContentServiceController
     WEBSITE_CONTENT_SERVICE_NAME,
     WEBSITE_CONTENT_SERVICE_METHODS.ARCHIVE_WEBSITE_PAGE,
   )
-  archiveWebsitePage(request: ArchiveWebsitePageRequest) {
-    return this.content.archive(request);
+  archiveWebsitePage(request: ArchiveWebsitePageRequest, metadata: Metadata) {
+    return this.content.archive({
+      ...request,
+      processId: grpcCallContext(metadata).processId,
+    });
   }
 
   @GrpcMethod(
     WEBSITE_CONTENT_SERVICE_NAME,
     WEBSITE_CONTENT_SERVICE_METHODS.SET_WEBSITE_PAGE_OWNER,
   )
-  setWebsitePageOwner(request: SetWebsitePageOwnerRequest) {
-    return this.content.owner({ ...request, ownerId: request.ownerId ?? null });
+  setWebsitePageOwner(request: SetWebsitePageOwnerRequest, metadata: Metadata) {
+    return this.content.owner({
+      processId: grpcCallContext(metadata).processId,
+      ...request,
+      ownerId: request.ownerId ?? null,
+    });
   }
 
   @GrpcMethod(

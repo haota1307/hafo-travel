@@ -465,7 +465,7 @@
       "customerMenu": "Customers",
       "roles": "Roles",
       "permissions": "Permissions",
-      "audit-logs": "Audit log"
+      "audit-logs": "System audit log"
     },
     "descriptions": {
       "customers": "Manage customer accounts, account status and activation invitations.",
@@ -479,7 +479,7 @@
       "users": "Browse staff accounts and their assigned roles.",
       "roles": "Manage roles and review the accounts assigned to them.",
       "permissions": "Review and grant permissions to roles by page.",
-      "audit-logs": "Review changes to roles, permissions and staff accounts."
+      "audit-logs": "Review who made each change, when it happened and which module it affected."
     },
     "primary": {
       "inquiries": "Full name",
@@ -899,9 +899,9 @@
       "inquiry_update": "Update inquiries",
       "dashboard_roles": "Roles",
       "dashboard_permissions": "Permissions",
-      "dashboard_audit-logs": "Audit log",
+      "dashboard_audit-logs": "System audit log",
       "dashboard_site-settings": "Website settings",
-      "audit_get_all": "View the audit log",
+      "audit_get_all": "View the system audit log",
       "site-settings_update": "Edit website settings",
       "media_upload": "Upload images",
       "media_get_by_id": "View uploaded image details",
@@ -942,7 +942,13 @@
       "time": "Date and time",
       "action": "Action",
       "actor": "Performed by",
-      "target": "Target"
+      "target": "Target",
+      "module": "Module",
+      "actorType": "Actor type",
+      "processId": "Process ID",
+      "targetId": "Target ID",
+      "actorId": "Account ID",
+      "code": "Reference"
     },
     "actions": {
       "role": {
@@ -964,8 +970,8 @@
       "user": "Account"
     },
     "loading": "Loading audit log…",
-    "empty": "No administrative activity has been recorded yet.",
-    "noAccess": "You don’t have permission to view the audit log.",
+    "empty": "No activity has been recorded yet.",
+    "noAccess": "You don’t have permission to view the system audit log.",
     "rowActions": "Actions",
     "viewDetails": "View details",
     "detail": "Activity details",
@@ -980,7 +986,29 @@
     "permissionsAdded": "Permissions added",
     "permissionsRemoved": "Permissions removed",
     "noPermissions": "None",
-    "unknownPermissions": "{count, plural, one {# unnamed permission} other {# unnamed permissions}}"
+    "unknownPermissions": "{count, plural, one {# unnamed permission} other {# unnamed permissions}}",
+    "modules": {
+      "roles": "Roles",
+      "accounts": "Accounts",
+      "email": "Email",
+      "settings": "Settings",
+      "content": "Content",
+      "media": "Images",
+      "inquiries": "Inquiries",
+      "tours": "Tours",
+      "departures": "Departures",
+      "bookings": "Bookings",
+      "payments": "Payments"
+    },
+    "actorTypes": {
+      "staff": "Staff",
+      "customer": "Customer",
+      "guest": "Guest",
+      "system": "System",
+      "unclassified": "Unclassified"
+    },
+    "excludeDrafts": "Exclude drafts",
+    "search": "Search by name, target ID or process ID"
   },
   "customers": {
     "add": "Add customer",

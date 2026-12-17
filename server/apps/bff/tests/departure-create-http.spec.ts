@@ -5,6 +5,7 @@ import { setTimeout } from 'node:timers/promises';
 import {
   type INestApplication,
   type INestMicroservice,
+  Module,
   ValidationPipe,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -32,6 +33,18 @@ import { TourEntity } from '@common/schemas/tour.entity';
 
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+
+jest.mock(
+  '@common/audit-delivery/topics',
+  () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
+);
+
+const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
+const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
 
@@ -113,6 +126,8 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
 
     bff = httpModule.createNestApplication({ logger: false });
     const authenticate: RequestHandler = (request, response, next) => {
+      Reflect.set(request, 'processId', request.get('x-test-process'));
+
       Reflect.set(request, MetadataKeys.USER_DATA, {
         userId: request.get('x-test-actor') ?? 'departure-staff-a',
         permissions: [
@@ -120,7 +135,11 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
           PERMISSION.DEPARTURE_GET_ALL,
           ...(request.get('x-test-read-only')
             ? []
-            : [PERMISSION.DEPARTURE_CREATE, PERMISSION.DEPARTURE_UPDATE]),
+            : [
+                PERMISSION.DEPARTURE_CREATE,
+                PERMISSION.DEPARTURE_UPDATE,
+                PERMISSION.DEPARTURE_DELETE,
+              ]),
         ],
       });
 
@@ -135,7 +154,7 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
     bff.useGlobalPipes(new ValidationPipe({ transform: true }));
     await bff.listen(0, '127.0.0.1');
     base = await bff.getUrl();
-  }, 20_000);
+  }, 90_000);
 
   afterAll(async () => {
     await bff?.close();
@@ -149,7 +168,7 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
       await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
       await root.destroy();
     }
-  }, 20_000);
+  }, 90_000);
 
   function create(
     key: string | undefined,
@@ -228,6 +247,54 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
       total: 1,
       items: [{ id: original.id, code: original.code, capacity: 24 }],
     });
+  });
+
+  it('records only committed departure changes and skips replay and identical edits', async () => {
+    const key = randomUUID();
+    const response = await create(key);
+    const { id, code } = (await response.json()) as Departure;
+
+    expect((await create(key)).status).toBe(201);
+
+    for (const capacity of [16, 24, 24]) {
+      const update = await fetch(`${base}/departures/${id}?locale=vi`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-test-actor': 'editor',
+        },
+        body: JSON.stringify({ ...input, capacity }),
+      });
+
+      expect(update.status).toBe(200);
+    }
+
+    const rows = await postgres.query(
+      "SELECT event FROM audit_outbox WHERE event->'target'->>'id'=$1 ORDER BY event->>'action'",
+      [id],
+    );
+
+    expect(rows).toMatchObject([
+      {
+        event: {
+          action: 'departure.create',
+          actor: { type: 'staff', userId: 'departure-staff-a' },
+          target: { id, code },
+        },
+      },
+      {
+        event: {
+          action: 'departure.update',
+          actor: { type: 'staff', userId: 'editor' },
+          target: { id, code },
+          changes: {
+            details: {
+              fields: [{ name: 'capacity', before: '16', after: '24' }],
+            },
+          },
+        },
+      },
+    ]);
   });
 
   it('requires permission for replay and scopes the key to the actor and request content', async () => {
@@ -337,9 +404,16 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
     `);
 
     try {
-      const failed = await create(key, body);
+      const processId = randomUUID();
+      const failed = await create(key, body, { 'x-test-process': processId });
 
       expect(failed.status).toBe(500);
+      expect(
+        await postgres.query(
+          "SELECT event_id FROM audit_outbox WHERE event->>'processId'=$1",
+          [processId],
+        ),
+      ).toHaveLength(0);
       expect(await list(body.departureDate)).toMatchObject({ total: 0 });
     } finally {
       await postgres.query(
@@ -389,4 +463,113 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
     expect(all.total).toBe(4);
     expect(new Set(all.items.map(({ code }) => code)).size).toBe(4);
   });
+
+  testAudit(
+    'groups seven actual changes out of ten and finds deleted departures by code',
+    async () => {
+      const history = new AuditHistoryFixture(mongoUri);
+      const departures: Departure[] = [];
+
+      for (let i = 0; i < 10; i++) {
+        const response = await create(undefined, {
+          ...input,
+          departureDate: '2030-02-01',
+          status: i < 3 ? 'closed' : 'open',
+        });
+
+        expect(response.status).toBe(201);
+        departures.push((await response.json()) as Departure);
+      }
+
+      const ids = departures.map(({ id }) => id);
+      const processId = randomUUID();
+      const headers = {
+        'Content-Type': 'application/json',
+        'x-test-actor': 'operator',
+        'x-test-process': processId,
+      };
+      const update = await fetch(base + '/departures/bulk-status', {
+        method: 'PATCH',
+        headers,
+        body: JSON.stringify({ ids, status: 'closed' }),
+      });
+
+      expect(await update.json()).toEqual({ updatedCount: 7 });
+
+      const deletion = randomUUID();
+      const remove = async (ids: string[], operation: string) => {
+        const response = await fetch(base + '/departures/bulk-delete', {
+          method: 'POST',
+          headers: { ...headers, 'x-test-process': operation },
+          body: JSON.stringify({ ids }),
+        });
+
+        return response.json();
+      };
+
+      expect(await remove(ids.slice(0, 1), randomUUID())).toEqual({
+        deleted: 1,
+      });
+      expect(await remove(ids, deletion)).toEqual({ deleted: 9 });
+
+      @Module({})
+      class DatabaseModule {}
+
+      const delivery = await Test.createTestingModule({
+        imports: [
+          {
+            global: true,
+            module: DatabaseModule,
+            providers: [{ provide: DataSource, useValue: postgres }],
+            exports: [DataSource],
+          },
+          auditKafkaModule('booking'),
+          PostgresAuditModule.forRoot('booking'),
+        ],
+      }).compile();
+
+      try {
+        await history.start();
+        await delivery.init();
+        await waitForKafka(
+          async () =>
+            (await history.events(deletion)).length === 9 &&
+            (await history.events(processId)).length === 7,
+          45_000,
+        );
+
+        const events = await history.events(processId);
+
+        expect(events).toHaveLength(7);
+        expect(new Set(events.map((event) => event.eventId)).size).toBe(7);
+
+        for (const { id, code } of departures.slice(3)) {
+          expect(events.find((event) => event.target?.id === id)).toMatchObject(
+            {
+              action: 'departure.status',
+              target: { code },
+              actor: { type: 'staff', userId: 'operator' },
+              changes: {
+                details: {
+                  fields: [{ name: 'status', before: 'open', after: 'closed' }],
+                },
+              },
+            },
+          );
+        }
+
+        const byCode = await history.events(departures[9].code);
+
+        expect(byCode.map((event) => event.action).sort()).toEqual([
+          'departure.create',
+          'departure.delete',
+          'departure.status',
+        ]);
+      } finally {
+        await delivery.close();
+        await history.close();
+      }
+    },
+    90_000,
+  );
 });

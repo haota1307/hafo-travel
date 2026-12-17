@@ -16,7 +16,8 @@ class Configuration extends BaseConfiguration {
 
   KAFKA_CONFIG = new KafkaConfiguration({
     clientId: 'payment',
-    mode: 'PRODUCER',
+    groupId: 'payment',
+    mode: 'BOTH',
   });
 
   PAYMENT_EXPIRY_MINUTES = envNumber(

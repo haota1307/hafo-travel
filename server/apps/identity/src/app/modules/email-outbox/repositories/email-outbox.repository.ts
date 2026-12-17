@@ -187,55 +187,50 @@ export class EmailOutboxRepository implements OnModuleInit {
     status: FinishedStatus,
     purgeAt: Date,
     invitationResendAt: Date,
+    session: ClientSession,
     attempt?: number,
   ) {
-    const finish = async (session?: ClientSession) => {
-      const result = await this.emails
+    const result = await this.emails
+      .updateOne(
+        this.ownedEntry(entry, new Date(Date.now())),
+        {
+          $set: { status, purgeAt },
+          ...(attempt !== undefined && { $max: { attempts: attempt } }),
+          $unset: deliveryFields,
+        },
+        { session },
+      )
+      .exec();
+
+    if (
+      result.modifiedCount &&
+      entry.action === 'accept-invitation' &&
+      entry.claims?.version
+    ) {
+      await this.users
         .updateOne(
-          this.ownedEntry(entry, new Date(Date.now())),
           {
-            $set: { status, purgeAt },
-            ...(attempt !== undefined && { $max: { attempts: attempt } }),
-            $unset: deliveryFields,
+            userId: entry.subject,
+            invitationDelivery: 'pending',
+            $or: [
+              { invitationVersion: entry.claims.version },
+              {
+                invitationVersion: null,
+                invitationResendAt,
+              },
+            ],
           },
-          { session },
+          {
+            $set: {
+              invitationDelivery: status === 'sent' ? status : 'failed',
+            },
+          },
+          { session, timestamps: false },
         )
         .exec();
+    }
 
-      if (
-        result.modifiedCount &&
-        entry.action === 'accept-invitation' &&
-        entry.claims?.version
-      ) {
-        await this.users
-          .updateOne(
-            {
-              userId: entry.subject,
-              invitationDelivery: 'pending',
-              $or: [
-                { invitationVersion: entry.claims.version },
-                {
-                  invitationVersion: null,
-                  invitationResendAt,
-                },
-              ],
-            },
-            {
-              $set: {
-                invitationDelivery: status === 'sent' ? status : 'failed',
-              },
-            },
-            { session, timestamps: false },
-          )
-          .exec();
-      }
-
-      return result.modifiedCount === 1;
-    };
-
-    return entry.action === 'accept-invitation'
-      ? this.transaction(finish)
-      : finish();
+    return result.modifiedCount === 1;
   }
 
   hasCurrentLegacyReplacement(

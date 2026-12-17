@@ -24,6 +24,7 @@ export interface WebsitePageListRequest {
 export interface WebsitePageTarget {
   id: string;
   locale: string;
+  actorUserId?: string | undefined;
 }
 
 export interface CreateWebsitePageRequest {
@@ -38,16 +39,19 @@ export interface WriteWebsitePageRequest {
   version: number;
   page?: WebsitePageContent | undefined;
   publish: boolean;
+  actorUserId?: string | undefined;
 }
 
 export interface ArchiveWebsitePageRequest {
   id: string;
   archived: boolean;
+  actorUserId?: string | undefined;
 }
 
 export interface SetWebsitePageOwnerRequest {
   id: string;
   ownerId?: string | undefined;
+  actorUserId?: string | undefined;
 }
 
 export type ListWebsitePageOwnersRequest = Record<string, never>;
@@ -564,6 +568,7 @@ export interface UpdateSiteSettingsRequest {
   logoMediaId: string;
   faviconMediaId: string;
   sharingImageMediaId: string;
+  actorUserId: string;
 }
 
 export const IDENTITY_V1_PACKAGE_NAME = 'identity.v1';

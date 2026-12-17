@@ -19,6 +19,7 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import type { UserWithRoles } from '@common/schemas/user.schema';
 import { hashPassword } from '@common/utils/password.util';
 
+import type { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox.service';
 import type { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
 import { AuthService } from '@identity/auth/services/auth.service';
 import type { UserService } from '@identity/user/services/user.service';
@@ -161,6 +162,10 @@ describe('AuthService', () => {
       sessions as unknown as AuthSessionRepository,
       jwt,
       configuration,
+      {
+        transaction: (write: () => Promise<unknown>) => write(),
+        record: async () => undefined,
+      } as unknown as AuditOutboxService,
     );
   });
 

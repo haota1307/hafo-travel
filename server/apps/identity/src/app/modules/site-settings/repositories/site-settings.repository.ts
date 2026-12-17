@@ -1,5 +1,6 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
+import type { ClientSession } from 'mongoose';
 
 import {
   SiteSettingsDestination,
@@ -26,12 +27,18 @@ export class SiteSettingsRepository {
       SiteSettingsDocument,
       'values' | 'logo' | 'favicon' | 'sharingImage'
     >,
+    session: ClientSession,
   ) {
     return this.settingsModel
       .findOneAndUpdate(
         { _id: settingsId, version },
         { $set: { ...settings, version: version + 1 } },
-        { upsert: version === 0, returnDocument: 'after', runValidators: true },
+        {
+          session,
+          upsert: version === 0,
+          returnDocument: 'after',
+          runValidators: true,
+        },
       )
       .lean()
       .exec();

@@ -272,6 +272,12 @@ test("Audit sends page, inclusive Vietnam dates, search, selected actions and so
     assert.equal(url.searchParams.get("from"), filters.from);
     assert.equal(url.searchParams.get("to"), filters.to);
     assert.equal(url.searchParams.get("search"), "Dieu hanh");
+    assert.equal(url.searchParams.get("excludeDrafts"), "true");
+    assert.deepEqual(url.searchParams.getAll("modules"), ["roles", "accounts"]);
+    assert.deepEqual(url.searchParams.getAll("actorTypes"), [
+      "staff",
+      "unclassified",
+    ]);
     assert.equal(url.searchParams.get("sortBy"), "actor");
     assert.equal(url.searchParams.get("sortOrder"), "asc");
     assert.equal(url.searchParams.get("locale"), "vi");
@@ -293,6 +299,9 @@ test("Audit sends page, inclusive Vietnam dates, search, selected actions and so
       {
         ...filters,
         actions: ["role.update", "user.lock"],
+        modules: ["roles", "accounts"],
+        actorTypes: ["staff", "unclassified"],
+        excludeDrafts: true,
         search: "Dieu hanh",
         page: 2,
         limit: 10,
@@ -302,6 +311,95 @@ test("Audit sends page, inclusive Vietnam dates, search, selected actions and so
     ),
     page,
   );
+});
+
+test("Audit preserves translated actions and before/after values alongside legacy events", async () => {
+  const { AuditPageSchema } = await import(
+    moduleUrl("features/audit-logs/audit-logs.schema")
+  );
+  const payment = {
+    action: "payment.expire",
+    module: "payments",
+    target: "payment",
+    vi: "Yêu cầu thanh toán hết hạn",
+    en: "Payment request expired",
+    labels: {
+      status: { vi: "Trạng thái", en: "Status" },
+      PENDING: { vi: "Chờ thanh toán", en: "Pending" },
+      EXPIRED: { vi: "Đã hết hạn", en: "Expired" },
+    },
+  };
+  const occurredAt = "2026-12-01T00:00:00.000Z";
+  const page = {
+    catalog: [payment],
+    events: [
+      {
+        eventId: "bb09f012-6dc3-4631-9700-02752020ecc6",
+        occurredAt,
+        action: "user.lock",
+        actor: { type: "unclassified", userId: "operator" },
+        target: { type: "user", id: "account" },
+        changes: { userStatusChanged: { before: "active", after: "locked" } },
+      },
+      {
+        eventId: "bb09f012-6dc3-4631-9700-02752020ecc7",
+        occurredAt,
+        action: payment.action,
+        module: payment.module,
+        processId: "expiry-19",
+        actor: { type: "system" },
+        target: { type: payment.target, id: "request-19" },
+        changes: {
+          details: {
+            fields: [{ name: "status", before: "PENDING", after: "EXPIRED" }],
+          },
+        },
+      },
+    ],
+    total: 2,
+    actionCounts: [
+      { action: payment.action, count: 1 },
+      { action: "user.lock", count: 1 },
+    ],
+  };
+
+  assert.deepEqual(AuditPageSchema.parse(page), page);
+  assert.equal(
+    AuditPageSchema.safeParse({ ...page, catalog: [] }).success,
+    false,
+  );
+  assert.equal(
+    AuditPageSchema.safeParse({
+      ...page,
+      catalog: [{ ...payment, module: "tours" }],
+    }).success,
+    false,
+  );
+});
+
+test("Audit uses account IDs for unnamed users and localized labels for anonymous actors", async () => {
+  const { getAuditActorName, getAuditTargetName } = await import(
+    moduleUrl("features/audit-logs/audit-logs-ui")
+  );
+  const translate = (key) => key;
+
+  for (const type of ["staff", "customer"]) {
+    const event = {
+      actor: { type, userId: "user-19" },
+      target: { type: "user", id: "user-19" },
+      changes: { details: { fields: [] } },
+    };
+
+    assert.equal(getAuditActorName(event, translate), "user-19");
+    assert.equal(getAuditTargetName(event, translate, "en"), "user-19");
+  }
+
+  for (const type of ["guest", "system"]) {
+    assert.equal(
+      getAuditActorName({ actor: { type } }, translate),
+      "actorTypes." + type,
+    );
+  }
 });
 
 test("Audit reads older events without display names or a recorded prior role", async () => {
@@ -436,8 +534,8 @@ test("Audit view grants and revokes the page and API permissions together", asyn
   );
 
   for (const [locale, navLabel, apiLabel] of [
-    ["vi", "Nhật ký quản trị", "Xem nhật ký quản trị"],
-    ["en", "Audit log", "View the audit log"],
+    ["vi", "Nhật ký hệ thống", "Xem nhật ký hệ thống"],
+    ["en", "System audit log", "View the system audit log"],
   ]) {
     const messages = JSON.parse(
       readFileSync(

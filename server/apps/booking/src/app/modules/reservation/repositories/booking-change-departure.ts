@@ -13,6 +13,7 @@ import type { ReservationRepository } from '@booking/reservation/repositories/re
 export async function changeBookingDeparture(
   bookings: ReservationRepository,
   request: ChangeBookingDepartureRequest,
+  processId?: string,
 ) {
   return bookings.withLockedBooking(
     request,
@@ -144,6 +145,16 @@ export async function changeBookingDeparture(
         now,
         current,
         { ...updated, reason: request.reason },
+      );
+
+      await bookings.recordEdit(
+        manager,
+        'booking.departure',
+        request.actorUserId,
+        now,
+        current,
+        updated,
+        processId,
       );
 
       return updated;

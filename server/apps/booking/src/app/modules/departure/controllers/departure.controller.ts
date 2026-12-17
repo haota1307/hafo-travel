@@ -1,5 +1,5 @@
 import { Controller } from '@nestjs/common';
-import { GrpcMethod } from '@nestjs/microservices';
+import { GrpcMethod, Payload } from '@nestjs/microservices';
 
 import {
   DEPARTURE_SERVICE_METHODS,
@@ -12,6 +12,7 @@ import {
   type WriteDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { ProcessId } from '@common/decorators/process-id.decorator';
 import { DepartureService } from '@booking/departure/services/departure.service';
 
 @Controller()
@@ -40,31 +41,43 @@ export class DepartureController {
     DEPARTURE_SERVICE_NAME,
     DEPARTURE_SERVICE_METHODS.CREATE_DEPARTURE,
   )
-  createDeparture(request: WriteDepartureRequest) {
-    return this.departures.create(request);
+  createDeparture(
+    @Payload() request: WriteDepartureRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.departures.create(request, processId);
   }
 
   @GrpcMethod(
     DEPARTURE_SERVICE_NAME,
     DEPARTURE_SERVICE_METHODS.UPDATE_DEPARTURE,
   )
-  updateDeparture(request: WriteDepartureRequest) {
-    return this.departures.update(request);
+  updateDeparture(
+    @Payload() request: WriteDepartureRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.departures.update(request, processId);
   }
 
   @GrpcMethod(
     DEPARTURE_SERVICE_NAME,
     DEPARTURE_SERVICE_METHODS.BULK_UPDATE_DEPARTURE_STATUS,
   )
-  bulkUpdateDepartureStatus(request: BulkUpdateDepartureStatusRequest) {
-    return this.departures.updateStatusMany(request);
+  bulkUpdateDepartureStatus(
+    @Payload() request: BulkUpdateDepartureStatusRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.departures.updateStatusMany(request, processId);
   }
 
   @GrpcMethod(
     DEPARTURE_SERVICE_NAME,
     DEPARTURE_SERVICE_METHODS.BULK_DELETE_DEPARTURES,
   )
-  bulkDeleteDepartures(request: BulkDeleteDeparturesRequest) {
-    return this.departures.bulkDelete(request);
+  bulkDeleteDepartures(
+    @Payload() request: BulkDeleteDeparturesRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.departures.bulkDelete(request, processId);
   }
 }

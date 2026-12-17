@@ -221,6 +221,8 @@ describePayment('Payment history sync', () => {
     expect(kafka.messages).toHaveLength(3);
   }, 20000);
 
+  const staffId = '0123456789abcdef01234567';
+
   const range = {
     from: '2020-01-01T00:00:00Z',
     to: '2020-01-01T08:00:00+07:00',
@@ -235,7 +237,7 @@ describePayment('Payment history sync', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + http.token([permission]),
+        Authorization: 'Bearer ' + http.token([permission], staffId),
       },
       body: JSON.stringify(body),
     });
@@ -481,11 +483,63 @@ describePayment('Payment history sync', () => {
         const response = await post(http.base + '/payments/transactions', {
           headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
         });
-        expect(await response.json()).toMatchObject({ data: { total: 1 } });
+        const { data } = await response.json();
+        expect(data.total).toBe(1);
+
+        const [{ providerTransactionId, transactionId }] = data.transactions;
+
+        if (order === 'history') {
+          expect(providerTransactionId).toBe(row.id);
+        }
+        if (order === 'webhook') {
+          expect(providerTransactionId).toBe('137');
+        }
+
         await waitForKafka(() => kafka.messages.length >= 1);
         expect(kafka.messages).toMatchObject([
           { payload: { status: 'SUCCEEDED', paymentId: deposit.paymentId } },
         ]);
+
+        const operations = (await payment.pendingAudit()).filter(
+          ({ action }) => action !== 'payment.create',
+        );
+        const actor =
+          providerTransactionId === row.id
+            ? { type: 'staff', userId: staffId }
+            : { type: 'system' };
+
+        expect(operations).toHaveLength(2);
+
+        const processId = kafka.messages[0].metadata.processId;
+
+        expect(operations).toEqual(
+          expect.arrayContaining([
+            expect.objectContaining({
+              action: 'transaction.receive',
+              target: { type: 'transaction', id: transactionId },
+              actor,
+              processId,
+              changes: {
+                details: {
+                  fields: [
+                    { name: 'status', after: 'MATCHED' },
+                    { name: 'paymentId', after: deposit.paymentId },
+                  ],
+                },
+              },
+            }),
+            expect.objectContaining({
+              action: 'payment.succeed',
+              actor,
+              processId,
+              target: {
+                type: 'payment',
+                id: deposit.paymentId,
+                code: deposit.paymentCode,
+              },
+            }),
+          ]),
+        );
       } finally {
         await http.close();
       }
@@ -560,6 +614,35 @@ describePayment('Payment history sync', () => {
     });
 
     const { transactionId } = queue.transactions[0];
+    const changes = (await payment.pendingAudit()).filter(
+      ({ target }) => target.id === transactionId,
+    );
+
+    expect(changes).toHaveLength(2);
+    expect(changes).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          action: 'transaction.receive',
+          actor: { type: 'system' },
+        }),
+        expect.objectContaining({
+          action: 'transaction.requireReconciliation',
+          actor: { type: 'system' },
+          changes: {
+            details: {
+              fields: [
+                {
+                  name: 'status',
+                  before: 'MATCHED',
+                  after: 'RECONCILIATION_REQUIRED',
+                },
+                { name: 'reason', after: 'CONFLICTING_CODE' },
+              ],
+            },
+          },
+        }),
+      ]),
+    );
 
     await firstValueFrom(
       payment.rpc.reconcileTransaction({

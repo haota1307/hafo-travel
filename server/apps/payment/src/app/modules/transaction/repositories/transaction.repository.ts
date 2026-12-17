@@ -12,10 +12,12 @@ import {
   fingerprintCreateInput,
   IDEMPOTENCY_CONFLICT,
 } from '@common/utils/create-idempotency.util';
+import { getProcessId } from '@common/utils/string.util';
 import { PaymentEntity } from '@common/schemas/payment.entity';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';
+import { enqueuePaymentAudit } from '@payment/transaction/repositories/payment-audit.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
 
 export async function lockCollection(
@@ -66,7 +68,7 @@ export async function expireIfDue(
   transaction: EntityManager,
   payment: PaymentEntity,
   events: PaymentEvents,
-  processId?: string,
+  processId = getProcessId(),
 ): Promise<PaymentEntity> {
   if (!isDue(payment)) {
     return payment;
@@ -90,6 +92,10 @@ export async function expireIfDue(
     },
     processId,
   );
+
+  await enqueuePaymentAudit(transaction, payment, 'payment.expire', processId, [
+    { name: 'status', before: payment.status, after: 'EXPIRED' },
+  ]);
 
   return { ...payment, status: 'EXPIRED', statusVersion };
 }
@@ -162,6 +168,14 @@ export class TransactionRepository {
 
       if (!result || result.status === 'EXPIRED') {
         await transaction.insert(PaymentEntity, payment);
+        await enqueuePaymentAudit(
+          transaction,
+          payment,
+          'payment.create',
+          processId,
+          [{ name: 'status', after: payment.status }],
+        );
+
         result = payment;
       }
 

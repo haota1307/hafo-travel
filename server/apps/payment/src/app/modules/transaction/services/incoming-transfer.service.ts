@@ -11,9 +11,11 @@ import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
 import type { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
 import type { PaymentEntity } from '@common/schemas/payment.entity';
+import { getProcessId } from '@common/utils/string.util';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
 import { IncomingTransferRepository } from '@payment/transaction/repositories/incoming-transfer.repository';
+import { enqueueTransactionAudit } from '@payment/transaction/repositories/payment-audit.repository';
 import {
   lockPayment,
   isCollectionPaid,
@@ -106,8 +108,9 @@ export class IncomingTransferService {
 
   receive(
     input: IncomingTransfer,
-    processId?: string,
+    processId = getProcessId(),
     webhookCode?: string | null,
+    actorUserId?: string,
   ): Promise<TransferReceipt> {
     const { mode, bankCode, accountNumber, codePrefix } =
       this.config.getOrThrow<ProviderConfiguration>('PROVIDER_CONFIG');
@@ -138,7 +141,7 @@ export class IncomingTransferService {
 
     return this.transfers.record(
       transfer,
-      { conflictingCode, processId },
+      { conflictingCode, processId, actorUserId },
       async (transaction) => {
         const payment =
           'paymentCode' in match
@@ -153,6 +156,8 @@ export class IncomingTransferService {
             transfer,
             reason,
             processId,
+            undefined,
+            actorUserId,
           );
         }
 
@@ -170,6 +175,7 @@ export class IncomingTransferService {
             reason,
             processId,
             payment.id,
+            actorUserId,
           );
         }
 
@@ -178,6 +184,18 @@ export class IncomingTransferService {
           payment,
           transfer.id,
           processId,
+          actorUserId,
+        );
+        await enqueueTransactionAudit(
+          transaction,
+          transfer.id,
+          'transaction.receive',
+          processId,
+          [
+            { name: 'status', after: 'MATCHED' },
+            { name: 'paymentId', after: payment.id },
+          ],
+          actorUserId,
         );
       },
     );

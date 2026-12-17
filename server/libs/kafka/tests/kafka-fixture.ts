@@ -9,7 +9,12 @@ import {
 } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
 import { IsInt, Min } from 'class-validator';
-import { Kafka, KafkaJSProtocolError, logLevel } from 'kafkajs';
+import {
+  Kafka,
+  KafkaJSProtocolError,
+  logLevel,
+  type IResourceConfigEntry,
+} from 'kafkajs';
 
 import { KafkaModule, type KafkaModuleOptions } from '@common/kafka';
 
@@ -97,10 +102,14 @@ export class KafkaFixture {
     };
   }
 
-  async createTopic(topic: string, numPartitions = 1): Promise<void> {
+  async createTopic(
+    topic: string,
+    numPartitions = 1,
+    configEntries?: IResourceConfigEntry[],
+  ): Promise<void> {
     await this.admin.connect();
     const created = await this.admin.createTopics({
-      topics: [{ topic, numPartitions, replicationFactor: 1 }],
+      topics: [{ topic, numPartitions, replicationFactor: 1, configEntries }],
       waitForLeaders: false,
     });
 

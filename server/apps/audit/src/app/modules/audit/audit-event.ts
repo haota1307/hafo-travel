@@ -5,6 +5,8 @@ import { Types } from 'mongoose';
 import {
   type AuditAction,
   AUDIT_ACTION_TARGETS,
+  AUDIT_ACTOR_TYPES,
+  AUDIT_ACTIONS,
 } from '@common/constants/audit.constants';
 import { ACCOUNT_STATUSES } from '@common/constants/identity-list-sort.constants';
 import { ROLE_STATUSES } from '@common/constants/role-status.constants';
@@ -21,6 +23,8 @@ import type {
   UserStatusChange,
   UserUpdate,
 } from '@common/schemas/audit-event.schema';
+
+import { auditFields, isAuditIdentifier } from '@common/audit-delivery/fields';
 
 const displayNameFields = [
   'displayName',
@@ -70,15 +74,21 @@ export function parseAuditDate(value: string): Date {
 }
 
 export function normalizeAuditTarget(target: AuditTarget): AuditTarget {
-  if (target.type === 'role' && Types.ObjectId.isValid(target.id)) {
-    return { type: target.type, id: target.id.toLowerCase() };
+  if (
+    !isAuditIdentifier(target.id) ||
+    !Object.values(AUDIT_ACTION_TARGETS).includes(target.type)
+  ) {
+    throw new BadRequestException('Invalid audit target');
   }
 
-  if (target.type === 'user' && hasText(target.id)) {
-    return { type: target.type, id: target.id };
+  if (target.type === 'role' && !Types.ObjectId.isValid(target.id)) {
+    throw new BadRequestException('Invalid audit role identifier');
   }
 
-  throw new BadRequestException('Invalid audit target');
+  return {
+    type: target.type,
+    id: target.type === 'role' ? target.id.toLowerCase() : target.id,
+  };
 }
 
 export function normalizeAuditEvent(event?: AuditEventInput): AuditEventData {
@@ -86,9 +96,9 @@ export function normalizeAuditEvent(event?: AuditEventInput): AuditEventData {
     !event ||
     !isUUID(event.eventId) ||
     event.schemaVersion !== 1 ||
-    event.source !== 'identity' ||
     !isAuditAction(event.action) ||
-    !hasText(event.actor?.userId) ||
+    event.source !== AUDIT_ACTIONS[event.action].source ||
+    !event.actor ||
     !hasText(event.processId)
   ) {
     throw new BadRequestException('Invalid audit event');
@@ -101,22 +111,79 @@ export function normalizeAuditEvent(event?: AuditEventInput): AuditEventData {
     throw new BadRequestException('Audit target does not match action');
   }
 
-  const displayName = normalizeDisplayName(event.actor.displayName);
+  const { type, userId } = event.actor;
+  const anonymous = type === 'guest' || type === 'system';
+  const legacy = !AUDIT_ACTIONS[event.action].fields;
 
-  return {
+  if (
+    (type === undefined
+      ? !legacy
+      : type === 'unclassified' ||
+        !AUDIT_ACTOR_TYPES.some((value) => value === type)) ||
+    (anonymous ? legacy || userId !== undefined : !isAuditIdentifier(userId))
+  ) {
+    throw new BadRequestException('Invalid audit actor');
+  }
+
+  const displayName = normalizeDisplayName(event.actor.displayName);
+  const code = event.target.code;
+
+  if (code !== undefined && !isAuditIdentifier(code)) {
+    throw new BadRequestException('Invalid audit target code');
+  }
+
+  const normalized: AuditEventData = {
     eventId: event.eventId.toLowerCase(),
     schemaVersion: event.schemaVersion,
     source: event.source,
     occurredAt: parseAuditDate(event.occurredAt),
-    actor: { userId: event.actor.userId, ...(displayName && { displayName }) },
+    actor: {
+      ...(type && { type }),
+      ...(userId && { userId }),
+      ...(displayName && { displayName }),
+    },
     action: event.action,
     target: {
       ...normalizeAuditTarget(event.target),
+      ...(code && { code }),
       ...normalizeDisplayNames(event.target),
     },
     changes: normalizeChanges(event.action, event.changes),
     processId: event.processId,
   };
+
+  rejectUnknownFields(event, normalized);
+
+  return normalized;
+}
+
+function rejectUnknownFields(input: unknown, normalized: unknown): void {
+  if (!input || typeof input !== 'object') {
+    return;
+  }
+
+  if (!normalized || typeof normalized !== 'object') {
+    throw new BadRequestException('Invalid audit field');
+  }
+
+  if (Array.isArray(input) && Array.isArray(normalized)) {
+    input.forEach((value, index) =>
+      rejectUnknownFields(value, normalized[index]),
+    );
+
+    return;
+  }
+
+  for (const [key, value] of Object.entries(input)) {
+    if (value === undefined) {
+      continue;
+    }
+    if (!Object.hasOwn(normalized, key)) {
+      throw new BadRequestException('Unexpected audit field');
+    }
+
+    rejectUnknownFields(value, Reflect.get(normalized, key));
+  }
 }
 
 function normalizeChanges(action: AuditAction, changes?: AuditChanges) {
@@ -125,6 +192,14 @@ function normalizeChanges(action: AuditAction, changes?: AuditChanges) {
     Object.values(changes).filter((change) => change != null).length !== 1
   ) {
     throw new BadRequestException('Expected one set of audit changes');
+  }
+
+  if (AUDIT_ACTIONS[action].fields) {
+    if (!changes.details) {
+      throw new BadRequestException('Missing audit details');
+    }
+
+    return { details: { fields: auditFields(action, changes.details.fields) } };
   }
 
   switch (action) {
@@ -159,6 +234,8 @@ function normalizeChanges(action: AuditAction, changes?: AuditChanges) {
           changes.userStatusChanged,
         ),
       };
+    default:
+      throw new BadRequestException('Unsupported audit changes');
   }
 }
 
@@ -180,7 +257,11 @@ function normalizeRoleSnapshot(snapshot?: RoleSnapshot): RoleSnapshot {
 }
 
 function normalizeRoleReference(role?: RoleReference): RoleReference {
-  if (!hasText(role?.name) || !Types.ObjectId.isValid(role.id)) {
+  if (
+    !hasText(role?.name) ||
+    !hasText(role.id) ||
+    !Types.ObjectId.isValid(role.id)
+  ) {
     throw new BadRequestException('Invalid audit role reference');
   }
 
@@ -281,6 +362,20 @@ function normalizeUserUpdate(update?: UserUpdate): UserUpdate {
     if (update[field] === true) {
       normalized[field] = true;
     }
+  }
+
+  if (update.supportStaff) {
+    const change = normalizeDisplayNameChange(update.supportStaff);
+
+    if (
+      [change.before, change.after].some(
+        (value) => value !== undefined && !isAuditIdentifier(value),
+      )
+    ) {
+      throw new BadRequestException('Invalid staff identifier');
+    }
+
+    normalized.supportStaff = change;
   }
 
   if (!Object.keys(normalized).length) {

@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AccessTokenModule } from '@common/configuration/access-token.config';
 import { UserDestination } from '@common/schemas/user.schema';
 
+import { AuditOutboxModule } from '@identity/audit-outbox/audit-outbox.module';
 import { AuthSessionModule } from '@identity/auth/auth-session.module';
 import { AccountController } from '@identity/auth/controllers/account.controller';
 import { AuthController } from '@identity/auth/controllers/auth.controller';
@@ -17,6 +18,7 @@ import { UserModule } from '@identity/user/user.module';
 @Module({
   imports: [
     AccessTokenModule,
+    AuditOutboxModule,
     AuthSessionModule,
     EmailOutboxModule,
     MongooseModule.forFeature([UserDestination]),

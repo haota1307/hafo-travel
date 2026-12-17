@@ -1,6 +1,7 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
+import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
 import { TypeOrmProviders } from '@common/configuration/type-orm.config';
 import { KafkaModule } from '@common/kafka';
 
@@ -13,7 +14,11 @@ import { TransactionModule } from '@payment/transaction/transaction.module';
   imports: [
     ConfigModule.forRoot({ isGlobal: true, load: [() => CONFIGURATION] }),
     TypeOrmProviders,
-    KafkaModule.forRoot(CONFIGURATION.KAFKA_CONFIG),
+    KafkaModule.forRoot({
+      ...CONFIGURATION.KAFKA_CONFIG,
+      startPosition: 'EARLIEST',
+    }),
+    PostgresAuditModule.forRoot('payment'),
     RefundModule,
     TransactionModule,
   ],
