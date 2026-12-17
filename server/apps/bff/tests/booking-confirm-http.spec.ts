@@ -1,214 +1,52 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type AddressInfo } from 'node:net';
 
-import {
-  Module,
-  type INestApplication,
-  type INestMicroservice,
-  ValidationPipe,
-} from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
-import { Test } from '@nestjs/testing';
-import type { RequestHandler } from 'express';
-import { DataSource } from 'typeorm';
-
-import { BookingsController } from '@bff/booking/controllers/bookings.controller';
-import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
-import {
-  BookingClock,
-  ReservationRepository,
-} from '@booking/reservation/repositories/reservation.repository';
-import { ReservationService } from '@booking/reservation/services/reservation.service';
-import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
-import { bookingCreateMigrations } from '@booking/test/booking-migrations';
-import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
-import { MetadataKeys } from '@common/constants/common.constants';
-import { PermissionGuard } from '@common/guards/permissions.guard';
-import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import type {
   Booking,
   BookingDepartureList,
   BookingHistoryList,
   BookingListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
-
-import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
-import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+
 import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+import { createBookingDelivery } from '@bff/test/fixtures/booking-audit.fixture';
+import {
+  bookingFixture,
+  describePostgres,
+} from '@bff/test/fixtures/booking.fixture';
 
 jest.mock(
   '@common/audit-delivery/topics',
   () => jest.requireActual('@bff/test/audit-kafka-fixture').topics,
 );
 
-@Module({})
-class DatabaseModule {}
-
 const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const testAudit = mongoUri ? it : it.skip;
-const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
-const describePostgres = databaseUrl ? describe : describe.skip;
-
-function freePort(): Promise<number> {
-  const server = createServer();
-
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-
-      server.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
-}
 
 describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
-  const schema = `booking_confirm_test_${randomUUID().replaceAll('-', '')}`;
-  const root = new DataSource({ type: 'postgres', url: databaseUrl });
-  const postgres = new DataSource({
-    type: 'postgres',
-    url: databaseUrl,
-    extra: { options: `-c search_path=${schema}` },
-    migrations: bookingCreateMigrations,
-  });
-  const tourId = randomUUID();
-  const departureId = randomUUID();
-  const body = {
-    name: 'Nguyễn An',
-    email: 'an@example.com',
-    departureId,
-    adultCount: 2,
-    childCount: 1,
-    infantCount: 1,
-    note: 'Liên hệ buổi chiều',
-  };
-  let booking: INestMicroservice;
-  let bff: INestApplication;
-  let bookingClient: ClientGrpcProxy;
+  const fixture = bookingFixture();
+  const { postgres, body, create, departure } = fixture;
   let base: string;
   let now = new Date('2029-12-01T03:00:00.000Z');
 
   beforeAll(async () => {
-    await root.initialize();
-    await root.query(`CREATE SCHEMA "${schema}"`);
-    await postgres.initialize();
-    await postgres.runMigrations();
-    await postgres.query('INSERT INTO tours (id, slug) VALUES ($1, $2)', [
-      tourId,
-      'mountain-tour',
-    ]);
-    await postgres.query(
-      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
-       VALUES ($1, $2, '2030-01-12', 16, 7900000, 5900000, 0, 'open')`,
-      [departureId, tourId],
-    );
+    await fixture.initialize();
 
-    const options = grpcOptions(GRPC_SERVICES.BOOKING_SERVICE, {
-      host: '127.0.0.1',
-      port: await freePort(),
-    });
-    const rpcModule = await Test.createTestingModule({
-      controllers: [ReservationController],
-      providers: [
-        { provide: BookingClock, useValue: { now: () => new Date(now) } },
-        ReservationService,
-        ReservationRepository,
-        BookingHoldExpiryService,
-        { provide: DataSource, useValue: postgres },
+    base = await fixture.start({
+      now: () => now,
+      permissions: (request) => [
+        'booking.cancel',
+        ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
+        ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
+        ...(request.get('x-test-read-only') ? [] : ['booking.create']),
+        ...(request.get('x-test-no-confirm') ? [] : ['booking.confirm']),
+        ...(request.get('x-test-no-update') ? [] : ['booking.update']),
       ],
-    }).compile();
-
-    booking = rpcModule.createNestMicroservice<GrpcOptions>({
-      ...options,
-      logger: false,
+      runExpiryWorker: true,
     });
-    booking.useGlobalInterceptors(new GrpcLoggingInterceptor());
-    await booking.listen();
-
-    bookingClient = new ClientGrpcProxy(options.options);
-    const httpModule = await Test.createTestingModule({
-      controllers: [BookingsController],
-      providers: [
-        { provide: GRPC_SERVICES.BOOKING_SERVICE, useValue: bookingClient },
-      ],
-    }).compile();
-
-    bff = httpModule.createNestApplication({ logger: false });
-    const authenticate: RequestHandler = (request, response, next) => {
-      Reflect.set(request, 'processId', request.get('x-test-process'));
-      Reflect.set(request, MetadataKeys.USER_DATA, {
-        userId: request.get('x-test-actor') ?? 'booking-staff',
-        permissions: [
-          'booking.cancel',
-          ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
-          ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
-          ...(request.get('x-test-read-only') ? [] : ['booking.create']),
-          ...(request.get('x-test-no-confirm') ? [] : ['booking.confirm']),
-          ...(request.get('x-test-no-update') ? [] : ['booking.update']),
-        ],
-      });
-
-      if (request.get('x-test-drop-response')) {
-        response.end = (() => response.destroy()) as typeof response.end;
-      }
-
-      next();
-    };
-    bff.use(authenticate);
-    bff.useGlobalGuards(new PermissionGuard(bff.get(Reflector)));
-    bff.useGlobalPipes(new ValidationPipe({ transform: true }));
-    await bff.listen(0, '127.0.0.1');
-    base = await bff.getUrl();
   }, 20_000);
 
-  afterAll(async () => {
-    await bff?.close();
-    bookingClient?.close();
-    await booking?.close();
-
-    if (postgres.isInitialized) {
-      await postgres.destroy();
-    }
-    if (root.isInitialized) {
-      await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      await root.destroy();
-    }
-  }, 20_000);
-
-  function create(
-    input: Record<string, unknown> = body,
-    headers: Record<string, string> = {},
-  ) {
-    return fetch(`${base}/bookings?locale=vi`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': randomUUID(),
-        ...headers,
-      },
-      body: JSON.stringify(input),
-    });
-  }
-
-  async function departure(
-    capacity = 10,
-    date = '2030-01-12',
-    childPrice: number | null = 0,
-    infantPrice: number | null = 0,
-    status = 'open',
-  ) {
-    const id = randomUUID();
-
-    await postgres.query(
-      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
-       VALUES ($1, $2, $3, $4, 7900000, $5, $6, $7)`,
-      [id, tourId, date, capacity, childPrice, infantPrice, status],
-    );
-
-    return id;
-  }
+  afterAll(fixture.close, 20_000);
 
   async function read<TResult = BookingListResponse>(path = '') {
     const response = await fetch(`${base}/bookings${path}`);
@@ -506,16 +344,15 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
     const saved = (await (await create(input)).json()) as Booking;
 
     now = new Date(input.holdExpiresAt);
-    const repository = booking.get(ReservationRepository);
     const [response] = await Promise.all([
       fetch(`${base}/bookings/${saved.id}/confirm`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: '{}',
       }),
-      repository.expire(),
+      fixture.expire(),
     ]);
-    await repository.expire();
+    await fixture.expire();
 
     expect(response.status).toBe(409);
     const rows = await postgres.query(
@@ -630,18 +467,7 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
       expect(JSON.stringify(pending)).not.toMatch(/private|an@example/);
 
       const history = new AuditHistoryFixture(mongoUri);
-      const delivery = await Test.createTestingModule({
-        imports: [
-          {
-            global: true,
-            module: DatabaseModule,
-            providers: [{ provide: DataSource, useValue: postgres }],
-            exports: [DataSource],
-          },
-          auditKafkaModule('booking'),
-          PostgresAuditModule.forRoot('booking'),
-        ],
-      }).compile();
+      const delivery = await createBookingDelivery(postgres);
 
       try {
         await history.start();

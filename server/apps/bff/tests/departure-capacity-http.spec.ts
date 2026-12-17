@@ -1,210 +1,53 @@
 import { randomUUID } from 'node:crypto';
-import { createServer, type AddressInfo } from 'node:net';
 
-import {
-  type INestApplication,
-  type INestMicroservice,
-  ValidationPipe,
-} from '@nestjs/common';
-import { Reflector } from '@nestjs/core';
-import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
-import { Test } from '@nestjs/testing';
-import type { RequestHandler } from 'express';
-import { DataSource } from 'typeorm';
-
-import { DeparturesController } from '@bff/booking/controllers/departures.controller';
-import { DepartureController } from '@booking/departure/controllers/departure.controller';
-import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
-import { DepartureService } from '@booking/departure/services/departure.service';
 import { DepartureEntity } from '@common/entities/departure.entity';
 import { TourEntity } from '@common/entities/tour.entity';
-import { BookingsController } from '@bff/booking/controllers/bookings.controller';
-import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
-import {
-  BookingClock,
-  ReservationRepository,
-} from '@booking/reservation/repositories/reservation.repository';
-import { ReservationService } from '@booking/reservation/services/reservation.service';
-import { bookingCreateMigrations } from '@booking/test/booking-migrations';
-import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
-import { MetadataKeys } from '@common/constants/common.constants';
-import { PermissionGuard } from '@common/guards/permissions.guard';
-import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import type {
   Booking,
   Departure,
   BookingListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
-const describePostgres = databaseUrl ? describe : describe.skip;
-
-function freePort(): Promise<number> {
-  const server = createServer();
-
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-
-      server.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
-}
+import { DeparturesController } from '@bff/booking/controllers/departures.controller';
+import {
+  bookingFixture,
+  describePostgres,
+} from '@bff/test/fixtures/booking.fixture';
+import { DepartureController } from '@booking/departure/controllers/departure.controller';
+import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
+import { DepartureService } from '@booking/departure/services/departure.service';
 
 describePostgres('departure capacity over BFF HTTP and Booking gRPC', () => {
-  const schema = `departure_capacity_test_${randomUUID().replaceAll('-', '')}`;
-  const root = new DataSource({ type: 'postgres', url: databaseUrl });
-  const postgres = new DataSource({
-    type: 'postgres',
-    url: databaseUrl,
-    entities: [TourEntity, DepartureEntity],
-    extra: { options: `-c search_path=${schema}` },
-    migrations: bookingCreateMigrations,
-  });
-  const tourId = randomUUID();
-  const departureId = randomUUID();
-  const body = {
-    name: 'Nguyễn An',
-    email: 'an@example.com',
-    departureId,
-    adultCount: 2,
-    childCount: 1,
-    infantCount: 1,
-    note: 'Liên hệ buổi chiều',
-  };
-  let booking: INestMicroservice;
-  let bff: INestApplication;
-  let bookingClient: ClientGrpcProxy;
+  const fixture = bookingFixture({ entities: [TourEntity, DepartureEntity] });
+  const { postgres, tourId, body, create, departure } = fixture;
   let base: string;
   let now = new Date('2029-12-01T03:00:00.000Z');
 
-  beforeEach(() => {
-    now = new Date('2029-12-01T03:00:00.000Z');
-  });
-
   beforeAll(async () => {
-    await root.initialize();
-    await root.query(`CREATE SCHEMA "${schema}"`);
-    await postgres.initialize();
-    await postgres.runMigrations();
-    await postgres.query('INSERT INTO tours (id, slug) VALUES ($1, $2)', [
-      tourId,
-      'mountain-tour',
-    ]);
-    await postgres.query(
-      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
-       VALUES ($1, $2, '2030-01-12', 16, 7900000, 5900000, 0, 'open')`,
-      [departureId, tourId],
-    );
+    await fixture.initialize();
 
-    const options = grpcOptions(GRPC_SERVICES.BOOKING_SERVICE, {
-      host: '127.0.0.1',
-      port: await freePort(),
-    });
-    const rpcModule = await Test.createTestingModule({
-      controllers: [ReservationController, DepartureController],
-      providers: [
-        { provide: BookingClock, useValue: { now: () => new Date(now) } },
-        DepartureService,
-        DepartureRepository,
-        ReservationService,
-        ReservationRepository,
-        { provide: DataSource, useValue: postgres },
+    base = await fixture.start({
+      now: () => now,
+      permissions: (request) => [
+        'UI:dashboard/departures',
+        'departure.get_all',
+        ...(request.get('x-test-read-only')
+          ? []
+          : ['departure.update', 'departure.delete']),
+        ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
+        ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
+        ...(request.get('x-test-read-only') ? [] : ['booking.create']),
+        ...(request.get('x-test-no-confirm') ? [] : ['booking.confirm']),
       ],
-    }).compile();
-
-    booking = rpcModule.createNestMicroservice<GrpcOptions>({
-      ...options,
-      logger: false,
-    });
-    booking.useGlobalInterceptors(new GrpcLoggingInterceptor());
-    await booking.listen();
-
-    bookingClient = new ClientGrpcProxy(options.options);
-    const httpModule = await Test.createTestingModule({
-      controllers: [BookingsController, DeparturesController],
-      providers: [
-        { provide: GRPC_SERVICES.BOOKING_SERVICE, useValue: bookingClient },
-      ],
-    }).compile();
-
-    bff = httpModule.createNestApplication({ logger: false });
-    const authenticate: RequestHandler = (request, response, next) => {
-      Reflect.set(request, MetadataKeys.USER_DATA, {
-        userId: request.get('x-test-actor') ?? 'booking-staff',
-        permissions: [
-          'UI:dashboard/departures',
-          'departure.get_all',
-          ...(request.get('x-test-read-only')
-            ? []
-            : ['departure.update', 'departure.delete']),
-          ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
-          ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
-          ...(request.get('x-test-read-only') ? [] : ['booking.create']),
-          ...(request.get('x-test-no-confirm') ? [] : ['booking.confirm']),
-        ],
-      });
-
-      if (request.get('x-test-drop-response')) {
-        response.end = (() => response.destroy()) as typeof response.end;
-      }
-
-      next();
-    };
-    bff.use(authenticate);
-    bff.useGlobalGuards(new PermissionGuard(bff.get(Reflector)));
-    bff.useGlobalPipes(new ValidationPipe({ transform: true }));
-    await bff.listen(0, '127.0.0.1');
-    base = await bff.getUrl();
-  }, 20_000);
-
-  afterAll(async () => {
-    await bff?.close();
-    bookingClient?.close();
-    await booking?.close();
-
-    if (postgres.isInitialized) {
-      await postgres.destroy();
-    }
-    if (root.isInitialized) {
-      await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
-      await root.destroy();
-    }
-  }, 20_000);
-
-  function create(
-    input: Record<string, unknown> = body,
-    headers: Record<string, string> = {},
-  ) {
-    return fetch(`${base}/bookings?locale=vi`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Idempotency-Key': randomUUID(),
-        ...headers,
+      rpc: {
+        controllers: [DepartureController],
+        providers: [DepartureService, DepartureRepository],
       },
-      body: JSON.stringify(input),
+      http: { controllers: [DeparturesController] },
     });
-  }
+  }, 20_000);
 
-  async function departure(
-    capacity = 10,
-    date = '2030-01-12',
-    childPrice: number | null = 0,
-    infantPrice: number | null = 0,
-    status = 'open',
-  ) {
-    const id = randomUUID();
-
-    await postgres.query(
-      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
-       VALUES ($1, $2, $3, $4, 7900000, $5, $6, $7)`,
-      [id, tourId, date, capacity, childPrice, infantPrice, status],
-    );
-
-    return id;
-  }
+  afterAll(fixture.close, 20_000);
 
   async function read<TResult = BookingListResponse>(path = '') {
     const response = await fetch(`${base}/bookings${path}`);

@@ -12,7 +12,7 @@ import type { ReceiveWebhookRequest } from '@common/interfaces/grpc/payment/v1/p
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
 import { parseBankTime } from '@payment/provider/bank-time';
-import type { IncomingTransfer } from '@payment/transaction/services/incoming-transfer.service';
+import { type IncomingTransfer } from '@payment/common/incoming-transfer';
 
 @Injectable()
 export class PaymentWebhookService {

@@ -12,16 +12,14 @@ import type {
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { getProcessId } from '@common/utils/string.util';
 
+import type { IncomingTransfer } from '@payment/common/incoming-transfer';
 import {
   PaymentHistoryService,
   type HistoryQuery,
 } from '@payment/provider/services/payment-history.service';
 import { PaymentWebhookService } from '@payment/provider/services/payment-webhook.service';
 import { PaymentSyncRepository } from '@payment/transaction/repositories/payment-sync.repository';
-import {
-  IncomingTransferService,
-  type IncomingTransfer,
-} from '@payment/transaction/services/incoming-transfer.service';
+import { IncomingTransferService } from '@payment/transaction/services/incoming-transfer.service';
 
 function parseTimestamp(value: string) {
   const timestamp = new Date(value);

@@ -6,7 +6,7 @@ import { isISO8601, isUUID } from 'class-validator';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
 import { bankTime, parseBankTime } from '@payment/provider/bank-time';
-import type { IncomingTransfer } from '@payment/transaction/services/incoming-transfer.service';
+import { type IncomingTransfer } from '@payment/common/incoming-transfer';
 
 export type HistoryQuery = {
   from: Date;

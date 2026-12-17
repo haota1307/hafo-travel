@@ -9,7 +9,7 @@ import { AuditOutboxService } from '@identity/audit-outbox/services/audit-outbox
 import { AccountRepository } from '@identity/auth/repositories/account.repository';
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
-import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
+import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';
 import { AccountInvitationService } from '@identity/user/services/account-invitation.service';

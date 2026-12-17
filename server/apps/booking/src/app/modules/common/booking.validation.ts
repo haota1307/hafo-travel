@@ -1,7 +1,19 @@
 import { BadRequestException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
+import { TOUR_LOCALES } from '@common/constants/tour.constants';
+
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
+
+export function requireTourLocale(value: string) {
+  const locale = TOUR_LOCALES.find((item) => item === (value || 'vi'));
+
+  if (!locale) {
+    throw new BadRequestException('Invalid tour locale');
+  }
+
+  return locale;
+}
 
 export function requireBookingId(
   id: string | undefined,

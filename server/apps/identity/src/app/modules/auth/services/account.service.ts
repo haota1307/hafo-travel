@@ -41,7 +41,7 @@ import {
   type NewAccount,
 } from '@identity/auth/repositories/account.repository';
 import { AuthService } from '@identity/auth/services/auth.service';
-import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
+import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
 import { RoleService } from '@identity/role/services/role.service';

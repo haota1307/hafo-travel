@@ -19,9 +19,9 @@ import type {
   WriteDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { requireTourLocale } from '@booking/catalog/catalog.validation';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
+  requireTourLocale,
   requireBookingId,
   requireDistinctBookingIds,
   requireListRange,

@@ -1,10 +1,17 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+
+import type { UpdateBookingCountsRequest } from '@common/interfaces/grpc/booking/v1/booking';
+
+import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
 import {
   bookingTotal,
   isBookingEditable,
 } from '@booking/reservation/domain/booking-policy';
-import { BadRequestException, ConflictException } from '@nestjs/common';
-
-import type { UpdateBookingCountsRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import {
+  recordHistory,
+  recordEdit,
+} from '@booking/reservation/repositories/booking-history.repository';
+import { getBooking } from '@booking/reservation/repositories/booking-query';
 import type { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
 export async function updateBookingCounts(
@@ -43,8 +50,7 @@ export async function updateBookingCounts(
         }
 
         const [{ occupied }] = await manager.query<{ occupied: string }[]>(
-          `SELECT COALESCE(sum(adult_count::bigint + child_count + infant_count), 0) AS occupied FROM bookings
-         WHERE departure_id = $1 AND (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $2))`,
+          occupiedSeatsQuery,
           [current.departureId, now.toISOString()],
         );
 
@@ -119,9 +125,9 @@ export async function updateBookingCounts(
         ],
       );
 
-      const updated = await bookings.get(request.id, request.locale, manager);
+      const updated = await getBooking(manager, request.id, request.locale);
 
-      await bookings.recordHistory(
+      await recordHistory(
         manager,
         'counts_updated',
         request.actorUserId,
@@ -130,7 +136,7 @@ export async function updateBookingCounts(
         { ...updated, reason: request.reason },
       );
 
-      await bookings.recordEdit(
+      await recordEdit(
         manager,
         'booking.counts',
         request.actorUserId,

@@ -12,13 +12,20 @@ import type {
   DepartureStatus,
 } from '@common/constants/departure.constants';
 import type { TourLocale } from '@common/constants/tour.constants';
+import { DepartureEntity } from '@common/entities/departure.entity';
+import { TourEntity } from '@common/entities/tour.entity';
+import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
 import type {
   Departure,
   DepartureTourOption,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { DepartureEntity } from '@common/entities/departure.entity';
-import { TourEntity } from '@common/entities/tour.entity';
 
+import {
+  recordBookingAudit,
+  staffBookingAudit,
+} from '@booking/common/booking-audit';
+import { BookingClock } from '@booking/common/booking-clock';
+import { departureSeats } from '@booking/common/departure-capacity.expression';
 import {
   departureCode,
   departureDateText,
@@ -28,12 +35,6 @@ import {
   runIdempotentCreate,
   type CreateScope,
 } from '@booking/idempotency/create-idempotency';
-import {
-  recordBookingAudit,
-  staffBookingAudit,
-} from '@booking/common/booking-audit';
-import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
-import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
 
 const tourLabels = `
   LEFT JOIN tour_locales AS localized ON localized.tour_id = tour.id AND localized.locale = $1
@@ -43,15 +44,7 @@ const tourTitle = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(v
 const departureRows = `
   FROM departures AS departure JOIN tours AS tour ON tour.id = departure.tour_id
   ${tourLabels}
-  CROSS JOIN LATERAL (
-    SELECT COALESCE(sum(adult_count::bigint + child_count + infant_count) FILTER (
-      WHERE status = 'pending' AND hold_expires_at > $2::timestamptz
-    ), 0)::integer AS held,
-    COALESCE(sum(adult_count::bigint + child_count + infant_count) FILTER (
-      WHERE status = 'confirmed'
-    ), 0)::integer AS confirmed
-    FROM bookings WHERE departure_id = departure.id
-  ) AS seats`;
+  CROSS JOIN LATERAL (${departureSeats}) AS seats`;
 
 const departureFields = `
   departure.id,
@@ -60,9 +53,9 @@ const departureFields = `
   ${tourTitle} AS "tourTitle",
   ${departureDateText} AS "departureDate",
   departure.capacity,
-  seats.held AS "heldSeats",
-  seats.confirmed AS "confirmedSeats",
-  departure.capacity - seats.held - seats.confirmed AS "remainingSeats",
+  seats."heldSeats" AS "heldSeats",
+  seats."confirmedSeats" AS "confirmedSeats",
+  departure.capacity - seats."heldSeats" - seats."confirmedSeats" AS "remainingSeats",
   departure.price_vnd AS "priceVnd",
   departure.child_price_vnd AS "childPriceVnd",
   departure.infant_price_vnd AS "infantPriceVnd",

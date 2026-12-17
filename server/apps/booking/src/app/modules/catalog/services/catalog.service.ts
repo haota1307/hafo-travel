@@ -33,7 +33,6 @@ import {
   normalizeTitle,
   normalizeTourPage,
   requireTourDuration,
-  requireTourLocale,
 } from '@booking/catalog/catalog.validation';
 import {
   mapPublicTour,
@@ -51,6 +50,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
+import { requireTourLocale } from '@booking/common/booking.validation';
 import {
   requireBookingId,
   requireDistinctBookingIds,

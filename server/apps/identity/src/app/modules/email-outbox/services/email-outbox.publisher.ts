@@ -21,8 +21,8 @@ import {
   type OutboxFailure,
 } from '@common/utils/outbox-worker.util';
 
-import { AccountEmailService } from '@identity/auth/services/account-email.service';
-import { EmailActionTokenService } from '@identity/auth/services/email-action-token.service';
+import { AccountEmailService } from '@identity/email-outbox/services/account-email.service';
+import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import {
   EmailOutboxRepository,

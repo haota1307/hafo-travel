@@ -18,17 +18,21 @@ import type {
   ChangeBookingDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { requireTourLocale } from '@booking/catalog/catalog.validation';
 import {
+  requireTourLocale,
   requireBookingId,
   requireListRange,
   requireListSort,
 } from '@booking/common/booking.validation';
+import { ReservationReadRepository } from '@booking/reservation/repositories/reservation-read.repository';
 import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
 @Injectable()
 export class ReservationService {
-  constructor(private readonly bookings: ReservationRepository) {}
+  constructor(
+    private readonly bookings: ReservationRepository,
+    private readonly queries: ReservationReadRepository,
+  ) {}
 
   list(query: BookingListQuery) {
     const {
@@ -72,7 +76,7 @@ export class ReservationService {
       }
     }
 
-    return this.bookings.list({
+    return this.queries.list({
       ...query,
       ...sort,
       locale: requireTourLocale(locale),
@@ -88,22 +92,22 @@ export class ReservationService {
   }
 
   get({ id, locale }: BookingIdRequest) {
-    return this.bookings.get(requireBookingId(id), requireTourLocale(locale));
+    return this.queries.get(requireBookingId(id), requireTourLocale(locale));
   }
 
   history({ id, locale }: BookingIdRequest) {
-    return this.bookings.history(
+    return this.queries.history(
       requireBookingId(id),
       requireTourLocale(locale),
     );
   }
 
   departures({ locale, canConfirm }: BookingLocaleRequest) {
-    return this.bookings.departures(requireTourLocale(locale), canConfirm);
+    return this.queries.departures(requireTourLocale(locale), canConfirm);
   }
 
   duplicates(request: BookingDuplicateRequest) {
-    return this.bookings.duplicates({
+    return this.queries.duplicates({
       ...request,
       departureId: requireBookingId(request.departureId),
       email: request.email?.trim(),
@@ -318,14 +322,14 @@ export class ReservationService {
   }
 
   countOptions(request: BookingIdRequest) {
-    return this.bookings.countOptions(
+    return this.queries.countOptions(
       requireBookingId(request.id),
       requireTourLocale(request.locale),
     );
   }
 
   changeDepartureOptions({ id, locale }: BookingIdRequest) {
-    return this.bookings.changeDepartureOptions(
+    return this.queries.changeDepartureOptions(
       requireBookingId(id),
       requireTourLocale(locale),
     );

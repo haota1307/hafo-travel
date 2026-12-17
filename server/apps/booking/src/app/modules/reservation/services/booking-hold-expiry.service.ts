@@ -5,7 +5,7 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 
-import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
+import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
 
 @Injectable()
 export class BookingHoldExpiryService
@@ -16,7 +16,7 @@ export class BookingHoldExpiryService
   private stopped = false;
   private running?: Promise<void>;
 
-  constructor(private readonly bookings: ReservationRepository) {}
+  constructor(private readonly expiry: BookingExpiryRepository) {}
 
   onApplicationBootstrap() {
     this.schedule(0);
@@ -34,7 +34,7 @@ export class BookingHoldExpiryService
     }
 
     this.timer = setTimeout(() => {
-      this.running = this.bookings
+      this.running = this.expiry
         .expire()
         .catch((error: unknown) => {
           this.logger.error('Booking hold expiration failed', error);

@@ -1,0 +1,82 @@
+import { NotFoundException } from '@nestjs/common';
+import type { EntityManager } from 'typeorm';
+
+import type {
+  Booking,
+  BookingDeparture,
+} from '@common/interfaces/grpc/booking/v1/booking';
+
+import { departureSeats } from '@booking/common/departure-capacity.expression';
+
+export const title = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(vi.draft_page->>'title', ''), tour.slug)`;
+export const joins = `JOIN tours tour ON tour.id = departure.tour_id
+  LEFT JOIN tour_locales localized ON localized.tour_id = tour.id AND localized.locale = $1
+  LEFT JOIN tour_locales vi ON vi.tour_id = tour.id AND vi.locale = 'vi'`;
+export const bookingSelect = `SELECT booking.data || jsonb_build_object(
+  'id', booking.id, 'code', 'DT-' || lpad(booking.code_number::text, greatest(3, length(booking.code_number::text)), '0'),
+  'departureId', booking.departure_id, 'departureCode', 'KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0'),
+  'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+  'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
+  'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+  'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
+  ) AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}`;
+
+export type DepartureRow = Omit<
+  BookingDeparture,
+  'priceVnd' | 'childPriceVnd' | 'infantPriceVnd'
+> & {
+  status: string;
+  tourDeleted: boolean;
+  priceVnd: string;
+  childPriceVnd: string | null;
+  infantPriceVnd: string | null;
+};
+
+export async function getBooking(
+  manager: EntityManager,
+  id: string,
+  locale: string,
+) {
+  const [row] = await manager.query<{ item: Booking }[]>(
+    `${bookingSelect} WHERE booking.id = $2`,
+    [locale, id],
+  );
+
+  if (!row) {
+    throw new NotFoundException('Booking not found');
+  }
+
+  return row.item;
+}
+
+export function departureSelect() {
+  return `SELECT departure.id,
+      'KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0') AS code,
+      tour.slug AS "tourSlug", departure.tour_id AS "tourId", ${title} AS "tourTitle", to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate",
+      departure.capacity, departure.price_vnd AS "priceVnd", departure.child_price_vnd AS "childPriceVnd", departure.infant_price_vnd AS "infantPriceVnd",
+      jsonb_build_object('childMinAge', COALESCE(tour.child_min_age, 2), 'adultMinAge', COALESCE(tour.adult_min_age, 12)) AS "guestAgeRules",
+      seats."heldSeats", seats."confirmedSeats", departure.capacity - seats."heldSeats" - seats."confirmedSeats" AS "remainingSeats",
+      departure.status, tour.deleted_at IS NOT NULL AS "tourDeleted"
+      FROM departures departure ${joins} CROSS JOIN LATERAL (${departureSeats}) seats`;
+}
+
+export function mapDeparture(row: DepartureRow): BookingDeparture {
+  return {
+    id: row.id,
+    code: row.code,
+    tourId: row.tourId,
+    tourSlug: row.tourSlug,
+    tourTitle: row.tourTitle,
+    departureDate: row.departureDate,
+    capacity: row.capacity,
+    priceVnd: Number(row.priceVnd),
+    childPriceVnd:
+      row.childPriceVnd == null ? undefined : Number(row.childPriceVnd),
+    infantPriceVnd:
+      row.infantPriceVnd == null ? undefined : Number(row.infantPriceVnd),
+    heldSeats: row.heldSeats,
+    confirmedSeats: row.confirmedSeats,
+    remainingSeats: row.remainingSeats,
+    guestAgeRules: row.guestAgeRules,
+  };
+}

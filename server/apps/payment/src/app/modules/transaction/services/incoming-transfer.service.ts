@@ -7,12 +7,12 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
+import type { PaymentEntity } from '@common/entities/payment.entity';
 import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment';
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
-import type { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
-import type { PaymentEntity } from '@common/entities/payment.entity';
 import { getProcessId } from '@common/utils/string.util';
 
+import type { IncomingTransfer } from '@payment/common/incoming-transfer';
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
 import { IncomingTransferRepository } from '@payment/transaction/repositories/incoming-transfer.repository';
 import { enqueueTransactionAudit } from '@payment/transaction/repositories/payment-audit.repository';
@@ -20,16 +20,6 @@ import {
   lockPayment,
   isCollectionPaid,
 } from '@payment/transaction/repositories/transaction.repository';
-
-export type IncomingTransfer = Omit<
-  IncomingTransferEntity,
-  | 'id'
-  | 'provider'
-  | 'paymentId'
-  | 'candidatePaymentId'
-  | 'reconciliationReason'
-  | 'reconciliation'
->;
 
 function resolvePaymentCode(
   { content, code }: IncomingTransfer,

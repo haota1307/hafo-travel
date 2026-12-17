@@ -2,8 +2,6 @@ import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
-import { ProviderController } from '@payment/provider/controllers/provider.controller';
-import { ProviderRepository } from '@payment/provider/repositories/provider.repository';
 import { PaymentHistoryService } from '@payment/provider/services/payment-history.service';
 import { PaymentWebhookService } from '@payment/provider/services/payment-webhook.service';
 import {
@@ -12,9 +10,7 @@ import {
 } from '@payment/provider/services/provider.service';
 
 @Module({
-  controllers: [ProviderController],
   providers: [
-    ProviderRepository,
     PaymentWebhookService,
     PaymentHistoryService,
     {

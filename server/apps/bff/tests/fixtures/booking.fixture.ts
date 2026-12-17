@@ -1,0 +1,217 @@
+import { randomUUID } from 'node:crypto';
+
+import {
+  type ModuleMetadata,
+  type INestApplication,
+  type INestMicroservice,
+  ValidationPipe,
+} from '@nestjs/common';
+import { Reflector } from '@nestjs/core';
+import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import type { Request, RequestHandler } from 'express';
+import { DataSource, type DataSourceOptions } from 'typeorm';
+
+import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
+import { MetadataKeys } from '@common/constants/common.constants';
+import { PermissionGuard } from '@common/guards/permissions.guard';
+import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
+
+import { BookingsController } from '@bff/booking/controllers/bookings.controller';
+import { freePort } from '@bff/test/fixtures/network.fixture';
+import { BookingClock } from '@booking/common/booking-clock';
+import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
+import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
+import { ReservationReadRepository } from '@booking/reservation/repositories/reservation-read.repository';
+import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
+import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
+import { ReservationService } from '@booking/reservation/services/reservation.service';
+import { bookingCreateMigrations } from '@booking/test/booking-migrations';
+
+const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
+export const describePostgres = databaseUrl ? describe : describe.skip;
+
+type TestModule = Pick<ModuleMetadata, 'controllers' | 'providers'>;
+
+type BookingSetup = {
+  now: () => Date;
+  permissions: (request: Request) => string[];
+  runExpiryWorker?: boolean;
+  rpc?: TestModule;
+  http?: TestModule;
+};
+
+export function bookingFixture(
+  database: Pick<DataSourceOptions, 'entities' | 'migrations'> = {},
+) {
+  const schema = `booking_test_${randomUUID().replaceAll('-', '')}`;
+  const root = new DataSource({ type: 'postgres', url: databaseUrl });
+  const postgres = new DataSource({
+    type: 'postgres',
+    url: databaseUrl,
+    extra: { options: `-c search_path=${schema}` },
+    migrations: bookingCreateMigrations,
+    ...database,
+  });
+  const tourId = randomUUID();
+  const departureId = randomUUID();
+  const body = {
+    name: 'Nguyễn An',
+    email: 'an@example.com',
+    departureId,
+    adultCount: 2,
+    childCount: 1,
+    infantCount: 1,
+    note: 'Liên hệ buổi chiều',
+  };
+  let booking: INestMicroservice;
+  let bff: INestApplication;
+  let bookingClient: ClientGrpcProxy;
+  let base: string;
+
+  async function initialize() {
+    await root.initialize();
+    await root.query(`CREATE SCHEMA "${schema}"`);
+    await postgres.initialize();
+    await postgres.runMigrations();
+    await postgres.query('INSERT INTO tours (id, slug) VALUES ($1, $2)', [
+      tourId,
+      'mountain-tour',
+    ]);
+    await postgres.query(
+      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
+       VALUES ($1, $2, '2030-01-12', 16, 7900000, 5900000, 0, 'open')`,
+      [departureId, tourId],
+    );
+  }
+
+  async function start({
+    now,
+    permissions,
+    runExpiryWorker,
+    rpc = {},
+    http = {},
+  }: BookingSetup) {
+    const options = grpcOptions(GRPC_SERVICES.BOOKING_SERVICE, {
+      host: '127.0.0.1',
+      port: await freePort(),
+    });
+    const rpcModule = await Test.createTestingModule({
+      controllers: [ReservationController, ...(rpc.controllers ?? [])],
+      providers: [
+        { provide: BookingClock, useValue: { now: () => new Date(now()) } },
+        ReservationService,
+        ReservationRepository,
+        ReservationReadRepository,
+        BookingExpiryRepository,
+        ...(runExpiryWorker ? [BookingHoldExpiryService] : []),
+        ...(rpc.providers ?? []),
+        { provide: DataSource, useValue: postgres },
+      ],
+    }).compile();
+
+    booking = rpcModule.createNestMicroservice<GrpcOptions>({
+      ...options,
+      logger: false,
+    });
+    booking.useGlobalInterceptors(new GrpcLoggingInterceptor());
+    await booking.listen();
+
+    bookingClient = new ClientGrpcProxy(options.options);
+    const httpModule = await Test.createTestingModule({
+      controllers: [...(http.controllers ?? []), BookingsController],
+      providers: [
+        ...(http.providers ?? []),
+        { provide: GRPC_SERVICES.BOOKING_SERVICE, useValue: bookingClient },
+      ],
+    }).compile();
+
+    bff = httpModule.createNestApplication({ logger: false });
+
+    const authenticate: RequestHandler = (request, response, next) => {
+      Reflect.set(request, 'processId', request.get('x-test-process'));
+      Reflect.set(request, MetadataKeys.USER_DATA, {
+        userId: request.get('x-test-actor') ?? 'booking-staff',
+        permissions: permissions(request),
+      });
+
+      if (request.get('x-test-drop-response')) {
+        response.end = (() => response.destroy()) as typeof response.end;
+      }
+
+      next();
+    };
+
+    bff.use(authenticate);
+    bff.useGlobalGuards(new PermissionGuard(bff.get(Reflector)));
+    bff.useGlobalPipes(new ValidationPipe({ transform: true }));
+    await bff.listen(0, '127.0.0.1');
+    base = await bff.getUrl();
+
+    return base;
+  }
+
+  async function close() {
+    await bff?.close();
+    bookingClient?.close();
+    await booking?.close();
+
+    if (postgres.isInitialized) {
+      await postgres.destroy();
+    }
+    if (root.isInitialized) {
+      await root.query(`DROP SCHEMA IF EXISTS "${schema}" CASCADE`);
+      await root.destroy();
+    }
+  }
+
+  async function departure(
+    capacity = 10,
+    date = '2030-01-12',
+    childPrice: number | null = 0,
+    infantPrice: number | null = 0,
+    status = 'open',
+  ) {
+    const id = randomUUID();
+
+    await postgres.query(
+      `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
+       VALUES ($1, $2, $3, $4, 7900000, $5, $6, $7)`,
+      [id, tourId, date, capacity, childPrice, infantPrice, status],
+    );
+
+    return id;
+  }
+
+  function expire() {
+    return booking.get(BookingExpiryRepository).expire();
+  }
+
+  function create(
+    input: Record<string, unknown> = body,
+    headers: Record<string, string> = {},
+  ) {
+    return fetch(`${base}/bookings?locale=vi`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Idempotency-Key': randomUUID(),
+        ...headers,
+      },
+      body: JSON.stringify(input),
+    });
+  }
+
+  return {
+    postgres,
+    tourId,
+    departureId,
+    body,
+    initialize,
+    start,
+    close,
+    create,
+    departure,
+    expire,
+  };
+}

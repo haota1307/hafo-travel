@@ -1,13 +1,20 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
+
+import type { ChangeBookingDepartureRequest } from '@common/interfaces/grpc/booking/v1/booking';
+
+import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
+import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
 import {
   bookingDate,
   bookingHoldCutoff,
   bookingTotal,
   isBookingEditable,
 } from '@booking/reservation/domain/booking-policy';
-import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
-import { BadRequestException, ConflictException } from '@nestjs/common';
-
-import type { ChangeBookingDepartureRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import {
+  recordHistory,
+  recordEdit,
+} from '@booking/reservation/repositories/booking-history.repository';
+import { getBooking } from '@booking/reservation/repositories/booking-query';
 import type { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
 export async function changeBookingDeparture(
@@ -62,7 +69,7 @@ export async function changeBookingDeparture(
       }
 
       const [{ occupied }] = await manager.query<{ occupied: string }[]>(
-        `SELECT COALESCE(sum(adult_count::bigint + child_count + infant_count), 0) AS occupied FROM bookings WHERE departure_id = $1 AND (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $2))`,
+        occupiedSeatsQuery,
         [request.departureId, now.toISOString()],
       );
       const count =
@@ -136,9 +143,9 @@ export async function changeBookingDeparture(
         ],
       );
 
-      const updated = await bookings.get(request.id, request.locale, manager);
+      const updated = await getBooking(manager, request.id, request.locale);
 
-      await bookings.recordHistory(
+      await recordHistory(
         manager,
         'departure_changed',
         request.actorUserId,
@@ -147,7 +154,7 @@ export async function changeBookingDeparture(
         { ...updated, reason: request.reason },
       );
 
-      await bookings.recordEdit(
+      await recordEdit(
         manager,
         'booking.departure',
         request.actorUserId,

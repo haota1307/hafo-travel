@@ -1,11 +1,9 @@
 import { randomInt, randomUUID } from 'node:crypto';
-import { createServer, type AddressInfo } from 'node:net';
 import { setTimeout } from 'node:timers/promises';
 
 import {
   type INestApplication,
   type INestMicroservice,
-  Module,
   ValidationPipe,
 } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
@@ -14,29 +12,28 @@ import { Test } from '@nestjs/testing';
 import type { RequestHandler } from 'express';
 import { DataSource } from 'typeorm';
 
-import { DeparturesController } from '@bff/booking/controllers/departures.controller';
-import { DepartureController } from '@booking/departure/controllers/departure.controller';
-import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
-import { DepartureService } from '@booking/departure/services/departure.service';
-import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
 import { PERMISSION } from '@common/constants/enum/role.enum';
+import { DepartureEntity } from '@common/entities/departure.entity';
+import { TourEntity } from '@common/entities/tour.entity';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import type {
   Departure,
   DepartureListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { DepartureEntity } from '@common/entities/departure.entity';
-import { TourEntity } from '@common/entities/tour.entity';
-
-import { bookingCreateMigrations } from '@booking/test/booking-migrations';
-
-import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
-import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
+
+import { DeparturesController } from '@bff/booking/controllers/departures.controller';
 import { AuditHistoryFixture } from '@bff/test/audit-history-fixture';
+import { createBookingDelivery } from '@bff/test/fixtures/booking-audit.fixture';
+import { freePort } from '@bff/test/fixtures/network.fixture';
+import { BookingClock } from '@booking/common/booking-clock';
+import { DepartureController } from '@booking/departure/controllers/departure.controller';
+import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
+import { DepartureService } from '@booking/departure/services/departure.service';
+import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
 jest.mock(
   '@common/audit-delivery/topics',
@@ -47,19 +44,6 @@ const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'] ?? '';
 const testAudit = mongoUri ? it : it.skip;
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 const describePostgres = databaseUrl ? describe : describe.skip;
-
-function freePort(): Promise<number> {
-  const server = createServer();
-
-  return new Promise((resolve, reject) => {
-    server.once('error', reject);
-    server.listen(0, '127.0.0.1', () => {
-      const { port } = server.address() as AddressInfo;
-
-      server.close((error) => (error ? reject(error) : resolve(port)));
-    });
-  });
-}
 
 describePostgres('departure creation over HTTP and Booking gRPC', () => {
   const schema = `departure_create_test_${randomUUID().replaceAll('-', '')}`;
@@ -512,21 +496,7 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
       });
       expect(await remove(ids, deletion)).toEqual({ deleted: 9 });
 
-      @Module({})
-      class DatabaseModule {}
-
-      const delivery = await Test.createTestingModule({
-        imports: [
-          {
-            global: true,
-            module: DatabaseModule,
-            providers: [{ provide: DataSource, useValue: postgres }],
-            exports: [DataSource],
-          },
-          auditKafkaModule('booking'),
-          PostgresAuditModule.forRoot('booking'),
-        ],
-      }).compile();
+      const delivery = await createBookingDelivery(postgres);
 
       try {
         await history.start();

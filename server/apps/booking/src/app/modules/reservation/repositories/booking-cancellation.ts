@@ -1,10 +1,12 @@
+import type { CancelBookingRequest } from '@common/interfaces/grpc/booking/v1/booking';
+
 import {
   recordBookingAudit,
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import { isBookingEditable } from '@booking/reservation/domain/booking-policy';
-
-import type { CancelBookingRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
+import { getBooking } from '@booking/reservation/repositories/booking-query';
 import type { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
 export async function cancelBooking(
@@ -33,9 +35,9 @@ export async function cancelBooking(
         ],
       );
 
-      const updated = await bookings.get(request.id, request.locale, manager);
+      const updated = await getBooking(manager, request.id, request.locale);
 
-      await bookings.recordHistory(
+      await recordHistory(
         manager,
         'cancelled',
         request.actorUserId,

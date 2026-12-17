@@ -6,7 +6,7 @@ import { DepartureEntity } from '@common/entities/departure.entity';
 import { DepartureController } from '@booking/departure/controllers/departure.controller';
 import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
 import { DepartureService } from '@booking/departure/services/departure.service';
-import { BookingClock } from '@booking/reservation/repositories/reservation.repository';
+import { BookingClock } from '@booking/common/booking-clock';
 
 @Module({
   imports: [TypeOrmModule.forFeature([DepartureEntity])],
