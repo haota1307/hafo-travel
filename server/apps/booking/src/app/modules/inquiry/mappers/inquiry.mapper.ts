@@ -1,5 +1,5 @@
 import type { Inquiry } from '@common/interfaces/grpc/booking/v1/booking';
-import type { InquiryEntity } from '@common/schemas/inquiry.entity';
+import type { InquiryEntity } from '@common/entities/inquiry.entity';
 
 export function mapInquiry(inquiry: InquiryEntity): Inquiry {
   return {

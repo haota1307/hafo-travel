@@ -28,8 +28,8 @@ import type {
   TourDetail,
   TourListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { TourEntity } from '@common/schemas/tour.entity';
-import { TourLocaleEntity } from '@common/schemas/tour-locale.entity';
+import { TourEntity } from '@common/entities/tour.entity';
+import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 
 import { ToursController } from '@bff/booking/controllers/tours.controller';
 import { CatalogController } from '@booking/catalog/controllers/catalog.controller';

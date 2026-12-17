@@ -3,7 +3,7 @@ import { ClientsModule } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
-import { InquiryEntity } from '@common/schemas/inquiry.entity';
+import { InquiryEntity } from '@common/entities/inquiry.entity';
 
 import { InquiryController } from '@booking/inquiry/controllers/inquiry.controller';
 import { InquiryRepository } from '@booking/inquiry/repositories/inquiry.repository';

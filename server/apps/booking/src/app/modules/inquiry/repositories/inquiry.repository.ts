@@ -24,8 +24,8 @@ import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
-import { InquiryEntity } from '@common/schemas/inquiry.entity';
-import { TourEntity } from '@common/schemas/tour.entity';
+import { InquiryEntity } from '@common/entities/inquiry.entity';
+import { TourEntity } from '@common/entities/tour.entity';
 
 import {
   departureCode,

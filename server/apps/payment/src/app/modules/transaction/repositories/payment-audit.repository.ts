@@ -6,7 +6,7 @@ import { auditFields } from '@common/audit-delivery/fields';
 import { enqueueAuditEvent } from '@common/audit-delivery/postgres';
 import type { AuditAction } from '@common/constants/audit.constants';
 import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
-import type { PaymentEntity } from '@common/schemas/payment.entity';
+import type { PaymentEntity } from '@common/entities/payment.entity';
 
 export function enqueuePaymentAudit(
   transaction: EntityManager,

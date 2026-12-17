@@ -8,7 +8,7 @@ import type {
   BookingDeparture,
   CreateBookingRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import type { BookingSnapshot } from '@common/schemas/booking.entity';
+import type { BookingSnapshot } from '@common/entities/booking.entity';
 
 import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
 import {

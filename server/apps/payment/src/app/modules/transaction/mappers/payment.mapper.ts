@@ -1,6 +1,6 @@
 import type { Payment } from '@common/interfaces/grpc/payment/v1/payment';
 import type { PaymentStatusDto } from '@common/interfaces/kafka/payment-events.dto';
-import type { PaymentEntity } from '@common/schemas/payment.entity';
+import type { PaymentEntity } from '@common/entities/payment.entity';
 
 export function mapPayment(payment: PaymentEntity): Payment {
   return {

@@ -18,8 +18,8 @@ import type {
   TourGuestAgeRules,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { TourEntity } from '@common/schemas/tour.entity';
-import { TourLocaleEntity } from '@common/schemas/tour-locale.entity';
+import { TourEntity } from '@common/entities/tour.entity';
+import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 
 import { reservedTourSlugs } from '@booking/catalog/catalog.constants';
 import {

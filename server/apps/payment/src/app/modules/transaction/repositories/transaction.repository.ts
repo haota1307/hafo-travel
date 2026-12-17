@@ -13,7 +13,7 @@ import {
   IDEMPOTENCY_CONFLICT,
 } from '@common/utils/create-idempotency.util';
 import { getProcessId } from '@common/utils/string.util';
-import { PaymentEntity } from '@common/schemas/payment.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';

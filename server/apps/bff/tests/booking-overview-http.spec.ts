@@ -16,8 +16,8 @@ import { DeparturesController } from '@bff/booking/controllers/departures.contro
 import { DepartureController } from '@booking/departure/controllers/departure.controller';
 import { DepartureRepository } from '@booking/departure/repositories/departure.repository';
 import { DepartureService } from '@booking/departure/services/departure.service';
-import { DepartureEntity } from '@common/schemas/departure.entity';
-import { TourEntity } from '@common/schemas/tour.entity';
+import { DepartureEntity } from '@common/entities/departure.entity';
+import { TourEntity } from '@common/entities/tour.entity';
 import { BookingsController } from '@bff/booking/controllers/bookings.controller';
 import { BookingOverviewController } from '@bff/booking/controllers/booking-overview.controller';
 import { BookingOverviewController as BookingOverviewGrpcController } from '@booking/reservation/controllers/booking-overview.controller';

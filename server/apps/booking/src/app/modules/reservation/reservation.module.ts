@@ -4,7 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import {
   BookingEntity,
   BookingHistoryEntity,
-} from '@common/schemas/booking.entity';
+} from '@common/entities/booking.entity';
 
 import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
 import { BookingOverviewController } from '@booking/reservation/controllers/booking-overview.controller';

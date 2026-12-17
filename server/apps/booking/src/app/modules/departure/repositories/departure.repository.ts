@@ -16,8 +16,8 @@ import type {
   Departure,
   DepartureTourOption,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { DepartureEntity } from '@common/schemas/departure.entity';
-import { TourEntity } from '@common/schemas/tour.entity';
+import { DepartureEntity } from '@common/entities/departure.entity';
+import { TourEntity } from '@common/entities/tour.entity';
 
 import {
   departureCode,

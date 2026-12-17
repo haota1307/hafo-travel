@@ -2,8 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
-import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
-import { PaymentEntity } from '@common/schemas/payment.entity';
+import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
 import { getProcessId } from '@common/utils/string.util';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';

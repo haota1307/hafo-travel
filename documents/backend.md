@@ -2,7 +2,7 @@
 
 BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu nghiệp vụ và dữ liệu của mình. Các app trao đổi qua proto v1 trong `libs/interfaces`. Dùng alias của chính app cho source và test, `@common/...` cho thư viện dùng chung. [Alias](../server/tsconfig.base.json)
 
-Đặt schema Mongoose (`*.schema.ts`) và entity TypeORM (`*.entity.ts`) trong `server/libs/schemas/src/lib/`, import qua `@common/schemas/*`. Module sở hữu dữ liệu đăng ký model và giữ repository trong app. Migration PostgreSQL nằm tại `server/apps/<app>/migrations/`.
+Đặt schema Mongoose (`*.schema.ts`) trong `server/libs/schemas/src/lib/` và import qua `@common/schemas/*`. Đặt entity TypeORM (`*.entity.ts`) trong `server/libs/entities/src/lib/` và import qua `@common/entities/*`. Module sở hữu dữ liệu đăng ký model và giữ repository trong app. Migration PostgreSQL nằm tại `server/apps/<app>/migrations/`.
 
 ## Ranh giới service
 

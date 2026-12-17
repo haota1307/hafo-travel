@@ -49,7 +49,7 @@ import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
-import type { InquiryEntity } from '@common/schemas/inquiry.entity';
+import type { InquiryEntity } from '@common/entities/inquiry.entity';
 import { normalizeError } from '@common/utils/error.util';
 import {
   type GrpcCallContext,

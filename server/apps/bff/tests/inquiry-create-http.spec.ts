@@ -46,8 +46,8 @@ import {
   type ListInquiryOwnersRequest,
   type ListInquiryOwnersResponse,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import { InquiryEntity } from '@common/schemas/inquiry.entity';
-import { TourEntity } from '@common/schemas/tour.entity';
+import { InquiryEntity } from '@common/entities/inquiry.entity';
+import { TourEntity } from '@common/entities/tour.entity';
 
 import { InquiryController as HttpInquiryController } from '@bff/inquiry/controllers/inquiry.controller';
 import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';

@@ -26,7 +26,6 @@ export type BookingSnapshot = Pick<
   | 'cancelledAt'
   | 'inquiryId'
   | 'passengers'
-
   | 'customerUserId'
 >;
 

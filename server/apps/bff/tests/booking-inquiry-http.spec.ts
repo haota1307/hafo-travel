@@ -11,7 +11,7 @@ import {
 import { Reflector } from '@nestjs/core';
 import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
 import { getRepositoryToken } from '@nestjs/typeorm';
-import { InquiryEntity } from '@common/schemas/inquiry.entity';
+import { InquiryEntity } from '@common/entities/inquiry.entity';
 import { InquiryController as InquiryHttpController } from '@bff/inquiry/controllers/inquiry.controller';
 import { InquiryCooldownService } from '@bff/inquiry/services/inquiry-cooldown.service';
 import { InquiryController } from '@booking/inquiry/controllers/inquiry.controller';

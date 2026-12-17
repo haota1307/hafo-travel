@@ -1,8 +1,8 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
-import { PaymentEntity } from '@common/schemas/payment.entity';
+import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
 
 import { ProviderModule } from '@payment/provider/provider.module';
 import { PaymentSyncController } from '@payment/transaction/controllers/payment-sync.controller';

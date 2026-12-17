@@ -2,7 +2,7 @@ import type { DataSource, EntityManager } from 'typeorm';
 
 import type { PaymentCancelledDto } from '@common/interfaces/kafka/payment-events.dto';
 import { getProcessId } from '@common/utils/string.util';
-import { PaymentEntity } from '@common/schemas/payment.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
 
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import type { PaymentEvents } from '@payment/transaction/payment-events';

@@ -3,7 +3,7 @@ import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 
 import type { TransactionStatus } from '@common/constants/payment.constants';
-import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
+import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 
 @Injectable()
 export class TransactionReadRepository {

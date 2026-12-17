@@ -1,7 +1,7 @@
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
-import { DepartureEntity } from '@common/schemas/departure.entity';
+import { DepartureEntity } from '@common/entities/departure.entity';
 
 import { DepartureController } from '@booking/departure/controllers/departure.controller';
 import { DepartureRepository } from '@booking/departure/repositories/departure.repository';

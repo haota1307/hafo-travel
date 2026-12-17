@@ -6,7 +6,7 @@ import type {
   PaymentReconciledDto,
   ReconciliationReason,
 } from '@common/interfaces/kafka/payment-events.dto';
-import { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
+import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 
 import { PaymentEvents } from '@payment/transaction/payment-events';
 import { enqueueTransactionAudit } from '@payment/transaction/repositories/payment-audit.repository';

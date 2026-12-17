@@ -9,8 +9,8 @@ import { ConfigService } from '@nestjs/config';
 
 import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment';
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
-import type { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
-import type { PaymentEntity } from '@common/schemas/payment.entity';
+import type { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
+import type { PaymentEntity } from '@common/entities/payment.entity';
 import { getProcessId } from '@common/utils/string.util';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';

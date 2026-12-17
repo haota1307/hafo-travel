@@ -1,5 +1,5 @@
 import type { PaymentTransaction } from '@common/interfaces/grpc/payment/v1/payment';
-import type { IncomingTransferEntity } from '@common/schemas/incoming-transfer.entity';
+import type { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 
 export function mapTransaction(
   transfer: IncomingTransferEntity,
