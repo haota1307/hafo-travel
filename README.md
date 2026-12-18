@@ -15,8 +15,8 @@ Hafo Travel giúp khách hàng tìm hiểu các tour và chương trình nghỉ 
 
 ## Kiến trúc hệ thống
 
-Frontend dùng Next.js cho cả website công khai và trang quản trị. Backend gồm các ứng dụng NestJS. BFF (Backend for Frontend) tiếp nhận yêu cầu HTTP từ Next.js và gọi dịch vụ phụ trách qua gRPC.
+Website và trang quản trị dùng chung ứng dụng Next.js. BFF (Backend for Frontend) tiếp nhận yêu cầu HTTP, kiểm tra quyền và gọi các dịch vụ NestJS qua gRPC. Các dịch vụ trao đổi sự kiện qua Kafka và quản lý dữ liệu riêng trên MongoDB hoặc PostgreSQL.
 
-[![Kiến trúc hệ thống từ Next.js qua BFF đến các dịch vụ NestJS, kho dữ liệu và hệ thống bên ngoài](documents/system-architecture.svg)](documents/system-architecture.svg)
+[![Sơ đồ kiến trúc Hafo Travel với các kết nối HTTP, gRPC và Kafka, kho dữ liệu và cổng chạy local của từng dịch vụ](documents/system-architecture.svg)](documents/system-architecture.svg)
 
-[Mở sơ đồ kích thước đầy đủ](documents/system-architecture.svg)
+[Mở sơ đồ kích thước đầy đủ](documents/system-architecture.svg) · [Bản vẽ Excalidraw](documents/system-architecture.excalidraw)
