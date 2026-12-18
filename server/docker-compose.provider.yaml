@@ -46,10 +46,11 @@ services:
             }
           }
           quit(1);'
-      interval: 3s
+      interval: 30s
       timeout: 5s
-      start_period: 10s
-      retries: 15
+      start_period: 90s
+      start_interval: 3s
+      retries: 3
     restart: unless-stopped
 
   postgres:
@@ -123,10 +124,11 @@ services:
         - --bootstrap-server
         - localhost:29092
         - --list
-      interval: 10s
+      interval: 60s
       timeout: 10s
-      start_period: 15s
-      retries: 10
+      start_period: 60s
+      start_interval: 5s
+      retries: 3
     restart: unless-stopped
 
   kafbat-ui:

@@ -6,7 +6,7 @@
     "prepare": "husky",
     "nx:reset": "nx reset",
     "nx:run-many": "nx run-many",
-    "dev": "npm run nx:reset && npm run nx:run-many -- -t serve --parallel=8",
+    "dev": "npm run nx:run-many -- -t serve --parallel=3",
     "dev-lite": "npm run dev -- --projects=bff,identity,booking,notification,audit,media",
     "build": "nx run-many -t build --projects=bff,identity,booking,payment,notification,ai-agent,audit,media",
     "lint": "nx run-many -t lint",
