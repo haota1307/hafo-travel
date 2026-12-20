@@ -507,6 +507,128 @@ test("Edit grants and revokes the page's status changes together", async () => {
   }
 });
 
+test("dashboard navigation keeps overview separate and hides empty groups", async () => {
+  const { accessibleDestinations, visibleNavigation } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+  const destinations = accessibleDestinations([
+    "UI:dashboard",
+    "UI:dashboard/bookings",
+    "UI:dashboard/payments",
+    "UI:dashboard/customers",
+  ]);
+
+  assert.deepEqual(visibleNavigation(destinations), [
+    { pages: ["overview"] },
+    { label: "sales", pages: ["bookings"] },
+    { label: "paymentManagement", pages: ["payments", "transactions"] },
+    { label: "administration", pages: ["customers"] },
+  ]);
+  assert.deepEqual(visibleNavigation(["departures", "tours"]), [
+    { label: "tourManagement", pages: ["tours", "departures"] },
+  ]);
+  assert.deepEqual(visibleNavigation([]), []);
+});
+
+test("Payments view grants and revokes both page and read access without deletion", async () => {
+  const { applyPermissionChanges, getPermissionRows, getPermissionSelection } =
+    await import(moduleUrl("features/roles/role-permissions"));
+  const permissions = ["UI:dashboard/payments", "payment.read"];
+  const { accessibleDestinations } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+
+  assert.deepEqual(accessibleDestinations(permissions), [
+    "payments",
+    "transactions",
+  ]);
+  assert.equal(
+    getPermissionRows().some(({ page }) => page === "transactions"),
+    false,
+  );
+
+  const row = getPermissionRows().find(({ page }) => page === "payments");
+  const view = row.actions.get("view");
+  const edit = row.actions.get("edit");
+
+  assert.deepEqual(edit, ["payment.cancel"]);
+
+  const cash = getPermissionRows().find(({ page }) => page === "collectCash");
+  assert.deepEqual(cash.actions.get("create"), ["payment.collect_cash"]);
+  const voidCash = getPermissionRows().find(({ page }) => page === "voidCash");
+  assert.deepEqual(voidCash.actions.get("edit"), ["payment.void_cash"]);
+  const reconcile = getPermissionRows().find(
+    ({ page }) => page === "reconcile",
+  );
+  assert.deepEqual(reconcile.actions.get("edit"), ["payment.reconcile"]);
+  const sync = getPermissionRows().find(
+    ({ page }) => page === "syncTransactions",
+  );
+  assert.deepEqual(sync.actions.get("edit"), ["payment.sync"]);
+  const operator = applyPermissionChanges(
+    permissions,
+    new Map([["payment.sync", true]]),
+  );
+  assert.deepEqual(operator, [...permissions, "payment.sync"]);
+  assert.deepEqual(
+    applyPermissionChanges(operator, new Map([["payment.sync", false]])),
+    permissions,
+  );
+  const reviewer = applyPermissionChanges(
+    permissions,
+    new Map([["payment.reconcile", true]]),
+  );
+  assert.deepEqual(reviewer, [...permissions, "payment.reconcile"]);
+  assert.deepEqual(
+    applyPermissionChanges(reviewer, new Map([["payment.reconcile", false]])),
+    permissions,
+  );
+  const supervisor = applyPermissionChanges(
+    permissions,
+    new Map([["payment.void_cash", true]]),
+  );
+  assert.deepEqual(supervisor, [...permissions, "payment.void_cash"]);
+  assert.deepEqual(
+    applyPermissionChanges(supervisor, new Map([["payment.void_cash", false]])),
+    permissions,
+  );
+  assert.deepEqual(
+    applyPermissionChanges(
+      permissions,
+      new Map([["payment.collect_cash", true]]),
+    ),
+    [...permissions, "payment.collect_cash"],
+  );
+  const creator = [...permissions, "payment.create"];
+  const editor = applyPermissionChanges(
+    creator,
+    new Map(edit.map((code) => [code, true])),
+  );
+
+  assert.deepEqual(editor, [...creator, "payment.cancel"]);
+  assert.deepEqual(
+    applyPermissionChanges(editor, new Map(edit.map((code) => [code, false]))),
+    creator,
+  );
+
+  assert.equal(row.actions.has("delete"), false);
+  assert.equal(
+    getPermissionSelection(view, new Set([permissions[0]])).partial,
+    true,
+  );
+
+  const granted = applyPermissionChanges(
+    [],
+    new Map(view.map((code) => [code, true])),
+  );
+
+  assert.deepEqual(granted, permissions);
+  assert.deepEqual(
+    applyPermissionChanges(granted, new Map(view.map((code) => [code, false]))),
+    [],
+  );
+});
+
 test("Audit view grants and revokes the page and API permissions together", async () => {
   const { applyPermissionChanges, getPermissionRows, getPermissionSelection } =
     await import(moduleUrl("features/roles/role-permissions"));

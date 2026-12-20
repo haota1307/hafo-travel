@@ -7,6 +7,7 @@ import {
   IsString,
   IsUUID,
   Min,
+  ValidateIf,
 } from 'class-validator';
 
 export class PaymentStatusDto {
@@ -49,6 +50,30 @@ export class PaymentCancelledDto extends PaymentStatusDto {
 
   @IsIn(cancellationReasons)
   reason: (typeof cancellationReasons)[number];
+}
+
+const bookingCancellationReasons = [
+  'SWITCH_TO_CASH',
+  'HOLD_SHORTENED',
+  'BOOKING_TOTAL_INCREASED',
+  'BOOKING_TOTAL_REDUCED',
+  'CASH_VOIDED',
+  'BOOKING_CANCELLED',
+] as const;
+
+export class PaymentCancelledV2Dto extends PaymentStatusDto {
+  @Equals('CANCELLED')
+  status: 'CANCELLED';
+
+  @IsIn(bookingCancellationReasons)
+  reason: (typeof bookingCancellationReasons)[number];
+
+  @ValidateIf(
+    (event: PaymentCancelledV2Dto) =>
+      event.reason === 'CASH_VOIDED' || event.transactionId !== undefined,
+  )
+  @IsUUID()
+  transactionId?: string;
 }
 
 export class PaymentExpiredDto extends PaymentStatusDto {

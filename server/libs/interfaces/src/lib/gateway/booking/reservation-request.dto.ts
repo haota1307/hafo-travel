@@ -18,6 +18,7 @@ import {
 } from 'class-validator';
 
 import {
+  BOOKING_PAYMENT_STATUSES,
   BOOKING_SORT_FIELDS,
   type BookingSortField,
 } from '@common/constants/booking.constants';
@@ -40,6 +41,11 @@ export class BookingListDto extends CatalogListDto {
   @IsOptional()
   @IsIn(['pending', 'confirmed', 'cancelled', 'expiring'])
   status?: string;
+
+  @ApiPropertyOptional({ enum: BOOKING_PAYMENT_STATUSES })
+  @IsOptional()
+  @IsIn(BOOKING_PAYMENT_STATUSES)
+  paymentStatus?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -294,6 +300,13 @@ export class ConfirmBookingDto {
 }
 
 export class CancelBookingDto extends ConfirmBookingDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedPaidVnd?: number;
+
   @ApiProperty({
     enum: [
       'customer_requested',

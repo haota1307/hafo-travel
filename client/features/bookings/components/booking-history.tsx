@@ -148,6 +148,10 @@ function BookingHistoryItem({ entry }: { entry: BookingHistoryEntry }) {
     }
 
     if (typeof data === "string") {
+      if (key === "confirmedBy" && data === "system") {
+        return t("history.system");
+      }
+
       if (["status", "ageGroup", "gender"].includes(key) && t.has(data)) {
         return t(data);
       }

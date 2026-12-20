@@ -58,6 +58,8 @@ export class ReconciliationService {
           throw new ConflictException('Giao dịch đã được xử lý');
         }
 
+        let performedAt: string | undefined;
+
         if (paymentId) {
           const target = await this.reconciliations.lockPayment(
             transaction,
@@ -74,7 +76,11 @@ export class ReconciliationService {
 
           if (
             paid ||
+            payment.method !== 'transfer' ||
+            (payment.bookingCode && !payment.openRequest) ||
             payment.status !== 'PENDING' ||
+            !payment.bankTransfer ||
+            !payment.expiresAt ||
             payment.expiresAt.getTime() <= Date.now() ||
             payment.amount !== transfer.amount ||
             transfer.bankCode !== payment.bankTransfer.bankCode ||
@@ -86,12 +92,13 @@ export class ReconciliationService {
             );
           }
 
-          await this.transfers.confirm(
+          performedAt = await this.transfers.confirm(
             transaction,
             payment,
             transactionId,
             processId,
             actorUserId,
+            reason.trim(),
           );
         }
 
@@ -106,6 +113,7 @@ export class ReconciliationService {
           reason.trim(),
           transfer.reconciliationReason,
           processId,
+          performedAt,
         );
       },
     );

@@ -5,6 +5,36 @@ export const protobufPackage = 'payment.v1';
 
 export const protobufFileName = 'payment/v1/payment.proto';
 
+export interface ReceiptPeriod {
+  from: string;
+  to: string;
+}
+
+export interface BookingReceiptTotal {
+  bookingId: string;
+  amount: number;
+}
+
+export interface BookingReceiptTotals {
+  totals: BookingReceiptTotal[];
+}
+
+export interface PaymentOverviewQuery {
+  from: string;
+  to: string;
+  granularity: string;
+}
+
+export interface PaymentOverviewBucket {
+  start: string;
+  amount: number;
+}
+
+export interface PaymentOverview {
+  collectedAmount: number;
+  buckets: PaymentOverviewBucket[];
+}
+
 export interface SyncTransactionsRequest {
   actorUserId: string;
   from: string;
@@ -22,10 +52,88 @@ export interface CreatePaymentRequest {
   amount: number;
   description: string;
   expiresInMinutes?: number | undefined;
+  booking?: BookingPaymentContext | undefined;
+  cash?: CashReceipt | undefined;
+}
+
+export interface CashReceipt {
+  occurredAt: string;
+  note?: string | undefined;
+  replacePaymentId?: string | undefined;
+}
+
+export interface BookingPaymentContext {
+  bookingCode: string;
+  customerName: string;
+  customerPhone?: string | undefined;
+  customerEmail?: string | undefined;
+  paymentType: string;
+  createdBy: string;
+  totalVnd: number;
+  holdExpiresAt?: string | undefined;
+  reissuePaymentId?: string | undefined;
+}
+
+export interface ReviseBookingCollectionsRequest {
+  referenceId: string;
+  holdExpiresAt?: string | undefined;
+  totalVnd?: number | undefined;
+  cancelled?: boolean | undefined;
+}
+
+export type ReviseBookingCollectionsResponse = Record<string, never>;
+
+export interface BookingCollectionsRequest {
+  referenceId: string;
+  collectionId?: string | undefined;
+}
+
+export interface BookingCollections {
+  paidVnd: number;
+  pendingVnd: number;
+  original?: Payment | undefined;
+  depositPaid: boolean;
+}
+
+export interface PaymentActivity {
+  transactions: PaymentTransaction[];
+  history: PaymentHistoryEntry[];
+}
+
+export interface PaymentHistoryEntry {
+  action: string;
+  performedAt: string;
+  paymentCode: string;
+  actorUserId?: string | undefined;
+  reason?: string | undefined;
 }
 
 export interface PaymentId {
   paymentId: string;
+}
+
+export interface CancelPaymentRequest {
+  paymentId: string;
+  staff?: PaymentCancellation | undefined;
+}
+
+export interface PaymentCancellation {
+  actorUserId: string;
+  reason: string;
+}
+
+export interface BulkCancelPaymentsRequest {
+  paymentIds: string[];
+  staff?: PaymentCancellation | undefined;
+}
+
+export interface BulkCancelPaymentsResponse {
+  results: PaymentCancellationResult[];
+}
+
+export interface PaymentCancellationResult {
+  paymentId: string;
+  cancelled: boolean;
 }
 
 export interface SimulateTransferRequest {
@@ -47,10 +155,42 @@ export interface TransactionId {
   transactionId: string;
 }
 
+export interface ListBookingPaymentsRequest {
+  bookingId: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+}
+
+export interface ListPaymentsRequest {
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  paymentType?: string | undefined;
+  method?: string | undefined;
+  status?: string | undefined;
+  createdFrom?: string | undefined;
+  createdTo?: string | undefined;
+  expiresFrom?: string | undefined;
+  expiresTo?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface ListPaymentsResponse {
+  payments: Payment[];
+  total: number;
+}
+
 export interface ListTransactionsRequest {
   status?: string | undefined;
   page?: number | undefined;
   limit?: number | undefined;
+  search?: string | undefined;
+  method?: string | undefined;
+  occurredFrom?: string | undefined;
+  occurredTo?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
 }
 
 export interface ListTransactionsResponse {
@@ -90,6 +230,14 @@ export interface PaymentTransaction {
   candidatePaymentId?: string | undefined;
   reason?: string | undefined;
   reconciliation?: TransactionReconciliation | undefined;
+  paymentCode?: string | undefined;
+  referenceId?: string | undefined;
+  bookingCode?: string | undefined;
+  customerName?: string | undefined;
+  method?: string | undefined;
+  collectedBy?: string | undefined;
+  note?: string | undefined;
+  cashVoided?: boolean | undefined;
 }
 
 export interface ReceiveWebhookRequest {
@@ -120,17 +268,65 @@ export interface Payment {
   status: string;
   expiresAt: string;
   bankTransfer?: BankTransfer | undefined;
+  createdAt: string;
+  description: string;
+  bookingCode?: string | undefined;
+  customerName?: string | undefined;
+  createdBy?: string | undefined;
+  paymentType?: string | undefined;
+  method?: string | undefined;
+  paidAt?: string | undefined;
+  canReissue?: boolean | undefined;
 }
 
 export const PAYMENT_V1_PACKAGE_NAME = 'payment.v1';
 
 export interface PaymentServiceClient {
+  getBookingCollections(
+    request: BookingCollectionsRequest,
+    metadata?: Metadata,
+  ): Observable<BookingCollections>;
+  reviseBookingCollections(
+    request: ReviseBookingCollectionsRequest,
+    metadata?: Metadata,
+  ): Observable<ReviseBookingCollectionsResponse>;
   createPayment(
     request: CreatePaymentRequest,
     metadata?: Metadata,
   ): Observable<Payment>;
+  getPaymentOverview(
+    request: PaymentOverviewQuery,
+    metadata?: Metadata,
+  ): Observable<PaymentOverview>;
+  getBookingReceiptTotals(
+    request: ReceiptPeriod,
+    metadata?: Metadata,
+  ): Observable<BookingReceiptTotals>;
+  getPaymentActivity(
+    request: PaymentId,
+    metadata?: Metadata,
+  ): Observable<PaymentActivity>;
   getPayment(request: PaymentId, metadata?: Metadata): Observable<Payment>;
-  cancelPayment(request: PaymentId, metadata?: Metadata): Observable<Payment>;
+  listBookingPayments(
+    request: ListBookingPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPaymentsResponse>;
+  listPayments(
+    request: ListPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<ListPaymentsResponse>;
+  cancelPayment(
+    request: CancelPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<Payment>;
+  bulkCancelPayments(
+    request: BulkCancelPaymentsRequest,
+    metadata?: Metadata,
+  ): Observable<BulkCancelPaymentsResponse>;
+  voidCashReceipt(
+    request: CancelPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<Payment>;
   simulateTransfer(
     request: SimulateTransferRequest,
     metadata?: Metadata,
@@ -158,16 +354,70 @@ export interface PaymentServiceClient {
 }
 
 export interface PaymentServiceController {
+  getBookingCollections(
+    request: BookingCollectionsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingCollections>
+    | Observable<BookingCollections>
+    | BookingCollections;
+  reviseBookingCollections(
+    request: ReviseBookingCollectionsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ReviseBookingCollectionsResponse>
+    | Observable<ReviseBookingCollectionsResponse>
+    | ReviseBookingCollectionsResponse;
   createPayment(
     request: CreatePaymentRequest,
     metadata?: Metadata,
   ): Promise<Payment> | Observable<Payment> | Payment;
+  getPaymentOverview(
+    request: PaymentOverviewQuery,
+    metadata?: Metadata,
+  ): Promise<PaymentOverview> | Observable<PaymentOverview> | PaymentOverview;
+  getBookingReceiptTotals(
+    request: ReceiptPeriod,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingReceiptTotals>
+    | Observable<BookingReceiptTotals>
+    | BookingReceiptTotals;
+  getPaymentActivity(
+    request: PaymentId,
+    metadata?: Metadata,
+  ): Promise<PaymentActivity> | Observable<PaymentActivity> | PaymentActivity;
   getPayment(
     request: PaymentId,
     metadata?: Metadata,
   ): Promise<Payment> | Observable<Payment> | Payment;
+  listBookingPayments(
+    request: ListBookingPaymentsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListPaymentsResponse>
+    | Observable<ListPaymentsResponse>
+    | ListPaymentsResponse;
+  listPayments(
+    request: ListPaymentsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListPaymentsResponse>
+    | Observable<ListPaymentsResponse>
+    | ListPaymentsResponse;
   cancelPayment(
-    request: PaymentId,
+    request: CancelPaymentRequest,
+    metadata?: Metadata,
+  ): Promise<Payment> | Observable<Payment> | Payment;
+  bulkCancelPayments(
+    request: BulkCancelPaymentsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<BulkCancelPaymentsResponse>
+    | Observable<BulkCancelPaymentsResponse>
+    | BulkCancelPaymentsResponse;
+  voidCashReceipt(
+    request: CancelPaymentRequest,
     metadata?: Metadata,
   ): Promise<Payment> | Observable<Payment> | Payment;
   simulateTransfer(
@@ -208,9 +458,18 @@ export interface PaymentServiceController {
 export const PAYMENT_SERVICE_NAME = 'PaymentService';
 
 export const PAYMENT_SERVICE_METHODS = {
+  GET_BOOKING_COLLECTIONS: 'GetBookingCollections',
+  REVISE_BOOKING_COLLECTIONS: 'ReviseBookingCollections',
   CREATE_PAYMENT: 'CreatePayment',
+  GET_PAYMENT_OVERVIEW: 'GetPaymentOverview',
+  GET_BOOKING_RECEIPT_TOTALS: 'GetBookingReceiptTotals',
+  GET_PAYMENT_ACTIVITY: 'GetPaymentActivity',
   GET_PAYMENT: 'GetPayment',
+  LIST_BOOKING_PAYMENTS: 'ListBookingPayments',
+  LIST_PAYMENTS: 'ListPayments',
   CANCEL_PAYMENT: 'CancelPayment',
+  BULK_CANCEL_PAYMENTS: 'BulkCancelPayments',
+  VOID_CASH_RECEIPT: 'VoidCashReceipt',
   SIMULATE_TRANSFER: 'SimulateTransfer',
   RECEIVE_WEBHOOK: 'ReceiveWebhook',
   RECONCILE_TRANSACTION: 'ReconcileTransaction',

@@ -4,8 +4,16 @@ export type IncomingTransfer = Omit<
   IncomingTransferEntity,
   | 'id'
   | 'provider'
+  | 'note'
+  | 'source'
   | 'paymentId'
   | 'candidatePaymentId'
   | 'reconciliationReason'
   | 'reconciliation'
->;
+> & {
+  source: 'mock' | 'webhook' | 'history';
+  providerTransactionId: string;
+  bankCode: string;
+  accountNumber: string;
+  content: string;
+};

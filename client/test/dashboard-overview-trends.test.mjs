@@ -27,10 +27,24 @@ function renderDashboard(permissions, locale = "vi") {
     { orders: [], tours: [] },
   );
 
+  const empty = { collectedAmount: 0, buckets: [] };
+  queryClient.setQueryData(
+    [
+      "overview",
+      "payments",
+      reader,
+      getOverviewPeriods(Date.parse("2026-12-12T02:15:00Z"), {
+        preset: "thisMonth",
+      }),
+    ],
+    { current: empty, previous: empty },
+  );
+
   return renderOverview(
     DashboardOverview,
     {
       bookingReader: reader,
+      paymentReader: reader,
       inquiryReader: null,
       departureReader: null,
       retreatLabels: {},
@@ -58,7 +72,10 @@ test("the dashboard shows only the business trend tabs the employee can view", (
   assert.deepEqual(tabLabels(bookings), ["Đơn đặt tour", "Lượt khách"]);
   assert.doesNotMatch(bookings, /Thực thu|Đã hoàn|Đã thu/);
 
-  const payments = renderDashboard(["UI:dashboard/payments"], "en");
+  const payments = renderDashboard(
+    ["UI:dashboard/payments", "payment.read"],
+    "en",
+  );
 
   assert.match(payments, />Business trends</);
   assert.deepEqual(tabLabels(payments), ["Net revenue"]);
@@ -71,29 +88,26 @@ test("the dashboard shows only the business trend tabs the employee can view", (
 
 test("the trend chart can compare with a populated previous period and describes an empty comparison", () => {
   const now = Date.parse("2026-12-12T02:15:00Z");
-  const previousRefund = {
-    id: "november-refund",
-    orderId: "sample-order",
-    kind: "refund",
-    status: "successful",
-    amount: 3000000,
-    occurredAt: Date.parse("2026-11-02T03:10:00Z"),
-  };
+  const emptyPeriod = { collectedAmount: 0, buckets: [] };
 
-  function renderTrend(transactions) {
+  function renderTrend(previous) {
     const html = renderOverview(
       DashboardBusiness,
       {
         periods: getOverviewPeriods(now, { preset: "thisMonth" }),
+        paymentData: { current: emptyPeriod, previous },
         data: {
           orders: [],
           departures: [],
-          transactions,
+          transactions: [],
           customers: [],
           inquiries: [],
           tours: [],
         },
-        permissions: getOverviewPermissions(["UI:dashboard/payments"]),
+        permissions: getOverviewPermissions([
+          "UI:dashboard/payments",
+          "payment.read",
+        ]),
       },
       { locale: "en" },
     );
@@ -101,14 +115,17 @@ test("the trend chart can compare with a populated previous period and describes
     return html.slice(html.indexOf(">Business trends<"));
   }
 
-  const comparison = renderTrend([previousRefund]);
+  const comparison = renderTrend({
+    collectedAmount: 3_000_000,
+    buckets: [{ start: Date.parse("2026-11-01T17:00:00Z"), amount: 3_000_000 }],
+  });
 
-  assert.match(comparison, />Sample data</);
+  assert.doesNotMatch(comparison, />Sample data</);
   assert.match(comparison, />Current period</);
   assert.match(comparison, />Previous period</);
   assert.doesNotMatch(comparison, />No data in this period</);
 
-  const empty = renderTrend([]);
+  const empty = renderTrend(emptyPeriod);
 
   assert.match(empty, />No data in this period</);
   assert.doesNotMatch(empty, />Previous period</);

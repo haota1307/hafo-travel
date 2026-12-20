@@ -4,6 +4,7 @@ const transfer = {
   target: 'transaction',
   fields: {
     paymentId: 'id',
+    operation: ['SYNC'],
     reason: [
       'UNDERPAID',
       'OVERPAID',
@@ -20,6 +21,8 @@ const transfer = {
   },
   labels: {
     transaction: { vi: 'Giao dịch nhận tiền', en: 'Incoming transfer' },
+    operation: { vi: 'Thao tác', en: 'Operation' },
+    SYNC: { vi: 'Đồng bộ giao dịch', en: 'Sync transactions' },
     status: { vi: 'Trạng thái', en: 'Status' },
     MATCHED: { vi: 'Đã khớp', en: 'Matched' },
     RECONCILIATION_REQUIRED: {
@@ -55,6 +58,24 @@ const transfer = {
 } as const;
 
 export const transactionsActions = {
+  'transaction.voidCash': {
+    ...transfer,
+    fields: {
+      paymentId: 'id',
+      status: { before: ['MATCHED'], after: ['CANCELLED'] },
+    },
+    vi: 'Hủy phiếu thu tiền mặt',
+    en: 'Void cash receipt',
+  },
+  'transaction.collectCash': {
+    ...transfer,
+    fields: {
+      paymentId: 'id',
+      status: { after: ['MATCHED'] },
+    },
+    vi: 'Ghi nhận tiền mặt',
+    en: 'Record cash receipt',
+  },
   'transaction.receive': {
     ...transfer,
     fields: {
@@ -69,6 +90,7 @@ export const transactionsActions = {
     fields: {
       status: { before: ['MATCHED'], after: ['RECONCILIATION_REQUIRED'] },
       reason: { after: transfer.fields.reason },
+      operation: transfer.fields.operation,
     },
     vi: 'Chuyển giao dịch sang cần đối soát',
     en: 'Flag transfer for reconciliation',

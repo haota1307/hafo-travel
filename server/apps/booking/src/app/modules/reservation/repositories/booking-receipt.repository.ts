@@ -1,0 +1,121 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource } from 'typeorm';
+
+import type { KafkaMessageMetadata } from '@common/interfaces/kafka/kafka-envelope.dto';
+import type {
+  PaymentCancelledV2Dto,
+  PaymentSucceededDto,
+} from '@common/interfaces/kafka/payment-events.dto';
+import { KafkaRetryableError } from '@common/kafka';
+
+import { BookingClock } from '@booking/common/booking-clock';
+import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
+import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
+import { getBooking } from '@booking/reservation/repositories/booking-query';
+
+@Injectable()
+export class BookingReceiptRepository {
+  constructor(
+    private readonly database: DataSource,
+    private readonly clock: BookingClock,
+  ) {}
+
+  async record(
+    event:
+      PaymentSucceededDto | (PaymentCancelledV2Dto & { transactionId: string }),
+    {
+      messageId,
+      processId,
+    }: Pick<KafkaMessageMetadata, 'messageId' | 'processId'>,
+  ) {
+    const {
+      referenceId,
+      collectionId,
+      amount,
+      paymentId,
+      transactionId,
+      statusVersion,
+    } = event;
+
+    await this.database.transaction(async (manager) => {
+      const [message] = await manager.query<{ message_id: string }[]>(
+        `INSERT INTO booking_receipt_messages (message_id) VALUES ($1)
+          ON CONFLICT DO NOTHING RETURNING message_id`,
+        [messageId],
+      );
+
+      if (!message) {
+        return;
+      }
+
+      const [departure] = await manager.query<{ id: string }[]>(
+        `SELECT departure.id FROM bookings booking
+          JOIN departures departure ON departure.id = booking.departure_id
+          WHERE booking.id = $1
+          FOR UPDATE OF departure`,
+        [referenceId],
+      );
+
+      if (!departure) {
+        return;
+      }
+
+      await manager.query('SELECT id FROM bookings WHERE id = $1 FOR UPDATE', [
+        referenceId,
+      ]);
+
+      const [collection] = await manager.query<{ paymentType: string }[]>(
+        `SELECT payment_type AS "paymentType" FROM booking_collections
+          WHERE id = $1 AND booking_id = $2 AND amount = $3`,
+        [collectionId, referenceId, amount],
+      );
+
+      if (!collection) {
+        throw new KafkaRetryableError('Booking collection is not available');
+      }
+
+      if (event.status === 'CANCELLED') {
+        await manager.query(
+          `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version, voided)
+           VALUES ($1, $2, $3, $4, true)
+           ON CONFLICT (collection_id) DO UPDATE SET voided = true, status_version = excluded.status_version
+           WHERE booking_receipts.payment_id = excluded.payment_id
+             AND booking_receipts.transaction_id = excluded.transaction_id
+             AND booking_receipts.status_version < excluded.status_version`,
+          [collectionId, paymentId, transactionId, statusVersion],
+        );
+
+        return;
+      }
+
+      const current = await getBooking(manager, referenceId, 'vi');
+      const now = this.clock.now();
+
+      if (current.departureId !== departure.id) {
+        throw new KafkaRetryableError(
+          'Booking departure changed while applying payment',
+        );
+      }
+
+      const [receipt] = await manager.query<{ collection_id: string }[]>(
+        `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version)
+         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING collection_id`,
+        [collectionId, paymentId, transactionId, statusVersion],
+      );
+
+      if (
+        receipt &&
+        current.status === 'pending' &&
+        !isBookingExpired(current, now) &&
+        (collection.paymentType === 'deposit' || amount >= current.remainingVnd)
+      ) {
+        await confirmBooking(
+          manager,
+          current,
+          { actor: { type: 'system' }, occurredAt: now, processId },
+          'vi',
+        );
+      }
+    });
+  }
+}

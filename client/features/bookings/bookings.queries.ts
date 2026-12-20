@@ -5,6 +5,7 @@ import { bookingsApi } from "./bookings.api";
 import type {
   Booking,
   BookingFilters,
+  CancelBookingInput,
   WriteBooking,
   BookingPassenger,
   BookingContact,
@@ -13,6 +14,14 @@ import type {
 } from "./bookings.schema";
 
 export type BookingReader = { actorId: string; roleId: string };
+
+const paymentKeys = [
+  "booking-balance",
+  "payments",
+  "payment",
+  "payment-activity",
+  "payment-bookings",
+];
 
 function useRefreshBooking(
   reader: BookingReader,
@@ -77,18 +86,15 @@ export function useBookingHistory(
 }
 
 export function useCancelBooking(reader: BookingReader, locale: string) {
-  const refresh = useRefreshBooking(reader, locale);
+  const refresh = useRefreshBooking(reader, locale, paymentKeys);
+
+  const client = useQueryClient();
 
   return useMutation({
-    mutationFn: ({
-      id,
-      reason,
-      note,
-    }: {
-      id: string;
-      reason: string;
-      note: string;
-    }) => bookingsApi.cancel(id, locale, reason, note),
+    mutationFn: ({ id, ...input }: CancelBookingInput & { id: string }) =>
+      bookingsApi.cancel(id, locale, input),
+    onError: (_error, { id }) =>
+      client.invalidateQueries({ queryKey: ["booking", reader, locale, id] }),
     onSuccess: refresh,
   });
 }
@@ -174,7 +180,7 @@ export function useExtendBookingHold(reader: BookingReader, locale: string) {
 }
 
 export function useAdjustBookingPrice(reader: BookingReader, locale: string) {
-  const refresh = useRefreshBooking(reader, locale);
+  const refresh = useRefreshBooking(reader, locale, paymentKeys);
 
   return useMutation({
     mutationFn: ({
@@ -237,7 +243,7 @@ export function useBookingCountOptions(
 }
 
 export function useUpdateBookingCounts(reader: BookingReader, locale: string) {
-  const refresh = useRefreshBooking(reader, locale);
+  const refresh = useRefreshBooking(reader, locale, paymentKeys);
 
   return useMutation({
     mutationFn: ({ id, ...input }: BookingCountsInput & { id: string }) =>
@@ -264,7 +270,7 @@ export function useChangeBookingDeparture(
   reader: BookingReader,
   locale: string,
 ) {
-  const refresh = useRefreshBooking(reader, locale);
+  const refresh = useRefreshBooking(reader, locale, paymentKeys);
 
   return useMutation({
     mutationFn: ({

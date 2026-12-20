@@ -3,8 +3,9 @@
   "audit.event.receipt.v1": ["identity", "booking", "media", "payment"],
   "payment.command.capture.v1": ["payment"],
   "payment.event.capture-result.v1": ["booking", "notification"],
-  "payment.event.succeeded.v1": [],
+  "payment.event.succeeded.v1": ["booking"],
   "payment.event.cancelled.v1": [],
+  "payment.event.cancelled.v2": ["booking"],
   "payment.event.expired.v1": [],
   "payment.event.reconciliation-required.v1": [],
   "payment.event.reconciled.v1": []

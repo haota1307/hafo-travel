@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import type { ChangeBookingDepartureRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
 import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
@@ -20,10 +21,11 @@ import type { ReservationRepository } from '@booking/reservation/repositories/re
 export async function changeBookingDeparture(
   bookings: ReservationRepository,
   request: ChangeBookingDepartureRequest,
-  processId?: string,
+  context: GrpcCallContext,
 ) {
   return bookings.withLockedBooking(
     request,
+    context,
     'BOOKING_UPDATE_UNAVAILABLE',
     async (manager, current, now) => {
       const today = bookingDate(now);
@@ -161,10 +163,10 @@ export async function changeBookingDeparture(
         now,
         current,
         updated,
-        processId,
+        context.processId,
       );
 
-      return updated;
+      return bookings.applyBookingLimits(manager, current, updated, context);
     },
     [request.departureId],
   );

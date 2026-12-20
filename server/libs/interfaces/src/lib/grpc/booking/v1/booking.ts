@@ -1,6 +1,8 @@
 import type { Metadata } from '@grpc/grpc-js';
 import { Observable } from 'rxjs';
 
+import { CashReceipt, Payment } from '../../payment/v1/payment';
+
 export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
@@ -495,6 +497,17 @@ export interface InquiryOverview {
   recent: Inquiry[];
 }
 
+export interface TourRevenue {
+  id: string;
+  title: string;
+  image: string;
+  amount: number;
+}
+
+export interface TourRevenueRanking {
+  tours: TourRevenue[];
+}
+
 export interface BookingOverviewQuery {
   locale: string;
   from: string;
@@ -552,6 +565,56 @@ export interface BookingListQuery {
   inquiryId?: string | undefined;
   sortBy?: string | undefined;
   sortOrder?: string | undefined;
+  paymentStatus?: string | undefined;
+}
+
+export interface PaymentBookingsQuery {
+  search?: string | undefined;
+}
+
+export interface PaymentBookingOption {
+  id: string;
+  code: string;
+  name: string;
+}
+
+export interface PaymentBookingOptions {
+  items: PaymentBookingOption[];
+}
+
+export interface BookingBalanceRequest {
+  id: string;
+}
+
+export interface BookingBalance {
+  id: string;
+  code: string;
+  name: string;
+  status: string;
+  holdExpiresAt: string;
+  totalVnd: number;
+  paidVnd: number;
+  pendingVnd: number;
+  remainingVnd: number;
+  depositPaid: boolean;
+  createdAt: string;
+}
+
+export interface ReissueBookingPaymentRequest {
+  paymentId: string;
+  actorUserId: string;
+  idempotencyKey: string;
+  expiresInMinutes?: number | undefined;
+}
+
+export interface CreateBookingPaymentRequest {
+  bookingId: string;
+  actorUserId: string;
+  idempotencyKey: string;
+  amount: number;
+  expiresInMinutes?: number | undefined;
+  paymentType?: string | undefined;
+  cash?: CashReceipt | undefined;
 }
 
 export interface BookingIdRequest {
@@ -588,6 +651,7 @@ export interface CancelBookingRequest {
   actorUserId: string;
   reason: string;
   note?: string | undefined;
+  expectedPaidVnd?: number | undefined;
 }
 
 export interface ExtendBookingHoldRequest {
@@ -693,6 +757,9 @@ export interface Booking {
   cancellationNote?: string | undefined;
   cancelledBy?: string | undefined;
   cancelledAt?: string | undefined;
+  paymentStatus: string;
+  paidVnd: number;
+  remainingVnd: number;
 }
 
 export interface BookingListResponse {
@@ -1027,6 +1094,26 @@ export interface DepartureServiceController {
 export const DEPARTURE_SERVICE_NAME = 'DepartureService';
 
 export interface BookingServiceClient {
+  listPaymentBookings(
+    request: PaymentBookingsQuery,
+    metadata?: Metadata,
+  ): Observable<PaymentBookingOptions>;
+  getBookingBalance(
+    request: BookingBalanceRequest,
+    metadata?: Metadata,
+  ): Observable<BookingBalance>;
+  createBookingPayment(
+    request: CreateBookingPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<Payment>;
+  getTourRevenue(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ): Observable<TourRevenueRanking>;
+  reissueBookingPayment(
+    request: ReissueBookingPaymentRequest,
+    metadata?: Metadata,
+  ): Observable<Payment>;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -1094,6 +1181,32 @@ export interface BookingServiceClient {
 }
 
 export interface BookingServiceController {
+  listPaymentBookings(
+    request: PaymentBookingsQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<PaymentBookingOptions>
+    | Observable<PaymentBookingOptions>
+    | PaymentBookingOptions;
+  getBookingBalance(
+    request: BookingBalanceRequest,
+    metadata?: Metadata,
+  ): Promise<BookingBalance> | Observable<BookingBalance> | BookingBalance;
+  createBookingPayment(
+    request: CreateBookingPaymentRequest,
+    metadata?: Metadata,
+  ): Promise<Payment> | Observable<Payment> | Payment;
+  getTourRevenue(
+    request: BookingOverviewQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<TourRevenueRanking>
+    | Observable<TourRevenueRanking>
+    | TourRevenueRanking;
+  reissueBookingPayment(
+    request: ReissueBookingPaymentRequest,
+    metadata?: Metadata,
+  ): Promise<Payment> | Observable<Payment> | Payment;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -1239,6 +1352,11 @@ export const DEPARTURE_SERVICE_METHODS = {
 } as const;
 
 export const BOOKING_SERVICE_METHODS = {
+  LIST_PAYMENT_BOOKINGS: 'ListPaymentBookings',
+  GET_BOOKING_BALANCE: 'GetBookingBalance',
+  CREATE_BOOKING_PAYMENT: 'CreateBookingPayment',
+  GET_TOUR_REVENUE: 'GetTourRevenue',
+  REISSUE_BOOKING_PAYMENT: 'ReissueBookingPayment',
   LIST_BOOKINGS: 'ListBookings',
   GET_BOOKING: 'GetBooking',
   CHECK_BOOKING_DUPLICATES: 'CheckBookingDuplicates',

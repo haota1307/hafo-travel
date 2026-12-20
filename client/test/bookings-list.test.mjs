@@ -108,6 +108,9 @@ test("the dashboard opens the overview status filter and renders real bookings i
         childCount: 1,
         infantCount: 0,
         totalVnd: 21700000,
+        paymentStatus: "partial",
+        paidVnd: 3000000,
+        remainingVnd: 18700000,
         status: "confirmed",
       },
     ],
@@ -144,6 +147,141 @@ test("the dashboard opens the overview status filter and renders real bookings i
     assert.equal(
       html.match(/<th\b[^>]*>.*?aria-haspopup="menu".*?<\/th>/gs)?.length,
       7,
+    );
+
+    const grants = [
+      ...permissions,
+      "UI:dashboard/bookings",
+      "UI:dashboard/payments",
+      "payment.read",
+    ];
+    const withPayments = render(locale, data, grants);
+
+    assert.match(
+      withPayments,
+      locale === "vi"
+        ? /Trạng thái.*Thanh toán.*<table.*Thanh toán.*<tbody.*Thanh toán một phần/s
+        : /Status.*Payment.*<table.*Payment.*<tbody.*Partially paid/s,
+    );
+    assert.match(withPayments, /3[.,]000[.,]000.*18[.,]700[.,]000/s);
+
+    for (const deny of ["payment.read", "UI:dashboard/payments"]) {
+      const restricted = render(
+        locale,
+        data,
+        grants.filter((grant) => grant !== deny),
+      );
+
+      assert.doesNotMatch(
+        restricted,
+        /Thanh toán|Payment|Partially paid|18[.,]700[.,]000/,
+      );
+    }
+  }
+});
+
+test("free departures show immediate confirmation instead of a hold deadline in both languages", async () => {
+  const { BookingForm } =
+    await import("../features/bookings/components/booking-form.tsx");
+  const departure = {
+    id: "departure",
+    code: "KH-002",
+    tourTitle: "City tour",
+    departureDate: "2099-01-12",
+    priceVnd: 0,
+  };
+  const props = {
+    initialValues: { departureId: departure.id },
+    departures: [departure],
+    canConfirm: false,
+    pending: false,
+  };
+
+  for (const locale of ["vi", "en"]) {
+    const html = renderOverview(BookingForm, props, { locale });
+
+    assert.match(
+      html,
+      locale === "vi" ? /Không cần thanh toán/ : /No payment required/,
+    );
+    assert.doesNotMatch(html, /booking-hold-date|booking-hold-time/);
+  }
+
+  const payable = renderOverview(BookingForm, {
+    ...props,
+    departures: [{ ...departure, priceVnd: 1 }],
+  });
+
+  assert.match(payable, /booking-hold-date/);
+});
+
+test("restricted booking responses keep the booking total without inventing a balance", async () => {
+  const { bookingSchema } =
+    await import("../features/bookings/bookings.schema.ts");
+  const { BookingBalanceNotice } =
+    await import("../features/bookings/components/booking-balance-notice.tsx");
+  const booking = bookingSchema.parse({
+    id: "booking",
+    code: "DT-001",
+    name: "Customer",
+    departureId: "departure",
+    departureCode: "KH-001",
+    tourId: "tour",
+    tourTitle: "City tour",
+    departureDate: "2030-01-12",
+    adultCount: 1,
+    childCount: 0,
+    infantCount: 0,
+    adultPriceVnd: 1000000,
+    totalVnd: 1000000,
+    guestAgeRules: { childMinAge: 2, adultMinAge: 12 },
+    status: "pending",
+    holdExpiresAt: "2029-12-01T05:00:00Z",
+    createdAt: "2029-12-01T03:00:00Z",
+    createdBy: "staff",
+  });
+
+  assert.equal(booking.totalVnd, 1000000);
+  assert.equal(booking.paymentStatus, undefined);
+  assert.equal(booking.paidVnd, undefined);
+  assert.equal(booking.remainingVnd, undefined);
+  assert.equal(
+    renderOverview(BookingBalanceNotice, { booking, newTotal: 500000 }),
+    "",
+  );
+});
+
+test("price adjustments warn about the excess and show a zero balance in both languages", async () => {
+  const { BookingPriceAdjustment } =
+    await import("../features/bookings/components/booking-price-adjustment.tsx");
+  const booking = {
+    status: "confirmed",
+    departureDate: "2099-01-12",
+    adultCount: 1,
+    childCount: 0,
+    infantCount: 0,
+    adultPriceVnd: 10_000_000,
+    discountVnd: 8_000_000,
+    totalVnd: 2_000_000,
+    paidVnd: 3_000_000,
+  };
+
+  for (const locale of ["vi", "en"]) {
+    const html = renderOverview(
+      BookingPriceAdjustment,
+      { booking, reader, locale, canAdjustPrice: true },
+      { locale },
+    );
+
+    assert.match(
+      html,
+      locale === "vi"
+        ? /Thanh toán thừa.*1\.000\.000/s
+        : /Overpaid.*1,000,000/s,
+    );
+    assert.match(
+      html,
+      locale === "vi" ? /Còn phải thu.*>0/s : /Balance due.*VND\s*0/s,
     );
   }
 });

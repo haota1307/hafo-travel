@@ -6,7 +6,9 @@ import { KafkaFixture } from '@common/kafka-test/kafka-fixture';
 import { PaymentEvents } from '@payment/transaction/payment-events';
 
 export class PaymentKafkaFixture extends KafkaFixture {
-  readonly topics = new PaymentEvents((action) => this.topic(action));
+  readonly topics = new PaymentEvents((action, version) =>
+    this.topic(action, 'event', version),
+  );
   readonly messages: (KafkaMessageContext & { payload: object })[] = [];
 
   async observe(names: (keyof PaymentEvents)[]) {

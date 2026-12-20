@@ -5,8 +5,12 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   PAYMENT_SERVICE_METHODS,
   PAYMENT_SERVICE_NAME,
+  type BookingCollectionsRequest,
+  type BulkCancelPaymentsRequest,
+  type CancelPaymentRequest,
   type CreatePaymentRequest,
   type PaymentId,
+  type ReviseBookingCollectionsRequest,
   type SimulateTransferRequest,
 } from '@common/interfaces/grpc/payment/v1/payment';
 
@@ -19,6 +23,25 @@ export class TransactionController {
     private readonly transactions: TransactionService,
     private readonly incomingTransfers: IncomingTransferService,
   ) {}
+
+  @GrpcMethod(
+    PAYMENT_SERVICE_NAME,
+    PAYMENT_SERVICE_METHODS.GET_BOOKING_COLLECTIONS,
+  )
+  collections(@Payload() request: BookingCollectionsRequest) {
+    return this.transactions.collections(request);
+  }
+
+  @GrpcMethod(
+    PAYMENT_SERVICE_NAME,
+    PAYMENT_SERVICE_METHODS.REVISE_BOOKING_COLLECTIONS,
+  )
+  reviseBookingCollections(
+    @Payload() request: ReviseBookingCollectionsRequest,
+    @ProcessId() processId: string,
+  ) {
+    return this.transactions.revise(request, processId);
+  }
 
   @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.CREATE_PAYMENT)
   createPayment(
@@ -36,12 +59,31 @@ export class TransactionController {
     return this.transactions.get(paymentId, processId);
   }
 
-  @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.CANCEL_PAYMENT)
-  cancelPayment(
-    @Payload() { paymentId }: PaymentId,
+  @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.VOID_CASH_RECEIPT)
+  voidCashReceipt(
+    @Payload() request: CancelPaymentRequest,
     @ProcessId() processId: string,
   ) {
-    return this.transactions.cancel(paymentId, processId);
+    return this.transactions.voidCashReceipt(request, processId);
+  }
+
+  @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.CANCEL_PAYMENT)
+  cancelPayment(
+    @Payload() request: CancelPaymentRequest,
+    @ProcessId() processId: string,
+  ) {
+    return this.transactions.cancel(request, processId);
+  }
+
+  @GrpcMethod(
+    PAYMENT_SERVICE_NAME,
+    PAYMENT_SERVICE_METHODS.BULK_CANCEL_PAYMENTS,
+  )
+  bulkCancelPayments(
+    @Payload() request: BulkCancelPaymentsRequest,
+    @ProcessId() processId: string,
+  ) {
+    return this.transactions.bulkCancel(request, processId);
   }
 
   @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.SIMULATE_TRANSFER)

@@ -17,15 +17,18 @@ import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 
 export async function enqueueAuditEvent(
   manager: EntityManager,
-  event: AuditEvent,
+  event: AuditEvent | AuditEvent[],
 ) {
   if (!manager.queryRunner?.isTransactionActive) {
     throw new Error('Audit enqueue requires a business transaction');
   }
 
+  const events = Array.isArray(event) ? event : [event];
+
   await manager.query(
-    'INSERT INTO audit_outbox (event_id,event) VALUES ($1,$2)',
-    [event.eventId, event],
+    `INSERT INTO audit_outbox (event_id,event)
+     SELECT (item->>'eventId')::uuid, item FROM jsonb_array_elements($1) AS item`,
+    [JSON.stringify(events)],
   );
 }
 

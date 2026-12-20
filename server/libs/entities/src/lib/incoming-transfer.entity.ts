@@ -8,23 +8,26 @@ export class IncomingTransferEntity {
   @PrimaryColumn({ type: 'uuid' })
   id: string;
 
-  @Column({ type: 'text' })
-  provider: string;
+  @Column({ type: 'text', nullable: true })
+  provider?: string;
 
   @Column({ type: 'text' })
-  source: 'mock' | 'webhook' | 'history';
+  source: 'mock' | 'webhook' | 'history' | 'cash';
 
-  @Column({ name: 'provider_transaction_id', type: 'text' })
-  providerTransactionId: string;
+  @Column({ type: 'text', nullable: true })
+  note?: string;
+
+  @Column({ name: 'provider_transaction_id', type: 'text', nullable: true })
+  providerTransactionId?: string;
 
   @Column({ name: 'reference_code', type: 'text', nullable: true })
   referenceCode?: string | null;
 
-  @Column({ name: 'bank_code', type: 'text' })
-  bankCode: string;
+  @Column({ name: 'bank_code', type: 'text', nullable: true })
+  bankCode?: string;
 
-  @Column({ name: 'account_number', type: 'text' })
-  accountNumber: string;
+  @Column({ name: 'account_number', type: 'text', nullable: true })
+  accountNumber?: string;
 
   @Column({
     type: 'bigint',
@@ -32,8 +35,8 @@ export class IncomingTransferEntity {
   })
   amount: number;
 
-  @Column({ type: 'text' })
-  content: string;
+  @Column({ type: 'text', nullable: true })
+  content?: string;
 
   @Column({ type: 'text', nullable: true })
   code?: string | null;

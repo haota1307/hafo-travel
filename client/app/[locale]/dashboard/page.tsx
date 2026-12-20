@@ -21,6 +21,7 @@ export default async function DashboardPage() {
   return (
     <PageAccess scope="dashboard" destination="overview">
       <DashboardOverview
+        paymentReader={view.payments ? reader : null}
         bookingReader={view.bookings ? reader : null}
         inquiryReader={inquiryReader}
         departureReader={departureReader}

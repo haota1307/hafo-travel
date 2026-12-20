@@ -24,6 +24,26 @@ const {
   CreateAuditOutbox1797292800013,
 } = require('./1797292800013-create-audit-outbox.cjs');
 
+const {
+  BookingPayments1797292800023,
+} = require('./1797292800023-booking-payments.cjs');
+
+const {
+  PaymentHistory1797292800024,
+} = require('./1797292800024-payment-history.cjs');
+
+const {
+  PaymentMethod1797292800028,
+} = require('./1797292800028-payment-method.cjs');
+
+const {
+  OpenRequest1797292800033,
+} = require('./1797292800033-open-request.cjs');
+
+const {
+  CashReceipts1797292800035,
+} = require('./1797292800035-cash-receipts.cjs');
+
 module.exports = [
   CreatePayments1797292800000,
   PaymentIdempotency1797292800001,
@@ -33,4 +53,9 @@ module.exports = [
   ManualReconciliation1797292800011,
   PaymentSync1797292800012,
   CreateAuditOutbox1797292800013,
+  BookingPayments1797292800023,
+  PaymentHistory1797292800024,
+  PaymentMethod1797292800028,
+  OpenRequest1797292800033,
+  CashReceipts1797292800035,
 ];

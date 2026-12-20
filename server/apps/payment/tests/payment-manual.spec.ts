@@ -49,7 +49,7 @@ describePayment('Manual reconciliation over HTTP', () => {
 
   async function read(path: string) {
     const response = await fetch(http.base + '/payments/transactions' + path, {
-      headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
+      headers: { Authorization: 'Bearer ' + http.readerToken() },
     });
 
     expect(response.status).toBe(200);

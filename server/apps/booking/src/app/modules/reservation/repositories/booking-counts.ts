@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
 
 import type { UpdateBookingCountsRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
 import {
@@ -17,10 +18,11 @@ import type { ReservationRepository } from '@booking/reservation/repositories/re
 export async function updateBookingCounts(
   bookings: ReservationRepository,
   request: UpdateBookingCountsRequest,
-  processId?: string,
+  context: GrpcCallContext,
 ) {
   return bookings.withLockedBooking(
     request,
+    context,
     'BOOKING_UPDATE_UNAVAILABLE',
     async (manager, current, now) => {
       if (!isBookingEditable(current, now)) {
@@ -143,10 +145,10 @@ export async function updateBookingCounts(
         now,
         current,
         updated,
-        processId,
+        context.processId,
       );
 
-      return updated;
+      return bookings.applyBookingLimits(manager, current, updated, context);
     },
   );
 }

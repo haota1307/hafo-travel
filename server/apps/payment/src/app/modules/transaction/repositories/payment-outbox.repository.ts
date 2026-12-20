@@ -25,10 +25,27 @@ export async function enqueuePaymentEvent<Payload extends object>(
   payload: NoInfer<Payload>,
   processId = getProcessId(),
 ) {
+  return enqueuePaymentEvents(
+    transaction,
+    topic,
+    [{ key, payload }],
+    processId,
+  );
+}
+
+export async function enqueuePaymentEvents<Payload extends object>(
+  transaction: EntityManager,
+  topic: KafkaTopic<Payload, 'event'>,
+  entries: { key: string; payload: NoInfer<Payload> }[],
+  processId: string,
+) {
+  const events = entries.map((entry) => ({ id: randomUUID(), ...entry }));
+
   await transaction.query(
     `INSERT INTO payment_outbox (id, topic, key, payload, process_id)
-     VALUES ($1, $2, $3, $4, $5)`,
-    [randomUUID(), topic, key, payload, processId],
+     SELECT id, $2, key, payload, $3
+     FROM jsonb_to_recordset($1) AS events(id uuid, key text, payload jsonb)`,
+    [JSON.stringify(events), topic, processId],
   );
 }
 

@@ -51,6 +51,10 @@ export class PaymentHttpFixture {
     this.base = (await this.app.getUrl()) + '/api';
   }
 
+  readerToken() {
+    return this.token(['UI:dashboard/payments', 'payment.read']);
+  }
+
   token(permissions: string[], userId = randomBytes(12).toString('hex')) {
     return this.app.get(JwtService).sign(
       {

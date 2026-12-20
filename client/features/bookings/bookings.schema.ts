@@ -47,6 +47,11 @@ export const bookingSchema = z.object({
   childPriceVnd: z.number().nullish(),
   infantPriceVnd: z.number().nullish(),
   totalVnd: z.number(),
+  paymentStatus: z
+    .enum(["not_required", "unpaid", "partial", "paid", "overpaid"])
+    .optional(),
+  paidVnd: z.number().optional(),
+  remainingVnd: z.number().optional(),
   discountVnd: z.number().optional(),
   surchargeVnd: z.number().optional(),
   discountReason: z.string().optional(),
@@ -113,6 +118,20 @@ export const writeSchema = z
 
 export type Booking = z.infer<typeof bookingSchema>;
 
+export const cancelBookingSchema = z.object({
+  reason: z.enum([
+    "customer_requested",
+    "unpaid",
+    "departure_cancelled",
+    "duplicate",
+    "other",
+  ]),
+  note: z.string().trim().max(5000),
+  expectedPaidVnd: z.int().nonnegative().optional(),
+});
+
+export type CancelBookingInput = z.infer<typeof cancelBookingSchema>;
+
 export type WriteBooking = z.infer<typeof writeSchema>;
 
 export type BookingDeparture = z.infer<typeof departureSchema>;
@@ -126,6 +145,7 @@ export const bookingListSortSchema = z.object({
     "guests",
     "totalVnd",
     "status",
+    "paymentStatus",
     "createdAt",
     "holdExpiresAt",
     "createdBy",
@@ -135,6 +155,7 @@ export const bookingListSortSchema = z.object({
 
 export const bookingFiltersSchema = z.object({
   status: z.enum(["pending", "confirmed", "cancelled", "expiring"]).optional(),
+  paymentStatus: bookingSchema.shape.paymentStatus,
   tourId: z.uuid().optional(),
   createdFrom: z.iso.date().optional(),
   createdTo: z.iso.date().optional(),

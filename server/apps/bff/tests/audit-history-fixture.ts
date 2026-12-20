@@ -47,7 +47,7 @@ export class AuditHistoryFixture {
 
   constructor(private readonly mongoUri: string) {}
 
-  async start() {
+  async startService() {
     await createAuditTopics();
     const endpoint = { host: '127.0.0.1', port: await freePort() };
     const auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, endpoint);
@@ -66,6 +66,12 @@ export class AuditHistoryFixture {
     await this.audit.listen();
 
     this.auditClient = new ClientGrpcProxy(auditOptions.options);
+
+    return this.auditClient;
+  }
+
+  async start() {
+    await this.startService();
 
     const bffModule = await Test.createTestingModule({
       controllers: [AuditController],

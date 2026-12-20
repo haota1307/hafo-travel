@@ -71,7 +71,11 @@ export function DashboardPageSearch() {
             <CommandList className="h-72">
               <CommandEmpty>{t("noResults")}</CommandEmpty>
               {navigation.map((group) => (
-                <CommandGroup key={group.label} heading={t(group.label)}>
+                <CommandGroup
+                  key={group.label ?? group.pages[0]}
+                  value={group.label ?? group.pages[0]}
+                  heading={group.label && t(group.label)}
+                >
                   {group.pages.map((section) => (
                     <CommandItem
                       key={section}

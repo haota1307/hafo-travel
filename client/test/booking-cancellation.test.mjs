@@ -79,6 +79,29 @@ test("cancellation requires permission and an active booking, while cancelled de
   }
 });
 
+test("staff see the amount already paid and the refund warning before cancelling", () => {
+  for (const locale of ["vi", "en"]) {
+    const render = (paidVnd) =>
+      renderOverview(
+        BookingCancellation,
+        {
+          ...props,
+          locale,
+          booking: { ...booking, status: "confirmed", paidVnd },
+        },
+        { locale },
+      );
+
+    assert.match(
+      render(3_000_000),
+      locale === "vi"
+        ? /Đã thanh toán.*3\.000\.000.*không tự hoàn tiền.*Hủy đơn/s
+        : /Amount paid.*3,000,000.*No refund will be issued automatically.*Cancel booking/s,
+    );
+    assert.doesNotMatch(render(0), /không tự hoàn tiền|No refund/);
+  }
+});
+
 test("rebooking shows the selected trip and recalculates the group total using current departure prices in both languages", () => {
   for (const locale of ["vi", "en"]) {
     const html = renderOverview(

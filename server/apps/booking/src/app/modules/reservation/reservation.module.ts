@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ClientsModule } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
 import {
@@ -6,7 +7,15 @@ import {
   BookingHistoryEntity,
 } from '@common/entities/booking.entity';
 
+import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
+
 import { BookingClock } from '@booking/common/booking-clock';
+import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
+import { PaymentConsumer } from '@booking/reservation/consumers/payment.consumer';
+import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
+import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
+import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
+import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
 import { BookingOverviewController } from '@booking/reservation/controllers/booking-overview.controller';
 import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
@@ -18,9 +27,21 @@ import { BookingOverviewService } from '@booking/reservation/services/booking-ov
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 
 @Module({
-  imports: [TypeOrmModule.forFeature([BookingEntity, BookingHistoryEntity])],
-  controllers: [ReservationController, BookingOverviewController],
+  imports: [
+    TypeOrmModule.forFeature([BookingEntity, BookingHistoryEntity]),
+    ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE)]),
+  ],
+  controllers: [
+    ReservationController,
+    BookingOverviewController,
+    BookingPaymentController,
+    PaymentConsumer,
+  ],
   providers: [
+    BookingPaymentRepository,
+    BookingReceiptRepository,
+    BookingReceiptService,
+    BookingPaymentService,
     BookingClock,
     BookingExpiryRepository,
     ReservationReadRepository,

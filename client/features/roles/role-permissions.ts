@@ -44,6 +44,7 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
       "booking.adjust_price",
     ],
   },
+  payments: { create: ["payment.create"], edit: ["payment.cancel"] },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
     view: ["user.get_all", "user.get_by_id"],
@@ -67,6 +68,7 @@ const requiredPermissions = new Map([
   [dashboardPermission("content"), ["website-content.read"]],
   [dashboardPermission("departures"), ["departure.get_all"]],
   [dashboardPermission("bookings"), ["booking.get_all"]],
+  [dashboardPermission("payments"), ["payment.read"]],
   ["tour.publish", ["tour.update"]],
   ["website-content.publish", ["website-content.update"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
@@ -77,8 +79,18 @@ const requiredPermissions = new Map([
   ["user.assign_roles", ["role.get_all"]],
 ]);
 
+const paymentPermissions = [
+  { page: "collectCash", action: "create", permission: "payment.collect_cash" },
+  { page: "voidCash", action: "edit", permission: "payment.void_cash" },
+  { page: "reconcile", action: "edit", permission: "payment.reconcile" },
+  { page: "syncTransactions", action: "edit", permission: "payment.sync" },
+] as const;
+
 export function getPermissionRows(catalog?: ReadonlySet<string>) {
-  return permissionDestinations.flatMap((page) => {
+  return permissionDestinations.flatMap<{
+    page: Destination | (typeof paymentPermissions)[number]["page"];
+    actions: Map<PermissionAction, string[]>;
+  }>((page) => {
     const access = dashboardPermission(page);
     const group = pagePermissions[page];
     const actions = new Map<PermissionAction, string[]>();
@@ -94,7 +106,23 @@ export function getPermissionRows(catalog?: ReadonlySet<string>) {
       }
     }
 
-    return actions.size > 0 ? [{ page, actions }] : [];
+    const rows = actions.size > 0 ? [{ page, actions }] : [];
+
+    if (page !== "payments") {
+      return rows;
+    }
+
+    return [
+      ...rows,
+      ...paymentPermissions
+        .filter(({ permission }) => !catalog || catalog.has(permission))
+        .map(({ page, action, permission }) => ({
+          page,
+          actions: new Map<PermissionAction, string[]>([
+            [action, [permission]],
+          ]),
+        })),
+    ];
   });
 }
 

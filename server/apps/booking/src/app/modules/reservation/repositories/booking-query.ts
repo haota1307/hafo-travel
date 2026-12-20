@@ -12,14 +12,29 @@ export const title = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLI
 export const joins = `JOIN tours tour ON tour.id = departure.tour_id
   LEFT JOIN tour_locales localized ON localized.tour_id = tour.id AND localized.locale = $1
   LEFT JOIN tour_locales vi ON vi.tour_id = tour.id AND vi.locale = 'vi'`;
+
+export const paymentStatus = `CASE
+  WHEN receipts.paid > (booking.data->>'totalVnd')::bigint THEN 'overpaid'
+  WHEN (booking.data->>'totalVnd')::bigint = 0 THEN 'not_required'
+  WHEN receipts.paid = 0 THEN 'unpaid'
+  WHEN receipts.paid = (booking.data->>'totalVnd')::bigint THEN 'paid'
+  ELSE 'partial' END`;
+
 export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'id', booking.id, 'code', 'DT-' || lpad(booking.code_number::text, greatest(3, length(booking.code_number::text)), '0'),
   'departureId', booking.departure_id, 'departureCode', 'KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0'),
   'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
   'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
+  'paymentStatus', ${paymentStatus},
+  'paidVnd', receipts.paid, 'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
   'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
-  ) AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}`;
+  ) AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+  CROSS JOIN LATERAL (
+    SELECT coalesce(sum(collection.amount), 0) AS paid
+    FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
+    WHERE collection.booking_id = booking.id AND NOT receipt.voided
+  ) receipts`;
 
 export type DepartureRow = Omit<
   BookingDeparture,

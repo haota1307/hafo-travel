@@ -35,6 +35,23 @@ const {
   CreateAuditOutbox1796256000008,
 } = require('../apps/booking/migrations/1796256000008-create-audit-outbox.cjs');
 
+const {
+  BookingCollections1796256000013,
+} = require('../apps/booking/migrations/1796256000013-booking-collections.cjs');
+const {
+  BookingReceipts1796256000015,
+} = require('../apps/booking/migrations/1796256000015-booking-receipts.cjs');
+const {
+  VoidReceipts1796256000037,
+} = require('../apps/booking/migrations/1796256000037-void-receipts.cjs');
+const {
+  ReceiptMessages1796256000038,
+} = require('../apps/booking/migrations/1796256000038-receipt-messages.cjs');
+
+const {
+  PaymentRevisions1796256000039,
+} = require('../apps/booking/migrations/1796256000039-payment-revisions.cjs');
+
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
   SoftDeleteInquiries1796169600000,
@@ -47,4 +64,9 @@ migratePostgres('Booking', [
   CreateIdempotency1796256000006,
   CreateBookings1796256000007,
   CreateAuditOutbox1796256000008,
+  BookingCollections1796256000013,
+  BookingReceipts1796256000015,
+  VoidReceipts1796256000037,
+  ReceiptMessages1796256000038,
+  PaymentRevisions1796256000039,
 ]);

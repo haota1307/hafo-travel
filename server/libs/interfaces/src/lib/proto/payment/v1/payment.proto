@@ -3,15 +3,54 @@ syntax = "proto3";
 package payment.v1;
 
 service PaymentService {
+  rpc GetBookingCollections(BookingCollectionsRequest) returns (BookingCollections);
+  rpc ReviseBookingCollections(ReviseBookingCollectionsRequest) returns (ReviseBookingCollectionsResponse);
   rpc CreatePayment(CreatePaymentRequest) returns (Payment);
+  rpc GetPaymentOverview(PaymentOverviewQuery) returns (PaymentOverview);
+  rpc GetBookingReceiptTotals(ReceiptPeriod) returns (BookingReceiptTotals);
+  rpc GetPaymentActivity(PaymentId) returns (PaymentActivity);
   rpc GetPayment(PaymentId) returns (Payment);
-  rpc CancelPayment(PaymentId) returns (Payment);
+  rpc ListBookingPayments(ListBookingPaymentsRequest) returns (ListPaymentsResponse);
+  rpc ListPayments(ListPaymentsRequest) returns (ListPaymentsResponse);
+  rpc CancelPayment(CancelPaymentRequest) returns (Payment);
+  rpc BulkCancelPayments(BulkCancelPaymentsRequest) returns (BulkCancelPaymentsResponse);
+  rpc VoidCashReceipt(CancelPaymentRequest) returns (Payment);
   rpc SimulateTransfer(SimulateTransferRequest) returns (TransferReceipt);
   rpc ReceiveWebhook(ReceiveWebhookRequest) returns (WebhookResponse);
   rpc ReconcileTransaction(ReconcileTransactionRequest) returns (TransferReceipt);
   rpc GetTransaction(TransactionId) returns (PaymentTransaction);
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
   rpc SyncTransactions(SyncTransactionsRequest) returns (SyncTransactionsResponse);
+}
+
+message ReceiptPeriod {
+  string from = 1;
+  string to = 2;
+}
+
+message BookingReceiptTotal {
+  string booking_id = 1;
+  int64 amount = 2;
+}
+
+message BookingReceiptTotals {
+  repeated BookingReceiptTotal totals = 1;
+}
+
+message PaymentOverviewQuery {
+  string from = 1;
+  string to = 2;
+  string granularity = 3;
+}
+
+message PaymentOverviewBucket {
+  string start = 1;
+  int64 amount = 2;
+}
+
+message PaymentOverview {
+  int64 collected_amount = 1;
+  repeated PaymentOverviewBucket buckets = 2;
 }
 
 message SyncTransactionsRequest {
@@ -31,10 +70,88 @@ message CreatePaymentRequest {
   int64 amount = 4;
   string description = 5;
   optional int32 expires_in_minutes = 6;
+  optional BookingPaymentContext booking = 7;
+  optional CashReceipt cash = 40;
+}
+
+message CashReceipt {
+  string occurred_at = 1;
+  optional string note = 2;
+  optional string replace_payment_id = 50;
+}
+
+message BookingPaymentContext {
+  string booking_code = 1;
+  string customer_name = 2;
+  optional string customer_phone = 3;
+  optional string customer_email = 4;
+  string payment_type = 5;
+  string created_by = 6;
+  int64 total_vnd = 7;
+  optional string hold_expires_at = 8;
+  optional string reissue_payment_id = 13;
+}
+
+message ReviseBookingCollectionsRequest {
+  string reference_id = 1;
+  optional string hold_expires_at = 2;
+  optional int64 total_vnd = 3;
+  optional bool cancelled = 4;
+}
+
+message ReviseBookingCollectionsResponse {}
+
+message BookingCollectionsRequest {
+  string reference_id = 1;
+  optional string collection_id = 2;
+}
+
+message BookingCollections {
+  int64 paid_vnd = 1;
+  int64 pending_vnd = 2;
+  optional Payment original = 3;
+  bool deposit_paid = 4;
+}
+
+message PaymentActivity {
+  repeated PaymentTransaction transactions = 1;
+  repeated PaymentHistoryEntry history = 2;
+}
+
+message PaymentHistoryEntry {
+  string action = 1;
+  string performed_at = 2;
+  string payment_code = 3;
+  optional string actor_user_id = 4;
+  optional string reason = 5;
 }
 
 message PaymentId {
   string payment_id = 1;
+}
+
+message CancelPaymentRequest {
+  string payment_id = 1;
+  optional PaymentCancellation staff = 2;
+}
+
+message PaymentCancellation {
+  string actor_user_id = 1;
+  string reason = 2;
+}
+
+message BulkCancelPaymentsRequest {
+  repeated string payment_ids = 1;
+  PaymentCancellation staff = 2;
+}
+
+message BulkCancelPaymentsResponse {
+  repeated PaymentCancellationResult results = 1;
+}
+
+message PaymentCancellationResult {
+  string payment_id = 1;
+  bool cancelled = 2;
 }
 
 message SimulateTransferRequest {
@@ -56,10 +173,42 @@ message TransactionId {
   string transaction_id = 1;
 }
 
+message ListBookingPaymentsRequest {
+  string booking_id = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+}
+
+message ListPaymentsRequest {
+  optional uint32 page = 1;
+  optional uint32 limit = 2;
+  optional string search = 3;
+  optional string payment_type = 4;
+  optional string method = 5;
+  optional string status = 6;
+  optional string created_from = 7;
+  optional string created_to = 8;
+  optional string expires_from = 9;
+  optional string expires_to = 10;
+  optional string sort_by = 11;
+  optional string sort_order = 12;
+}
+
+message ListPaymentsResponse {
+  repeated Payment payments = 1;
+  uint32 total = 2;
+}
+
 message ListTransactionsRequest {
   optional string status = 1;
   optional uint32 page = 2;
   optional uint32 limit = 3;
+  optional string search = 4;
+  optional string method = 5;
+  optional string occurred_from = 6;
+  optional string occurred_to = 7;
+  optional string sort_by = 8;
+  optional string sort_order = 9;
 }
 
 message ListTransactionsResponse {
@@ -99,6 +248,14 @@ message PaymentTransaction {
   optional string candidate_payment_id = 14;
   optional string reason = 15;
   optional TransactionReconciliation reconciliation = 16;
+  optional string payment_code = 17;
+  optional string reference_id = 18;
+  optional string booking_code = 19;
+  optional string customer_name = 20;
+  optional string method = 21;
+  optional string collected_by = 22;
+  optional string note = 40;
+  optional bool cash_voided = 41;
 }
 
 message ReceiveWebhookRequest {
@@ -128,5 +285,14 @@ message Payment {
   string currency = 6;
   string status = 7;
   string expires_at = 8;
-  BankTransfer bank_transfer = 9;
+  optional BankTransfer bank_transfer = 9;
+  string created_at = 10;
+  string description = 11;
+  optional string booking_code = 12;
+  optional string customer_name = 13;
+  optional string created_by = 14;
+  optional string payment_type = 15;
+  optional string method = 23;
+  optional string paid_at = 24;
+  optional bool can_reissue = 33;
 }

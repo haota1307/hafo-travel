@@ -130,6 +130,22 @@ Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số ch�
 
 Số tiền cố định cần thu một lần cho một mục đích cụ thể. Tiền cọc và phần còn lại của cùng một đơn đặt tour là hai khoản cần thu riêng.
 
+**Tiền cọc**
+
+Khoản trả trước để xác nhận chỗ cho **Đơn đặt tour**. Tiền cọc đã thu được tính vào số tiền khách đã thanh toán cho đơn.
+
+**Thanh toán bổ sung**
+
+Một đợt trả thêm một phần hoặc toàn bộ số tiền còn phải thu của **Đơn đặt tour**.
+
+**Trạng thái thanh toán của đơn**
+
+Mức độ thanh toán của **Đơn đặt tour** dựa trên tổng tiền đã thu thành công so với giá trị hiện tại của đơn. Các mức gồm **Chưa thanh toán**, **Thanh toán một phần**, **Đã thanh toán**, **Thanh toán thừa** và **Không cần thanh toán** đối với đơn miễn phí chưa thu tiền.
+
+**Số tiền còn phải thu**
+
+Phần giá trị **Đơn đặt tour** mà khách chưa trả. Khi khách đã trả đủ hoặc thừa, số tiền còn phải thu bằng 0.
+
 **Yêu cầu thanh toán**
 
 Một lần đề nghị khách thanh toán cho một **Khoản cần thu**. Khi đề nghị cũ hết hạn, khách có thể nhận đề nghị mới cho cùng khoản đó.
@@ -144,7 +160,23 @@ Mã duy nhất của một **Yêu cầu thanh toán**. Khách có thể nhập m
 
 **Giao dịch nhận tiền**
 
-Một lần tiền vào tài khoản nhận. Số tiền thực nhận có thể khác số tiền trên **Yêu cầu thanh toán**.
+Một lần nhận tiền qua chuyển khoản hoặc thu tiền mặt. Số tiền thực nhận có thể khác số tiền trên **Yêu cầu thanh toán**.
+
+**Thu tiền mặt**
+
+Hình thức nhận tiền trực tiếp từ người trả. Người thu ghi nhận số tiền đã nhận và thời điểm thu.
+
+**Phiếu thu tiền mặt**
+
+Bản ghi một lần **Thu tiền mặt** cho một **Đơn đặt tour**, gồm số tiền, người thu và thời điểm thực nhận.
+
+**Hủy phiếu thu**
+
+Việc loại một **Phiếu thu tiền mặt** ghi sai khỏi số tiền đã thanh toán của đơn và **Thực thu** của kỳ nhận tiền. Phiếu gốc vẫn còn trong lịch sử. Việc hủy phiếu không làm phát sinh khoản hoàn tiền cho khách.
+
+**Đã khớp**
+
+Tình trạng của **Giao dịch nhận tiền** đã xác định được **Yêu cầu thanh toán** tương ứng và không có vướng mắc cần kiểm tra.
 
 **Cần đối soát**
 
@@ -170,7 +202,7 @@ Số liệu phản ánh tình hình công việc tại thời điểm xem, như 
 
 **Thực thu**
 
-Tổng tiền thu thành công trong **Kỳ thống kê** trừ tổng tiền hoàn thành công trong cùng kỳ. Mỗi khoản được tính vào ngày giao dịch tương ứng thành công.
+Tổng các khoản thu thành công còn hiệu lực trong **Kỳ thống kê** trừ tổng tiền hoàn thành công trong cùng kỳ. Khoản thu thuộc ngày thực nhận tiền theo giờ Việt Nam, kể cả khi được đối soát vào ngày sau. Khoản hoàn thuộc ngày hoàn thành công.
 
 **Đơn đặt tour trong kỳ**
 

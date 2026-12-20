@@ -7,6 +7,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
+import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import type {
   Booking,
@@ -37,8 +38,10 @@ import {
 } from '@booking/reservation/domain/booking-policy';
 import { cancelBooking } from '@booking/reservation/repositories/booking-cancellation';
 import { changeBookingDeparture } from '@booking/reservation/repositories/booking-change-departure';
+import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
 import { updateBookingCounts } from '@booking/reservation/repositories/booking-counts';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
+import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
 import {
   recordHistory,
   recordEdit,
@@ -60,10 +63,11 @@ export class ReservationRepository {
 
   async updateContact(
     request: UpdateBookingContactRequest,
-    processId?: string,
+    context: GrpcCallContext,
   ) {
     return this.withLockedBooking(
       request,
+      context,
       'BOOKING_CONTACT_UNAVAILABLE',
       async (manager, current, now) => {
         if (!isBookingEditable(current, now)) {
@@ -101,7 +105,7 @@ export class ReservationRepository {
           now,
           current,
           updated,
-          processId,
+          context.processId,
         );
 
         return updated;
@@ -124,17 +128,49 @@ export class ReservationRepository {
     );
   }
 
-  changeDeparture(request: ChangeBookingDepartureRequest, processId?: string) {
-    return changeBookingDeparture(this, request, processId);
+  changeDeparture(
+    request: ChangeBookingDepartureRequest,
+    context: GrpcCallContext,
+  ) {
+    return changeBookingDeparture(this, request, context);
   }
 
-  updateCounts(request: UpdateBookingCountsRequest, processId?: string) {
-    return updateBookingCounts(this, request, processId);
+  async applyBookingLimits(
+    manager: EntityManager,
+    current: Booking,
+    updated: Booking,
+    context: GrpcCallContext,
+  ) {
+    const shorterHold =
+      Date.parse(updated.holdExpiresAt) < Date.parse(current.holdExpiresAt);
+    const totalChanged = updated.totalVnd !== current.totalVnd;
+
+    if (shorterHold || totalChanged) {
+      await enqueuePaymentRevision(
+        manager,
+        {
+          referenceId: current.id,
+          holdExpiresAt: shorterHold ? updated.holdExpiresAt : undefined,
+          totalVnd: totalChanged ? updated.totalVnd : undefined,
+        },
+        context.processId,
+      );
+    }
+
+    return updated;
   }
 
-  async adjustPrice(request: AdjustBookingPriceRequest, processId?: string) {
+  updateCounts(request: UpdateBookingCountsRequest, context: GrpcCallContext) {
+    return updateBookingCounts(this, request, context);
+  }
+
+  async adjustPrice(
+    request: AdjustBookingPriceRequest,
+    context: GrpcCallContext,
+  ) {
     return this.withLockedBooking(
       request,
+      context,
       'BOOKING_ADJUSTMENT_UNAVAILABLE',
       async (manager, current, now) => {
         if (!isBookingEditable(current, now)) {
@@ -183,66 +219,50 @@ export class ReservationRepository {
           now,
           current,
           updated,
-          processId,
+          context.processId,
         );
 
-        return updated;
+        return this.applyBookingLimits(manager, current, updated, context);
       },
     );
   }
 
-  cancel(request: CancelBookingRequest, processId?: string) {
-    return cancelBooking(this, request, processId);
+  cancel(
+    request: CancelBookingRequest,
+    context: GrpcCallContext,
+    checkBalance: () => Promise<void>,
+  ) {
+    return cancelBooking(this, request, context, checkBalance);
   }
 
-  async confirm(request: ConfirmBookingRequest, processId?: string) {
+  async confirm(request: ConfirmBookingRequest, context: GrpcCallContext) {
     return this.withLockedBooking(
       request,
+      context,
       'BOOKING_CONFIRM_UNAVAILABLE',
       async (manager, current, now) => {
         if (current.status !== 'pending' || !isBookingEditable(current, now)) {
           return undefined;
         }
 
-        await manager.query(
-          `UPDATE bookings SET status = 'confirmed', data = data || $2::jsonb WHERE id = $1`,
-          [
-            request.id,
-            JSON.stringify({
-              confirmedBy: request.actorUserId,
-              confirmedAt: now.toISOString(),
-              confirmationNote: request.note ?? '',
-            }),
-          ],
-        );
-
-        const saved = await getBooking(manager, request.id, request.locale);
-
-        await recordHistory(
+        return confirmBooking(
           manager,
-          'confirmed',
-          request.actorUserId,
-          now,
           current,
-          saved,
+          staffBookingAudit(request.actorUserId, now, context.processId),
+          request.locale,
+          request.note,
         );
-
-        await recordBookingAudit(
-          manager,
-          staffBookingAudit(request.actorUserId, now, processId),
-          'booking.confirm',
-          { id: saved.id, code: saved.code },
-          [{ name: 'status', before: current.status, after: saved.status }],
-        );
-
-        return saved;
       },
     );
   }
 
-  async extendHold(request: ExtendBookingHoldRequest, processId?: string) {
+  async extendHold(
+    request: ExtendBookingHoldRequest,
+    context: GrpcCallContext,
+  ) {
     return this.withLockedBooking(
       request,
+      context,
       'BOOKING_HOLD_UNAVAILABLE',
       async (manager, current, now) => {
         if (current.status !== 'pending') {
@@ -278,7 +298,7 @@ export class ReservationRepository {
 
         await recordBookingAudit(
           manager,
-          staffBookingAudit(request.actorUserId, now, processId),
+          staffBookingAudit(request.actorUserId, now, context.processId),
           'booking.extendHold',
           { id: updated.id, code: updated.code },
           [
@@ -297,6 +317,7 @@ export class ReservationRepository {
 
   async withLockedBooking(
     request: { id: string; locale: string },
+    context: GrpcCallContext,
     unavailable: string,
     write: (
       manager: EntityManager,
@@ -323,7 +344,7 @@ export class ReservationRepository {
         throw new ConflictException(unavailable);
       }
       if (isBookingExpired(current, now)) {
-        await this.expiry.expireBooking(manager, current, now);
+        await this.expiry.expireBooking(manager, current, now, context);
 
         return undefined;
       }
@@ -340,10 +361,11 @@ export class ReservationRepository {
 
   async updatePassengers(
     request: UpdateBookingPassengersRequest,
-    processId?: string,
+    context: GrpcCallContext,
   ) {
     return this.withLockedBooking(
       request,
+      context,
       'BOOKING_UPDATE_UNAVAILABLE',
       async (manager, current, now) => {
         if (!isBookingEditable(current, now)) {
@@ -378,7 +400,7 @@ export class ReservationRepository {
           now,
           current,
           saved,
-          processId,
+          context.processId,
         );
 
         return saved;
@@ -476,6 +498,19 @@ export class ReservationRepository {
         'inquiry.update',
         { id: request.inquiryId },
         [{ name: 'status', before: inquiryStatus, after: 'closed' }],
+      );
+    }
+
+    if (saved.totalVnd === 0) {
+      return confirmBooking(
+        manager,
+        saved,
+        {
+          actor: { type: 'system' },
+          occurredAt: now,
+          processId: context.processId,
+        },
+        request.locale,
       );
     }
 

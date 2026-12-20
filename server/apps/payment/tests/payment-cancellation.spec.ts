@@ -21,6 +21,7 @@ describePayment('Payment cancellation', () => {
     await kafka.observe([
       'expired',
       'cancelled',
+      'cancelledV2',
       'succeeded',
       'reconciliationRequired',
     ]);
@@ -78,6 +79,44 @@ describePayment('Payment cancellation', () => {
           currency: 'VND',
           status: 'CANCELLED',
           reason: 'CALLER_REQUEST',
+          statusVersion: 2,
+        },
+      },
+    ]);
+  }, 20_000);
+
+  it('publishes booking cancellation on v2 without changing the v1 contract', async () => {
+    const payment = await fixture.create(
+      createPaymentRequest({
+        booking: {
+          bookingCode: 'BK123',
+          customerName: 'Nguyễn An',
+          createdBy: randomUUID(),
+          paymentType: 'full',
+          totalVnd: 3_000_000,
+        },
+      }),
+    );
+
+    await firstValueFrom(
+      fixture.rpc.reviseBookingCollections({
+        referenceId: payment.referenceId,
+        cancelled: true,
+      }),
+    );
+    await waitForKafka(() =>
+      kafka.messages.some(({ key }) => key === payment.paymentId),
+    );
+
+    expect(
+      kafka.messages.filter(({ key }) => key === payment.paymentId),
+    ).toMatchObject([
+      {
+        topic: kafka.topic('cancelled', 'event', 2),
+        metadata: { version: 2 },
+        payload: {
+          status: 'CANCELLED',
+          reason: 'BOOKING_CANCELLED',
           statusVersion: 2,
         },
       },

@@ -59,20 +59,6 @@ export function createBookingData(
     throw new BadRequestException('BOOKING_PRICE_UNAVAILABLE');
   }
 
-  const cutoff = bookingHoldCutoff(departure.departureDate);
-  const hold = sameDay
-    ? now
-    : request.holdExpiresAt
-      ? new Date(request.holdExpiresAt)
-      : new Date(Math.min(now.getTime() + 86_400_000, cutoff.getTime()));
-
-  if (
-    !sameDay &&
-    (!Number.isFinite(hold.getTime()) || hold <= now || hold > cutoff)
-  ) {
-    throw new BadRequestException('BOOKING_HOLD_INVALID');
-  }
-
   const totalVnd = bookingTotal(
     {
       ...request,
@@ -82,6 +68,21 @@ export function createBookingData(
     },
     'BOOKING_INVALID_INPUT',
   );
+  const confirmed = sameDay && totalVnd > 0;
+  const needsHold = !sameDay && totalVnd > 0;
+  const cutoff = bookingHoldCutoff(departure.departureDate);
+  const hold = !needsHold
+    ? now
+    : request.holdExpiresAt
+      ? new Date(request.holdExpiresAt)
+      : new Date(Math.min(now.getTime() + 86_400_000, cutoff.getTime()));
+
+  if (
+    needsHold &&
+    (!Number.isFinite(hold.getTime()) || hold <= now || hold > cutoff)
+  ) {
+    throw new BadRequestException('BOOKING_HOLD_INVALID');
+  }
 
   const data: BookingSnapshot = {
     discountVnd: request.discountVnd ?? 0,
@@ -100,7 +101,7 @@ export function createBookingData(
     totalVnd,
     guestAgeRules: departure.guestAgeRules,
     note: request.note ?? '',
-    ...(sameDay
+    ...(confirmed
       ? {
           confirmedBy: request.actorUserId,
           confirmedAt: now.toISOString(),
@@ -112,6 +113,6 @@ export function createBookingData(
   return {
     data,
     holdExpiresAt: hold.toISOString(),
-    status: sameDay ? 'confirmed' : 'pending',
+    status: confirmed ? 'confirmed' : 'pending',
   };
 }

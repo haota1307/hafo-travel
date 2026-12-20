@@ -1,6 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
+import type { GrpcCallContext } from '@common/utils/rpc.util';
 import type { BookingSortField } from '@common/constants/booking.constants';
 import type {
   Booking,
@@ -18,6 +19,7 @@ import {
   getBooking,
   joins,
   mapDeparture,
+  paymentStatus,
   title,
   type DepartureRow,
 } from '@booking/reservation/repositories/booking-query';
@@ -31,6 +33,7 @@ const bookingSortColumns = {
     '(booking.adult_count::bigint + booking.child_count + booking.infant_count)',
   totalVnd: "(booking.data->>'totalVnd')::bigint",
   status: 'booking.status',
+  paymentStatus,
   createdAt: 'booking.created_at',
   holdExpiresAt: 'booking.hold_expires_at',
   createdBy: 'booking.created_by',
@@ -49,16 +52,19 @@ export class ReservationReadRepository {
     private readonly expiry: BookingExpiryRepository,
   ) {}
 
-  async list({
-    locale,
-    page = 1,
-    limit = 10,
-    search = '',
-    sortBy,
-    descending,
-    ...filters
-  }: BookingListOptions) {
-    await this.expiry.expire();
+  async list(
+    {
+      locale,
+      page = 1,
+      limit = 10,
+      search = '',
+      sortBy,
+      descending,
+      ...filters
+    }: BookingListOptions,
+    context: GrpcCallContext,
+  ) {
+    await this.expiry.expire(undefined, context);
 
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const values: unknown[] = [locale, search];
@@ -79,6 +85,7 @@ export class ReservationReadRepository {
       const fields = {
         inquiryId: "booking.data->>'inquiryId' =",
         status: 'booking.status =',
+        paymentStatus: `${paymentStatus} =`,
         tourId: 'departure.tour_id =',
         departureId: 'booking.departure_id =',
         createdFrom:
@@ -130,20 +137,24 @@ export class ReservationReadRepository {
     });
   }
 
-  async get(id: string, locale: string) {
-    await this.expiry.expire();
+  async get(id: string, locale: string, context: GrpcCallContext) {
+    await this.expiry.expire(id, context);
 
     return getBooking(this.dataSource.manager, id, locale);
   }
 
-  async history(id: string, locale: string) {
-    await this.get(id, locale);
+  async history(id: string, locale: string, context: GrpcCallContext) {
+    await this.get(id, locale, context);
 
     return listBookingHistory(this.dataSource.manager, id);
   }
 
-  async departures(locale: string, canConfirm = false) {
-    await this.expiry.expire();
+  async departures(
+    locale: string,
+    context: GrpcCallContext,
+    canConfirm = false,
+  ) {
+    await this.expiry.expire(undefined, context);
 
     const now = this.clock.now().toISOString();
     const rows = await this.dataSource.query<DepartureRow[]>(
@@ -175,8 +186,8 @@ export class ReservationReadRepository {
     return { items };
   }
 
-  async countOptions(id: string, locale: string) {
-    const booking = await this.get(id, locale);
+  async countOptions(id: string, locale: string, context: GrpcCallContext) {
+    const booking = await this.get(id, locale, context);
     const [row] = await this.dataSource.query<DepartureRow[]>(
       `${departureSelect()} WHERE departure.id = $3`,
       [locale, this.clock.now().toISOString(), booking.departureId],
@@ -185,10 +196,15 @@ export class ReservationReadRepository {
     return mapDeparture(row);
   }
 
-  async changeDepartureOptions(id: string, locale: string) {
-    const current = await this.get(id, locale);
+  async changeDepartureOptions(
+    id: string,
+    locale: string,
+    context: GrpcCallContext,
+  ) {
+    const current = await this.get(id, locale, context);
     const options = await this.departures(
       locale,
+      context,
       current.status === 'confirmed',
     );
 

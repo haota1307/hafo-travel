@@ -3,6 +3,8 @@ import http from "@/lib/http";
 import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import {
   bookingSchema,
+  cancelBookingSchema,
+  type CancelBookingInput,
   bookingHistorySchema,
   customerSchema,
   type BookingContact,
@@ -69,10 +71,10 @@ export const bookingsApi = {
     return bookingSchema.parse(payload);
   },
 
-  async cancel(id: string, locale: string, reason: string, note: string) {
+  async cancel(id: string, locale: string, input: CancelBookingInput) {
     const { payload } = await http.post(
       `/bookings/${encodeURIComponent(id)}/cancel?${new URLSearchParams({ locale })}`,
-      { reason, note },
+      cancelBookingSchema.parse(input),
     );
 
     return bookingSchema.parse(payload);

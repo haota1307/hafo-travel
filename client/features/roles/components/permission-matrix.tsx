@@ -98,7 +98,9 @@ export function PermissionMatrix({
   });
 
   function renderRow({ page, actions: rowActions }: (typeof rows)[number]) {
-    const name = dashboard(`nav.${page}`);
+    const name = dashboard(
+      page === "payments" ? "nav.paymentAccess" : `nav.${page}`,
+    );
 
     return (
       <TableRow key={page} className="group/row">

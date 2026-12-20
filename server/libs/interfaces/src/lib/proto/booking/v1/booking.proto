@@ -2,6 +2,8 @@ syntax = "proto3";
 
 package booking.v1;
 
+import "payment/v1/payment.proto";
+
 service InquiryService {
   rpc CreatePublicInquiry(CreatePublicInquiryRequest) returns (CreatePublicInquiryResponse);
   rpc ReplayPublicInquiry(CreatePublicInquiryRequest) returns (InquiryId);
@@ -521,6 +523,11 @@ message InquiryOverview {
 }
 
 service BookingService {
+  rpc ListPaymentBookings(PaymentBookingsQuery) returns (PaymentBookingOptions);
+  rpc GetBookingBalance(BookingBalanceRequest) returns (BookingBalance);
+  rpc CreateBookingPayment(CreateBookingPaymentRequest) returns (payment.v1.Payment);
+  rpc GetTourRevenue(BookingOverviewQuery) returns (TourRevenueRanking);
+  rpc ReissueBookingPayment(ReissueBookingPaymentRequest) returns (payment.v1.Payment);
   rpc ListBookings(BookingListQuery) returns (BookingListResponse);
   rpc GetBooking(BookingIdRequest) returns (Booking);
   rpc CheckBookingDuplicates(BookingDuplicateRequest) returns (BookingDuplicateList);
@@ -542,6 +549,17 @@ service BookingService {
 service BookingOverviewService {
   rpc GetBookingOverview(BookingOverviewQuery) returns (BookingOverview);
   rpc GetBookingOccupancy(BookingOverviewQuery) returns (BookingOccupancy);
+}
+
+message TourRevenue {
+  string id = 1;
+  string title = 2;
+  string image = 3;
+  int64 amount = 4;
+}
+
+message TourRevenueRanking {
+  repeated TourRevenue tours = 1;
 }
 
 message BookingOverviewQuery {
@@ -601,6 +619,56 @@ message BookingListQuery {
   optional string inquiry_id = 12;
   optional string sort_by = 13;
   optional string sort_order = 14;
+  optional string payment_status = 15;
+}
+
+message PaymentBookingsQuery {
+  optional string search = 1;
+}
+
+message PaymentBookingOption {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+}
+
+message PaymentBookingOptions {
+  repeated PaymentBookingOption items = 1;
+}
+
+message BookingBalanceRequest {
+  string id = 1;
+}
+
+message BookingBalance {
+  string id = 1;
+  string code = 2;
+  string name = 3;
+  string status = 4;
+  string hold_expires_at = 5;
+  int64 total_vnd = 6;
+  int64 paid_vnd = 7;
+  int64 pending_vnd = 8;
+  int64 remaining_vnd = 9;
+  bool deposit_paid = 10;
+  string created_at = 40;
+}
+
+message ReissueBookingPaymentRequest {
+  string payment_id = 1;
+  string actor_user_id = 2;
+  string idempotency_key = 3;
+  optional int32 expires_in_minutes = 4;
+}
+
+message CreateBookingPaymentRequest {
+  string booking_id = 1;
+  string actor_user_id = 2;
+  string idempotency_key = 3;
+  int64 amount = 4;
+  optional int32 expires_in_minutes = 5;
+  optional string payment_type = 6;
+  optional payment.v1.CashReceipt cash = 40;
 }
 
 message BookingIdRequest {
@@ -637,6 +705,7 @@ message CancelBookingRequest {
   string actor_user_id = 3;
   string reason = 4;
   optional string note = 5;
+  optional int64 expected_paid_vnd = 6;
 }
 
 message ExtendBookingHoldRequest {
@@ -744,6 +813,9 @@ message Booking {
   optional string cancellation_note = 40;
   optional string cancelled_by = 41;
   optional string cancelled_at = 42;
+  string payment_status = 43;
+  double paid_vnd = 44;
+  double remaining_vnd = 45;
 }
 
 message BookingListResponse {

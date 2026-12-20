@@ -32,37 +32,9 @@ const orders = tours.map(({ id: tourId }, index) => ({
   status: "confirmed",
   guestCount: 5,
 }));
-const transactions = [
-  ...[12, 5, 4, 3, 2, 1].map((amount, index) => ({
-    orderId: orders[index].id,
-    occurredAt: index < 2 ? november : december,
-    amount: amount * 1_000_000,
-    kind: "payment",
-    status: "successful",
-  })),
-  ...[
-    [0, 3],
-    [1, 5],
-    [5, 1],
-  ].map(([index, amount]) => ({
-    orderId: orders[index].id,
-    occurredAt: december,
-    amount: amount * 1_000_000,
-    kind: "refund",
-    status: "successful",
-  })),
-  {
-    orderId: orders[5].id,
-    occurredAt: december,
-    amount: 99_000_000,
-    kind: "payment",
-    status: "pending",
-  },
-];
 const data = {
   tours,
   orders,
-  transactions,
   inquiries: [],
   departures: [],
   customers: [],
@@ -89,31 +61,13 @@ function ranking(html, heading) {
   return match[0];
 }
 
-test("net revenue ranks up to five itineraries on successful transaction dates", () => {
+test("tour access and the payment page alone cannot expose revenue rankings", () => {
   const grants = ["UI:dashboard/payments", ...tourGrants];
-  const currentHtml = business("thisMonth", grants);
-  const current = ranking(currentHtml, "Top 5 hành trình");
 
-  assert.match(currentHtml, /Thực thu.*>1\.000\.000\sVND</s);
-  assert.match(current, /Dữ liệu mẫu/);
-  assert.match(current, /hoi-an-01\.webp/);
-  assert.match(
-    current,
-    /Trải nghiệm Hội An<.*>4\.000\.000\sVND<.*Khám phá Ninh Bình<.*>3\.000\.000\sVND<.*Hành trình Hạ Long<.*>2\.000\.000\sVND<.*Nghỉ dưỡng Phú Quốc<.*>0\sVND<.*Khám phá Hà Giang<.*>-3\.000\.000\sVND</s,
+  assert.doesNotMatch(
+    business("thisMonth", grants),
+    /Thực thu|Top 5 hành trình|VND/,
   );
-  assert.doesNotMatch(current, /Nghỉ dưỡng Đà Lạt|href=/);
-
-  const previous = ranking(
-    business("lastMonth", grants, "en"),
-    "Top 5 itineraries",
-  );
-
-  assert.match(previous, /Sample data/);
-  assert.match(
-    previous,
-    /Explore Ha Giang<.*>VND\s12,000,000<.*Da Lat Escape<.*>VND\s5,000,000</s,
-  );
-  assert.doesNotMatch(previous, /Experience Hoi An|href=/);
 });
 
 test("confirmed bookings rank itineraries by creation date and exclude other statuses", () => {

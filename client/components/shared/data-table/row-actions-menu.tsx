@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef } from "react";
+import { useRef, type ReactElement } from "react";
 import { Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
 type RowAction<ActionId extends string> = {
   id: ActionId;
   label: string;
+  render?: ReactElement;
   destructive?: boolean;
   disabled?: boolean;
 };
@@ -63,10 +64,13 @@ export function DataTableRowActionsMenu<ActionId extends string>({
           {actions.map((action) => (
             <DropdownMenuItem
               key={action.id}
+              render={action.render}
               variant={action.destructive ? "destructive" : "default"}
               disabled={action.disabled}
               onClick={() => {
-                selectedAction.current = action.id;
+                if (!action.render) {
+                  selectedAction.current = action.id;
+                }
               }}
             >
               {action.label}

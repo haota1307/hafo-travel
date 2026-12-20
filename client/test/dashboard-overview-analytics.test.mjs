@@ -260,13 +260,9 @@ test("reloading during the same Vietnam calendar day preserves the month-to-date
   assert.deepEqual(morning, evening);
 });
 
-test("sample business cards describe the general list they open", () => {
+test("booking cards describe the general list they open", () => {
   const html = renderAt("2026-12-12T12:00:00+07:00");
 
-  assert.match(
-    html,
-    /title="Open the payments and refunds list"[^>]*href="\/en\/dashboard\/payments"/,
-  );
   assert.match(
     html,
     /aria-label="Tour bookings\. Open the tour bookings list"[^>]*href="\/en\/dashboard\/bookings"/,

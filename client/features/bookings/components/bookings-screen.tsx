@@ -27,6 +27,7 @@ import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageHeading } from "@/components/shared/page-heading";
 import { PageError } from "@/components/shared/page-error";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
@@ -35,6 +36,7 @@ import { formatDateTime, formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import { BookingCreator, type CreatorAccess } from "./booking-creator";
+import { canReadBookingPayments } from "./booking-payments";
 import { useBookings, type BookingReader } from "../bookings.queries";
 import {
   bookingFiltersSchema,
@@ -49,6 +51,14 @@ import {
 } from "./booking-sheet";
 
 const emptyRows: Booking[] = [];
+
+const paymentTones = {
+  not_required: "neutral",
+  unpaid: "warning",
+  partial: "info",
+  paid: "success",
+  overpaid: "error",
+} as const;
 
 function guestCount(booking: Booking) {
   return booking.adultCount + booking.childCount + booking.infantCount;
@@ -76,6 +86,7 @@ export function BookingsScreen({
 
   return (
     <BookingList
+      permissions={permissions}
       reader={reader}
       creatorAccess={{
         actorId: reader.actorId,
@@ -101,6 +112,7 @@ export function BookingsScreen({
 }
 
 function BookingList({
+  permissions,
   reader,
   canCreate,
   canConfirm,
@@ -112,6 +124,7 @@ function BookingList({
   canCancel,
   canChangeDeparture,
 }: {
+  permissions: string[];
   reader: BookingReader;
   canCreate: boolean;
   canConfirm: boolean;
@@ -141,11 +154,16 @@ function BookingList({
   const [creating, setCreating] = useState(false);
   const [source, setSource] = useState<Booking>();
   const params = useSearchParams();
+  const canReadPayments = canReadBookingPayments(permissions);
   const filters: BookingFilters = {};
 
   for (const key of Object.keys(
     bookingFiltersSchema.shape,
   ) as (keyof typeof bookingFiltersSchema.shape)[]) {
+    if (key === "paymentStatus" && !canReadPayments) {
+      continue;
+    }
+
     const parsed = bookingFiltersSchema.shape[key].safeParse(
       params.get(key) ?? undefined,
     );
@@ -223,6 +241,7 @@ function BookingList({
     guests: t("guests"),
     totalVnd: t("total"),
     status: t("status"),
+    paymentStatus: t("paymentStatus"),
     createdAt: t("createdAt"),
     holdExpiresAt: t("hold"),
     createdBy: t("createdBy"),
@@ -235,6 +254,34 @@ function BookingList({
       title={labels[column.id]}
     />
   );
+
+  const paymentColumn: ColumnDef<Booking> = {
+    accessorKey: "paymentStatus",
+    header,
+    cell: ({ row: { original } }) => {
+      if (
+        !original.paymentStatus ||
+        original.paidVnd === undefined ||
+        original.remainingVnd === undefined
+      ) {
+        return null;
+      }
+
+      const paid = format.number(original.paidVnd, vndFormatOptions);
+      const due = format.number(original.remainingVnd, vndFormatOptions);
+      const balance = `${t("paidVnd")} ${paid} · ${t("remainingVnd")} ${due}`;
+
+      return (
+        <LabeledTooltip label={balance} portalContainer={container}>
+          <span tabIndex={0} aria-description={balance}>
+            <StatusBadge tone={paymentTones[original.paymentStatus]}>
+              {t(original.paymentStatus)}
+            </StatusBadge>
+          </span>
+        </LabeledTooltip>
+      );
+    },
+  };
   const columns: ColumnDef<Booking>[] = [
     createSelectionColumn<Booking>(
       common("selectAll"),
@@ -285,6 +332,7 @@ function BookingList({
         />
       ),
     },
+    ...(canReadPayments ? [paymentColumn] : []),
     {
       accessorKey: "createdAt",
       header,
@@ -353,6 +401,9 @@ function BookingList({
   if (filters.status) {
     columnFilters.push({ id: "status", value: [filters.status] });
   }
+  if (filters.paymentStatus) {
+    columnFilters.push({ id: "paymentStatus", value: [filters.paymentStatus] });
+  }
   if (createdRange) {
     columnFilters.push({ id: "createdAt", value: createdRange });
   }
@@ -392,6 +443,8 @@ function BookingList({
           string[] | undefined;
         const status = next.find(({ id }) => id === "status")?.value as
           string[] | undefined;
+        const paymentStatus = next.find(({ id }) => id === "paymentStatus")
+          ?.value as string[] | undefined;
         const created = next.find(({ id }) => id === "createdAt")?.value as
           DateRangeFilterValue | undefined;
         const departure = next.find(({ id }) => id === "departureDate")
@@ -400,6 +453,7 @@ function BookingList({
         updateParams({
           tourId: tour?.[0],
           status: status?.[0],
+          paymentStatus: paymentStatus?.[0],
           departureId: undefined,
           createdFrom: created?.from,
           createdTo: created?.to,
@@ -434,6 +488,15 @@ function BookingList({
       { id: "guests", get: (row: Booking) => String(guestCount(row)) },
       { id: "totalVnd", get: (row: Booking) => String(row.totalVnd) },
       { id: "status", get: (row: Booking) => t(row.status) },
+      ...(canReadPayments
+        ? [
+            {
+              id: "paymentStatus",
+              get: (row: Booking) =>
+                row.paymentStatus ? t(row.paymentStatus) : "",
+            },
+          ]
+        : []),
       { id: "createdAt", get: (row: Booking) => formatDateTime(row.createdAt) },
       {
         id: "holdExpiresAt",
@@ -503,6 +566,18 @@ function BookingList({
                   .unwrap()
                   .options.map((value) => ({ value, label: t(value) })),
               },
+              ...(canReadPayments
+                ? [
+                    {
+                      columnId: "paymentStatus",
+                      title: t("paymentStatus"),
+                      maxSelections: 1,
+                      options: bookingFiltersSchema.shape.paymentStatus
+                        .unwrap()
+                        .options.map((value) => ({ value, label: t(value) })),
+                    },
+                  ]
+                : []),
             ]}
             searchPlaceholder={t("search")}
             searchMaxLength={100}
@@ -561,6 +636,7 @@ function BookingList({
       )}
       {(creating || recordId) && (
         <BookingSheet
+          permissions={permissions}
           key={recordId ?? "create"}
           id={recordId}
           creatorAccess={creatorAccess}

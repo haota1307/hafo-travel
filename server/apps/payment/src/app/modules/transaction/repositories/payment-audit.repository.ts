@@ -10,20 +10,23 @@ import type { PaymentEntity } from '@common/entities/payment.entity';
 
 export function enqueuePaymentAudit(
   transaction: EntityManager,
-  payment: PaymentEntity,
+  payment: PaymentEntity | PaymentEntity[],
   action: Extract<AuditAction, `payment.${string}`>,
   processId: string,
   fields: AuditField[],
   actorUserId?: string,
+  occurredAt?: string,
 ) {
-  return enqueueAuditEvent(transaction, {
-    ...paymentAuditEvent(action, processId, fields, actorUserId),
-    occurredAt: (action === 'payment.create'
-      ? payment.createdAt
-      : new Date()
-    ).toISOString(),
-    target: { type: 'payment', id: payment.id, code: payment.paymentCode },
-  });
+  const payments = Array.isArray(payment) ? payment : [payment];
+
+  return enqueueAuditEvent(
+    transaction,
+    payments.map((item) => ({
+      ...paymentAuditEvent(action, processId, fields, actorUserId),
+      occurredAt: occurredAt ?? item.createdAt.toISOString(),
+      target: { type: 'payment', id: item.id, code: item.paymentCode },
+    })),
+  );
 }
 
 export function enqueueTransactionAudit(
@@ -33,10 +36,21 @@ export function enqueueTransactionAudit(
   processId: string,
   fields: AuditField[],
   actorUserId?: string,
+  occurredAt = new Date().toISOString(),
 ) {
+  const manualSync =
+    actorUserId &&
+    (action === 'transaction.receive' ||
+      action === 'transaction.requireReconciliation');
+
   return enqueueAuditEvent(transaction, {
-    ...paymentAuditEvent(action, processId, fields, actorUserId),
-    occurredAt: new Date().toISOString(),
+    ...paymentAuditEvent(
+      action,
+      processId,
+      manualSync ? [...fields, { name: 'operation', after: 'SYNC' }] : fields,
+      actorUserId,
+    ),
+    occurredAt,
     target: { type: 'transaction', id: transactionId },
   });
 }

@@ -13,6 +13,7 @@ import {
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiTags } from '@nestjs/swagger';
+import { map } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PERMISSION } from '@common/constants/enum/role.enum';
@@ -40,6 +41,7 @@ import {
 import {
   BOOKING_SERVICE_NAME,
   type BookingServiceClient,
+  type Booking,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import {
   requestGrpc,
@@ -48,6 +50,31 @@ import {
 } from '@common/utils/rpc.util';
 
 import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
+
+function canReadPayments(actor: AuthenticatedActor) {
+  return [PERMISSION.UI_DASHBOARD_PAYMENTS, PERMISSION.PAYMENT_READ].every(
+    (permission) => actor.permissions.includes(permission),
+  );
+}
+
+function withoutPayments(booking: Booking) {
+  return {
+    ...booking,
+    paidVnd: undefined,
+    remainingVnd: undefined,
+    paymentStatus: undefined,
+  };
+}
+
+function bookingResponse(actor: AuthenticatedActor) {
+  return map((booking: Booking) =>
+    canReadPayments(actor) ? booking : withoutPayments(booking),
+  );
+}
+
+function historySnapshot(snapshot: string) {
+  return JSON.stringify(withoutPayments(JSON.parse(snapshot) as Booking));
+}
 
 @ApiTags('Bookings')
 @Authorization({ secured: true })
@@ -76,8 +103,20 @@ export class BookingsController implements OnModuleInit {
     if (query.inquiryId) {
       this.requireInquiryRead(actor);
     }
+    if (
+      (query.paymentStatus || query.sortBy === 'paymentStatus') &&
+      !canReadPayments(actor)
+    ) {
+      throw new ForbiddenException('Permission denied');
+    }
 
-    return requestGrpcRead(this.bookings.listBookings, query, context);
+    return requestGrpcRead(this.bookings.listBookings, query, context).pipe(
+      map((result) =>
+        canReadPayments(actor)
+          ? result
+          : { ...result, items: result.items.map(withoutPayments) },
+      ),
+    );
   }
 
   @Get('departures')
@@ -146,7 +185,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.changeBookingDeparture,
       { ...body, id, locale, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Post(':id/contact')
@@ -162,7 +201,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.updateBookingContact,
       { ...body, id, locale, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Get(':id/history')
@@ -171,12 +210,28 @@ export class BookingsController implements OnModuleInit {
   history(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
     return requestGrpcRead(
       this.bookings.getBookingHistory,
       { id, locale },
       context,
+    ).pipe(
+      map((result) =>
+        canReadPayments(actor)
+          ? result
+          : {
+              ...result,
+              items: result.items.map((entry) => ({
+                ...entry,
+                ...(entry.beforeJson && {
+                  beforeJson: historySnapshot(entry.beforeJson),
+                }),
+                afterJson: historySnapshot(entry.afterJson),
+              })),
+            },
+      ),
     );
   }
 
@@ -186,9 +241,14 @@ export class BookingsController implements OnModuleInit {
   get(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
-    return requestGrpcRead(this.bookings.getBooking, { id, locale }, context);
+    return requestGrpcRead(
+      this.bookings.getBooking,
+      { id, locale },
+      context,
+    ).pipe(bookingResponse(actor));
   }
 
   @Post(':id/adjust-price')
@@ -207,7 +267,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.adjustBookingPrice,
       { ...body, id, locale, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Post(':id/cancel')
@@ -219,11 +279,15 @@ export class BookingsController implements OnModuleInit {
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
+    if (body.expectedPaidVnd !== undefined && !canReadPayments(actor)) {
+      throw new ForbiddenException('Permission denied');
+    }
+
     return requestGrpc(
       this.bookings.cancelBooking,
       { ...body, id, locale, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Post(':id/confirm')
@@ -239,7 +303,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.confirmBooking,
       { id, locale, actorUserId: actor.userId, note: body.note },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Post(':id/extend-hold')
@@ -260,7 +324,7 @@ export class BookingsController implements OnModuleInit {
         holdExpiresAt: body.holdExpiresAt,
       },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Get(':id/count-options')
@@ -291,7 +355,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.updateBookingCounts,
       { ...body, id, locale, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Patch(':id/passengers')
@@ -307,7 +371,7 @@ export class BookingsController implements OnModuleInit {
       this.bookings.updateBookingPassengers,
       { id, locale, passengers: body.passengers, actorUserId: actor.userId },
       { processId },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   @Post()
@@ -354,7 +418,7 @@ export class BookingsController implements OnModuleInit {
         canConfirm: actor.permissions.includes(PERMISSION.BOOKING_CONFIRM),
       },
       { processId, retryOwned: Boolean(idempotencyKey) },
-    );
+    ).pipe(bookingResponse(actor));
   }
 
   private requireInquiryRead(actor: AuthenticatedActor) {

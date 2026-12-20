@@ -9,6 +9,7 @@ import { BookingsController } from '@bff/booking/controllers/bookings.controller
 import { BookingOverviewController } from '@bff/booking/controllers/booking-overview.controller';
 import { PublicToursController } from '@bff/booking/controllers/public-tours.controller';
 import { ToursController } from '@bff/booking/controllers/tours.controller';
+import { PaymentCreateController } from '@bff/payment/controllers/payment-create.controller';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { ToursController } from '@bff/booking/controllers/tours.controller';
     BookingCustomersController,
     BookingsController,
     BookingOverviewController,
+    PaymentCreateController,
   ],
 })
 export class BookingModule {}

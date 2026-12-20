@@ -34,6 +34,7 @@ import {
 import type { Booking, WriteBooking } from "../bookings.schema";
 import { BookingCreator, type CreatorAccess } from "./booking-creator";
 import { BookingEditForm } from "./booking-edit-form";
+import { BookingBalanceNotice } from "./booking-balance-notice";
 import { BookingPriceAdjustment } from "./booking-price-adjustment";
 import { BookingConfirmation } from "./booking-confirmation";
 import { BookingCancellation } from "./booking-cancellation";
@@ -41,6 +42,7 @@ import { BookingInquiryLink } from "./booking-inquiry-link";
 import { Button } from "@/components/ui/button";
 import { BookingForm } from "./booking-form";
 import { BookingPassengers } from "./booking-passengers";
+import { BookingPayments, canReadBookingPayments } from "./booking-payments";
 import { BookingHistory } from "./booking-history";
 
 export function BookingStatusBadge({
@@ -156,6 +158,7 @@ export function bookingActions(
 }
 
 export function BookingSheet({
+  permissions = [],
   id,
   canConfirm,
   reader,
@@ -173,6 +176,7 @@ export function BookingSheet({
   canChangeDeparture = false,
   mode,
 }: BookingEditPermissions & {
+  permissions?: string[];
   id?: string;
   initialValues?: Partial<WriteBooking>;
   tourSlug?: string;
@@ -193,7 +197,16 @@ export function BookingSheet({
   const departures = useBookingDepartures(reader, locale, !id);
   const save = useCreateBooking(reader, locale);
   const duplicates = useCheckBookingDuplicates();
-  const record = detail.data;
+  const canReadPayments = canReadBookingPayments(permissions);
+  const record =
+    !canReadPayments && detail.data
+      ? {
+          ...detail.data,
+          paidVnd: undefined,
+          remainingVnd: undefined,
+          paymentStatus: undefined,
+        }
+      : detail.data;
   const now = useNow({ updateInterval: 1000 });
   const action =
     record &&
@@ -393,17 +406,25 @@ export function BookingSheet({
               </>
             )}
             {record && !action && (
-              <Tabs defaultValue="overview">
-                <TabsList>
-                  <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
-                  <TabsTrigger value="passengers">
-                    {t("passengers")}
-                  </TabsTrigger>
-                  <TabsTrigger value="history">
-                    {t("history.title")}
-                  </TabsTrigger>
-                </TabsList>
+              <Tabs defaultValue="overview" className="min-w-0">
+                <div className="overflow-x-auto">
+                  <TabsList>
+                    <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
+                    <TabsTrigger value="passengers">
+                      {t("passengers")}
+                    </TabsTrigger>
+                    {canReadPayments && (
+                      <TabsTrigger value="payments">
+                        {t("paymentStatus")}
+                      </TabsTrigger>
+                    )}
+                    <TabsTrigger value="history">
+                      {t("history.title")}
+                    </TabsTrigger>
+                  </TabsList>
+                </div>
                 <TabsContent value="overview" className="grid gap-4">
+                  <BookingBalanceNotice booking={record} />
                   <BookingInquiryLink
                     inquiryId={record.inquiryId}
                     allowed={canReadInquiry}
@@ -457,6 +478,24 @@ export function BookingSheet({
                         t("total"),
                         format.number(record.totalVnd, vndFormatOptions),
                       ],
+                      ...(record.paymentStatus &&
+                      record.paidVnd !== undefined &&
+                      record.remainingVnd !== undefined
+                        ? [
+                            [t("paymentStatus"), t(record.paymentStatus)],
+                            [
+                              t("paidVnd"),
+                              format.number(record.paidVnd, vndFormatOptions),
+                            ],
+                            [
+                              t("remainingVnd"),
+                              format.number(
+                                record.remainingVnd,
+                                vndFormatOptions,
+                              ),
+                            ],
+                          ]
+                        : []),
                       [
                         t("status"),
                         <BookingStatusBadge
@@ -465,9 +504,16 @@ export function BookingSheet({
                           holdExpiresAt={record.holdExpiresAt}
                         />,
                       ],
-                      [t("hold"), formatDateTime(record.holdExpiresAt)],
+                      ...(record.holdExpiresAt === record.createdAt
+                        ? []
+                        : [[t("hold"), formatDateTime(record.holdExpiresAt)]]),
                       [t("note"), record.note],
-                      [t("confirmedBy"), record.confirmedBy],
+                      [
+                        t("confirmedBy"),
+                        record.confirmedBy === "system"
+                          ? t("history.system")
+                          : record.confirmedBy,
+                      ],
                       [
                         t("confirmedAt"),
                         record.confirmedAt
@@ -516,6 +562,15 @@ export function BookingSheet({
                     canUpdate={false}
                   />
                 </TabsContent>
+                {canReadPayments && (
+                  <TabsContent value="payments">
+                    <BookingPayments
+                      booking={record}
+                      reader={reader}
+                      permissions={permissions}
+                    />
+                  </TabsContent>
+                )}
                 <TabsContent value="history">
                   <BookingHistory
                     id={record.id}

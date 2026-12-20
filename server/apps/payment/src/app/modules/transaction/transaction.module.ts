@@ -4,6 +4,7 @@ import { TypeOrmModule } from '@nestjs/typeorm';
 import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 import { PaymentEntity } from '@common/entities/payment.entity';
 
+import { PaymentClock } from '@payment/common/payment-clock';
 import { ProviderModule } from '@payment/provider/provider.module';
 import { PaymentSyncController } from '@payment/transaction/controllers/payment-sync.controller';
 import { PaymentWebhookController } from '@payment/transaction/controllers/payment-webhook.controller';
@@ -38,6 +39,7 @@ import { TransactionService } from '@payment/transaction/services/transaction.se
     ReconciliationController,
   ],
   providers: [
+    PaymentClock,
     PaymentSyncRepository,
     TransactionRepository,
     TransactionService,

@@ -1,7 +1,9 @@
+import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
 import { Controller } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 
 import { ProcessId } from '@common/decorators/process-id.decorator';
+import { grpcCallContext } from '@common/utils/rpc.util';
 import {
   BOOKING_SERVICE_METHODS,
   BOOKING_SERVICE_NAME,
@@ -31,23 +33,38 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.CHANGE_BOOKING_DEPARTURE,
   )
   changeBookingDeparture(
-    @Payload() request: ChangeBookingDepartureRequest,
-    @ProcessId() processId?: string,
+    request: ChangeBookingDepartureRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ChangeBookingDepartureRequest, unknown>,
   ) {
-    return this.bookings.changeDeparture(request, processId);
+    return this.bookings.changeDeparture(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.GET_BOOKING_CHANGE_DEPARTURE_OPTIONS,
   )
-  getBookingChangeDepartureOptions(request: BookingIdRequest) {
-    return this.bookings.changeDepartureOptions(request);
+  getBookingChangeDepartureOptions(
+    request: BookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingIdRequest, unknown>,
+  ) {
+    return this.bookings.changeDepartureOptions(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_BOOKINGS)
-  listBookings(request: BookingListQuery) {
-    return this.bookings.list(request);
+  listBookings(
+    request: BookingListQuery,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingListQuery, unknown>,
+  ) {
+    return this.bookings.list(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
@@ -63,15 +80,23 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_CONTACT,
   )
   updateBookingContact(
-    @Payload() request: UpdateBookingContactRequest,
-    @ProcessId() processId?: string,
+    request: UpdateBookingContactRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateBookingContactRequest, unknown>,
   ) {
-    return this.bookings.updateContact(request, processId);
+    return this.bookings.updateContact(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.GET_BOOKING)
-  getBooking(request: BookingIdRequest) {
-    return this.bookings.get(request);
+  getBooking(
+    request: BookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingIdRequest, unknown>,
+  ) {
+    return this.bookings.get(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
@@ -79,42 +104,50 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.ADJUST_BOOKING_PRICE,
   )
   adjustBookingPrice(
-    @Payload() request: AdjustBookingPriceRequest,
-    @ProcessId() processId?: string,
+    request: AdjustBookingPriceRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<AdjustBookingPriceRequest, unknown>,
   ) {
-    return this.bookings.adjustPrice(request, processId);
+    return this.bookings.adjustPrice(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CANCEL_BOOKING)
   cancelBooking(
-    @Payload() request: CancelBookingRequest,
-    @ProcessId() processId?: string,
+    request: CancelBookingRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<CancelBookingRequest, unknown>,
   ) {
-    return this.bookings.cancel(request, processId);
+    return this.bookings.cancel(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CONFIRM_BOOKING)
   confirmBooking(
-    @Payload() request: ConfirmBookingRequest,
-    @ProcessId() processId?: string,
+    request: ConfirmBookingRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ConfirmBookingRequest, unknown>,
   ) {
-    return this.bookings.confirm(request, processId);
+    return this.bookings.confirm(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.EXTEND_BOOKING_HOLD)
   extendBookingHold(
-    @Payload() request: ExtendBookingHoldRequest,
-    @ProcessId() processId?: string,
+    request: ExtendBookingHoldRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<ExtendBookingHoldRequest, unknown>,
   ) {
-    return this.bookings.extendHold(request, processId);
+    return this.bookings.extendHold(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.GET_BOOKING_COUNT_OPTIONS,
   )
-  getBookingCountOptions(request: BookingIdRequest) {
-    return this.bookings.countOptions(request);
+  getBookingCountOptions(
+    request: BookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingIdRequest, unknown>,
+  ) {
+    return this.bookings.countOptions(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
@@ -122,10 +155,11 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_COUNTS,
   )
   updateBookingCounts(
-    @Payload() request: UpdateBookingCountsRequest,
-    @ProcessId() processId?: string,
+    request: UpdateBookingCountsRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateBookingCountsRequest, unknown>,
   ) {
-    return this.bookings.updateCounts(request, processId);
+    return this.bookings.updateCounts(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CREATE_BOOKING)
@@ -141,22 +175,34 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.UPDATE_BOOKING_PASSENGERS,
   )
   updateBookingPassengers(
-    @Payload() request: UpdateBookingPassengersRequest,
-    @ProcessId() processId?: string,
+    request: UpdateBookingPassengersRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateBookingPassengersRequest, unknown>,
   ) {
-    return this.bookings.updatePassengers(request, processId);
+    return this.bookings.updatePassengers(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.LIST_BOOKING_DEPARTURES,
   )
-  listBookingDepartures(request: BookingLocaleRequest) {
-    return this.bookings.departures(request);
+  listBookingDepartures(
+    request: BookingLocaleRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingLocaleRequest, unknown>,
+  ) {
+    return this.bookings.departures(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.GET_BOOKING_HISTORY)
-  getBookingHistory(request: BookingIdRequest) {
-    return this.bookings.history(request);
+  getBookingHistory(
+    request: BookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<BookingIdRequest, unknown>,
+  ) {
+    return this.bookings.history(request, grpcCallContext(metadata, call));
   }
 }

@@ -15,7 +15,6 @@ import { OverviewKpi } from "./overview-kpi";
 import { OverviewTourRanking } from "./overview-tour-ranking";
 import { OverviewTrends } from "./overview-trends";
 import { dashboardPath } from "../sections";
-import { transactions as paymentRecords } from "../fixtures";
 import {
   getOverviewBuckets,
   inOverviewRange,
@@ -28,17 +27,22 @@ import {
 } from "../overview-permissions";
 import type { OverviewSampleData } from "../overview-data";
 import { getOverviewOrderMetrics } from "../overview-orders";
-import { getOverviewRevenueMetrics } from "../overview-revenue";
+import type { PaymentOverview } from "../payment-overview.api";
+import type { PaymentReader } from "@/features/payments/payments.queries";
 
 export function DashboardBusiness({
   periods,
   data,
   permissions,
   bookingData,
+  paymentData,
+  paymentReader = null,
 }: {
   periods: OverviewPeriods;
   data: OverviewSampleData;
   permissions: OverviewPermissions;
+  paymentData?: { current: PaymentOverview; previous: PaymentOverview };
+  paymentReader?: PaymentReader | null;
   bookingData?: Pick<OverviewSampleData, "orders" | "tours">;
 }) {
   const t = useTranslations("dashboard.overview");
@@ -59,23 +63,7 @@ export function DashboardBusiness({
         ),
       }
     : null;
-  const revenue = permissions.payments
-    ? {
-        current: getOverviewRevenueMetrics(data.transactions, periods.current),
-        previous: getOverviewRevenueMetrics(
-          data.transactions,
-          periods.previous,
-        ),
-        currentTrend: buckets.current.map(
-          (bucket) =>
-            getOverviewRevenueMetrics(data.transactions, bucket).netRevenue,
-        ),
-        previousTrend: buckets.previous.map(
-          (bucket) =>
-            getOverviewRevenueMetrics(data.transactions, bucket).netRevenue,
-        ),
-      }
-    : null;
+  const revenue = permissions.payments ? paymentData : undefined;
   const customers = permissions.customers
     ? {
         current: countCustomers(periods.current),
@@ -97,13 +85,23 @@ export function DashboardBusiness({
     hasData:
       bookings.current.guestCount > 0 || bookings.previous.guestCount > 0,
   };
-  const revenueTrend = revenue && {
-    current: revenue.currentTrend,
-    previous: revenue.previousTrend,
-    hasData:
-      revenue.current.transactionCount > 0 ||
-      revenue.previous.transactionCount > 0,
-  };
+  const revenueTrend = revenue
+    ? {
+        current: paymentTrend(revenue.current, buckets.current),
+        previous: paymentTrend(revenue.previous, buckets.previous),
+        hasData:
+          revenue.current.collectedAmount > 0 ||
+          revenue.previous.collectedAmount > 0,
+      }
+    : null;
+
+  function paymentTrend(payment: PaymentOverview, ranges: OverviewRange[]) {
+    const amounts = new Map(
+      payment.buckets.map(({ start, amount }) => [start, amount]),
+    );
+
+    return ranges.map(({ start }) => amounts.get(start) ?? 0);
+  }
 
   function countCustomers(range: OverviewRange) {
     return data.customers.filter(({ createdAt }) =>
@@ -131,13 +129,14 @@ export function DashboardBusiness({
               label={t("revenue")}
               linkLabel={t("openPayments")}
               icon={Banknote}
-              value={revenue.current.netRevenue}
-              empty={!revenue.current.transactionCount}
-              previous={revenue.previous.netRevenue}
+              sample={false}
+              value={revenue.current.collectedAmount}
+              empty={!revenue.current.collectedAmount}
+              previous={revenue.previous.collectedAmount}
               trend={revenueTrend.current}
               href={
-                revenue.current.transactionCount && paymentRecords.length
-                  ? dashboardPath("payments")
+                revenue.current.collectedAmount
+                  ? dashboardPath("transactions")
                   : undefined
               }
               currency
@@ -150,17 +149,6 @@ export function DashboardBusiness({
                   <dd className="font-medium tabular-nums">
                     {format.number(
                       revenue.current.collectedAmount,
-                      vndFormatOptions,
-                    )}
-                  </dd>
-                </div>
-                <div className="flex flex-wrap justify-between gap-x-2">
-                  <dt className="text-muted-foreground">
-                    {t("refundedAmount")}
-                  </dt>
-                  <dd className="font-medium tabular-nums">
-                    {format.number(
-                      revenue.current.refundedAmount,
                       vndFormatOptions,
                     )}
                   </dd>
@@ -257,6 +245,7 @@ export function DashboardBusiness({
               data={data}
               range={periods.current}
               criteria={rankingCriteria}
+              paymentReader={paymentReader}
               bookingData={bookingData}
             />
           )}

@@ -2,33 +2,289 @@ import { Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import { IsNull, Not, type Repository } from 'typeorm';
 
-import type { TransactionStatus } from '@common/constants/payment.constants';
+import type {
+  PAYMENT_SORT_FIELDS,
+  TRANSACTION_SORT_FIELDS,
+} from '@common/constants/payment.constants';
+import type {
+  ListPaymentsRequest,
+  ListTransactionsRequest,
+  PaymentOverviewQuery,
+} from '@common/interfaces/grpc/payment/v1/payment';
 import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
+
+type PaymentSort = (typeof PAYMENT_SORT_FIELDS)[number];
+
+type PaymentListItem = PaymentEntity & {
+  receipt?: Pick<IncomingTransferEntity, 'occurredAt'>;
+};
+
+const paymentStatus =
+  "CASE WHEN payment.status = 'PENDING' AND payment.expiresAt <= :now THEN 'EXPIRED' ELSE payment.status END";
+
+const paymentExpiry =
+  "CASE WHEN payment.method = 'transfer' THEN payment.expiresAt END";
+
+const paymentSortColumns: Record<PaymentSort, string> = {
+  paymentCode: 'payment.paymentCode',
+  customerName: 'lower(payment.customerName)',
+  paymentType: 'payment.paymentType',
+  method: 'payment.method',
+  amount: 'payment.amount',
+  createdAt: 'payment.createdAt',
+  status: paymentStatus,
+  expiresAt: paymentExpiry,
+  paidAt: 'matched.occurredAt',
+  createdBy: 'payment.createdBy',
+};
+
+type TransactionSort = (typeof TRANSACTION_SORT_FIELDS)[number];
+
+const transactionSortColumns: Record<TransactionSort, string> = {
+  transactionId: 'receipt.id',
+  paymentCode: 'payment.paymentCode',
+  customerName: 'lower(payment.customerName)',
+  method: "coalesce(payment.method, 'transfer')",
+  amount: 'receipt.amount',
+  occurredAt: 'receipt.occurredAt',
+  status:
+    "CASE WHEN receipt.reconciliation IS NOT NULL THEN 'RECONCILED' WHEN receipt.reconciliationReason IS NOT NULL THEN 'RECONCILIATION_REQUIRED' ELSE 'MATCHED' END",
+  bankCode: 'receipt.bankCode',
+  referenceCode: 'receipt.referenceCode',
+  collectedBy: "CASE WHEN payment.method = 'cash' THEN payment.createdBy END",
+};
 
 @Injectable()
 export class TransactionReadRepository {
   constructor(
+    @InjectRepository(PaymentEntity)
+    private readonly payments: Repository<PaymentEntity>,
     @InjectRepository(IncomingTransferEntity)
     private readonly transfers: Repository<IncomingTransferEntity>,
   ) {}
 
-  list(skip: number, take: number, status?: TransactionStatus) {
-    const where = status
-      ? {
-          reconciliation: status === 'RECONCILED' ? Not(IsNull()) : IsNull(),
-          reconciliationReason: status === 'MATCHED' ? IsNull() : Not(IsNull()),
-        }
-      : {};
-
-    return this.transfers.findAndCount({
-      where,
-      order: { occurredAt: 'DESC', id: 'DESC' },
+  listBookingPayments(referenceId: string, skip: number, take: number) {
+    return this.payments.findAndCount({
+      where: { referenceId, bookingCode: Not(IsNull()) },
+      order: { createdAt: 'DESC', id: 'DESC' },
       skip,
       take,
     });
   }
 
+  private activeReceipts(from: string, to: string) {
+    return this.transfers
+      .createQueryBuilder('receipt')
+      .innerJoin(PaymentEntity, 'payment', 'payment.id = receipt.paymentId')
+      .where("payment.status = 'SUCCEEDED'")
+      .andWhere('payment.bookingCode IS NOT NULL')
+      .andWhere('receipt.occurredAt >= :from AND receipt.occurredAt < :to', {
+        from,
+        to,
+      });
+  }
+
+  bookingReceiptTotals(from: string, to: string) {
+    return this.activeReceipts(from, to)
+      .select('payment.referenceId', 'bookingId')
+      .addSelect('SUM(receipt.amount)', 'amount')
+      .groupBy('payment.referenceId')
+      .getRawMany<{ bookingId: string; amount: string }>();
+  }
+
+  overview({ from, to, granularity }: PaymentOverviewQuery) {
+    return this.activeReceipts(from, to)
+      .select(
+        "GREATEST(CAST(:from AS timestamptz), date_trunc(:granularity, receipt.occurredAt, 'Asia/Ho_Chi_Minh'))",
+        'start',
+      )
+      .addSelect('SUM(receipt.amount)', 'amount')
+      .setParameter('granularity', granularity)
+      .groupBy('1')
+      .orderBy('1', 'ASC')
+      .getRawMany<{ start: Date; amount: string }>();
+  }
+
+  listPayments(
+    skip: number,
+    take: number,
+    filters: ListPaymentsRequest & { sortBy: PaymentSort },
+    now: Date,
+  ): Promise<[PaymentListItem[], number]> {
+    const query = this.payments
+      .createQueryBuilder('payment')
+      .leftJoinAndMapOne(
+        'payment.receipt',
+        IncomingTransferEntity,
+        'matched',
+        'matched.paymentId = payment.id',
+      )
+      .select(['payment', 'matched.occurredAt'])
+      .setParameter('now', now);
+
+    if (filters.search) {
+      query.andWhere(
+        `(strpos(lower(payment.paymentCode), lower(:search)) > 0
+        OR strpos(lower(coalesce(payment.bookingCode, payment.referenceId)), lower(:search)) > 0
+        OR strpos(lower(payment.customerName), lower(:search)) > 0
+        OR strpos(payment.customerPhone, :search) > 0
+        OR strpos(lower(payment.customerEmail), lower(:search)) > 0)`,
+        { search: filters.search },
+      );
+    }
+
+    const conditions = {
+      method: 'payment.method =',
+      status: `${paymentStatus} =`,
+      paymentType: 'payment.paymentType =',
+      createdFrom:
+        "(payment.createdAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >=",
+      createdTo: "(payment.createdAt AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <=",
+      expiresFrom: `(${paymentExpiry} AT TIME ZONE 'Asia/Ho_Chi_Minh')::date >=`,
+      expiresTo: `(${paymentExpiry} AT TIME ZONE 'Asia/Ho_Chi_Minh')::date <=`,
+    };
+
+    for (const [key, condition] of Object.entries(conditions)) {
+      const value = filters[key as keyof typeof conditions];
+
+      if (value !== undefined) {
+        query.andWhere(`${condition} :${key}`, { [key]: value });
+      }
+    }
+
+    return query
+      .orderBy(
+        paymentSortColumns[filters.sortBy],
+        filters.sortOrder === 'asc' ? 'ASC' : 'DESC',
+        'NULLS LAST',
+      )
+      .addOrderBy('payment.id', 'DESC')
+      .offset(skip)
+      .limit(take)
+      .getManyAndCount();
+  }
+
+  list(
+    skip: number,
+    take: number,
+    filters: ListTransactionsRequest & { sortBy: TransactionSort },
+  ) {
+    const { status, method, search, occurredFrom, occurredTo } = filters;
+    const query = this.receipts();
+
+    if (status) {
+      query.andWhere({
+        reconciliation: status === 'RECONCILED' ? Not(IsNull()) : IsNull(),
+        reconciliationReason: status === 'MATCHED' ? IsNull() : Not(IsNull()),
+      });
+    }
+
+    if (search) {
+      query.andWhere(
+        `(strpos(receipt.id::text, lower(:search)) > 0
+        OR strpos(lower(receipt.providerTransactionId), lower(:search)) > 0
+        OR strpos(lower(receipt.content), lower(:search)) > 0
+        OR strpos(lower(receipt.referenceCode), lower(:search)) > 0
+        OR strpos(lower(payment.paymentCode), lower(:search)) > 0
+        OR strpos(lower(coalesce(payment.bookingCode, payment.referenceId)), lower(:search)) > 0
+        OR strpos(lower(payment.customerName), lower(:search)) > 0
+        OR strpos(payment.customerPhone, :search) > 0
+        OR strpos(lower(payment.customerEmail), lower(:search)) > 0)`,
+        { search },
+      );
+    }
+
+    if (method) {
+      query.andWhere(`${transactionSortColumns.method} = :method`, { method });
+    }
+
+    if (occurredFrom) {
+      query.andWhere(
+        "receipt.occurredAt >= (CAST(:occurredFrom AS date)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')",
+        { occurredFrom },
+      );
+    }
+
+    if (occurredTo) {
+      query.andWhere(
+        "receipt.occurredAt < ((CAST(:occurredTo AS date) + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')",
+        { occurredTo },
+      );
+    }
+
+    query.orderBy(
+      transactionSortColumns[filters.sortBy],
+      filters.sortOrder === 'asc' ? 'ASC' : 'DESC',
+      'NULLS LAST',
+    );
+
+    if (filters.sortBy !== 'transactionId') {
+      query.addOrderBy('receipt.id', 'DESC');
+    }
+
+    return query.offset(skip).limit(take).getManyAndCount();
+  }
+
+  paymentHistory(paymentId: string) {
+    return this.payments.manager.query<
+      {
+        paymentCode: string;
+        action: string;
+        performedAt: Date;
+        actorUserId: string | null;
+        reason: string | null;
+      }[]
+    >(
+      `WITH requests AS (
+         SELECT p.id, p.payment_code, p.created_at, p.created_by, p.method
+         FROM payments p JOIN payments selected
+           ON selected.collection_id = p.collection_id AND selected.reference_id = p.reference_id
+         WHERE selected.id = $1
+       )
+       SELECT payment_code AS "paymentCode",
+         CASE WHEN method = 'cash' OR row_number() OVER (ORDER BY created_at, id) = 1 THEN 'CREATED' ELSE 'REISSUED' END AS action,
+         created_at AS "performedAt", created_by AS "actorUserId", NULL AS reason
+       FROM requests
+       UNION ALL
+       SELECT r.payment_code, h.action, h.performed_at, h.actor_user_id, h.reason
+       FROM requests r JOIN payment_history h ON h.payment_id = r.id
+       ORDER BY "performedAt", "paymentCode", action`,
+      [paymentId],
+    );
+  }
+
+  paymentTransfers(paymentId: string) {
+    return this.receipts()
+      .where([{ paymentId }, { candidatePaymentId: paymentId }])
+      .orderBy('receipt.occurredAt', 'DESC')
+      .addOrderBy('receipt.id', 'DESC')
+      .getMany();
+  }
+
   findById(id: string) {
-    return this.transfers.findOneBy({ id });
+    return this.receipts().where({ id }).getOne();
+  }
+
+  private receipts() {
+    return this.transfers
+      .createQueryBuilder('receipt')
+      .leftJoinAndMapOne(
+        'receipt.payment',
+        PaymentEntity,
+        'payment',
+        'payment.id = receipt.paymentId',
+      )
+      .select([
+        'receipt',
+        'payment.id',
+        'payment.paymentCode',
+        'payment.referenceId',
+        'payment.bookingCode',
+        'payment.customerName',
+        'payment.method',
+        'payment.status',
+        'payment.createdBy',
+      ]);
   }
 }

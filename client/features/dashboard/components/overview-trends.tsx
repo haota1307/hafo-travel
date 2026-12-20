@@ -95,7 +95,7 @@ export function OverviewTrends({
 
             return (
               <TabsContent key={metric} value={metric}>
-                {(metric === "revenue" || sampleBookings) && (
+                {metric !== "revenue" && sampleBookings && (
                   <div className="mb-3">
                     <OverviewSampleBadge />
                   </div>

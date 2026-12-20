@@ -9,6 +9,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { vndFormatOptions } from "@/lib/utils";
 import { useAdjustBookingPrice, type BookingReader } from "../bookings.queries";
 import type { Booking } from "../bookings.schema";
+import { BookingBalanceNotice } from "./booking-balance-notice";
 
 export function BookingPriceAdjustment({
   booking,
@@ -165,6 +166,7 @@ export function BookingPriceAdjustment({
         <span>{t("total")}</span>
         <span>{format.number(total, vndFormatOptions)}</span>
       </div>
+      <BookingBalanceNotice booking={booking} newTotal={total} />
       {(invalid || save.isError) && (
         <p role="alert" className="text-sm text-destructive">
           {t(invalid ? "adjustmentInvalid" : "adjustmentUnavailable")}

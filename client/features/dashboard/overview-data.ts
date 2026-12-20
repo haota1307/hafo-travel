@@ -16,14 +16,6 @@ export type OverviewDeparture = {
   capacity: number;
 };
 
-export type OverviewTransaction = {
-  orderId: string;
-  occurredAt: number;
-  amount: number;
-  kind: "payment" | "refund";
-  status: "successful" | "pending";
-};
-
 export type OverviewInquiry = {
   tourId?: string;
   createdAt: number;
@@ -34,7 +26,6 @@ export type OverviewSampleData = {
   orders: OverviewOrder[];
   departures: OverviewDeparture[];
   tours: { id: string; title: { vi: string; en: string }; image: string }[];
-  transactions: OverviewTransaction[];
   inquiries: OverviewInquiry[];
   customers: { createdAt: number }[];
 };

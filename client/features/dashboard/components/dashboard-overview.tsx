@@ -14,6 +14,8 @@ import {
 } from "../booking-overview.queries";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import type { InquiryReader } from "@/features/inquiries/inquiries.queries";
+import type { PaymentReader } from "@/features/payments/payments.queries";
+import { usePaymentOverview } from "../payment-overview.queries";
 import { DashboardBusiness } from "./dashboard-business";
 import { DashboardOperations } from "./dashboard-operations";
 import { OverviewOccupancy } from "./overview-occupancy";
@@ -27,6 +29,7 @@ import { getOverviewPermissions } from "../overview-permissions";
 import { getOverviewSampleData } from "../overview-sample-data";
 
 export function DashboardOverview({
+  paymentReader = null,
   bookingReader = null,
   inquiryReader,
   departureReader,
@@ -34,6 +37,7 @@ export function DashboardOverview({
   today,
   permissions,
 }: {
+  paymentReader?: PaymentReader | null;
   bookingReader?: BookingReader | null;
   inquiryReader: InquiryReader | null;
   departureReader: DepartureReader | null;
@@ -53,6 +57,10 @@ export function DashboardOverview({
     view.payments || view.bookings || view.customers || view.inquiries;
   const hasOperations = inquiryReader || departureReader;
   const periods = getOverviewPeriods(now, selection);
+  const payments = usePaymentOverview(
+    view.payments ? paymentReader : null,
+    periods,
+  );
   const bookings = useBookingOverview(
     view.bookings ? bookingReader : null,
     locale,
@@ -85,6 +93,32 @@ export function DashboardOverview({
           )
         }
       />
+      {view.payments && !payments.isSuccess && (
+        <Card size="sm">
+          <CardContent aria-live="polite" className="grid gap-3">
+            <h2 className="font-medium">{t("overview.revenue")}</h2>
+            {payments.isError ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t("overview.paymentLoadError")}
+                </p>
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => void payments.refetch()}
+                >
+                  {t("overview.retryPayments")}
+                </Button>
+              </>
+            ) : (
+              <Skeleton
+                className="h-24 w-full"
+                aria-label={t("overview.loadingPayments")}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
       {view.bookings && !bookings.isSuccess && (
         <Card size="sm">
           <CardContent aria-live="polite" className="grid gap-3">
@@ -114,11 +148,15 @@ export function DashboardOverview({
       {data ? (
         <DashboardBusiness
           periods={periods}
+          paymentReader={view.payments && view.tours ? paymentReader : null}
           data={data}
           permissions={{
             ...view,
             bookings: view.bookings && bookings.isSuccess,
           }}
+          paymentData={
+            view.payments && payments.isSuccess ? payments.data : undefined
+          }
           bookingData={
             bookings.isSuccess ? bookings.data : { orders: [], tours: [] }
           }

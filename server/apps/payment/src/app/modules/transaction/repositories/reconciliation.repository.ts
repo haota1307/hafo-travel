@@ -61,12 +61,13 @@ export class ReconciliationRepository {
     reason: string,
     reconciliationReason: ReconciliationReason,
     processId: string,
+    performedAt = new Date().toISOString(),
   ) {
     const reconciliation: TransactionReconciliation = {
       action: event.action,
       actorUserId,
       reason,
-      performedAt: new Date().toISOString(),
+      performedAt,
     };
 
     await transaction.update(IncomingTransferEntity, event.transactionId, {
@@ -98,6 +99,7 @@ export class ReconciliationRepository {
           : []),
       ],
       actorUserId,
+      performedAt,
     );
   }
 }

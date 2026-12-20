@@ -26,7 +26,7 @@ export function staffBookingAudit(
   userId: string,
   occurredAt: Date,
   processId = getProcessId(),
-): BookingAuditContext {
+): BookingAuditContext & { occurredAt: Date } {
   return { actor: { type: 'staff', userId }, occurredAt, processId };
 }
 

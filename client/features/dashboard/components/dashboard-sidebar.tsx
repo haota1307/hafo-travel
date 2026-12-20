@@ -219,10 +219,12 @@ export function DashboardSidebar({
           </span>
         </Link>
       </SidebarHeader>
-      <SidebarContent className="gap-2">
+      <SidebarContent>
         {navigation.map((group) => (
-          <SidebarGroup key={group.label}>
-            <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
+          <SidebarGroup key={group.label ?? group.pages[0]} className="py-1">
+            {group.label && (
+              <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
+            )}
             <SidebarMenu className="gap-1">
               {group.pages.map((section) => {
                 if (isAccountPage(section)) {

@@ -13,7 +13,9 @@ import {
   enqueueTransactionAudit,
 } from '@payment/transaction/repositories/payment-audit.repository';
 import { cancelPayment } from '@payment/transaction/repositories/payment-cancellation.repository';
+import { recordPaymentChange } from '@payment/transaction/repositories/payment-history.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
+import { closeCollection } from '@payment/transaction/repositories/transaction.repository';
 
 @Injectable()
 export class IncomingTransferRepository {
@@ -206,7 +208,7 @@ export class IncomingTransferRepository {
       transfer.id,
       {
         transactionId: transfer.id,
-        providerTransactionId: transfer.providerTransactionId,
+        providerTransactionId: transfer.providerTransactionId ?? '',
         paymentId: candidatePaymentId,
         amount: transfer.amount,
         currency: 'VND',
@@ -240,6 +242,7 @@ export class IncomingTransferRepository {
     transactionId: string,
     processId = getProcessId(),
     actorUserId?: string,
+    historyReason?: string,
   ) {
     const event = mapNextPaymentStatus(payment);
     const { statusVersion } = event;
@@ -250,7 +253,15 @@ export class IncomingTransferRepository {
     await transaction.update(PaymentEntity, payment.id, {
       status: 'SUCCEEDED',
       statusVersion,
+      openRequest: false,
     });
+    const performedAt = await recordPaymentChange(
+      transaction,
+      payment.id,
+      'SUCCEEDED',
+      actorUserId,
+      historyReason,
+    );
     await enqueuePaymentEvent(
       transaction,
       this.events.succeeded,
@@ -270,9 +281,12 @@ export class IncomingTransferRepository {
       processId,
       [{ name: 'status', before: payment.status, after: 'SUCCEEDED' }],
       actorUserId,
+      performedAt,
     );
 
     if (payment.status === 'EXPIRED') {
+      await closeCollection(transaction, payment.collectionId);
+
       const replacement = await transaction.findOneBy(PaymentEntity, {
         collectionId: payment.collectionId,
         status: 'PENDING',
@@ -289,5 +303,7 @@ export class IncomingTransferRepository {
         );
       }
     }
+
+    return performedAt;
   }
 }

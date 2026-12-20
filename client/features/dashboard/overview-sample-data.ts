@@ -10,7 +10,6 @@ import type {
   OverviewOrder,
   OverviewOrderStatus,
   OverviewSampleData,
-  OverviewTransaction,
 } from "./overview-data";
 
 const tours = [
@@ -47,9 +46,6 @@ const tours = [
 ] satisfies OverviewSampleData["tours"];
 
 const minute = 60 * 1000;
-const prices = [
-  4_450_000, 3_650_000, 3_100_000, 2_350_000, 4_100_000, 5_200_000,
-];
 const inquiryStatuses = [
   "new",
   "working",
@@ -75,7 +71,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
   const orders: OverviewOrder[] = [];
   const departures = new Map<string, OverviewDeparture>();
   const confirmedSeats = new Map<string, number>();
-  const transactions: OverviewTransaction[] = [];
   const inquiries: OverviewInquiry[] = [];
   const customers: OverviewSampleData["customers"] = [];
   const end = today + overviewDayMs;
@@ -158,34 +153,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
       if (status === "confirmed") {
         confirmedSeats.set(departure.id, bookedSeats + guestCount);
       }
-
-      const paymentAt =
-        createdAt + seededSample(calendarDay, index, 68, 4) * overviewDayMs;
-      const amount = prices[tourIndex] * guestCount;
-
-      if (paymentAt < end) {
-        transactions.push({
-          orderId: order.id,
-          occurredAt: paymentAt,
-          amount,
-          kind: "payment",
-          status: status === "pending" ? "pending" : "successful",
-        });
-
-        const refundAt =
-          paymentAt +
-          (1 + seededSample(calendarDay, index, 41, 9)) * overviewDayMs;
-
-        if (status === "cancelled" && refundAt < end) {
-          transactions.push({
-            orderId: order.id,
-            occurredAt: refundAt,
-            amount,
-            kind: "refund",
-            status: "successful",
-          });
-        }
-      }
     }
 
     const inquiryCount =
@@ -221,7 +188,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
     orders,
     departures: [...departures.values()],
     tours,
-    transactions,
     inquiries,
     customers,
   };

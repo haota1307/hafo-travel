@@ -95,7 +95,7 @@ describePayment('SePay webhook over HTTP and Payment gRPC', () => {
 
     async function receipts() {
       const response = await fetch(url, {
-        headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
+        headers: { Authorization: 'Bearer ' + http.readerToken() },
       });
 
       expect(response.status).toBe(200);

@@ -374,7 +374,7 @@ describePayment('Payment history sync', () => {
       );
 
       const response = await post(http.base + '/payments/transactions', {
-        headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
+        headers: { Authorization: 'Bearer ' + http.readerToken() },
       });
       expect(await response.json()).toMatchObject({
         data: {
@@ -482,7 +482,7 @@ describePayment('Payment history sync', () => {
         expect(responses.map(({ status }) => status)).toEqual([200, 200]);
 
         const response = await post(http.base + '/payments/transactions', {
-          headers: { Authorization: 'Bearer ' + http.token(['payment.read']) },
+          headers: { Authorization: 'Bearer ' + http.readerToken() },
         });
         const { data } = (await response.json()) as {
           data: ListTransactionsResponse;
@@ -528,6 +528,9 @@ describePayment('Payment history sync', () => {
                   fields: [
                     { name: 'status', after: 'MATCHED' },
                     { name: 'paymentId', after: deposit.paymentId },
+                    ...(actor.type === 'staff'
+                      ? [{ name: 'operation', after: 'SYNC' }]
+                      : []),
                   ],
                 },
               },

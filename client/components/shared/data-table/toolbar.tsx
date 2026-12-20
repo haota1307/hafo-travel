@@ -6,6 +6,7 @@ import { type Table } from "./table-features";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { cn } from "@/lib/utils";
 
 import { DataTableFacetedFilter } from "./faceted-filter";
 import { DataTableViewOptions } from "./view-options";
@@ -17,6 +18,8 @@ export type DataTableToolbarProps<TData extends object> = {
   children?: React.ReactNode;
   actions?: React.ReactNode;
   searchPlaceholder?: string;
+  searchHint?: string;
+  fullWidthSearchOnMobile?: boolean;
   searchMaxLength?: number;
   searchKey?: string;
   filters?: {
@@ -35,6 +38,8 @@ export type DataTableToolbarProps<TData extends object> = {
 export function DataTableToolbar<TData extends object>({
   table,
   searchPlaceholder,
+  searchHint,
+  fullWidthSearchOnMobile,
   searchMaxLength,
   label,
   container,
@@ -48,32 +53,46 @@ export function DataTableToolbar<TData extends object>({
     table.state.columnFilters.length > 0 || table.state.globalFilter;
 
   return (
-    <div className="flex flex-wrap items-start justify-between gap-2">
-      <div className="flex flex-1 flex-wrap items-center gap-2">
-        {searchKey ? (
-          <Input
-            aria-label={searchPlaceholder}
-            placeholder={searchPlaceholder}
-            maxLength={searchMaxLength}
-            value={
-              (table.getColumn(searchKey)?.getFilterValue() as string) ?? ""
-            }
-            onChange={(event) =>
-              table.getColumn(searchKey)?.setFilterValue(event.target.value)
-            }
-            className="h-8 w-37.5 rounded-md shadow-xs lg:w-62.5"
-          />
-        ) : (
-          <Input
-            aria-label={searchPlaceholder}
-            placeholder={searchPlaceholder}
-            maxLength={searchMaxLength}
-            value={table.state.globalFilter ?? ""}
-            onChange={(event) => table.setGlobalFilter(event.target.value)}
-            className="h-8 w-37.5 rounded-md shadow-xs lg:w-62.5"
-          />
+    <div
+      className={cn(
+        "flex flex-wrap items-start justify-between gap-2",
+        fullWidthSearchOnMobile && "max-sm:justify-start",
+      )}
+    >
+      <div
+        className={cn(
+          "flex flex-1 flex-wrap items-center gap-2",
+          fullWidthSearchOnMobile && "max-sm:contents",
         )}
-        <div className="flex flex-wrap gap-2">
+      >
+        <Input
+          aria-label={searchHint ?? searchPlaceholder}
+          title={searchHint}
+          placeholder={searchPlaceholder}
+          maxLength={searchMaxLength}
+          className={cn(
+            "h-8 rounded-md shadow-xs",
+            fullWidthSearchOnMobile ? "w-full sm:w-64" : "w-37.5 lg:w-62.5",
+          )}
+          value={
+            searchKey
+              ? ((table.getColumn(searchKey)?.getFilterValue() as string) ?? "")
+              : (table.state.globalFilter ?? "")
+          }
+          onChange={(event) => {
+            if (searchKey) {
+              table.getColumn(searchKey)?.setFilterValue(event.target.value);
+            } else {
+              table.setGlobalFilter(event.target.value);
+            }
+          }}
+        />
+        <div
+          className={cn(
+            "flex flex-wrap gap-2",
+            fullWidthSearchOnMobile && "max-sm:contents",
+          )}
+        >
           {filters.map((filter) => {
             const column = table.getColumn(filter.columnId);
 

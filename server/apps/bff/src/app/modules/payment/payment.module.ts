@@ -4,6 +4,7 @@ import { raw } from 'express';
 
 import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 
+import { PaymentCancellationController } from '@bff/payment/controllers/payment-cancellation.controller';
 import { PaymentReadController } from '@bff/payment/controllers/payment-read.controller';
 import { PaymentReconciliationController } from '@bff/payment/controllers/payment-reconciliation.controller';
 import { PaymentSyncController } from '@bff/payment/controllers/payment-sync.controller';
@@ -15,6 +16,7 @@ import { PaymentWebhookController } from '@bff/payment/controllers/payment-webho
   ],
   controllers: [
     PaymentWebhookController,
+    PaymentCancellationController,
     PaymentReadController,
     PaymentReconciliationController,
     PaymentSyncController,

@@ -209,7 +209,11 @@ function RoleDetail({
                 key={page}
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2"
               >
-                <span>{dashboard(`nav.${page}`)}</span>
+                <span>
+                  {dashboard(
+                    page === "payments" ? "nav.paymentAccess" : `nav.${page}`,
+                  )}
+                </span>
                 <div className="flex flex-wrap gap-1">
                   {actions.map(({ action, partial }) => {
                     const label = t(`permissionControls.${action}`);

@@ -171,13 +171,14 @@ export function bookingFixture(
     childPrice: number | null = 0,
     infantPrice: number | null = 0,
     status = 'open',
+    departureTourId = tourId,
   ) {
     const id = randomUUID();
 
     await postgres.query(
       `INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, infant_price_vnd, status)
        VALUES ($1, $2, $3, $4, 7900000, $5, $6, $7)`,
-      [id, tourId, date, capacity, childPrice, infantPrice, status],
+      [id, departureTourId, date, capacity, childPrice, infantPrice, status],
     );
 
     return id;

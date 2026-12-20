@@ -10,6 +10,8 @@ Dùng Node và `npm ci` theo [hướng dẫn backend](../../README.md). Chuẩn 
 node --experimental-vm-modules node_modules/jest/bin/jest.js --config apps/payment/jest.config.cts --runInBand --testTimeout=30000
 ```
 
+Riêng [kiểm thử thanh toán đơn đặt tour qua BFF](tests/booking-payment-http.spec.ts) chỉ chạy khi có cả `PAYMENT_TEST_DATABASE_URL` và `BOOKING_TEST_DATABASE_URL`. Đặt thêm `OUTBOX_TEST_MONGODB_URL` trỏ tới MongoDB thử nghiệm để đối chiếu lịch sử với Nhật ký hệ thống sau khi Kafka xử lý.
+
 Các [bộ kiểm thử](tests/) chạy Payment qua gRPC, dùng BFF qua HTTP cho webhook và thao tác nhân viên. Fixture tạo schema riêng, áp dụng migration và dùng topic, nhóm nhận riêng trên Kafka thật. Các ca dùng `test` ký dữ liệu ngay tại máy và giả lập phản hồi lịch sử. Không cần tài khoản SePay. Jest đóng dịch vụ, dọn schema và topic khi kết thúc. Dừng các dịch vụ hạ tầng tự bật sau khi dùng xong.
 
 ## Chạy dịch vụ ở chế độ mock
@@ -89,13 +91,16 @@ Sai khác nội dung hoặc lệch sang giây khác có thể khiến hai bản 
 
 ## API đối soát và xử lý sự cố
 
-Gọi BFF với `Authorization: Bearer <access JWT>` và JSON. Seed mới cấp ba quyền cho `administrator`. Với vai trò đã tồn tại, cấp đúng quyền qua quản lý vai trò rồi lấy JWT mới. Người xử lý lấy từ JWT. Quyền vào trang không cấp quyền API.
+Gọi BFF với `Authorization: Bearer <access JWT>` và JSON. Với vai trò đã tồn tại, cấp đúng quyền qua quản lý vai trò rồi lấy JWT mới. Người xử lý lấy từ JWT. Quyền **Xem** yêu cầu đồng thời `UI:dashboard/payments` và `payment.read`, kể cả khi gọi trực tiếp API.
 
 | Quyền               | Đường dẫn dưới `/api/payments`                                     | Dữ liệu                                                                             |
 | ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
-| `payment.read`      | `GET /{paymentId}`                                                 | Yêu cầu và trạng thái                                                               |
-| `payment.read`      | `GET /transactions?status=RECONCILIATION_REQUIRED&page=1&limit=20` | Hàng đợi và lý do. Bỏ bộ lọc để xem cả giao dịch đã xử lý                           |
-| `payment.read`      | `GET /transactions/{transactionId}`                                | Chi tiết và `reconciliation` gồm người, thời gian, thao tác và lý do                |
+| Xem                 | `GET /`                                                            | Danh sách yêu cầu thanh toán                                                        |
+| Xem                 | `GET /{paymentId}`                                                 | Yêu cầu và trạng thái                                                               |
+| Xem                 | `GET /{paymentId}/activity`                                        | Giao dịch và lịch sử của yêu cầu thanh toán                                         |
+| Xem                 | `GET /{paymentId}/qr`                                              | Tải mã QR của yêu cầu đang chờ thanh toán                                           |
+| Xem                 | `GET /transactions?status=RECONCILIATION_REQUIRED&page=1&limit=20` | Hàng đợi và lý do. Bỏ bộ lọc để xem cả giao dịch đã xử lý                           |
+| Xem                 | `GET /transactions/{transactionId}`                                | Chi tiết và `reconciliation` gồm người, thời gian, thao tác và lý do                |
 | `payment.reconcile` | `POST /transactions/{transactionId}/confirm`                       | `{"paymentId":"<UUID>","reason":"Đã khớp sao kê"}`                                  |
 | `payment.reconcile` | `POST /transactions/{transactionId}/resolve`                       | `{"reason":"Đã hoàn trả ngoài hệ thống"}`. Đóng đối soát, không xác nhận thanh toán |
 | `payment.sync`      | `POST /transactions/sync`                                          | `{"from":"2026-01-05T09:00:00+07:00","to":"2026-01-05T10:00:00+07:00"}`             |
@@ -105,21 +110,30 @@ Gọi BFF với `Authorization: Bearer <access JWT>` và JSON. Seed mới cấp 
 - **Mất webhook hoặc lỗi lịch sử**. Kiểm tra API Token, giới hạn API và log `Payment history sync failed`. Thiếu tham chiếu ngân hàng có thể gây lỗi tạm thời khi lịch sử chưa nhận diện được giao dịch. Đồng bộ tự động bắt đầu từ lúc kích hoạt, chỉ lưu tiến độ sau khi đọc hết các trang và tiếp tục từ mốc đó sau khi khởi động lại. Chạy lại khoảng có múi giờ rõ ràng để lấy giao dịch cũ. Đồng bộ thủ công giữ nguyên tiến độ tự động. BFF dành tối đa 120 giây cho mỗi lần đồng bộ thủ công. Nếu hết thời gian, chia nhỏ khoảng cần tra cứu và chạy lại. Các giao dịch đã ghi được giữ nguyên.
 - **Xác nhận trả 409**. Đọc lại cả hai bản ghi. Chỉ ghép khoản thực nhận chưa dùng, đúng số tiền với yêu cầu đang chờ còn hạn. Nếu webhook thắng khi xác nhận đồng thời, giữ giao dịch còn lại để đối soát.
 
+## Đối chiếu đơn đặt tour
+
+Booking chuẩn hóa UUID của đơn trước khi gửi sang Payment. Khi hủy đơn qua `POST /bookings/:id/cancel`, màn hình gửi `expectedPaidVnd` bằng số tiền đã hiển thị cho nhân viên có quyền xem thanh toán. BFF từ chối trường này với HTTP 403 nếu thiếu quyền. Nếu bỏ qua trường này, chỉ hủy được đơn chưa thu tiền. Booking kiểm tra lại số đã thu tại Payment trước khi hủy. Khi số tiền thay đổi, API trả HTTP 409 để nhân viên xem lại đơn.
+
+Khi hủy đơn, hết hạn giữ chỗ hoặc thay đổi giới hạn thu, Booking lưu yêu cầu điều chỉnh QR vào `booking_payment_revisions` cùng giao dịch với thay đổi đơn. Sau khi lưu thành công, Booking gửi các điều chỉnh theo thứ tự của từng đơn. Nếu Payment tạm lỗi, tác vụ kiểm tra hạn giữ chỗ sẽ gửi lại với cùng `processId`. Trong lúc chờ, QR cũ có thể chưa cập nhật trạng thái tại Payment và Booking chặn tạo khoản thu hoặc cấp lại QR cho đơn đó.
+
 ## Kafka
 
 Mở Kafbat UI local tại http://127.0.0.1:8080, chọn topic và lọc theo khóa trong bảng. [Contract sự kiện](../../libs/interfaces/src/lib/kafka/payment-events.dto.ts) và [quy ước Kafka](../../../documents/adr/0006-kafka-messaging.md) mô tả dữ liệu cho bên nhận.
 
-| Topic                                      | Khóa            | Dữ liệu đặc trưng                                       |
-| ------------------------------------------ | --------------- | ------------------------------------------------------- |
-| `payment.event.succeeded.v1`               | `paymentId`     | `SUCCEEDED` và `transactionId` đã dùng                  |
-| `payment.event.expired.v1`                 | `paymentId`     | `EXPIRED`                                               |
-| `payment.event.cancelled.v1`               | `paymentId`     | `CANCELLED` với `CALLER_REQUEST` hoặc `COLLECTION_PAID` |
-| `payment.event.reconciliation-required.v1` | `transactionId` | ID nhà cung cấp, tiền, lý do, `paymentId` nếu tìm thấy  |
-| `payment.event.reconciled.v1`              | `transactionId` | `RESOLVED` hoặc `CONFIRMED` kèm `paymentId` khi ghép    |
+| Topic                                      | Khóa            | Dữ liệu đặc trưng                                               |
+| ------------------------------------------ | --------------- | --------------------------------------------------------------- |
+| `payment.event.succeeded.v1`               | `paymentId`     | `SUCCEEDED` và `transactionId` đã dùng                          |
+| `payment.event.expired.v1`                 | `paymentId`     | `EXPIRED`                                                       |
+| `payment.event.cancelled.v1`               | `paymentId`     | `CANCELLED` với `CALLER_REQUEST` hoặc `COLLECTION_PAID`         |
+| `payment.event.cancelled.v2`               | `paymentId`     | `CANCELLED` do thay đổi đơn, đổi phương thức hoặc hủy phiếu thu |
+| `payment.event.reconciliation-required.v1` | `transactionId` | ID nhà cung cấp, tiền, lý do, `paymentId` nếu tìm thấy          |
+| `payment.event.reconciled.v1`              | `transactionId` | `RESOLVED` hoặc `CONFIRMED` kèm `paymentId` khi ghép            |
 
 Ba sự kiện trạng thái có `paymentId`, `referenceId`, `collectionId`, `amount`, `currency`, `status` và `statusVersion`. Với mỗi `paymentId`, chỉ áp dụng phiên bản lớn hơn phiên bản đã xử lý. Ví dụ, đọc `SUCCEEDED` phiên bản 3 trước `EXPIRED` phiên bản 2 thì giữ thành công. Hủy mã thay thế không hủy khoản đã thu theo mã cũ.
 
-Metadata `version=1` là phiên bản contract. Chống xử lý lặp theo `messageId`, dùng `processId` để nối log. Nếu tra cứu đã thành công nhưng chưa có sự kiện, kiểm tra `KAFKA_ENABLED`, broker, topic và kết nối producer. Outbox gửi lại sau khi phục hồi với cùng `messageId` dù offset có thể đổi. Tránh tạo khoản thu mới để thử lại việc gửi.
+Mỗi lần hủy chỉ phát một sự kiện. Hai lý do cũ tiếp tục dùng `v1`. Các lý do `SWITCH_TO_CASH`, `HOLD_SHORTENED`, `BOOKING_TOTAL_INCREASED`, `BOOKING_TOTAL_REDUCED`, `BOOKING_CANCELLED` và `CASH_VOIDED` dùng `v2`. Riêng `CASH_VOIDED` phải kèm `transactionId` của phiếu đã hủy. Trường `version` trong metadata khớp với phiên bản topic.
+
+Chạy `npm run booking:migrate` và `npm run kafka:init` trước khi bật consumer Booking. Booking nhận `succeeded.v1` và `cancelled.v2`, chỉ áp dụng hủy phiếu cho lý do `CASH_VOIDED`. Booking lưu `messageId` cùng giao dịch ghi nhận khoản thu hoặc hủy phiếu, đồng thời kiểm tra khóa khoản thu và phiên bản trạng thái. Dùng `processId` để nối log. Nếu tra cứu đã thành công nhưng chưa có sự kiện, kiểm tra `KAFKA_ENABLED`, broker, topic và kết nối producer. Outbox gửi lại sau khi phục hồi với cùng `messageId` dù offset có thể đổi. Tránh tạo khoản thu mới để thử lại việc gửi.
 
 ## Đối chiếu nghiệm thu local
 

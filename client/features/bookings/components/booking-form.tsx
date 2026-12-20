@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import type { BookingReader } from "../bookings.queries";
 import { BookingCustomerPicker } from "./booking-customer-picker";
+import { BookingBalanceNotice } from "./booking-balance-notice";
 import { useFormatter, useTranslations } from "next-intl";
 import { Controller, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -130,7 +131,6 @@ export function BookingForm({
     day: "2-digit",
   }).format(openedAt);
   const sameDay = !booking && departure?.departureDate === today;
-  const showHold = !sameDay && (!booking || booking.status === "pending");
   const holdInvalid = Boolean(errors.holdExpiresAt) || holdRejected;
   const cutoff = departure
     ? new Date(`${departure.departureDate}T00:00:00+07:00`).getTime() - 60_000
@@ -169,6 +169,10 @@ export function BookingForm({
           adjustment,
         )
       : undefined;
+  const freeBooking =
+    !booking && Boolean(values.adultCount) && totalAmount === 0;
+  const showHold =
+    !sameDay && !freeBooking && (!booking || booking.status === "pending");
   const countsChanged =
     booking && counts.some(({ name }) => booking[name] !== values[name]);
   const movedTotal = moving
@@ -550,6 +554,9 @@ export function BookingForm({
           </span>
         </div>
       )}
+      {booking && (countsChanged || moving) && totalAmount != null && (
+        <BookingBalanceNotice booking={booking} newTotal={totalAmount} />
+      )}
       {(countsChanged || moving) && (
         <Field>
           <FieldLabel htmlFor="booking-counts-reason">
@@ -570,9 +577,9 @@ export function BookingForm({
           />
         </Field>
       )}
-      {sameDay ? (
+      {sameDay || freeBooking ? (
         <p className="text-sm text-muted-foreground">
-          {t("sameDayConfirmation")}
+          {t(freeBooking ? "freeConfirmation" : "sameDayConfirmation")}
         </p>
       ) : (
         showHold && (

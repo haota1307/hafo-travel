@@ -24,6 +24,7 @@ import {
 import { KafkaModule, type KafkaModuleOptions } from '@common/kafka';
 import { PROCESS_ID_METADATA } from '@common/utils/rpc.util';
 
+import { PaymentClock } from '@payment/common/payment-clock';
 import { ProviderConfiguration } from '@payment/config/provider.configuration';
 import type { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 import { PaymentEvents } from '@payment/transaction/payment-events';
@@ -70,6 +71,7 @@ export class PaymentFixture {
   private app: INestMicroservice;
   producerOptions: Partial<KafkaModuleOptions> = {};
   scheduledSync = false;
+  clock?: PaymentClock;
   client: ClientGrpcProxy;
   rpc: PaymentServiceClient;
 
@@ -128,6 +130,10 @@ export class PaymentFixture {
 
     if (this.kafka) {
       builder.overrideProvider(PaymentEvents).useValue(this.kafka.topics);
+    }
+
+    if (this.clock) {
+      builder.overrideProvider(PaymentClock).useValue(this.clock);
     }
 
     const module = await builder.compile();

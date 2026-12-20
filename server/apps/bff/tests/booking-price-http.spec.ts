@@ -1,5 +1,8 @@
+import { randomUUID } from 'node:crypto';
+
 import type {
   Booking,
+  BookingDepartureList,
   BookingHistoryList,
   BookingListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
@@ -21,6 +24,8 @@ describePostgres('price adjustments over BFF HTTP and Booking gRPC', () => {
     base = await fixture.start({
       now: () => now,
       permissions: (request) => [
+        'UI:dashboard/payments',
+        'payment.read',
         ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
         ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
         ...(request.get('x-test-read-only') ? [] : ['booking.create']),
@@ -41,6 +46,58 @@ describePostgres('price adjustments over BFF HTTP and Booking gRPC', () => {
 
     return response.json() as Promise<TResult>;
   }
+
+  it('confirms a fully discounted booking once and keeps its seats after the usual hold period', async () => {
+    const trip = await departure(5);
+    const input = {
+      ...body,
+      departureId: trip,
+      discountVnd: 15_800_000,
+      discountReason: 'Complimentary trip',
+    };
+    const headers = {
+      'Idempotency-Key': randomUUID(),
+      'x-test-no-confirm': '1',
+    };
+    const response = await create(input, headers);
+
+    expect(response.status).toBe(201);
+
+    const saved = (await response.json()) as Booking;
+
+    expect(saved).toMatchObject({
+      status: 'confirmed',
+      confirmedAt: saved.createdAt,
+      holdExpiresAt: saved.createdAt,
+      totalVnd: 0,
+      paymentStatus: 'not_required',
+      paidVnd: 0,
+      remainingVnd: 0,
+    });
+    expect(await (await create(input, headers)).json()).toEqual(saved);
+    expect((await create(input)).status).toBe(409);
+
+    const priorTime = now;
+    now = new Date('2029-12-03T03:00:00.000Z');
+
+    try {
+      expect(await read<Booking>(`/${saved.id}`)).toEqual(saved);
+      expect(await read(`?departureId=${trip}`)).toMatchObject({
+        items: [saved],
+        total: 1,
+      });
+
+      const options = await read<BookingDepartureList>('/departures');
+
+      expect(options.items.find(({ id }) => id === trip)).toMatchObject({
+        heldSeats: 0,
+        confirmedSeats: 4,
+        remainingSeats: 1,
+      });
+    } finally {
+      now = priorTime;
+    }
+  });
 
   it('persists adjustments and fare snapshots and records later changes over HTTP', async () => {
     const input = {

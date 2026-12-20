@@ -7,7 +7,7 @@ import {
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 
-import type { PaymentEntity } from '@common/entities/payment.entity';
+import { PaymentEntity } from '@common/entities/payment.entity';
 import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment';
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
 import { getProcessId } from '@common/utils/string.util';
@@ -73,11 +73,11 @@ function reconciliationReason(
   if (payment.status === 'CANCELLED') {
     return 'CANCELLED';
   }
-  if (transfer.occurredAt > payment.expiresAt) {
+  if (!payment.expiresAt || transfer.occurredAt > payment.expiresAt) {
     return 'EXPIRED';
   }
   if (
-    payment.bankTransfer.bankCode !== transfer.bankCode ||
+    payment.bankTransfer?.bankCode !== transfer.bankCode ||
     payment.bankTransfer.accountNumber !== transfer.accountNumber
   ) {
     return 'ACCOUNT_MISMATCH';
@@ -154,9 +154,19 @@ export class IncomingTransferService {
         const alreadyPaid =
           payment.status === 'EXPIRED' &&
           (await isCollectionPaid(transaction, payment.collectionId));
+        const closed =
+          payment.bookingCode &&
+          payment.status === 'EXPIRED' &&
+          !payment.openRequest &&
+          !(await transaction.existsBy(PaymentEntity, {
+            collectionId: payment.collectionId,
+            openRequest: true,
+          }));
         const reason = alreadyPaid
           ? 'ALREADY_PAID'
-          : reconciliationReason(payment, transfer);
+          : closed
+            ? 'CANCELLED'
+            : reconciliationReason(payment, transfer);
 
         if (reason) {
           return this.transfers.requireReconciliation(
@@ -169,7 +179,7 @@ export class IncomingTransferService {
           );
         }
 
-        await this.transfers.confirm(
+        const performedAt = await this.transfers.confirm(
           transaction,
           payment,
           transfer.id,
@@ -186,6 +196,7 @@ export class IncomingTransferService {
             { name: 'paymentId', after: payment.id },
           ],
           actorUserId,
+          performedAt,
         );
       },
     );

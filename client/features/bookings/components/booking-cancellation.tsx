@@ -1,13 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { useNow, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { vndFormatOptions } from "@/lib/utils";
 import { useCancelBooking, type BookingReader } from "../bookings.queries";
-import type { Booking } from "../bookings.schema";
+import { cancelBookingSchema, type Booking } from "../bookings.schema";
 
 export function BookingCancellation({
   booking,
@@ -23,6 +24,7 @@ export function BookingCancellation({
   now?: number;
 }) {
   const t = useTranslations("dashboard.booking");
+  const format = useFormatter();
   const currentTime = useNow({ updateInterval: 1000 });
   const [reason, setReason] = useState("");
   const [note, setNote] = useState("");
@@ -77,8 +79,14 @@ export function BookingCancellation({
       onSubmit={(event) => {
         event.preventDefault();
 
-        if (reason) {
-          cancel.mutate({ id: booking.id, reason, note });
+        const input = cancelBookingSchema.safeParse({
+          reason,
+          note,
+          expectedPaidVnd: booking.paidVnd,
+        });
+
+        if (input.success) {
+          cancel.mutate({ id: booking.id, ...input.data });
         }
       }}
     >
@@ -110,9 +118,21 @@ export function BookingCancellation({
           onChange={(event) => setNote(event.target.value)}
         />
       </Field>
+      {booking.paidVnd !== undefined && booking.paidVnd > 0 && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("paidVnd")} · {format.number(booking.paidVnd, vndFormatOptions)}.{" "}
+          {t("noAutomaticRefund")}
+        </p>
+      )}
       {cancel.isError && (
         <p role="alert" className="text-sm text-destructive">
-          {t("cancelUnavailable")}
+          {t(
+            cancel.error.message === "BOOKING_BALANCE_CHANGED"
+              ? booking.paidVnd === undefined
+                ? "cancelPaymentPermission"
+                : "cancelBalanceChanged"
+              : "cancelUnavailable",
+          )}
         </p>
       )}
       <Button

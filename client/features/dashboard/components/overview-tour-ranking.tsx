@@ -5,17 +5,20 @@ import Image from "next/image";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
+import { Button } from "@/components/ui/button";
+import { Skeleton } from "@/components/ui/skeleton";
+import type { PaymentReader } from "@/features/payments/payments.queries";
 import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { cn, vndFormatOptions } from "@/lib/utils";
+import { vndFormatOptions } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
 import { useDashboardLayout } from "./dashboard-layout-context";
 import { inOverviewRange, type OverviewRange } from "../overview-period";
 import { getOverviewOrderMetrics } from "../overview-orders";
 import type { OverviewRankingCriterion } from "../overview-permissions";
-import { getOverviewRevenueMetrics } from "../overview-revenue";
+import { useTourRevenue } from "../payment-overview.queries";
 import type { OverviewSampleData } from "../overview-data";
 import { OverviewSampleBadge } from "./overview-kpi";
 
@@ -23,11 +26,13 @@ export function OverviewTourRanking({
   data,
   range,
   criteria,
+  paymentReader,
   bookingData,
 }: {
   data: OverviewSampleData;
   range: OverviewRange;
   criteria: readonly OverviewRankingCriterion[];
+  paymentReader: PaymentReader | null;
   bookingData?: Pick<OverviewSampleData, "orders" | "tours">;
 }) {
   const t = useTranslations("dashboard.overview");
@@ -36,6 +41,11 @@ export function OverviewTourRanking({
   const [selection, setSelection] = useState(criteria[0]);
   const criterion = criteria.includes(selection) ? selection : criteria[0];
   const { destinations } = useDashboardLayout();
+  const revenue = useTourRevenue(
+    criterion === "revenue" ? paymentReader : null,
+    locale,
+    range,
+  );
 
   if (!criterion) {
     return null;
@@ -43,43 +53,50 @@ export function OverviewTourRanking({
 
   const source =
     criterion === "confirmedOrders" && bookingData ? bookingData : data;
-  const rows = source.tours
-    .flatMap((tour) => {
-      if (criterion === "rankingInquiries") {
-        const count = data.inquiries.filter(
-          (inquiry) =>
-            inquiry.tourId === tour.id &&
-            inOverviewRange(inquiry.createdAt, range),
-        ).length;
+  const sample =
+    criterion === "rankingInquiries" ||
+    (criterion === "confirmedOrders" && !bookingData);
+  const rows =
+    criterion === "revenue"
+      ? (revenue.data ?? []).map(({ id, title, image, amount }) => ({
+          id,
+          title,
+          image,
+          value: amount,
+        }))
+      : source.tours
+          .flatMap((tour) => {
+            if (criterion === "rankingInquiries") {
+              const count = data.inquiries.filter(
+                (inquiry) =>
+                  inquiry.tourId === tour.id &&
+                  inOverviewRange(inquiry.createdAt, range),
+              ).length;
 
-        return count ? [{ ...tour, value: count }] : [];
-      }
+              return count
+                ? [{ ...tour, title: tour.title[locale], value: count }]
+                : [];
+            }
 
-      const orders = source.orders.filter((order) => order.tourId === tour.id);
+            const orders = source.orders.filter(
+              (order) => order.tourId === tour.id,
+            );
 
-      if (criterion === "confirmedOrders") {
-        const { statuses } = getOverviewOrderMetrics(orders, range);
+            const { statuses } = getOverviewOrderMetrics(orders, range);
 
-        return statuses.confirmed
-          ? [{ ...tour, value: statuses.confirmed }]
-          : [];
-      }
-
-      const orderIds = new Set(orders.map((order) => order.id));
-      const { transactionCount, netRevenue } = getOverviewRevenueMetrics(
-        data.transactions.filter((transaction) =>
-          orderIds.has(transaction.orderId),
-        ),
-        range,
-      );
-
-      return transactionCount ? [{ ...tour, value: netRevenue }] : [];
-    })
-    .sort((first, second) => second.value - first.value)
-    .slice(0, 5);
-  const min = Math.min(0, rows.at(-1)?.value ?? 0);
-  const max = Math.max(0, rows[0]?.value ?? 0);
-  const scale = max - min || 1;
+            return statuses.confirmed
+              ? [
+                  {
+                    ...tour,
+                    title: tour.title[locale],
+                    value: statuses.confirmed,
+                  },
+                ]
+              : [];
+          })
+          .sort((first, second) => second.value - first.value)
+          .slice(0, 5);
+  const scale = rows[0]?.value || 1;
 
   return (
     <Card className="min-w-0">
@@ -88,9 +105,7 @@ export function OverviewTourRanking({
           <h2 className="text-base font-semibold tracking-tight">
             {t("tourRanking")}
           </h2>
-          {(criterion !== "confirmedOrders" || !bookingData) && (
-            <OverviewSampleBadge />
-          )}
+          {sample && <OverviewSampleBadge />}
         </div>
         {criteria.length > 1 ? (
           <NativeSelect
@@ -118,7 +133,18 @@ export function OverviewTourRanking({
         )}
       </CardHeader>
       <CardContent aria-live="polite">
-        {rows.length === 0 ? (
+        {criterion === "revenue" && revenue.isError ? (
+          <div className="grid justify-items-start gap-3">
+            <p className="text-sm text-muted-foreground">
+              {t("paymentLoadError")}
+            </p>
+            <Button variant="outline" onClick={() => void revenue.refetch()}>
+              {t("retryPayments")}
+            </Button>
+          </div>
+        ) : criterion === "revenue" && revenue.isPending ? (
+          <Skeleton className="h-24 w-full" aria-label={t("loadingPayments")} />
+        ) : rows.length === 0 ? (
           <p className="py-6 text-center text-sm text-muted-foreground">
             {t("emptyPeriod")}
           </p>
@@ -138,14 +164,12 @@ export function OverviewTourRanking({
                 <div className="grid min-w-0 flex-1 gap-1.5">
                   <div className="flex flex-wrap items-baseline justify-between gap-x-3 gap-y-0.5">
                     <span className="min-w-0 font-medium wrap-break-word">
-                      {criterion === "confirmedOrders" &&
-                      bookingData &&
-                      destinations.includes("tours") ? (
+                      {!sample && destinations.includes("tours") ? (
                         <Link href={`/dashboard/tours/${tour.id}`}>
-                          {tour.title[locale]}
+                          {tour.title}
                         </Link>
                       ) : (
-                        tour.title[locale]
+                        tour.title
                       )}
                     </span>
                     <span className="font-semibold tabular-nums">
@@ -160,21 +184,11 @@ export function OverviewTourRanking({
                     className="relative h-1.5 overflow-hidden rounded-full bg-muted"
                   >
                     <div
-                      className={cn(
-                        "absolute inset-y-0 rounded-full",
-                        tour.value < 0 ? "bg-destructive" : "bg-primary",
-                      )}
+                      className="absolute inset-y-0 start-0 rounded-full bg-primary"
                       style={{
-                        insetInlineStart: `${((Math.min(0, tour.value) - min) / scale) * 100}%`,
-                        width: `${(Math.abs(tour.value) / scale) * 100}%`,
+                        width: `${(tour.value / scale) * 100}%`,
                       }}
                     />
-                    {min < 0 && max > 0 && (
-                      <div
-                        className="absolute inset-y-0 w-px bg-muted-foreground/60"
-                        style={{ insetInlineStart: `${(-min / scale) * 100}%` }}
-                      />
-                    )}
                   </div>
                 </div>
               </li>

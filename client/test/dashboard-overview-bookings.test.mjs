@@ -114,10 +114,7 @@ test("the overview reads real bookings in both languages without sample booking 
       "UI:dashboard/payments",
     ]);
 
-    assert.match(
-      mixed,
-      locale === "vi" ? /Dữ liệu mẫu.*Thực thu/s : /Sample data.*Net revenue/s,
-    );
+    assert.doesNotMatch(mixed, /Dữ liệu mẫu|Thực thu|Sample data|Net revenue/);
   }
 });
 

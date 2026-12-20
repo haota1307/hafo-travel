@@ -22,9 +22,11 @@ describePayment('Payment lookup over HTTP', () => {
     await payment.close();
   });
 
-  function get(path: string, permission = 'payment.read') {
-    return fetch(http.base + '/payments/' + path, {
-      headers: { Authorization: 'Bearer ' + http.token([permission]) },
+  function get(path: string, token = http.readerToken()) {
+    const suffix = path.startsWith('?') ? path : '/' + path;
+
+    return fetch(http.base + '/payments' + suffix, {
+      headers: { Authorization: 'Bearer ' + token },
     });
   }
 
@@ -38,14 +40,60 @@ describePayment('Payment lookup over HTTP', () => {
     return data;
   }
 
-  it('lets a reader look up a payment without granting read access to dashboard visitors', async () => {
+  it('requires both page access and payment read permission on every direct lookup', async () => {
+    const deposit = await payment.create(createPaymentRequest());
+    const matched = await payment.receive(payment.transfer(deposit));
+    const paths = [
+      '?page=1',
+      deposit.paymentId,
+      deposit.paymentId + '/activity',
+      deposit.paymentId + '/qr',
+      'transactions?status=RECONCILIATION_REQUIRED',
+      'transactions/' + matched.transactionId,
+    ];
+
+    for (const permission of ['UI:dashboard/payments', 'payment.read']) {
+      const token = http.token([permission]);
+
+      for (const path of paths) {
+        expect((await get(path, token)).status).toBe(403);
+      }
+    }
+  });
+
+  it('pages individual payment requests newest first, including multiple requests for one booking', async () => {
+    expect((await get('?limit=101')).status).toBe(400);
+    await expect(read('?page=1')).resolves.toEqual({ payments: [], total: 0 });
+
+    const deposit = await payment.create(createPaymentRequest());
+    const balance = await payment.create(
+      createPaymentRequest({
+        referenceId: deposit.referenceId,
+        amount: 7_000_000,
+        description: 'Phần còn lại',
+      }),
+    );
+
+    await expect(read('?limit=1')).resolves.toMatchObject({
+      total: 2,
+      payments: [
+        {
+          paymentCode: balance.paymentCode,
+          amount: 7_000_000,
+          createdAt: expect.any(String),
+        },
+      ],
+    });
+    await expect(read('?limit=1&page=2')).resolves.toMatchObject({
+      total: 2,
+      payments: [{ paymentId: deposit.paymentId, amount: 3_000_000 }],
+    });
+  });
+
+  it('lets a reader look up a payment', async () => {
     const deposit = await payment.create(createPaymentRequest());
 
     await expect(read(deposit.paymentId)).resolves.toEqual(deposit);
-
-    const forbidden = await get(deposit.paymentId, 'UI:dashboard/payments');
-
-    expect(forbidden.status).toBe(403);
   });
 
   it('shows the matched transfer with bank time and amount without changing the payment', async () => {
@@ -58,14 +106,49 @@ describePayment('Payment lookup over HTTP', () => {
       ...transfer,
       transactionId,
       provider: 'mock',
+      method: 'transfer',
       paymentId: deposit.paymentId,
+      paymentCode: deposit.paymentCode,
+      referenceId: deposit.referenceId,
       currency: 'VND',
       status: 'MATCHED',
     });
-    expect((await get(path, 'UI:dashboard/payments')).status).toBe(403);
     await expect(payment.get(deposit.paymentId)).resolves.toMatchObject({
       status: 'SUCCEEDED',
     });
+  });
+
+  it('pages receipts by bank time and only links a confirmed match', async () => {
+    const deposit = await payment.create(createPaymentRequest());
+    const matched = await payment.receive(payment.transfer(deposit));
+    const unknown = await payment.receive(
+      payment.transfer(deposit, {
+        content: 'Chuyển khoản',
+        occurredAt: new Date(Date.now() - 60_000).toISOString(),
+        amount: 2_000_000,
+      }),
+    );
+
+    await expect(read('transactions?limit=1')).resolves.toMatchObject({
+      total: 2,
+      transactions: [
+        {
+          ...matched,
+          paymentCode: deposit.paymentCode,
+          referenceId: deposit.referenceId,
+          amount: 3_000_000,
+        },
+      ],
+    });
+
+    const second = await read('transactions?limit=1&page=2');
+
+    expect(second).toMatchObject({
+      total: 2,
+      transactions: [{ ...unknown, amount: 2_000_000 }],
+    });
+    expect(second).not.toHaveProperty('transactions.0.referenceId');
+    expect(second).not.toHaveProperty('transactions.0.paymentCode');
   });
 
   it.each([
@@ -94,7 +177,6 @@ describePayment('Payment lookup over HTTP', () => {
       );
       const queue = 'transactions?status=RECONCILIATION_REQUIRED';
 
-      expect((await get(queue, 'UI:dashboard/payments')).status).toBe(403);
       expect((await get(queue + '&limit=101')).status).toBe(400);
       await expect(read(queue + '&limit=1&page=2')).resolves.toEqual({
         total: 3,
@@ -116,6 +198,7 @@ describePayment('Payment lookup over HTTP', () => {
         reason,
         candidatePaymentId: deposit.paymentId,
         provider: 'mock',
+        method: 'transfer',
         currency: 'VND',
       };
       const before = await read(queue);

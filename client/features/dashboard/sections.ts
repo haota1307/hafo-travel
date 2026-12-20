@@ -1,4 +1,5 @@
 import {
+  Banknote,
   CalendarDays,
   CreditCard,
   FileText,
@@ -13,12 +14,10 @@ import {
   UsersRound,
 } from "lucide-react";
 
-const sampleSections = ["bookings", "payments"] as const;
-
-export type SampleSection = (typeof sampleSections)[number];
-
 export type Destination =
-  | SampleSection
+  | "bookings"
+  | "payments"
+  | "transactions"
   | "content"
   | "tours"
   | "departures"
@@ -31,18 +30,11 @@ export type Destination =
   | "audit-logs"
   | "site-settings";
 
-export const navigation: { label: string; pages: Destination[] }[] = [
-  {
-    label: "operations",
-    pages: [
-      "overview",
-      "inquiries",
-      "tours",
-      "departures",
-      "bookings",
-      "payments",
-    ],
-  },
+export const navigation: { label?: string; pages: Destination[] }[] = [
+  { pages: ["overview"] },
+  { label: "sales", pages: ["inquiries", "bookings"] },
+  { label: "tourManagement", pages: ["tours", "departures"] },
+  { label: "paymentManagement", pages: ["payments", "transactions"] },
   {
     label: "administration",
     pages: [
@@ -57,7 +49,9 @@ export const navigation: { label: string; pages: Destination[] }[] = [
   },
 ];
 
-export const permissionDestinations = navigation.flatMap(({ pages }) => pages);
+export const permissionDestinations = navigation.flatMap(({ pages }) =>
+  pages.filter((page) => page !== "transactions"),
+);
 
 export const sectionIcons = {
   overview: LayoutDashboard,
@@ -66,6 +60,7 @@ export const sectionIcons = {
   departures: CalendarDays,
   bookings: NotebookTabs,
   payments: CreditCard,
+  transactions: Banknote,
   content: FileText,
   "site-settings": Settings,
   users: UsersRound,
@@ -82,7 +77,7 @@ export function dashboardPath(section: Destination, id?: string) {
 }
 
 export function dashboardPermission(destination: Destination) {
-  return `UI:${dashboardPath(destination).slice(1)}`;
+  return `UI:${dashboardPath(destination === "transactions" ? "payments" : destination).slice(1)}`;
 }
 
 export function withSystemDashboardPermissions(
@@ -115,10 +110,6 @@ export function visibleNavigation(destinations: Destination[]) {
       pages: group.pages.filter((page) => destinations.includes(page)),
     }))
     .filter((group) => group.pages.length > 0);
-}
-
-export function isSampleSection(value: string): value is SampleSection {
-  return sampleSections.some((section) => section === value);
 }
 
 export function normalizeSearch(value: string) {

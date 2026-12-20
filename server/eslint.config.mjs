@@ -192,6 +192,32 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    ['apps/payment/tests/booking-payment.fixture.ts'],
+    [
+      '@booking/common/booking-clock',
+      '@booking/reservation/consumers/payment.consumer',
+      '@booking/reservation/repositories/booking-receipt.repository',
+      '@booking/reservation/services/booking-receipt.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/payment/tests/booking-payment-http.spec.ts'],
+    [
+      '@bff/audit/controllers/audit.controller',
+      '@bff/payment/controllers/payment-cancellation.controller',
+      '@bff/payment/controllers/payment-create.controller',
+      '@bff/payment/controllers/payment-read.controller',
+      '@bff/test/audit-history-fixture',
+      '@bff/test/audit-kafka-fixture',
+      '@bff/test/fixtures/booking-audit.fixture',
+      '@bff/test/fixtures/booking.fixture',
+      '@booking/reservation/controllers/booking-payment.controller',
+      '@booking/reservation/payment-topics',
+      '@booking/reservation/repositories/booking-payment.repository',
+      '@booking/reservation/services/booking-payment.service',
+    ],
+  ),
+  createTestBoundaryRule(
     ['apps/bff/tests/booking-overview-http.spec.ts'],
     [
       '@booking/departure/controllers/departure.controller',

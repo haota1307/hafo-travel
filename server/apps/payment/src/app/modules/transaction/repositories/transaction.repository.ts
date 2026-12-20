@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
@@ -7,26 +9,42 @@ import {
   type Repository,
 } from 'typeorm';
 
-import type { CreatePaymentRequest } from '@common/interfaces/grpc/payment/v1/payment';
+import type {
+  BookingCollectionsRequest,
+  CashReceipt,
+  CreatePaymentRequest,
+} from '@common/interfaces/grpc/payment/v1/payment';
 import {
   fingerprintCreateInput,
   IDEMPOTENCY_CONFLICT,
 } from '@common/utils/create-idempotency.util';
-import { getProcessId } from '@common/utils/string.util';
+import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 import { PaymentEntity } from '@common/entities/payment.entity';
 
-import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
+import {
+  cancelPayment,
+  expireIfDue,
+  isDue,
+  lockCollection,
+} from '@payment/transaction/repositories/payment-cancellation.repository';
 import { PaymentEvents } from '@payment/transaction/payment-events';
-import { enqueuePaymentAudit } from '@payment/transaction/repositories/payment-audit.repository';
+import {
+  enqueuePaymentAudit,
+  enqueueTransactionAudit,
+} from '@payment/transaction/repositories/payment-audit.repository';
+import { recordPaymentChange } from '@payment/transaction/repositories/payment-history.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
 
-export async function lockCollection(
+export { expireIfDue, lockCollection };
+
+export function closeCollection(
   transaction: EntityManager,
   collectionId: string,
 ) {
-  await transaction.query(
-    'SELECT pg_advisory_xact_lock(hashtextextended($1, 0))',
-    [collectionId],
+  return transaction.update(
+    PaymentEntity,
+    { collectionId, openRequest: true },
+    { openRequest: false },
   );
 }
 
@@ -58,46 +76,105 @@ export function isCollectionPaid(
   });
 }
 
-function isDue(payment: PaymentEntity) {
-  return (
-    payment.status === 'PENDING' && payment.expiresAt.getTime() <= Date.now()
-  );
-}
-
-export async function expireIfDue(
+export async function lockBookingCollections(
   transaction: EntityManager,
-  payment: PaymentEntity,
-  events: PaymentEvents,
-  processId = getProcessId(),
-): Promise<PaymentEntity> {
-  if (!isDue(payment)) {
-    return payment;
-  }
-
-  const event = mapNextPaymentStatus(payment);
-  const { statusVersion } = event;
-
-  await transaction.update(PaymentEntity, payment.id, {
-    status: 'EXPIRED',
-    statusVersion,
+  referenceId: string,
+) {
+  const open = await transaction.find(PaymentEntity, {
+    select: { collectionId: true },
+    where: { referenceId, openRequest: true },
+    order: { collectionId: 'ASC' },
   });
 
-  await enqueuePaymentEvent(
-    transaction,
-    events.expired,
-    payment.id,
-    {
-      ...event,
-      status: 'EXPIRED',
-    },
-    processId,
+  for (const candidate of open) {
+    await lockCollection(transaction, candidate.collectionId);
+  }
+
+  return transaction.find(PaymentEntity, {
+    where: { referenceId, openRequest: true },
+    order: { createdAt: 'DESC', id: 'DESC' },
+  });
+}
+
+export function isBookingAmountCompatible(
+  { paymentType, amount }: PaymentEntity,
+  totalVnd: number,
+  paid: number,
+) {
+  if (paymentType === 'full') {
+    return amount === totalVnd - paid;
+  }
+
+  return paymentType !== 'deposit' || amount < totalVnd;
+}
+
+async function prepareBookingRequest(
+  transaction: EntityManager,
+  payment: PaymentEntity,
+  booking: NonNullable<CreatePaymentRequest['booking']>,
+  events: PaymentEvents,
+  processId: string,
+  replacePaymentId?: string,
+) {
+  const { referenceId, collectionId, amount } = payment;
+  const { reissuePaymentId, totalVnd } = booking;
+  const current = await lockBookingCollections(transaction, referenceId);
+  const previous = current.find((item) => item.collectionId === collectionId);
+
+  if (
+    reissuePaymentId &&
+    (!previous ||
+      previous.id !== reissuePaymentId ||
+      previous.paymentType !== payment.paymentType ||
+      (previous.status === 'PENDING' && !isDue(previous)))
+  ) {
+    throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+  }
+
+  const [{ paid, depositPaid }] = await transaction.query<
+    { paid: number; depositPaid: boolean }[]
+  >(
+    `SELECT COALESCE(sum(amount), 0)::float8 AS paid, bool_or(payment_type = 'deposit') AS "depositPaid"
+      FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'`,
+    [referenceId],
   );
+  const inactive: PaymentEntity[] = [];
+  let pending = 0;
 
-  await enqueuePaymentAudit(transaction, payment, 'payment.expire', processId, [
-    { name: 'status', before: payment.status, after: 'EXPIRED' },
-  ]);
+  for (const item of current) {
+    const request = await expireIfDue(transaction, item, events, processId);
 
-  return { ...payment, status: 'EXPIRED', statusVersion };
+    if (request.status === 'PENDING') {
+      pending += request.amount;
+    } else {
+      inactive.push(request);
+    }
+  }
+
+  if (
+    paid + pending + amount > totalVnd ||
+    (payment.paymentType === 'supplement' && !depositPaid) ||
+    (payment.paymentType === 'deposit' && (depositPaid || pending > 0)) ||
+    !isBookingAmountCompatible(payment, totalVnd, paid)
+  ) {
+    throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+  }
+
+  let available = totalVnd - paid - pending - amount;
+
+  for (const item of inactive.reverse()) {
+    if (
+      item.id === reissuePaymentId ||
+      item.amount > available ||
+      (!replacePaymentId &&
+        !reissuePaymentId &&
+        item.paymentType !== 'supplement')
+    ) {
+      await closeCollection(transaction, item.collectionId);
+    } else {
+      available -= item.amount;
+    }
+  }
 }
 
 @Injectable()
@@ -108,13 +185,48 @@ export class TransactionRepository {
     private readonly events: PaymentEvents,
   ) {}
 
+  async collections({ referenceId, collectionId }: BookingCollectionsRequest) {
+    const [totals] = await this.payments.manager.query<
+      { paidVnd: number; pendingVnd: number; depositPaid: boolean }[]
+    >(
+      `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'SUCCEEDED'), 0)::float8 AS "paidVnd",
+          COALESCE(sum(amount) FILTER (WHERE status = 'PENDING' AND expires_at > now()), 0)::float8 AS "pendingVnd",
+          count(*) FILTER (WHERE status = 'SUCCEEDED' AND payment_type = 'deposit') > 0 AS "depositPaid"
+        FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL`,
+      [referenceId],
+    );
+    const original = collectionId
+      ? await this.payments.findOne({
+          where: { referenceId, collectionId },
+          order: { createdAt: 'ASC' },
+        })
+      : null;
+
+    return { ...totals, original };
+  }
+
   create(
     payment: PaymentEntity,
     request: CreatePaymentRequest,
     processId: string,
   ) {
     const { idempotencyKey, ...input } = request;
-    const fingerprint = fingerprintCreateInput(input);
+    const replacePaymentId = request.cash?.replacePaymentId;
+    const fingerprint = fingerprintCreateInput(
+      replacePaymentId
+        ? {
+            referenceId: request.referenceId,
+            amount: request.amount,
+            paymentType: request.booking?.paymentType,
+            cash: request.cash,
+          }
+        : request.booking?.reissuePaymentId
+          ? {
+              paymentId: request.booking.reissuePaymentId,
+              expiresInMinutes: request.expiresInMinutes,
+            }
+          : input,
+    );
 
     return this.payments.manager.transaction(async (transaction) => {
       await transaction.query(
@@ -162,21 +274,83 @@ export class TransactionRepository {
         status: 'PENDING',
       });
 
+      if (replacePaymentId) {
+        if (
+          !result?.openRequest ||
+          result.id !== replacePaymentId ||
+          result.referenceId !== payment.referenceId ||
+          result.paymentType !== payment.paymentType ||
+          result.method !== 'transfer'
+        ) {
+          throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+        }
+
+        const cancelled = await cancelPayment(
+          transaction,
+          this.events,
+          result,
+          'SWITCH_TO_CASH',
+          processId,
+          payment.createdBy,
+        );
+
+        if (cancelled.status !== 'CANCELLED') {
+          throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+        }
+
+        result = null;
+      } else if (result && request.cash) {
+        throw new ConflictException('Collection already pending');
+      }
+
       if (result) {
         result = await expireIfDue(transaction, result, this.events, processId);
       }
 
       if (!result || result.status === 'EXPIRED') {
-        await transaction.insert(PaymentEntity, payment);
+        if (request.booking) {
+          await prepareBookingRequest(
+            transaction,
+            payment,
+            request.booking,
+            this.events,
+            processId,
+            replacePaymentId,
+          );
+        }
+
+        if (replacePaymentId) {
+          const inserted = await transaction
+            .createQueryBuilder()
+            .insert()
+            .into(PaymentEntity)
+            .values({ ...payment, createdAt: () => 'clock_timestamp()' })
+            .returning(['createdAt'])
+            .execute();
+
+          payment.createdAt = inserted.raw[0].created_at;
+        } else {
+          await transaction.insert(PaymentEntity, payment);
+        }
+
         await enqueuePaymentAudit(
           transaction,
           payment,
-          'payment.create',
+          request.booking?.reissuePaymentId
+            ? 'payment.reissue'
+            : 'payment.create',
           processId,
           [{ name: 'status', after: payment.status }],
+          payment.createdBy,
         );
 
+        if (request.cash) {
+          await this.recordCash(transaction, payment, request.cash, processId);
+        }
+
         result = payment;
+      } else if (request.booking?.reissuePaymentId) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
       }
 
       await transaction.query(
@@ -186,6 +360,58 @@ export class TransactionRepository {
 
       return result;
     });
+  }
+
+  private async recordCash(
+    transaction: EntityManager,
+    payment: PaymentEntity,
+    cash: CashReceipt,
+    processId: string,
+  ) {
+    const transactionId = randomUUID();
+
+    await transaction.insert(IncomingTransferEntity, {
+      id: transactionId,
+      source: 'cash',
+      amount: payment.amount,
+      paymentId: payment.id,
+      occurredAt: new Date(cash.occurredAt),
+      note: cash.note,
+    });
+    const performedAt = await recordPaymentChange(
+      transaction,
+      payment.id,
+      'SUCCEEDED',
+      payment.createdBy,
+    );
+    await enqueuePaymentEvent(
+      transaction,
+      this.events.succeeded,
+      payment.id,
+      {
+        paymentId: payment.id,
+        referenceId: payment.referenceId,
+        collectionId: payment.collectionId,
+        amount: payment.amount,
+        currency: 'VND',
+        statusVersion: payment.statusVersion,
+        status: 'SUCCEEDED',
+        transactionId,
+      },
+      processId,
+    );
+    await enqueueTransactionAudit(
+      transaction,
+      transactionId,
+      'transaction.collectCash',
+      processId,
+      [
+        { name: 'status', after: 'MATCHED' },
+        { name: 'paymentId', after: payment.id },
+      ],
+      payment.createdBy,
+      performedAt,
+    );
   }
 
   async findById(id: string, processId: string) {

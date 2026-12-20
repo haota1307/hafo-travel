@@ -1,156 +1,160 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { QueryClient } from "@tanstack/react-query";
 import { renderOverview } from "./support/dashboard-overview-render.mjs";
 
-const { DashboardBusiness } =
-  await import("../features/dashboard/components/dashboard-business.tsx");
+const { DashboardOverview } =
+  await import("../features/dashboard/components/dashboard-overview.tsx");
 const { getOverviewPeriods } =
   await import("../features/dashboard/overview-period.ts");
-const { getOverviewPermissions } =
-  await import("../features/dashboard/overview-permissions.ts");
 
-const now = Date.parse("2026-12-12T09:15:00+07:00");
-const order = {
-  id: "november-order",
-  tourId: "sample",
-  departureId: "december-trip",
-  status: "confirmed",
-  guestCount: 5,
-  createdAt: Date.parse("2026-11-28T09:00:00+07:00"),
-};
-const historicalOrder = {
-  ...order,
-  id: "historical-order",
-  createdAt: Date.parse("2026-09-28T09:00:00+07:00"),
-};
-
-const data = {
-  orders: [order, historicalOrder],
-  departures: [
-    {
-      id: order.departureId,
-      tourId: order.tourId,
-      departAt: Date.parse("2026-12-15T08:00:00+07:00"),
-      capacity: 20,
-    },
+const today = "2029-01-31T09:15:00+07:00";
+const reader = { actorId: "cashier", roleId: "finance" };
+const permissions = ["UI:dashboard/payments", "payment.read"];
+const key = [
+  "overview",
+  "payments",
+  reader,
+  getOverviewPeriods(Date.parse(today), { preset: "thisMonth" }),
+];
+const empty = { collectedAmount: 0, buckets: [] };
+const previous = {
+  collectedAmount: 8_000_000,
+  buckets: [
+    { start: Date.parse("2028-12-31T00:00:00+07:00"), amount: 8_000_000 },
   ],
-  transactions: [],
-  customers: [],
-  inquiries: [],
-  tours: [],
+};
+const current = {
+  collectedAmount: 10_000_000,
+  buckets: [
+    { start: Date.parse("2029-01-01T00:00:00+07:00"), amount: 10_000_000 },
+  ],
 };
 
-function transaction(
-  kind,
-  occurredAt,
-  amount,
-  { status = "successful", orderId = order.id } = {},
-) {
-  return {
-    orderId,
-    occurredAt: Date.parse(occurredAt),
-    amount,
-    kind,
-    status,
-  };
-}
-
-function renderRevenue(selection, transactions, locale = "vi") {
+function render(queryClient, locale, grants = permissions) {
   return renderOverview(
-    DashboardBusiness,
-    {
-      periods: getOverviewPeriods(now, selection),
-      data: { ...data, transactions },
-      permissions: getOverviewPermissions(["UI:dashboard/payments"]),
-    },
-    { locale, destinations: ["overview", "payments"] },
-  );
-}
-
-test("the net revenue card accounts for collection and refund in their respective periods", () => {
-  const transactions = [
-    transaction("payment", "2026-11-30T23:59:59+07:00", 10_000_000),
-    transaction("refund", "2026-12-01T00:00:00+07:00", 3_000_000),
-    transaction("payment", "2026-12-02T08:00:00+07:00", 40_000_000, {
-      status: "pending",
-    }),
-  ];
-  const novemberSelection = { preset: "lastMonth" };
-  const november = renderRevenue(novemberSelection, transactions);
-  const december = renderRevenue({ preset: "thisMonth" }, transactions);
-
-  assert.match(november, /Thực thu.*>10\.000\.000\sVND</s);
-  assert.match(november, /Đã thu.*>10\.000\.000\sVND<.*Đã hoàn.*>0\sVND</s);
-  assert.match(december, /Thực thu.*>-3\.000\.000\sVND</s);
-  assert.match(december, /Đã thu.*>0\sVND<.*Đã hoàn.*>3\.000\.000\sVND</s);
-  assert.match(december, /Dữ liệu mẫu/);
-  assert.match(december, /href="\/vi\/dashboard\/payments"/);
-  assert.doesNotMatch(december, /Đơn đặt tour|Lượt khách/);
-  assert.equal(renderRevenue(novemberSelection, transactions), november);
-});
-
-test("revenue is attributed to the payment date and compares a negative prior value in VND", () => {
-  const html = renderRevenue(
-    { preset: "thisMonth" },
-    [
-      transaction("payment", "2026-10-30T11:00:00+07:00", 3_000_000, {
-        orderId: historicalOrder.id,
-      }),
-      transaction("refund", "2026-11-01T10:00:00+07:00", 3_000_000, {
-        orderId: historicalOrder.id,
-      }),
-      transaction("payment", "2026-12-02T08:00:00+07:00", 2_000_000),
-    ],
-    "en",
-  );
-
-  assert.match(html, /Net revenue.*>VND\s2,000,000</s);
-  assert.match(html, /Collected.*>VND\s2,000,000<.*Refunded.*>VND\s0</s);
-  assert.match(html, />\+VND\s5,000,000</);
-  assert.match(html, /href="\/en\/dashboard\/payments"/);
-});
-
-test("revenue compares a positive prior value by percentage and disables empty-period links", () => {
-  const october = transaction(
-    "payment",
-    "2026-10-01T09:00:00+07:00",
-    8_000_000,
-    { orderId: historicalOrder.id },
-  );
-  const november = transaction(
-    "payment",
-    "2026-11-02T09:00:00+07:00",
-    10_000_000,
-    { orderId: historicalOrder.id },
-  );
-  const month = renderRevenue({ preset: "lastMonth" }, [october, november]);
-  const empty = renderRevenue({ preset: "thisMonth" }, [], "en");
-  const newValue = renderRevenue({ preset: "lastMonth" }, [november], "en");
-
-  assert.match(month, />\+25%/);
-  assert.match(newValue, />New</);
-  assert.match(empty, />0%</);
-  assert.match(empty, /No data in this period/);
-  assert.doesNotMatch(empty, /href="\/en\/dashboard\/payments/);
-});
-
-test("a user with only the payment permission sees the net revenue and period selector", async () => {
-  const { DashboardOverview } =
-    await import("../features/dashboard/components/dashboard-overview.tsx");
-  const html = renderOverview(
     DashboardOverview,
     {
+      paymentReader: reader,
       inquiryReader: null,
       departureReader: null,
       retreatLabels: {},
-      today: "2026-12-12T09:15:00+07:00",
-      permissions: ["UI:dashboard", "UI:dashboard/payments"],
+      today,
+      permissions: grants,
     },
-    { locale: "en", destinations: ["overview", "payments"] },
+    { locale, queryClient, destinations: ["overview", "payments"] },
+  );
+}
+
+test("collected payments drive the revenue card and trend comparison without sample or refund amounts", () => {
+  const client = new QueryClient();
+  client.setQueryData(key, { current, previous });
+
+  const vi = render(client, "vi");
+  const en = render(client, "en");
+
+  assert.match(
+    vi,
+    /Thực thu.*>10\.000\.000\sVND<.*Đã thu.*>10\.000\.000\sVND</s,
+  );
+  assert.match(vi, />\+25%/);
+  assert.doesNotMatch(vi, /Dữ liệu mẫu|Đã hoàn/);
+  assert.match(
+    en,
+    /Net revenue.*>VND\s10,000,000<.*Collected.*>VND\s10,000,000</s,
+  );
+  assert.match(en, /Current period.*Previous period/s);
+  assert.match(en, /href="\/en\/dashboard\/payments"/);
+  assert.doesNotMatch(en, /Sample data|Refunded/);
+
+  for (const grant of permissions) {
+    assert.doesNotMatch(
+      render(client, "en", [grant]),
+      /VND|Net revenue|Collected|Business trends/,
+    );
+  }
+});
+
+test("revenue ranking requires tour and payment grants and keeps empty and failed results separate", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retryOnMount: false } },
+  });
+  const grants = [...permissions, "UI:dashboard/tours", "tour.get_all"];
+  const rankingKey = ["overview", "tour-revenue", reader, "vi", key[3].current];
+
+  client.setQueryData(key, { current, previous });
+  client.setQueryData(rankingKey, [
+    { id: "trip", title: "Tour Mộc Châu", image: "", amount: 9_500_000 },
+  ]);
+
+  const html = render(client, "vi", grants);
+
+  assert.match(
+    html,
+    /Top 5 hành trình.*Thực thu.*Tour Mộc Châu.*9\.500\.000\sVND/s,
+  );
+  assert.doesNotMatch(html, /Dữ liệu mẫu|Đã hoàn/);
+
+  for (const missing of grants) {
+    assert.doesNotMatch(
+      render(
+        client,
+        "vi",
+        grants.filter((grant) => grant !== missing),
+      ),
+      /Top 5 hành trình|Tour Mộc Châu|9\.500\.000/,
+    );
+  }
+
+  client.setQueryData(rankingKey, []);
+  assert.match(
+    render(client, "vi", grants),
+    /Top 5 hành trình.*Không có dữ liệu trong kỳ/s,
   );
 
-  assert.match(html, /This month/);
-  assert.match(html, /Net revenue.*VND.*Collected.*Refunded/s);
-  assert.match(html, /Sample data/);
-  assert.doesNotMatch(html, /Tour bookings|Guests|You do not have permission/);
+  await assert.rejects(
+    client.fetchQuery({
+      queryKey: rankingKey,
+      queryFn: () => Promise.reject(new Error("unavailable")),
+      retry: false,
+    }),
+  );
+
+  const failed = render(client, "vi", grants);
+
+  assert.match(
+    failed,
+    /Top 5 hành trình.*Không thể tải thống kê thực thu.*Thử tải lại thống kê thực thu/s,
+  );
+  assert.doesNotMatch(failed, /Dữ liệu mẫu|Tour Mộc Châu/);
+});
+
+test("an empty period shows zero, while a failed request offers retry without displaying amounts", async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { retryOnMount: false } },
+  });
+  client.setQueryData(key, { current: empty, previous: empty });
+
+  const html = render(client, "en");
+
+  assert.match(html, /Net revenue.*>VND\s0</s);
+  assert.match(html, /No data in this period/);
+  assert.doesNotMatch(html, /href="\/en\/dashboard\/payments"|Sample data/);
+
+  client.setQueryData(key, { current, previous: empty });
+  assert.match(render(client, "en"), />New</);
+
+  await assert.rejects(
+    client.fetchQuery({
+      queryKey: key,
+      queryFn: () => Promise.reject(new Error("unavailable")),
+      retry: false,
+    }),
+  );
+
+  const failed = render(client, "vi");
+
+  assert.match(failed, /Không thể tải thống kê thực thu/);
+  assert.match(failed, /Thử tải lại thống kê thực thu/);
+  assert.doesNotMatch(failed, /Dữ liệu mẫu|VND|Đã thu/);
 });
