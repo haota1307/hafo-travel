@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { PageError } from "@/components/shared/page-error";
 import { useInquiryBookings } from "@/features/bookings/bookings.queries";
 import { BookingSheet } from "@/features/bookings/components/booking-sheet";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { Link } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 import type { InquiryReader } from "../inquiries.queries";
@@ -24,15 +25,12 @@ export function InquiryBookings({
   const locale = useLocale();
   const [creating, setCreating] = useState(false);
   const [page, setPage] = useState(1);
-  const canRead =
-    permissions.includes("UI:dashboard/bookings") &&
-    permissions.includes("booking.get_all");
-  const canCreate = [
-    "UI:dashboard/bookings",
-    "booking.create",
-    "tour.get_all",
-    "departure.get_all",
-  ].every((permission) => permissions.includes(permission));
+  const bookings = usePagePermissions("bookings", permissions);
+  const canRead = bookings.canView;
+  const canCreate =
+    bookings.canCreate &&
+    permissions.includes("tour.get_all") &&
+    permissions.includes("departure.get_all");
   const linked = useInquiryBookings(reader, locale, inquiry.id, page, canRead);
 
   if (!canRead && !canCreate) {
@@ -103,9 +101,9 @@ export function InquiryBookings({
         <BookingSheet
           canReadCustomers={permissions.includes("customer.get_all")}
           reader={reader}
-          canConfirm={permissions.includes("booking.confirm")}
-          canUpdate={permissions.includes("booking.update")}
-          canAdjustPrice={permissions.includes("booking.adjust_price")}
+          canConfirm={bookings.can("booking.confirm")}
+          canUpdate={bookings.can("booking.update")}
+          canAdjustPrice={bookings.can("booking.adjust_price")}
           locale={locale}
           tourSlug={inquiry.retreatSlug}
           initialValues={{

@@ -234,7 +234,7 @@ export function PermissionMatrix({
                   <TableHead
                     scope="rowgroup"
                     colSpan={1 + columns.length * columnCount}
-                    className="h-8 px-3 text-xs font-medium text-muted-foreground"
+                    className="h-8 px-3 text-xs font-medium text-muted-foreground uppercase"
                   >
                     <span className="sticky start-3">{dashboard(label)}</span>
                   </TableHead>

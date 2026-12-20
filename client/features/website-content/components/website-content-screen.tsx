@@ -30,6 +30,7 @@ import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
 import { isCreateInProgress } from "@/lib/create-idempotency";
@@ -85,9 +86,10 @@ export function WebsiteContentScreen({
   const [sorting, setSorting] = useState<SortingState>([]);
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const [showTrash, setShowTrash] = useState(false);
-  const canRead = permissions.includes("website-content.read");
-  const canEdit = permissions.includes("website-content.update");
-  const canDelete = permissions.includes("website-content.archive");
+  const access = usePagePermissions("content", permissions);
+  const canRead = access.canView;
+  const canEdit = access.can("website-content.update");
+  const canDelete = access.can("website-content.archive");
   const searching = search.trim() !== debouncedSearch;
   const [sort] = sorting;
   const params = {
@@ -235,7 +237,7 @@ export function WebsiteContentScreen({
         title={dashboard("nav.content")}
         description={dashboard("descriptions.content")}
         action={
-          permissions.includes("website-content.create") && (
+          access.canCreate && (
             <Button onClick={() => setCreating(true)}>
               <Plus /> {t("create")}
             </Button>

@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:permissions": "node --test --test-concurrency=2 test/base.test.mjs test/booking-permissions.test.mjs test/booking-inquiry.test.mjs test/bookings-list.test.mjs test/departure-capacity.test.mjs test/payments-list.test.mjs test/dashboard-overview-revenue.test.mjs",
     "test:base": "node --test test/base.test.mjs test/public-site-i18n.test.mjs test/template-table.test.mjs test/tour-draft-session.test.mjs",
     "format": "prettier --write .",
     "format:check": "prettier --check .",

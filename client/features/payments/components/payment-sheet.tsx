@@ -1,8 +1,8 @@
 "use client";
 
-import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { Link } from "@/i18n/navigation";
 import { PageError } from "@/components/shared/page-error";
 import { toast } from "@/components/ui/toast";
@@ -93,8 +93,11 @@ export function PaymentDetails({
   const dashboard = useTranslations("dashboard");
   const format = useFormatter();
   const receipt = "transactionId" in record;
-  const canViewReceipts = canReadPaymentPage(permissions, "transactions");
-  const canViewRequests = canReadPaymentPage(permissions, "payments");
+  const canViewReceipts = usePagePermissions(
+    "transactions",
+    permissions,
+  ).canView;
+  const canViewRequests = usePagePermissions("payments", permissions).canView;
   const links = paymentLinks(record, permissions);
   const fields: [string, string | undefined][] = [
     [

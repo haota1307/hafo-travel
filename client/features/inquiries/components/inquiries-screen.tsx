@@ -20,6 +20,7 @@ import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { HttpError } from "@/lib/http";
 import {
@@ -63,7 +64,8 @@ export function InquiriesScreen({
   retreats: InquiryRetreat[];
 }) {
   const t = useTranslations("dashboard");
-  const canRead = permissions.includes("inquiry.get_all");
+  const access = usePagePermissions("inquiries", permissions);
+  const canRead = access.canView;
 
   return (
     <>
@@ -79,9 +81,9 @@ export function InquiriesScreen({
         <InquiriesWorkspace
           reader={reader}
           bookingPermissions={permissions}
-          canCreate={permissions.includes("inquiry.create")}
-          canEdit={permissions.includes("inquiry.update")}
-          canDelete={permissions.includes("inquiry.delete")}
+          canCreate={access.canCreate}
+          canEdit={access.canEdit}
+          canDelete={access.canDelete}
           retreats={retreats}
         />
       )}

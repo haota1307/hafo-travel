@@ -1706,6 +1706,56 @@ describe('BFF HTTP over real gRPC services', () => {
     expect(storedRoles.get(first.id)?.disabledAt).toBeNull();
   });
 
+  it('revokes the entire users page without removing access to the shared roles list', async () => {
+    const { id } = await roleRepository.create({
+      name: 'support',
+      description: 'Support',
+      permissions: [],
+    });
+    const grant = await writeRole('PATCH', id, {
+      grantPermissions: [
+        PERMISSION.USER_UPDATE,
+        PERMISSION.USER_ASSIGN_ROLES,
+        PERMISSION.UI_DASHBOARD_PERMISSIONS,
+      ],
+    });
+    expect(grant.status).toBe(200);
+    const granted = (await grant.json()) as { data: { permissions: string[] } };
+    const before = issueAccessToken({ permissions: granted.data.permissions });
+
+    expect((await getProtected('user/internal', before)).status).toBe(200);
+    const revoke = await writeRole('PATCH', id, {
+      revokePermissions: [PERMISSION.UI_DASHBOARD_USERS],
+    });
+    expect(revoke.status).toBe(200);
+    const revoked = (await revoke.json()) as {
+      data: { permissions: string[] };
+    };
+    const after = issueAccessToken({ permissions: revoked.data.permissions });
+    expect(new Set(revoked.data.permissions)).toEqual(
+      new Set([PERMISSION.UI_DASHBOARD_PERMISSIONS, PERMISSION.ROLE_GET_ALL]),
+    );
+    expect((await getProtected('user/internal', after)).status).toBe(403);
+    const catalog = await getProtected('role/permissions', after);
+    expect(catalog.status).toBe(200);
+    const { data } = (await catalog.json()) as { data: string[] };
+    expect(new Set(data)).toEqual(new Set(Object.values(PERMISSION)));
+
+    const last = await writeRole('PATCH', id, {
+      revokePermissions: [PERMISSION.UI_DASHBOARD_PERMISSIONS],
+    });
+    const empty = (await last.json()) as { data: { permissions: string[] } };
+    expect(empty.data.permissions).toEqual([]);
+    expect(
+      (
+        await getProtected(
+          'role/permissions',
+          issueAccessToken({ permissions: empty.data.permissions }),
+        )
+      ).status,
+    ).toBe(403);
+  });
+
   it('grants payment page access with actions and revokes only that page and its actions', async () => {
     const { id } = await roleRepository.create({
       name: 'cashier',

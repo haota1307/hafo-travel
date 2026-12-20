@@ -33,6 +33,7 @@ import {
 import { toast } from "@/components/ui/toast";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
 import { isCreateInProgress } from "@/lib/create-idempotency";
@@ -90,9 +91,10 @@ export function ToursScreen({
         sortOrder: columnSort.desc ? "desc" : "asc",
       })
     : undefined;
-  const canRead = permissions.includes("tour.get_all");
-  const canEdit = permissions.includes("tour.update");
-  const canDelete = permissions.includes("tour.delete");
+  const access = usePagePermissions("tours", permissions);
+  const canRead = access.canView;
+  const canEdit = access.can("tour.update");
+  const canDelete = access.canDelete;
   const searching = search.trim() !== debouncedSearch;
   const statusParams = params.getAll("status");
   const statuses = TourStatusSchema.options.filter((status) =>
@@ -268,7 +270,7 @@ export function ToursScreen({
         title={t("nav.tours")}
         description={t("descriptions.tours")}
         action={
-          permissions.includes("tour.create") && (
+          access.canCreate && (
             <Button onClick={() => setCreate(true)}>
               <Plus /> {labels("create")}
             </Button>

@@ -223,7 +223,9 @@ export function DashboardSidebar({
         {navigation.map((group) => (
           <SidebarGroup key={group.label ?? group.pages[0]} className="py-1">
             {group.label && (
-              <SidebarGroupLabel>{t(group.label)}</SidebarGroupLabel>
+              <SidebarGroupLabel className="uppercase">
+                {t(group.label)}
+              </SidebarGroupLabel>
             )}
             <SidebarMenu className="gap-1">
               {group.pages.map((section) => {

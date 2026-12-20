@@ -26,6 +26,7 @@ import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
@@ -64,7 +65,8 @@ export function DeparturesScreen({
   permissions: string[];
 }) {
   const t = useTranslations("dashboard");
-  const canRead = permissions.includes("departure.get_all");
+  const access = usePagePermissions("departures", permissions);
+  const canRead = access.canView;
 
   if (!canRead) {
     return (
@@ -81,9 +83,9 @@ export function DeparturesScreen({
   return (
     <DepartureList
       reader={reader}
-      canCreate={permissions.includes("departure.create")}
-      canEdit={permissions.includes("departure.update")}
-      canDelete={permissions.includes("departure.delete")}
+      canCreate={access.canCreate}
+      canEdit={access.canEdit}
+      canDelete={access.canDelete}
     />
   );
 }

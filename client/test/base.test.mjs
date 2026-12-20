@@ -449,6 +449,158 @@ test("Audit reads older events without display names or a recorded prior role", 
   );
 });
 
+test("navigation, icons and permission rows cover the same pages once", async () => {
+  const {
+    navigation,
+    sectionIcons,
+    permissionDestinations,
+    dashboardPermission,
+  } = await import(moduleUrl("features/dashboard/sections"));
+  const { getPermissionRows, permissionActions } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const rows = getPermissionRows();
+
+  assert.deepEqual(
+    navigation.flatMap((group) => group.pages),
+    permissionDestinations,
+  );
+  assert.deepEqual(
+    Object.keys(sectionIcons).sort(),
+    [...permissionDestinations].sort(),
+  );
+  assert.deepEqual(
+    rows.map((row) => row.page),
+    permissionDestinations,
+  );
+
+  for (const { page, actions } of rows) {
+    assert.deepEqual(actions.get("view"), [dashboardPermission(page)]);
+    assert.ok(
+      [...actions.keys()].every((action) => permissionActions.includes(action)),
+    );
+  }
+});
+
+test("revoking a page leaves unrelated legacy read permissions intact", async () => {
+  const { applyPermissionChanges } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const codes = [
+    "role.get_all",
+    "UI:dashboard/users",
+    "user.get_all",
+    "user.get_by_id",
+  ];
+
+  assert.deepEqual(
+    applyPermissionChanges(codes, new Map([["UI:dashboard/users", false]])),
+    ["role.get_all"],
+  );
+});
+
+test("shared read permissions still require each page and survive independent revocation", async () => {
+  const { applyPermissionChanges } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const { dashboardPermission } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+
+  for (const [page, other, read] of [
+    ["transactions", "payments", "payment.read"],
+    ["permissions", "roles", "role.get_all"],
+  ]) {
+    const first = dashboardPermission(page);
+    const second = dashboardPermission(other);
+    const both = applyPermissionChanges(
+      [],
+      new Map([
+        [first, true],
+        [second, true],
+      ]),
+    );
+
+    for (const [keep, drop] of [
+      [page, other],
+      [other, page],
+    ]) {
+      const remaining = applyPermissionChanges(
+        both,
+        new Map([[dashboardPermission(drop), false]]),
+      );
+
+      assert.equal(
+        getPagePermissions(keep, [dashboardPermission(keep)]).canView,
+        false,
+      );
+      assert.equal(getPagePermissions(keep, remaining).canView, true);
+      assert.equal(getPagePermissions(drop, remaining).canView, false);
+      assert.ok(remaining.includes(read));
+    }
+
+    assert.deepEqual(
+      applyPermissionChanges(both, new Map([[read, false]])),
+      [],
+    );
+  }
+});
+
+test("every dashboard action grants its page and revoking a page removes its operations", async () => {
+  const { applyPermissionChanges, getPermissionRows } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const { accessibleDestinations } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+
+  for (const { page, actions } of getPermissionRows()) {
+    for (const [action, codes] of actions) {
+      if (action === "view") {
+        continue;
+      }
+
+      const granted = applyPermissionChanges(
+        ["obsolete"],
+        new Map(codes.map((code) => [code, true])),
+      );
+      assert.deepEqual(
+        accessibleDestinations(granted),
+        [page],
+        page + " " + action,
+      );
+      const revoked = applyPermissionChanges(
+        granted,
+        new Map(actions.get("view").map((code) => [code, false])),
+      );
+      assert.deepEqual(revoked, ["obsolete"], page + " " + action);
+    }
+  }
+});
+
+test("page permissions keep partial payment grants separate and require page access", async () => {
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const codes = ["UI:dashboard/payments", "payment.read", "payment.create"];
+  const access = getPagePermissions("payments", codes);
+
+  assert.equal(access.canView, true);
+  assert.equal(access.canCreate, false);
+  assert.equal(access.can("payment.create"), true);
+  assert.equal(access.can("payment.collect_cash"), false);
+  assert.equal(access.can("payment.sync"), false);
+  assert.equal(access.canDelete, false);
+  assert.equal(getPagePermissions("transactions", codes).canView, false);
+  assert.equal(
+    getPagePermissions("payments", codes.slice(1)).can("payment.create"),
+    false,
+  );
+});
+
 test("Edit grants and revokes the page's status changes together", async () => {
   const {
     applyPermissionChanges,
@@ -490,7 +642,10 @@ test("Edit grants and revokes the page's status changes together", async () => {
       true,
     );
 
-    const original = ["role.get_all"];
+    const original = applyPermissionChanges(
+      ["role.get_all"],
+      new Map(row.actions.get("view").map((code) => [code, true])),
+    );
     const granted = applyPermissionChanges(
       original,
       new Map(edit.map((code) => [code, true])),

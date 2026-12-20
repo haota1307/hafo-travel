@@ -28,6 +28,7 @@ import { SheetTitle } from "@/components/ui/sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DraftSession } from "@/features/dashboard/draft-session";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { MediaConfirmationError } from "@/features/media/media.api";
 import { useUploadMedia } from "@/features/media/media.queries";
 import { TourDevicePreview } from "@/features/tours/components/tour-device-preview";
@@ -166,13 +167,13 @@ export function WebsiteContentBuilder({
     target: ImageTarget;
   }>();
   const upload = useUploadMedia();
-  const canRead = permissions.includes("website-content.read");
+  const access = usePagePermissions("content", permissions);
+  const canRead = access.canView;
   const detail = useWebsiteContentDetail(reader, id, locale, canRead);
   const canUpdate =
-    permissions.includes("website-content.update") &&
-    !detail.data?.summary.archived;
+    access.can("website-content.update") && !detail.data?.summary.archived;
   const canEdit = canUpdate && !readOnly;
-  const hasPublishPermission = permissions.includes("website-content.publish");
+  const hasPublishPermission = access.can("website-content.publish");
   const canPublish = canEdit && hasPublishPermission;
   const canUpload = permissions.includes("media.upload");
   const showHome = canRead && detail.data?.summary.key === "home";

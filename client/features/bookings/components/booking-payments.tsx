@@ -4,6 +4,7 @@ import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useState } from "react";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
+import { getPagePermissions } from "@/features/dashboard/page-permissions";
 import { CreatePayment } from "@/features/payments/components/create-payment";
 import { PaymentSheet } from "@/features/payments/components/payment-sheet";
 import { useBookingPayments } from "@/features/payments/payments.queries";
@@ -15,12 +16,10 @@ import type { Booking } from "../bookings.schema";
 import { BookingBalanceNotice } from "./booking-balance-notice";
 
 export function canReadBookingPayments(permissions: string[]) {
-  return [
-    "UI:dashboard/bookings",
-    "booking.get_all",
-    "UI:dashboard/payments",
-    "payment.read",
-  ].every((grant) => permissions.includes(grant));
+  return (
+    getPagePermissions("bookings", permissions).canView &&
+    getPagePermissions("payments", permissions).canView
+  );
 }
 
 export function BookingPayments({

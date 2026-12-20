@@ -2,7 +2,6 @@
 
 import { useSearchParams } from "next/navigation";
 import { Ban, Download } from "lucide-react";
-import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { z } from "zod";
@@ -27,6 +26,7 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateTime } from "@/lib/format-date-time";
@@ -87,7 +87,8 @@ export function PaymentsScreen({
   const id = z.uuid().safeParse(params.get("record")).data;
   const receipts = kind === "transactions";
   const page = receipts ? "transactions" : "payments";
-  const canRead = canReadPaymentPage(permissions, page);
+  const access = usePagePermissions(page, permissions);
+  const canRead = access.canView;
   const queue = usePayments(
     reader,
     "transactions",
@@ -116,7 +117,7 @@ export function PaymentsScreen({
                     {t("toReconcile", { count: queue.data.total })}
                   </StatusBadge>
                 )}
-                {permissions.includes("payment.sync") && (
+                {access.can("payment.sync") && (
                   <SyncTransactions reader={reader} />
                 )}
               </>
@@ -152,6 +153,10 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
   const format = useFormatter();
   const { container } = useDashboardLayout();
   const receipts = kind === "transactions";
+  const access = usePagePermissions(
+    receipts ? "transactions" : "payments",
+    permissions,
+  );
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
   const [pagination, setPagination] = useState({ pageIndex: 0, pageSize: 10 });
   const [sorting, setSorting] = useState<SortingState>([
@@ -213,7 +218,7 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
       recordId,
       JSON.stringify([reader, kind, search.trim(), columnFilters]),
     );
-  const canCancel = !receipts && permissions.includes("payment.cancel");
+  const canCancel = !receipts && access.can("payment.cancel");
   const pendingIds = selectedRows.flatMap((row) =>
     !("transactionId" in row) &&
     row.method === "transfer" &&
@@ -487,8 +492,8 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
   }
 
   const filtered = Boolean(debouncedSearch || columnFilters.length);
-  const canCreate = permissions.includes("payment.create");
-  const canCollect = permissions.includes("payment.collect_cash");
+  const canCreate = access.can("payment.create");
+  const canCollect = access.can("payment.collect_cash");
 
   return (
     <div

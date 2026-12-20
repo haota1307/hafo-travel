@@ -1,5 +1,6 @@
 import type { useTranslations } from "next-intl";
 
+import { getPagePermissions } from "@/features/dashboard/page-permissions";
 import { HttpError } from "@/lib/http";
 import { getApiErrorCode } from "@/lib/api-error";
 
@@ -8,15 +9,16 @@ import type { AccountRow, InternalUser } from "./users.schema";
 export type UserLabels = ReturnType<typeof useTranslations<"users">>;
 
 export function getUserAccess(permissions: string[]) {
-  const invite = permissions.includes("user.create");
-  const assign = permissions.includes("user.assign_roles");
+  const access = getPagePermissions("users", permissions);
+  const invite = access.canCreate;
+  const assign = access.can("user.assign_roles");
   const readRoles = permissions.includes("role.get_all");
 
   return {
-    list: permissions.includes("user.get_all"),
-    detail: permissions.includes("user.get_by_id"),
-    edit: permissions.includes("user.update"),
-    delete: permissions.includes("user.delete"),
+    list: access.canView,
+    detail: access.canViewDetails,
+    edit: access.can("user.update"),
+    delete: access.canDelete,
     invite: invite && assign && readRoles,
     resend: invite && assign,
     assign: assign && readRoles,

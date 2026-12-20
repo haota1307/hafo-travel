@@ -9,6 +9,7 @@ import { toast } from "@/components/ui/toast";
 import { PageHeading } from "@/components/shared/page-heading";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { accessibleDestinations } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 
@@ -38,6 +39,7 @@ export function PermissionsScreen({
 }) {
   const t = useTranslations("roles");
   const dashboard = useTranslations("dashboard");
+  const access = usePagePermissions("permissions", permissions);
   const canEdit =
     permissions.includes("role.update") &&
     permissions.includes("role.get_by_id");
@@ -48,7 +50,7 @@ export function PermissionsScreen({
         title={dashboard("nav.permissions")}
         description={dashboard("descriptions.permissions")}
       />
-      {permissions.includes("role.get_all") ? (
+      {access.canView ? (
         <PermissionsEditor
           actorId={actorId}
           actorRoleId={actorRoleId}

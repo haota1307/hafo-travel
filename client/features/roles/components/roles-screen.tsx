@@ -9,6 +9,7 @@ import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
 import { PageHeading } from "@/components/shared/page-heading";
 import { dashboardPath } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useRouter } from "@/i18n/navigation";
 
 import { RoleIdSchema, type Role, type RoleStatus } from "../roles.schema";
@@ -43,15 +44,14 @@ export function RolesScreen({
   const [editingRoleId, setEditingRoleId] = useState<string>();
   const [deleting, setDeleting] = useState<Role>();
   const [statusChange, setStatusChange] = useState<RoleStatusChange>();
-  const canList = permissions.includes("role.get_all");
-  const canCreate = canList && permissions.includes("role.create");
-  const canView = permissions.includes("role.get_by_id");
-  const canChangeStatus = canList && permissions.includes("role.update");
+  const access = usePagePermissions("roles", permissions);
+  const canList = access.canView;
+  const canCreate = access.canCreate;
+  const canView = access.canViewDetails;
+  const canChangeStatus = access.canEdit;
   const canUpdate = canView && canChangeStatus;
-  const canDelete = permissions.includes("role.delete");
-  const canViewAccounts =
-    permissions.includes("UI:dashboard/users") &&
-    permissions.includes("user.get_all");
+  const canDelete = access.canDelete;
+  const canViewAccounts = usePagePermissions("users", permissions).canView;
   const allowed = useMemo(
     () => ({
       viewDetails: canView,

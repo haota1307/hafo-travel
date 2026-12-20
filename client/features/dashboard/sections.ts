@@ -1,4 +1,5 @@
 import {
+  type LucideIcon,
   Banknote,
   CalendarDays,
   CreditCard,
@@ -14,42 +15,32 @@ import {
   UsersRound,
 } from "lucide-react";
 
-export type Destination =
-  | "bookings"
-  | "payments"
-  | "transactions"
-  | "content"
-  | "tours"
-  | "departures"
-  | "inquiries"
-  | "customers"
-  | "users"
-  | "roles"
-  | "overview"
-  | "permissions"
-  | "audit-logs"
-  | "site-settings";
+import {
+  dashboardPages,
+  dashboardPermission,
+  permissionDestinations,
+  type Destination,
+} from "./permissions.generated";
 
-export const navigation: { label?: string; pages: Destination[] }[] = [
-  { pages: ["overview"] },
-  { label: "sales", pages: ["inquiries", "bookings"] },
-  { label: "tourManagement", pages: ["tours", "departures"] },
-  { label: "paymentManagement", pages: ["payments", "transactions"] },
-  {
-    label: "administration",
-    pages: [
-      "content",
-      "users",
-      "customers",
-      "roles",
-      "permissions",
-      "audit-logs",
-      "site-settings",
-    ],
-  },
-];
+export {
+  dashboardPath,
+  dashboardPermission,
+  permissionDestinations,
+  type Destination,
+} from "./permissions.generated";
 
-export const permissionDestinations = navigation.flatMap(({ pages }) => pages);
+export const navigation: { label?: string; pages: Destination[] }[] = [];
+
+for (const page of permissionDestinations) {
+  const label = dashboardPages[page].group;
+  const group = navigation.find((candidate) => candidate.label === label);
+
+  if (group) {
+    group.pages.push(page);
+  } else {
+    navigation.push(label ? { label, pages: [page] } : { pages: [page] });
+  }
+}
 
 export const sectionIcons = {
   overview: LayoutDashboard,
@@ -66,27 +57,7 @@ export const sectionIcons = {
   roles: UserRoundShield,
   permissions: UserRoundKey,
   "audit-logs": ScrollText,
-};
-
-export function dashboardPath(section: Destination, id?: string) {
-  const base = section === "overview" ? "/dashboard" : `/dashboard/${section}`;
-
-  return id ? `${base}?record=${encodeURIComponent(id)}` : base;
-}
-
-export function dashboardPermission(destination: Destination) {
-  return `UI:${dashboardPath(destination).slice(1)}`;
-}
-
-export function canReadPaymentPage(
-  permissions: readonly string[],
-  page: "payments" | "transactions",
-) {
-  return (
-    permissions.includes(dashboardPermission(page)) &&
-    permissions.includes("payment.read")
-  );
-}
+} satisfies Record<Destination, LucideIcon>;
 
 export function withSystemDashboardPermissions(
   roleName: string,

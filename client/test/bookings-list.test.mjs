@@ -12,7 +12,11 @@ const { BookingsScreen } =
 const { bookingActions } =
   await import("../features/bookings/components/booking-sheet.tsx");
 const reader = { actorId: "staff", roleId: "sales" };
-const permissions = ["booking.get_all", "booking.create"];
+const permissions = [
+  "UI:dashboard/bookings",
+  "booking.get_all",
+  "booking.create",
+];
 
 test("the creator links to the staff record only with account access", async () => {
   const { BookingCreator } =
@@ -149,12 +153,7 @@ test("the dashboard opens the overview status filter and renders real bookings i
       7,
     );
 
-    const grants = [
-      ...permissions,
-      "UI:dashboard/bookings",
-      "UI:dashboard/payments",
-      "payment.read",
-    ];
+    const grants = [...permissions, "UI:dashboard/payments", "payment.read"];
     const withPayments = render(locale, data, grants);
 
     assert.match(

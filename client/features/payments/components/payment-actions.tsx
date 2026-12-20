@@ -1,7 +1,6 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
-import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -19,6 +18,8 @@ import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { getPagePermissions } from "@/features/dashboard/page-permissions";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { Link } from "@/i18n/navigation";
 import { vndFormatOptions } from "@/lib/utils";
 import {
@@ -40,13 +41,12 @@ import { ReconcileTransaction } from "./reconcile-transaction";
 
 export function paymentLinks(record: PaymentRecord, permissions: string[]) {
   const requestId = "transactionId" in record ? record.paymentId : undefined;
-  const canOpenRequest = canReadPaymentPage(permissions, "payments");
+  const canOpenRequest = getPagePermissions("payments", permissions).canView;
   const canOpenBooking =
     record.bookingCode &&
     record.referenceId &&
     (!("transactionId" in record) || requestId) &&
-    permissions.includes("UI:dashboard/bookings") &&
-    permissions.includes("booking.get_all");
+    getPagePermissions("bookings", permissions).canView;
 
   return {
     booking:
@@ -81,6 +81,8 @@ export function PaymentActions({
   const [switching, setSwitching] = useState(false);
   const [reconciliation, setReconciliation] =
     useState<ReconciliationInput["action"]>();
+  const requestAccess = usePagePermissions("payments", permissions);
+  const receiptAccess = usePagePermissions("transactions", permissions);
   const links = paymentLinks(record, permissions);
   const copy = useCopyTransfer();
   const pendingTransfer =
@@ -97,12 +99,12 @@ export function PaymentActions({
     "transactionId" in record &&
     record.method === "transfer" &&
     record.status === "RECONCILIATION_REQUIRED" &&
-    permissions.includes("payment.reconcile");
-  const canViewRequests = canReadPaymentPage(permissions, "payments");
+    receiptAccess.can("payment.reconcile");
+  const canViewRequests = requestAccess.canView;
   const canMatch = canReconcile && canViewRequests && !record.paymentId;
   const canVoid =
     canViewRequests &&
-    permissions.includes("payment.void_cash") &&
+    requestAccess.can("payment.void_cash") &&
     record.method === "cash" &&
     Boolean(record.paymentId) &&
     ("transactionId" in record
@@ -113,17 +115,17 @@ export function PaymentActions({
     record.method === "transfer" &&
     record.canReissue &&
     (record.status === "EXPIRED" || record.status === "CANCELLED") &&
-    permissions.includes("payment.create");
+    requestAccess.can("payment.create");
   const canCancel =
     !("transactionId" in record) &&
     record.status === "PENDING" &&
-    permissions.includes("payment.cancel");
+    requestAccess.can("payment.cancel");
   const canSwitch =
     canCancel &&
     record.method === "transfer" &&
     !!record.bookingCode &&
     !!record.paymentType &&
-    permissions.includes("payment.collect_cash");
+    requestAccess.can("payment.collect_cash");
 
   return (
     <>

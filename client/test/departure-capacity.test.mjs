@@ -11,6 +11,7 @@ const { DeparturesScreen } =
   await import("../features/departures/components/departures-screen.tsx");
 const reader = { actorId: "staff", roleId: "sales" };
 const permissions = [
+  "UI:dashboard/departures",
   "departure.get_all",
   "departure.update",
   "departure.delete",
@@ -87,7 +88,10 @@ test("departures show remaining seats and the complete seat breakdown in Vietnam
 
 test("departure management remains subject to the existing dashboard permissions", () => {
   for (const locale of ["vi", "en"]) {
-    const html = render(locale, trip, ["departure.get_all"]);
+    const html = render(locale, trip, [
+      "UI:dashboard/departures",
+      "departure.get_all",
+    ]);
 
     assert.match(html, /KH-008/);
     assert.doesNotMatch(html, /Edit departure|Sửa lịch khởi hành/);

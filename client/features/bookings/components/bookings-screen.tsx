@@ -30,6 +30,7 @@ import { PageError } from "@/components/shared/page-error";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateTime, formatDateOnly } from "@/lib/format-date-time";
@@ -75,7 +76,11 @@ export function BookingsScreen({
 }) {
   const t = useTranslations("dashboard.booking");
 
-  if (!permissions.includes("booking.get_all")) {
+  const access = usePagePermissions("bookings", permissions);
+  const accounts = usePagePermissions("users", permissions);
+  const inquiries = usePagePermissions("inquiries", permissions);
+
+  if (!access.canView) {
     return (
       <>
         <PageHeading title={t("title")} description={t("description")} />
@@ -92,21 +97,16 @@ export function BookingsScreen({
         actorId: reader.actorId,
         actorName,
         canRead: permissions.includes("user.get_by_id"),
-        canOpen:
-          permissions.includes("UI:dashboard/users") &&
-          permissions.includes("user.get_all"),
+        canOpen: accounts.canView,
       }}
-      canReadInquiry={
-        permissions.includes("UI:dashboard/inquiries") &&
-        permissions.includes("inquiry.get_all")
-      }
+      canReadInquiry={inquiries.canView}
       canReadCustomers={permissions.includes("customer.get_all")}
-      canCreate={permissions.includes("booking.create")}
-      canConfirm={permissions.includes("booking.confirm")}
-      canUpdate={permissions.includes("booking.update")}
-      canAdjustPrice={permissions.includes("booking.adjust_price")}
-      canCancel={permissions.includes("booking.cancel")}
-      canChangeDeparture={permissions.includes("booking.change_departure")}
+      canCreate={access.canCreate}
+      canConfirm={access.can("booking.confirm")}
+      canUpdate={access.can("booking.update")}
+      canAdjustPrice={access.can("booking.adjust_price")}
+      canCancel={access.can("booking.cancel")}
+      canChangeDeparture={access.can("booking.change_departure")}
     />
   );
 }

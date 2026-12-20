@@ -15,6 +15,7 @@
     "booking:migrate": "node tools/booking-db.cjs",
     "payment:migrate": "node tools/payment-db.cjs",
     "kafka:init": "node tools/kafka-init.cjs",
+    "test:permissions": "node --experimental-vm-modules node_modules/jest/bin/jest.js --config apps/bff/jest.config.cts --runInBand identity-http.spec.ts --testTimeout=45000",
     "test": "nx run-many -t test --projects=bff,identity,audit,media,configuration,interceptors --runInBand"
   },
   "private": true,

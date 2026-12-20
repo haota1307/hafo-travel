@@ -19,6 +19,7 @@ import {
 } from "@/components/ui/sheet";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
@@ -52,8 +53,9 @@ export function CreatePayment({
 }: CreationProps & { permissions: string[] }) {
   const t = useTranslations("dashboard.payment");
   const [method, setMethod] = useState<"cash" | "transfer">();
-  const canTransfer = permissions.includes("payment.create");
-  const canCollectCash = permissions.includes("payment.collect_cash");
+  const access = usePagePermissions("payments", permissions);
+  const canTransfer = access.can("payment.create");
+  const canCollectCash = access.can("payment.collect_cash");
 
   if (!canTransfer && !canCollectCash) {
     return null;

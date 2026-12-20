@@ -1,4 +1,5 @@
-﻿import { dashboardPermission, type Destination } from "./sections";
+﻿import { getPagePermissions } from "./page-permissions";
+import type { Destination } from "./sections";
 
 export type OverviewPermissions = {
   bookings: boolean;
@@ -28,21 +29,16 @@ export function getOverviewRankingCriteria(permissions: OverviewPermissions) {
 export function getOverviewPermissions(
   permissions: readonly string[],
 ): OverviewPermissions {
-  const grants = new Set(permissions);
-
-  function canView(section: Destination, readPermission?: string) {
-    return (
-      grants.has(dashboardPermission(section)) &&
-      (!readPermission || grants.has(readPermission))
-    );
+  function canView(section: Destination) {
+    return getPagePermissions(section, permissions).canView;
   }
 
   return {
-    bookings: canView("bookings", "booking.get_all"),
-    payments: canView("transactions", "payment.read"),
-    customers: canView("customers", "customer.get_all"),
-    inquiries: canView("inquiries", "inquiry.get_all"),
-    departures: canView("departures", "departure.get_all"),
-    tours: canView("tours", "tour.get_all"),
+    bookings: canView("bookings"),
+    payments: canView("transactions"),
+    customers: canView("customers"),
+    inquiries: canView("inquiries"),
+    departures: canView("departures"),
+    tours: canView("tours"),
   };
 }

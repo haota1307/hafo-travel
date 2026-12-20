@@ -1,6 +1,7 @@
 "use client";
+
 import { useTranslations } from "next-intl";
-import { dashboardPermission } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { AccountScreen } from "@/features/users/components/account-screen";
 import { getUserAccess } from "@/features/users/users-ui";
 import { customerAccountQueries } from "../customers.queries";
@@ -18,11 +19,10 @@ export function CustomersScreen({
   permissions: string[];
 }) {
   const t = useTranslations("customers");
-  const canRead = permissions.includes("customer.get_all");
-  const canInvite = permissions.includes("customer.create");
-  const canViewSupportStaff =
-    permissions.includes(dashboardPermission("users")) &&
-    getUserAccess(permissions).detail;
+  const access = usePagePermissions("customers", permissions);
+  const canRead = access.canView;
+  const canInvite = access.canCreate;
+  const canViewSupportStaff = getUserAccess(permissions).detail;
 
   return (
     <AccountScreen
@@ -32,7 +32,7 @@ export function CustomersScreen({
         detail: canRead,
         invite: canInvite,
         resend: canInvite,
-        edit: permissions.includes("customer.update"),
+        edit: access.canEdit,
         assign: false,
         delete: false,
       }}
