@@ -117,6 +117,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           'booking.update',
           'booking.change_departure',
           'UI:dashboard/payments',
+          'UI:dashboard/transactions',
           'payment.read',
           'UI:dashboard/tours',
           'tour.get_all',
@@ -133,7 +134,8 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           const only = request.get('x-test-only');
 
           return (
-            (!only || grant === only) && grant !== request.get('x-test-deny')
+            (!only || only.split(',').includes(grant)) &&
+            grant !== request.get('x-test-deny')
           );
         }),
       rpc: {
@@ -600,7 +602,8 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           method: 'POST',
           headers: {
             'Content-Type': 'application/json',
-            Authorization: 'Bearer ' + bank.token(['payment.sync'], operator),
+            Authorization:
+              'Bearer ' + bank.transactionToken('payment.sync', operator),
           },
           body: JSON.stringify({ from: qr.createdAt, to: date }),
         });
@@ -750,7 +753,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         method: 'POST',
         headers: {
           Authorization:
-            'Bearer ' + bank.token(['payment.reconcile'], actorUserId),
+            'Bearer ' + bank.transactionToken('payment.reconcile', actorUserId),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ reason }),
@@ -813,7 +816,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       fetch(bank.base + '/payments/transactions/' + id + '/confirm', {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + bank.token([permission], actor),
+          Authorization: 'Bearer ' + bank.transactionToken(permission, actor),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ paymentId, reason: message }),
@@ -2584,7 +2587,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         headers: {
           'Content-Type': 'application/json',
           'x-test-actor': 'supervisor',
-          'x-test-only': only,
+          'x-test-only': 'UI:dashboard/payments,payment.read,' + only,
         },
         body: JSON.stringify({ reason: message }),
       });
@@ -2695,7 +2698,9 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     }
 
     const balance = await fetch(`${base}/payments/bookings/${order.id}`, {
-      headers: { 'x-test-only': 'payment.void_cash' },
+      headers: {
+        'x-test-only': 'UI:dashboard/payments,payment.read,payment.void_cash',
+      },
     });
 
     expect(balance.status).toBe(200);
@@ -2907,7 +2912,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
       for (const deny of [
         'payment.read',
-        'UI:dashboard/payments',
+        'UI:dashboard/transactions',
         'tour.get_all',
         'UI:dashboard/tours',
       ]) {
@@ -2996,7 +3001,8 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           {
             method: 'POST',
             headers: {
-              Authorization: 'Bearer ' + bank.token(['payment.reconcile']),
+              Authorization:
+                'Bearer ' + bank.transactionToken('payment.reconcile'),
               'Content-Type': 'application/json',
             },
             body: JSON.stringify({
@@ -3051,7 +3057,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         buckets: [{ start: '2028-12-31T16:00:00.000Z', amount: 21_700_000 }],
       });
 
-      for (const deny of ['payment.read', 'UI:dashboard/payments']) {
+      for (const deny of ['payment.read', 'UI:dashboard/transactions']) {
         const denied = await fetch(`${base}/${previous}`, {
           headers: { 'x-test-deny': deny },
         });

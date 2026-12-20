@@ -34,6 +34,7 @@
         "booking.change_departure",
         "booking.adjust_price",
         "UI:dashboard/payments",
+        "UI:dashboard/transactions",
         "payment.read",
         "payment.create",
         "payment.collect_cash",

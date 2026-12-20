@@ -91,13 +91,17 @@ Sai khác nội dung hoặc lệch sang giây khác có thể khiến hai bản 
 
 ## API đối soát và xử lý sự cố
 
-Gọi BFF với `Authorization: Bearer <access JWT>` và JSON. Với vai trò đã tồn tại, cấp đúng quyền qua quản lý vai trò rồi lấy JWT mới. Người xử lý lấy từ JWT. Quyền **Xem** yêu cầu đồng thời `UI:dashboard/payments` và `payment.read`, kể cả khi gọi trực tiếp API.
+Gọi BFF với `Authorization: Bearer <access JWT>` và JSON. Với vai trò đã tồn tại, cấp đúng quyền qua quản lý vai trò rồi lấy JWT mới. Người xử lý lấy từ JWT. Quyền **Xem** cần `payment.read` và quyền trang tương ứng, kể cả khi gọi trực tiếp API. Mọi thao tác ghi cần thêm quyền thao tác.
+
+- **Yêu cầu thanh toán** dùng `UI:dashboard/payments`. Tạo gồm tạo yêu cầu, cấp lại QR và ghi nhận tiền mặt. Sửa gồm hủy yêu cầu và hủy phiếu thu.
+- **Giao dịch nhận tiền** dùng `UI:dashboard/transactions`, bao gồm báo cáo thực thu. Sửa gồm đối soát và đồng bộ. Ghép giao dịch vào yêu cầu cần thêm quyền xem yêu cầu.
+- Khi tách quyền, quản trị viên hệ thống đã có quyền xem thanh toán giữ quyền xem cả hai trang. Với vai trò tùy chỉnh, cấp Xem giao dịch riêng nếu cần. Các quyền thao tác đã lưu được giữ nguyên.
 
 | Quyền               | Đường dẫn dưới `/api/payments`                                     | Dữ liệu                                                                             |
 | ------------------- | ------------------------------------------------------------------ | ----------------------------------------------------------------------------------- |
 | Xem                 | `GET /`                                                            | Danh sách yêu cầu thanh toán                                                        |
 | Xem                 | `GET /{paymentId}`                                                 | Yêu cầu và trạng thái                                                               |
-| Xem                 | `GET /{paymentId}/activity`                                        | Giao dịch và lịch sử của yêu cầu thanh toán                                         |
+| Xem                 | `GET /{paymentId}/activity`                                        | Lịch sử yêu cầu, kèm giao dịch nếu có quyền xem giao dịch                                         |
 | Xem                 | `GET /{paymentId}/qr`                                              | Tải mã QR của yêu cầu đang chờ thanh toán                                           |
 | Xem                 | `GET /transactions?status=RECONCILIATION_REQUIRED&page=1&limit=20` | Hàng đợi và lý do. Bỏ bộ lọc để xem cả giao dịch đã xử lý                           |
 | Xem                 | `GET /transactions/{transactionId}`                                | Chi tiết và `reconciliation` gồm người, thời gian, thao tác và lý do                |

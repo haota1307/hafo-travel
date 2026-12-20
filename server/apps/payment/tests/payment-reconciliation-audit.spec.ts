@@ -58,7 +58,8 @@ describeAudit('Manual reconciliation audit through BFF', () => {
       {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + http.token(['payment.reconcile'], userId),
+          Authorization:
+            'Bearer ' + http.transactionToken('payment.reconcile', userId),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({

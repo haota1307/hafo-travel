@@ -10,7 +10,7 @@ const { getOverviewPeriods } =
 
 const today = "2029-01-31T09:15:00+07:00";
 const reader = { actorId: "cashier", roleId: "finance" };
-const permissions = ["UI:dashboard/payments", "payment.read"];
+const permissions = ["UI:dashboard/transactions", "payment.read"];
 const key = [
   "overview",
   "payments",
@@ -64,7 +64,7 @@ test("collected payments drive the revenue card and trend comparison without sam
     /Net revenue.*>VND\s10,000,000<.*Collected.*>VND\s10,000,000</s,
   );
   assert.match(en, /Current period.*Previous period/s);
-  assert.match(en, /href="\/en\/dashboard\/payments"/);
+  assert.match(en, /href="\/en\/dashboard\/transactions"/);
   assert.doesNotMatch(en, /Sample data|Refunded/);
 
   for (const grant of permissions) {
@@ -139,7 +139,7 @@ test("an empty period shows zero, while a failed request offers retry without di
 
   assert.match(html, /Net revenue.*>VND\s0</s);
   assert.match(html, /No data in this period/);
-  assert.doesNotMatch(html, /href="\/en\/dashboard\/payments"|Sample data/);
+  assert.doesNotMatch(html, /href="\/en\/dashboard\/transactions"|Sample data/);
 
   client.setQueryData(key, { current, previous: empty });
   assert.match(render(client, "en"), />New</);

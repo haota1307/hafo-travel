@@ -62,7 +62,7 @@ function ranking(html, heading) {
 }
 
 test("tour access and the payment page alone cannot expose revenue rankings", () => {
-  const grants = ["UI:dashboard/payments", ...tourGrants];
+  const grants = ["UI:dashboard/transactions", ...tourGrants];
 
   assert.doesNotMatch(
     business("thisMonth", grants),

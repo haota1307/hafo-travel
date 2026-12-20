@@ -44,7 +44,11 @@ export class PaymentCancellationController implements OnModuleInit {
       this.client.getService<PaymentServiceClient>(PAYMENT_SERVICE_NAME);
   }
 
-  @Permissions([PERMISSION.PAYMENT_VOID_CASH])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_VOID_CASH,
+  ])
   @Post(':paymentId/void-cash')
   @HttpCode(200)
   @ApiOperation({ summary: 'Hủy phiếu thu tiền mặt' })
@@ -64,7 +68,11 @@ export class PaymentCancellationController implements OnModuleInit {
     );
   }
 
-  @Permissions([PERMISSION.PAYMENT_CANCEL])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_CANCEL,
+  ])
   @Post('bulk-cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Hủy nhiều yêu cầu thanh toán đang chờ' })
@@ -83,7 +91,11 @@ export class PaymentCancellationController implements OnModuleInit {
     );
   }
 
-  @Permissions([PERMISSION.PAYMENT_CANCEL])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_CANCEL,
+  ])
   @Post(':paymentId/cancel')
   @HttpCode(200)
   @ApiOperation({ summary: 'Hủy yêu cầu thanh toán đang chờ' })

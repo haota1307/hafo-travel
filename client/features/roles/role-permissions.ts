@@ -44,7 +44,11 @@ const pagePermissions: Partial<Record<Destination, PagePermissions>> = {
       "booking.adjust_price",
     ],
   },
-  payments: { create: ["payment.create"], edit: ["payment.cancel"] },
+  payments: {
+    create: ["payment.create", "payment.collect_cash"],
+    edit: ["payment.cancel", "payment.void_cash"],
+  },
+  transactions: { edit: ["payment.reconcile", "payment.sync"] },
   customers: { create: ["customer.create"], edit: ["customer.update"] },
   users: {
     view: ["user.get_all", "user.get_by_id"],
@@ -69,6 +73,7 @@ const requiredPermissions = new Map([
   [dashboardPermission("departures"), ["departure.get_all"]],
   [dashboardPermission("bookings"), ["booking.get_all"]],
   [dashboardPermission("payments"), ["payment.read"]],
+  [dashboardPermission("transactions"), ["payment.read"]],
   ["tour.publish", ["tour.update"]],
   ["website-content.publish", ["website-content.update"]],
   [dashboardPermission("roles"), ["role.get_all", "role.get_by_id"]],
@@ -79,16 +84,21 @@ const requiredPermissions = new Map([
   ["user.assign_roles", ["role.get_all"]],
 ]);
 
-const paymentPermissions = [
-  { page: "collectCash", action: "create", permission: "payment.collect_cash" },
-  { page: "voidCash", action: "edit", permission: "payment.void_cash" },
-  { page: "reconcile", action: "edit", permission: "payment.reconcile" },
-  { page: "syncTransactions", action: "edit", permission: "payment.sync" },
-] as const;
+const paymentActions = new Map<string, string[]>();
+
+for (const page of ["payments", "transactions"] as const) {
+  const access = dashboardPermission(page);
+  const actions = Object.values(pagePermissions[page] ?? {}).flat();
+  paymentActions.set(access, actions);
+
+  for (const permission of actions) {
+    requiredPermissions.set(permission, [access, "payment.read"]);
+  }
+}
 
 export function getPermissionRows(catalog?: ReadonlySet<string>) {
   return permissionDestinations.flatMap<{
-    page: Destination | (typeof paymentPermissions)[number]["page"];
+    page: Destination;
     actions: Map<PermissionAction, string[]>;
   }>((page) => {
     const access = dashboardPermission(page);
@@ -106,23 +116,7 @@ export function getPermissionRows(catalog?: ReadonlySet<string>) {
       }
     }
 
-    const rows = actions.size > 0 ? [{ page, actions }] : [];
-
-    if (page !== "payments") {
-      return rows;
-    }
-
-    return [
-      ...rows,
-      ...paymentPermissions
-        .filter(({ permission }) => !catalog || catalog.has(permission))
-        .map(({ page, action, permission }) => ({
-          page,
-          actions: new Map<PermissionAction, string[]>([
-            [action, [permission]],
-          ]),
-        })),
-    ];
+    return actions.size > 0 ? [{ page, actions }] : [];
   });
 }
 
@@ -184,7 +178,19 @@ export function applyPermissionChanges(
       next.delete(permission);
 
       for (const dependency of dependencies) {
-        removedRequirements.add(dependency);
+        if (!paymentActions.has(dependency)) {
+          removedRequirements.add(dependency);
+        }
+      }
+    }
+  }
+
+  for (const [page, actions] of paymentActions) {
+    if (changes.get(page) === false || changes.get("payment.read") === false) {
+      next.delete(page);
+
+      for (const permission of actions) {
+        next.delete(permission);
       }
     }
   }

@@ -111,7 +111,7 @@ test("the overview reads real bookings in both languages without sample booking 
 
     const mixed = renderBookings(locale, queryClient, [
       ...permissions,
-      "UI:dashboard/payments",
+      "UI:dashboard/transactions",
     ]);
 
     assert.doesNotMatch(mixed, /Dữ liệu mẫu|Thực thu|Sample data|Net revenue/);

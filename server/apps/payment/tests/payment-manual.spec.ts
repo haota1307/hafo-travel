@@ -40,7 +40,8 @@ describePayment('Manual reconciliation over HTTP', () => {
     return fetch(http.base + '/payments/transactions/' + path, {
       method: 'POST',
       headers: {
-        Authorization: 'Bearer ' + http.token([permission], actorUserId),
+        Authorization:
+          'Bearer ' + http.transactionToken(permission, actorUserId),
         'Content-Type': 'application/json',
       },
       body: JSON.stringify(body),

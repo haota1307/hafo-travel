@@ -73,7 +73,7 @@ test("the dashboard shows only the business trend tabs the employee can view", (
   assert.doesNotMatch(bookings, /Thực thu|Đã hoàn|Đã thu/);
 
   const payments = renderDashboard(
-    ["UI:dashboard/payments", "payment.read"],
+    ["UI:dashboard/transactions", "payment.read"],
     "en",
   );
 
@@ -105,7 +105,7 @@ test("the trend chart can compare with a populated previous period and describes
           tours: [],
         },
         permissions: getOverviewPermissions([
-          "UI:dashboard/payments",
+          "UI:dashboard/transactions",
           "payment.read",
         ]),
       },

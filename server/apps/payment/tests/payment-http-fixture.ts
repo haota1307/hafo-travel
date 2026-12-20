@@ -52,7 +52,23 @@ export class PaymentHttpFixture {
   }
 
   readerToken() {
-    return this.token(['UI:dashboard/payments', 'payment.read']);
+    return this.token([
+      'UI:dashboard/payments',
+      'UI:dashboard/transactions',
+      'payment.read',
+    ]);
+  }
+
+  transactionToken(permission: string, userId?: string) {
+    return this.token(
+      [
+        'UI:dashboard/transactions',
+        'payment.read',
+        'UI:dashboard/payments',
+        permission,
+      ],
+      userId,
+    );
   }
 
   token(permissions: string[], userId = randomBytes(12).toString('hex')) {

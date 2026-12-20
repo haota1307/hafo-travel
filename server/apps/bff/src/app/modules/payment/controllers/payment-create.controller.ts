@@ -68,7 +68,7 @@ export class PaymentCreateController implements OnModuleInit {
 
   @Get('overview/tours')
   @Permissions([
-    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.UI_DASHBOARD_TRANSACTIONS,
     PERMISSION.PAYMENT_READ,
     PERMISSION.UI_DASHBOARD_TOURS,
     PERMISSION.TOUR_GET_ALL,
@@ -82,6 +82,7 @@ export class PaymentCreateController implements OnModuleInit {
   }
 
   @Get('bookings/options')
+  @Permissions([PERMISSION.UI_DASHBOARD_PAYMENTS, PERMISSION.PAYMENT_READ])
   @Header('Cache-Control', 'no-store')
   options(
     @Query() { search }: PaymentBookingQueryDto,
@@ -98,6 +99,7 @@ export class PaymentCreateController implements OnModuleInit {
   }
 
   @Get('bookings/:id')
+  @Permissions([PERMISSION.UI_DASHBOARD_PAYMENTS, PERMISSION.PAYMENT_READ])
   @Header('Cache-Control', 'no-store')
   balance(
     @Param('id', ParseUUIDPipe) id: string,
@@ -112,7 +114,11 @@ export class PaymentCreateController implements OnModuleInit {
   }
 
   @Post(':paymentId/reissue')
-  @Permissions([PERMISSION.PAYMENT_CREATE])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_CREATE,
+  ])
   reissue(
     @Param('paymentId', ParseUUIDPipe) paymentId: string,
     @Body() { expiresInMinutes }: ReissuePaymentDto,
@@ -137,7 +143,11 @@ export class PaymentCreateController implements OnModuleInit {
   }
 
   @Post('cash')
-  @Permissions([PERMISSION.PAYMENT_COLLECT_CASH])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_COLLECT_CASH,
+  ])
   collectCash(
     @Body()
     {
@@ -178,7 +188,11 @@ export class PaymentCreateController implements OnModuleInit {
   }
 
   @Post()
-  @Permissions([PERMISSION.PAYMENT_CREATE])
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_CREATE,
+  ])
   create(
     @Body()
     { bookingId, paymentType, amount, expiresInMinutes }: CreatePaymentDto,

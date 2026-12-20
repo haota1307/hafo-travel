@@ -49,9 +49,7 @@ export const navigation: { label?: string; pages: Destination[] }[] = [
   },
 ];
 
-export const permissionDestinations = navigation.flatMap(({ pages }) =>
-  pages.filter((page) => page !== "transactions"),
-);
+export const permissionDestinations = navigation.flatMap(({ pages }) => pages);
 
 export const sectionIcons = {
   overview: LayoutDashboard,
@@ -77,7 +75,17 @@ export function dashboardPath(section: Destination, id?: string) {
 }
 
 export function dashboardPermission(destination: Destination) {
-  return `UI:${dashboardPath(destination === "transactions" ? "payments" : destination).slice(1)}`;
+  return `UI:${dashboardPath(destination).slice(1)}`;
+}
+
+export function canReadPaymentPage(
+  permissions: readonly string[],
+  page: "payments" | "transactions",
+) {
+  return (
+    permissions.includes(dashboardPermission(page)) &&
+    permissions.includes("payment.read")
+  );
 }
 
 export function withSystemDashboardPermissions(

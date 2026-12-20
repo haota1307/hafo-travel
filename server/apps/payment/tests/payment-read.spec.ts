@@ -61,6 +61,24 @@ describePayment('Payment lookup over HTTP', () => {
     }
   });
 
+  it('keeps requests and receipts independent and hides related receipts without transaction access', async () => {
+    const request = await payment.create(createPaymentRequest());
+    const receipt = await payment.receive(payment.transfer(request));
+    const requests = http.token(['UI:dashboard/payments', 'payment.read']);
+    const receipts = http.token(['UI:dashboard/transactions', 'payment.read']);
+
+    expect((await get('?page=1', requests)).status).toBe(200);
+    expect((await get('transactions', requests)).status).toBe(403);
+    expect(
+      (await get('transactions/' + receipt.transactionId, requests)).status,
+    ).toBe(403);
+    expect((await get('transactions', receipts)).status).toBe(200);
+    expect((await get(request.paymentId, receipts)).status).toBe(403);
+    expect((await get('?page=1', receipts)).status).toBe(403);
+    const activity = await get(request.paymentId + '/activity', requests);
+    expect(await activity.json()).toMatchObject({ data: { transactions: [] } });
+  });
+
   it('pages individual payment requests newest first, including multiple requests for one booking', async () => {
     expect((await get('?limit=101')).status).toBe(400);
     await expect(read('?page=1')).resolves.toEqual({ payments: [], total: 0 });

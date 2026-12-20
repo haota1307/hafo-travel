@@ -20,6 +20,8 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
+import { UserData } from '@common/decorators/user-data.decorator';
+import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   ListTransactionsQueryDto,
   ListPaymentsQueryDto,
@@ -85,6 +87,7 @@ export class PaymentReadController implements OnModuleInit {
   }
 
   @Get('overview')
+  @Permissions([PERMISSION.UI_DASHBOARD_TRANSACTIONS, PERMISSION.PAYMENT_READ])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Thực thu theo kỳ' })
   getPaymentOverview(
@@ -95,6 +98,7 @@ export class PaymentReadController implements OnModuleInit {
   }
 
   @Get('transactions')
+  @Permissions([PERMISSION.UI_DASHBOARD_TRANSACTIONS, PERMISSION.PAYMENT_READ])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
     summary: 'Tra cứu danh sách giao dịch nhận tiền',
@@ -107,6 +111,7 @@ export class PaymentReadController implements OnModuleInit {
   }
 
   @Get('transactions/:transactionId')
+  @Permissions([PERMISSION.UI_DASHBOARD_TRANSACTIONS, PERMISSION.PAYMENT_READ])
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Tra cứu giao dịch nhận tiền' })
   getTransaction(
@@ -123,15 +128,20 @@ export class PaymentReadController implements OnModuleInit {
   @Get(':paymentId/activity')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Xem giao dịch và lịch sử của yêu cầu thanh toán' })
-  getPaymentActivity(
+  async getPaymentActivity(
+    @UserData() actor: AuthenticatedActor,
     @Param('paymentId', ParseUUIDPipe) paymentId: string,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
-    return requestGrpcRead(
+    const activity = await requestGrpcReadData(
       this.payments.getPaymentActivity,
       { paymentId },
       context,
     );
+
+    return actor.permissions.includes(PERMISSION.UI_DASHBOARD_TRANSACTIONS)
+      ? activity
+      : { ...activity, transactions: [] };
   }
 
   @Get(':paymentId/qr')

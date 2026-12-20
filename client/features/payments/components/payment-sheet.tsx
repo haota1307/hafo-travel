@@ -1,5 +1,6 @@
 "use client";
 
+import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { Link } from "@/i18n/navigation";
@@ -92,6 +93,8 @@ export function PaymentDetails({
   const dashboard = useTranslations("dashboard");
   const format = useFormatter();
   const receipt = "transactionId" in record;
+  const canViewReceipts = canReadPaymentPage(permissions, "transactions");
+  const canViewRequests = canReadPaymentPage(permissions, "payments");
   const links = paymentLinks(record, permissions);
   const fields: [string, string | undefined][] = [
     [
@@ -188,6 +191,8 @@ export function PaymentDetails({
       </dl>
       {record.method === "cash" &&
         record.paymentId &&
+        canViewRequests &&
+        canViewReceipts &&
         (!receipt || record.cashVoided) && (
           <PaymentActivity
             reader={reader}
@@ -236,19 +241,23 @@ export function PaymentDetails({
     <Tabs defaultValue="overview">
       <TabsList>
         <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
-        <TabsTrigger value="transactions">{t("receipts")}</TabsTrigger>
+        {canViewReceipts && (
+          <TabsTrigger value="transactions">{t("receipts")}</TabsTrigger>
+        )}
         <TabsTrigger value="history">{t("history")}</TabsTrigger>
       </TabsList>
       <TabsContent value="overview">{overview}</TabsContent>
-      {(["transactions", "history"] as const).map((tab) => (
-        <TabsContent key={tab} value={tab}>
-          <PaymentActivity
-            tab={tab}
-            reader={reader}
-            paymentId={record.paymentId}
-          />
-        </TabsContent>
-      ))}
+      {(["transactions", "history"] as const)
+        .filter((tab) => tab === "history" || canViewReceipts)
+        .map((tab) => (
+          <TabsContent key={tab} value={tab}>
+            <PaymentActivity
+              tab={tab}
+              reader={reader}
+              paymentId={record.paymentId}
+            />
+          </TabsContent>
+        ))}
     </Tabs>
   );
 }

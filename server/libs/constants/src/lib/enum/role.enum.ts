@@ -10,6 +10,7 @@ export enum PERMISSION {
   UI_DASHBOARD_DEPARTURES = 'UI:dashboard/departures',
   UI_DASHBOARD_BOOKINGS = 'UI:dashboard/bookings',
   UI_DASHBOARD_PAYMENTS = 'UI:dashboard/payments',
+  UI_DASHBOARD_TRANSACTIONS = 'UI:dashboard/transactions',
   UI_DASHBOARD_CONTENT = 'UI:dashboard/content',
   UI_DASHBOARD_CUSTOMERS = 'UI:dashboard/customers',
   UI_DASHBOARD_USERS = 'UI:dashboard/users',

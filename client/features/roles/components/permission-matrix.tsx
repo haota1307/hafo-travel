@@ -11,6 +11,7 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { navigation } from "@/features/dashboard/sections";
 import { cn } from "@/lib/utils";
 
 import {
@@ -73,14 +74,12 @@ export function PermissionMatrix({
   const dashboard = useTranslations("dashboard");
   const locale = useLocale();
   const rows = getPermissionRows(catalog);
-  const actions = permissionActions.flatMap((action) => {
-    const permissions = rows.flatMap((row) => row.actions.get(action) ?? []);
-
-    return permissions.length > 0
-      ? [{ action, permissions, label: t(`permissionControls.${action}`) }]
-      : [];
-  });
-  const columnCount = Math.max(actions.length, 1);
+  const actions = permissionActions.map((action) => ({
+    action,
+    permissions: rows.flatMap((row) => row.actions.get(action) ?? []),
+    label: t(`permissionControls.${action}`),
+  }));
+  const columnCount = actions.length;
   const columns = roles.map((role) => {
     const changes = pending?.id === role.id ? pending.permissions : undefined;
 
@@ -98,9 +97,7 @@ export function PermissionMatrix({
   });
 
   function renderRow({ page, actions: rowActions }: (typeof rows)[number]) {
-    const name = dashboard(
-      page === "payments" ? "nav.paymentAccess" : `nav.${page}`,
-    );
+    const name = dashboard(`nav.${page}`);
 
     return (
       <TableRow key={page} className="group/row">
@@ -168,7 +165,7 @@ export function PermissionMatrix({
         <TableHeader className="sticky top-0 z-20 bg-background">
           <TableRow className="hover:bg-transparent">
             <TableHead
-              rowSpan={actions.length ? 2 : 1}
+              rowSpan={2}
               scope="col"
               className={cn(featureColumn, "border-b bg-background")}
             >
@@ -190,20 +187,20 @@ export function PermissionMatrix({
               </TableHead>
             ))}
           </TableRow>
-          {actions.length > 0 && (
-            <TableRow className="hover:bg-transparent">
-              {columns.flatMap(({ role, name, selected, system }) =>
-                actions.map(({ action, label, permissions }, index) => (
-                  <TableHead
-                    key={`${role.id}-${action}`}
-                    scope="col"
-                    className={cn(
-                      "min-w-12 border-b px-2 py-1.5 text-center text-xs text-muted-foreground [&:has([role=checkbox])]:pr-2",
-                      index === 0 && "border-s",
-                    )}
-                  >
-                    <div className="flex flex-col items-center gap-1.5">
-                      {label}
+          <TableRow className="hover:bg-transparent">
+            {columns.flatMap(({ role, name, selected, system }) =>
+              actions.map(({ action, label, permissions }, index) => (
+                <TableHead
+                  key={`${role.id}-${action}`}
+                  scope="col"
+                  className={cn(
+                    "min-w-12 border-b px-2 py-1.5 text-center text-xs text-muted-foreground [&:has([role=checkbox])]:pr-2",
+                    index === 0 && "border-s",
+                  )}
+                >
+                  <div className="flex flex-col items-center gap-1.5">
+                    {label}
+                    {permissions.length > 0 ? (
                       <PermissionCheckbox
                         label={t("matrix.columnCheckbox", {
                           role: name,
@@ -214,14 +211,39 @@ export function PermissionMatrix({
                         disabled={!editable || system}
                         onChange={(value) => onChange(role, permissions, value)}
                       />
-                    </div>
-                  </TableHead>
-                )),
-              )}
-            </TableRow>
-          )}
+                    ) : (
+                      <span>—</span>
+                    )}
+                  </div>
+                </TableHead>
+              )),
+            )}
+          </TableRow>
         </TableHeader>
-        <TableBody>{rows.map(renderRow)}</TableBody>
+        {navigation.map(({ label, pages }) => {
+          const group = rows.filter(({ page }) => pages.includes(page));
+
+          if (!group.length) {
+            return null;
+          }
+
+          return (
+            <TableBody key={label ?? pages[0]}>
+              {label && (
+                <TableRow className="bg-muted/50">
+                  <TableHead
+                    scope="rowgroup"
+                    colSpan={1 + columns.length * columnCount}
+                    className="h-8 px-3 text-xs font-medium text-muted-foreground"
+                  >
+                    <span className="sticky start-3">{dashboard(label)}</span>
+                  </TableHead>
+                </TableRow>
+              )}
+              {group.map(renderRow)}
+            </TableBody>
+          );
+        })}
       </Table>
     </div>
   );

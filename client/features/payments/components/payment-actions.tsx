@@ -1,6 +1,7 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useId, useState } from "react";
 import { useForm } from "react-hook-form";
@@ -39,6 +40,7 @@ import { ReconcileTransaction } from "./reconcile-transaction";
 
 export function paymentLinks(record: PaymentRecord, permissions: string[]) {
   const requestId = "transactionId" in record ? record.paymentId : undefined;
+  const canOpenRequest = canReadPaymentPage(permissions, "payments");
   const canOpenBooking =
     record.bookingCode &&
     record.referenceId &&
@@ -51,9 +53,10 @@ export function paymentLinks(record: PaymentRecord, permissions: string[]) {
       canOpenBooking && record.referenceId
         ? `/dashboard/bookings?record=${encodeURIComponent(record.referenceId)}`
         : undefined,
-    request: requestId
-      ? `/dashboard/payments?record=${encodeURIComponent(requestId)}`
-      : undefined,
+    request:
+      canOpenRequest && requestId
+        ? `/dashboard/payments?record=${encodeURIComponent(requestId)}`
+        : undefined,
   };
 }
 
@@ -95,8 +98,10 @@ export function PaymentActions({
     record.method === "transfer" &&
     record.status === "RECONCILIATION_REQUIRED" &&
     permissions.includes("payment.reconcile");
-  const canMatch = canReconcile && !record.paymentId;
+  const canViewRequests = canReadPaymentPage(permissions, "payments");
+  const canMatch = canReconcile && canViewRequests && !record.paymentId;
   const canVoid =
+    canViewRequests &&
     permissions.includes("payment.void_cash") &&
     record.method === "cash" &&
     Boolean(record.paymentId) &&

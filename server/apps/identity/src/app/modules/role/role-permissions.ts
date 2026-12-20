@@ -13,6 +13,7 @@ const requiredPermissions = new Map<PERMISSION, PERMISSION[]>([
   [PERMISSION.UI_DASHBOARD_DEPARTURES, [PERMISSION.DEPARTURE_GET_ALL]],
   [PERMISSION.UI_DASHBOARD_BOOKINGS, [PERMISSION.BOOKING_GET_ALL]],
   [PERMISSION.UI_DASHBOARD_PAYMENTS, [PERMISSION.PAYMENT_READ]],
+  [PERMISSION.UI_DASHBOARD_TRANSACTIONS, [PERMISSION.PAYMENT_READ]],
   [PERMISSION.TOUR_PUBLISH, [PERMISSION.TOUR_UPDATE]],
   [PERMISSION.WEBSITE_CONTENT_PUBLISH, [PERMISSION.WEBSITE_CONTENT_UPDATE]],
   [PERMISSION.UI_DASHBOARD_AUDIT_LOGS, [PERMISSION.AUDIT_GET_ALL]],
@@ -20,10 +21,41 @@ const requiredPermissions = new Map<PERMISSION, PERMISSION[]>([
   [PERMISSION.USER_ASSIGN_ROLES, [PERMISSION.ROLE_GET_ALL]],
 ]);
 
+const paymentActions = new Map<PERMISSION, PERMISSION[]>([
+  [
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    [
+      PERMISSION.PAYMENT_CREATE,
+      PERMISSION.PAYMENT_COLLECT_CASH,
+      PERMISSION.PAYMENT_CANCEL,
+      PERMISSION.PAYMENT_VOID_CASH,
+    ],
+  ],
+  [
+    PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+    [PERMISSION.PAYMENT_RECONCILE, PERMISSION.PAYMENT_SYNC],
+  ],
+]);
+
+for (const [page, actions] of paymentActions) {
+  for (const action of actions) {
+    requiredPermissions.set(action, [page, PERMISSION.PAYMENT_READ]);
+  }
+}
+
 export function effectiveAccountPermissions(
   name: string,
   permissions: PERMISSION[],
 ) {
+  if (
+    name === ROLE.ADMINISTRATOR &&
+    permissions.includes(PERMISSION.UI_DASHBOARD_PAYMENTS) &&
+    permissions.includes(PERMISSION.PAYMENT_READ) &&
+    !permissions.includes(PERMISSION.UI_DASHBOARD_TRANSACTIONS)
+  ) {
+    permissions = [...permissions, PERMISSION.UI_DASHBOARD_TRANSACTIONS];
+  }
+
   if (
     name === ROLE.ADMINISTRATOR &&
     permissions.includes(PERMISSION.UI_DASHBOARD_BOOKINGS)
@@ -101,7 +133,19 @@ export function applyPermissionChanges(
     next.delete(permission);
 
     for (const requirement of requiredPermissions.get(permission) ?? []) {
-      removedRequirements.add(requirement);
+      if (!paymentActions.has(requirement)) {
+        removedRequirements.add(requirement);
+      }
+    }
+  }
+
+  for (const [page, actions] of paymentActions) {
+    if (revoke.includes(page) || revoke.includes(PERMISSION.PAYMENT_READ)) {
+      next.delete(page);
+
+      for (const action of actions) {
+        next.delete(action);
+      }
     }
   }
 

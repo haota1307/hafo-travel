@@ -117,7 +117,7 @@ describePayment('SePay webhook over HTTP and Payment gRPC', () => {
       fetch(url + '/' + manual.transactionId + '/confirm', {
         method: 'POST',
         headers: {
-          Authorization: 'Bearer ' + http.token(['payment.reconcile']),
+          Authorization: 'Bearer ' + http.transactionToken('payment.reconcile'),
           'Content-Type': 'application/json',
         },
         body: JSON.stringify({ paymentId, reason: 'Đã kiểm tra sao kê' }),

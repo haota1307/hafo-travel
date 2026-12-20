@@ -69,6 +69,7 @@ async function paymentsBrowser(t, respond, grants = () => []) {
         permissions: [
           "UI:dashboard",
           "UI:dashboard/payments",
+          "UI:dashboard/transactions",
           "payment.read",
           ...grants(),
         ],

@@ -8,7 +8,39 @@ import { renderOverview } from "./support/dashboard-overview-render.mjs";
 const { PaymentsScreen } =
   await import("../features/payments/components/payments-screen.tsx");
 const reader = { actorId: "staff", roleId: "finance" };
-const grants = ["UI:dashboard/payments", "payment.read"];
+const grants = [
+  "UI:dashboard/payments",
+  "payment.read",
+  "UI:dashboard/transactions",
+];
+
+test("payment permissions show two page rows under four fixed action columns", async () => {
+  const { PermissionMatrix } =
+    await import("../features/roles/components/permission-matrix.tsx");
+  const permissions = [
+    ...grants,
+    "payment.create",
+    "payment.collect_cash",
+    "payment.cancel",
+    "payment.void_cash",
+    "payment.reconcile",
+    "payment.sync",
+  ];
+  const html = renderOverview(PermissionMatrix, {
+    roles: [{ id: "staff", name: "Staff", permissions }],
+    catalog: new Set(permissions),
+    editable: true,
+    onChange() {},
+  });
+  assert.match(html, /Xem.*Tạo.*Sửa.*Xóa/s);
+  assert.match(html, /Thanh toán.*Yêu cầu thanh toán.*Giao dịch nhận tiền/s);
+  assert.equal(html.match(/scope="row"/g)?.length, 2);
+  assert.equal(html.match(/<td /g)?.length, 8);
+  assert.doesNotMatch(
+    html,
+    /Ghi nhận tiền mặt|Hủy phiếu thu|Đối soát giao dịch|Đồng bộ giao dịch/,
+  );
+});
 
 function render({
   locale = "vi",
@@ -304,7 +336,14 @@ test("pending transfers show the downloadable QR, beneficiary and copy the origi
       transferContent: "DHABC12",
     },
   };
-  const html = renderOverview(PaymentDetails, { record });
+  const html = renderOverview(PaymentDetails, { record, permissions: grants });
+  assert.doesNotMatch(
+    renderOverview(PaymentDetails, {
+      record,
+      permissions: ["UI:dashboard/payments", "payment.read"],
+    }),
+    />Giao dịch</,
+  );
 
   assert.match(html, /Tổng quan.*Giao dịch.*Lịch sử/s);
   assert.doesNotMatch(html, /dashboard\/bookings/);
@@ -376,8 +415,14 @@ test("pending transfers show the downloadable QR, beneficiary and copy the origi
 });
 
 test("direct payment and transaction links require both page and read permissions", () => {
-  for (const permissions of [grants.slice(0, 1), grants.slice(1)]) {
-    for (const kind of ["requests", "transactions"]) {
+  for (const kind of ["requests", "transactions"]) {
+    const page =
+      kind === "requests"
+        ? "UI:dashboard/payments"
+        : "UI:dashboard/transactions";
+
+    for (const denied of [page, "payment.read"]) {
+      const permissions = grants.filter((grant) => grant !== denied);
       const query = `record=b9368329-ce34-43ad-bfd9-7dfe8148ed97`;
       const html = render({ locale: "en", permissions, query, kind });
 
@@ -483,6 +528,14 @@ test("receipts show actual money and keep unidentified transfers separate", asyn
     paymentId: "a1357df8-8734-4f28-b5cc-d2587805b995",
   };
   const permissions = [...grants, "UI:dashboard/bookings", "booking.get_all"];
+  assert.doesNotMatch(
+    renderOverview(PaymentDetails, {
+      record,
+      reader,
+      permissions: ["UI:dashboard/transactions", "payment.read"],
+    }),
+    /dashboard\/payments/,
+  );
   const linked = renderOverview(PaymentDetails, {
     record,
     reader,

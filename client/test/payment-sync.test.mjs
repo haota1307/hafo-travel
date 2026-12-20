@@ -31,7 +31,7 @@ test(
         data = {
           permissions: [
             "UI:dashboard",
-            "UI:dashboard/payments",
+            "UI:dashboard/transactions",
             "payment.read",
             "payment.sync",
           ],

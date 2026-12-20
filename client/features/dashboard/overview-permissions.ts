@@ -39,7 +39,7 @@ export function getOverviewPermissions(
 
   return {
     bookings: canView("bookings", "booking.get_all"),
-    payments: canView("payments", "payment.read"),
+    payments: canView("transactions", "payment.read"),
     customers: canView("customers", "customer.get_all"),
     inquiries: canView("inquiries", "inquiry.get_all"),
     departures: canView("departures", "departure.get_all"),

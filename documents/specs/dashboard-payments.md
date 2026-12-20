@@ -10,7 +10,7 @@ Nhân viên đã có thể lập đơn đặt tour tại quầy nhưng trang Tha
 
 ### Giải pháp
 
-Nhân viên có thể yêu cầu khách thanh toán cho đơn đặt tour đã tạo trên dashboard, theo dõi từng khoản tiền nhận được và đối soát chuyển khoản trước khi mở đặt tour trực tuyến. Nhóm Thanh toán có hai trang riêng là **Yêu cầu thanh toán** (`/dashboard/payments`) và **Giao dịch nhận tiền** (`/dashboard/transactions`). Hai trang dùng chung quyền Xem thanh toán. Phạm vi lần này gồm chuyển khoản qua SePay và thu tiền mặt. Hoàn tiền, thẻ ngân hàng và ví điện tử để sau.
+Nhân viên có thể yêu cầu khách thanh toán cho đơn đặt tour đã tạo trên dashboard, theo dõi từng khoản tiền nhận được và đối soát chuyển khoản trước khi mở đặt tour trực tuyến. Nhóm Thanh toán có hai trang riêng là **Yêu cầu thanh toán** (`/dashboard/payments`) và **Giao dịch nhận tiền** (`/dashboard/transactions`). Hai trang có quyền Xem độc lập. Phạm vi lần này gồm chuyển khoản qua SePay và thu tiền mặt. Hoàn tiền, thẻ ngân hàng và ví điện tử để sau.
 
 Trang Đơn đặt tour thể hiện công nợ và tự xác nhận chỗ khi thu đủ cọc hoặc đủ tiền. Trang Tổng quan dùng số liệu thu tiền thật. Người quản lý có thể phân quyền từng thao tác nhạy cảm và tra cứu thay đổi trong Nhật ký hệ thống.
 
@@ -65,7 +65,7 @@ Trang Đơn đặt tour thể hiện công nợ và tự xác nhận chỗ khi t
 47. Là nhân viên tài chính, tôi muốn đối soát muộn và hủy phiếu sai cập nhật đúng kỳ thực nhận theo giờ Việt Nam để đối chiếu được báo cáo với sao kê.
 48. Là quản lý, tôi muốn phân biệt kỳ không có giao dịch với lỗi tải số liệu để tránh hiểu nhầm doanh thu bằng 0.
 49. Là quản trị viên, tôi muốn cấp quyền xem, tạo và hủy yêu cầu theo vai trò để nhân viên chỉ thao tác trong phạm vi được giao.
-50. Là quản trị viên, tôi muốn cấp riêng quyền thu tiền mặt, hủy phiếu, đối soát và đồng bộ để tách trách nhiệm giữa nhân viên và quản lý.
+50. Là quản trị viên, tôi muốn cấp quyền theo từng trang thanh toán với bốn cột Xem, Tạo, Sửa, Xóa như các trang khác.
 51. Là quản lý, tôi muốn tra cứu ai thực hiện từng thay đổi và đâu là thao tác tự động để kiểm tra lịch sử thu tiền và xác nhận chỗ.
 52. Là người phụ trách nhật ký, tôi muốn tra được thay đổi trạng thái bằng mã nội bộ để kiểm tra sự cố mà vẫn bảo vệ thông tin tài chính của khách.
 
@@ -123,7 +123,7 @@ Cả hai trang tìm theo mã thanh toán, mã đơn, tên người đặt, đi�
 
 - **Ghi nhận tiền mặt** cho chọn đơn, loại thanh toán, số tiền, thời điểm nhận tiền (mặc định hiện tại) và ghi chú. Thời điểm nhận phải từ lúc tạo đơn đến hiện tại. Người thu là nhân viên đang đăng nhập. Một lần xác nhận tạo cả yêu cầu và giao dịch thành công, không cần tạo yêu cầu trước, sinh QR hay duyệt lần hai. Nếu thất bại, không lưu dở dang.
 - Khi chuyển từ QR sang tiền mặt, hủy yêu cầu QR đang chờ của cùng khoản trước khi ghi nhận tiền mặt.
-- **Hủy phiếu thu** chỉ áp dụng cho phiếu tiền mặt còn hiệu lực. Người có quyền riêng nhập lý do và xác nhận. Giữ phiếu gốc, hiển thị rõ phiếu đã hủy, người hủy, thời điểm và lý do. Không sửa số tiền trên phiếu gốc và không tạo khoản hoàn tiền.
+- **Hủy phiếu thu** chỉ áp dụng cho phiếu tiền mặt còn hiệu lực. Người có quyền hủy phiếu thu nhập lý do và xác nhận. Giữ phiếu gốc, hiển thị rõ phiếu đã hủy, người hủy, thời điểm và lý do. Không sửa số tiền trên phiếu gốc và không tạo khoản hoàn tiền.
 - Loại phiếu đã hủy khỏi số đã thu, tính lại công nợ và cảnh báo khi phát sinh số tiền còn phải thu. Giữ nguyên trạng thái đơn và chỗ đã xác nhận. Cho phép lập phiếu mới để ghi nhận đúng số tiền.
 
 ### Trạng thái thanh toán và giữ chỗ
@@ -163,8 +163,10 @@ Cả hai trang tìm theo mã thanh toán, mã đơn, tên người đặt, đi�
 
 ## Quyền và contract liên quan
 
-- Giữ bốn cột quyền chung. **Xem** gồm quyền mở trang, `payment.read`, xem danh sách, chi tiết và xuất CSV. **Tạo** cho tạo yêu cầu và cấp lại QR. **Sửa** cho hủy một hoặc nhiều yêu cầu. **Xóa** để trống.
-- Cấp riêng từng quyền ghi nhận tiền mặt, hủy phiếu thu, đối soát (`payment.reconcile`) và đồng bộ ngân hàng (`payment.sync`). Kiểm tra quyền tại API và giao diện, kể cả khi thao tác từ chi tiết đơn.
+- Mỗi trang chỉ có một dòng trong nhóm Thanh toán. Giữ bốn cột Xem, Tạo, Sửa, Xóa. Không có quyền xóa lịch sử. Ô không hỗ trợ hiển thị dấu gạch ngang.
+- **Yêu cầu thanh toán** dùng `UI:dashboard/payments` và `payment.read` để xem, xuất CSV và theo dõi công nợ. Tạo gồm tạo, cấp lại QR và thu tiền mặt. Sửa gồm hủy yêu cầu và hủy phiếu thu.
+- **Giao dịch nhận tiền** dùng `UI:dashboard/transactions` và `payment.read` để xem, xuất CSV và xem thống kê thực thu. Sửa gồm đối soát và đồng bộ. Ghép vào yêu cầu cần thêm quyền Xem yêu cầu. Không tạo giao dịch trực tiếp.
+- Cấp thao tác kèm quyền Xem tương ứng. Bỏ Xem thu hồi thao tác của trang đó. Quyền đọc dùng chung vẫn còn khi còn quyền Xem trang kia. Vai trò cũ có một phần quyền thao tác được hiển thị ở trạng thái chọn một phần, không tự động cấp thêm thao tác.
 - Dashboard gọi BFF để đọc, tìm kiếm, lọc, sắp xếp và phân trang hai danh sách, xem lịch sử, tạo, cấp lại, hủy yêu cầu, ghi nhận và hủy phiếu thu, đối soát, đồng bộ và lấy thống kê. Hủy hàng loạt dùng một lần gọi API, kiểm tra trạng thái tại thời điểm ghi và trả kết quả từng yêu cầu.
 - Booking quản lý đơn, giới hạn thu và chỗ giữ. Payment quản lý yêu cầu, giao dịch và hiệu lực của phiếu thu theo nguyên tắc tách yêu cầu khỏi giao dịch trong ADR 0007. Dùng cùng tham chiếu đơn cho các đợt, phân biệt từng khoản cần thu và từng lần cấp QR. Booking xử lý kết quả thanh toán để cập nhật đơn. Gửi lại thao tác hoặc nhận lại sự kiện không được cộng tiền hay xác nhận chỗ lần hai.
 - Truyền người thực hiện cho các thao tác của nhân viên. Ghi nhật ký tại service sở hữu thay đổi theo ADR 0008.
@@ -202,7 +204,7 @@ Dựa trên kiểm thử danh sách Đơn đặt tour, phân quyền và hiển 
 - [x] Khi một trong ba yêu cầu vừa thành công trước lúc hủy, chỉ hủy hai yêu cầu còn chờ, báo hai thành công và một thất bại.
 - [x] Hai bảng hiển thị đúng cột, bộ lọc, thứ tự mặc định và trạng thái đã nêu. Tìm được giao dịch chưa ghép bằng nội dung chuyển khoản. Số cần đối soát thay đổi sau khi xử lý.
 - [x] Giao dịch thiếu mã chỉ được ghép khi đủ điều kiện và có lý do. Đánh dấu đã xử lý lưu lý do và người thao tác, không làm tăng số đã thu của đơn.
-- [x] Người chỉ có Xem và Tạo được lấy QR, không thể hủy, thu tiền mặt, đối soát hoặc đồng bộ ngay cả khi gọi thẳng API. Có thể cấp riêng từng quyền nhạy cảm.
+- [x] Xem từng trang độc lập trên menu, chi tiết và API. Người có Xem và Tạo yêu cầu có thể lấy QR và thu tiền mặt, không thể hủy, đối soát hoặc đồng bộ.
 - [x] Đơn miễn phí chưa thu tiền không có thao tác tạo yêu cầu. Đơn đã xác nhận qua ngày khởi hành vẫn thu được phần còn thiếu. Gia hạn không kéo dài QR cũ. Đổi chuyến rút ngắn hạn giữ chỗ khiến QR vượt hạn bị hủy.
 - [x] Đơn còn phải thu 6 triệu có hai QR chờ 4 triệu và 2 triệu theo thứ tự tạo. Nếu phần còn phải thu giảm xuống 5 triệu, chỉ hủy QR 2 triệu.
 - [x] Khi khách đổi sang tiền mặt, QR chờ của khoản đó bị hủy trước khi ghi nhận tiền mặt. Nếu ngân hàng báo tiền sau khi đơn đã hủy, nhân viên thấy cảnh báo và đơn vẫn không chiếm chỗ.

@@ -30,7 +30,11 @@ import { requestGrpc } from '@common/utils/rpc.util';
 
 @ApiTags('Payments')
 @Authorization({ secured: true })
-@Permissions([PERMISSION.PAYMENT_RECONCILE])
+@Permissions([
+  PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+  PERMISSION.PAYMENT_READ,
+  PERMISSION.PAYMENT_RECONCILE,
+])
 @Controller('payments/transactions/:transactionId')
 export class PaymentReconciliationController implements OnModuleInit {
   private payments: PaymentServiceClient;
@@ -46,6 +50,12 @@ export class PaymentReconciliationController implements OnModuleInit {
   }
 
   @Post('confirm')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+    PERMISSION.PAYMENT_READ,
+    PERMISSION.PAYMENT_RECONCILE,
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+  ])
   @HttpCode(200)
   @ApiOperation({ summary: 'Ghép giao dịch và xác nhận thanh toán' })
   confirm(

@@ -1706,6 +1706,54 @@ describe('BFF HTTP over real gRPC services', () => {
     expect(storedRoles.get(first.id)?.disabledAt).toBeNull();
   });
 
+  it('grants payment page access with actions and revokes only that page and its actions', async () => {
+    const { id } = await roleRepository.create({
+      name: 'cashier',
+      description: 'Cashier',
+      permissions: [],
+    });
+
+    const grant = await writeRole('PATCH', id, {
+      grantPermissions: [
+        PERMISSION.PAYMENT_COLLECT_CASH,
+        PERMISSION.PAYMENT_SYNC,
+      ],
+    });
+    expect(grant.status).toBe(200);
+    const both = (await grant.json()) as { data: { permissions: string[] } };
+    expect(new Set(both.data.permissions)).toEqual(
+      new Set([
+        PERMISSION.UI_DASHBOARD_PAYMENTS,
+        PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+        PERMISSION.PAYMENT_READ,
+        PERMISSION.PAYMENT_COLLECT_CASH,
+        PERMISSION.PAYMENT_SYNC,
+      ]),
+    );
+
+    const revoke = await writeRole('PATCH', id, {
+      revokePermissions: [PERMISSION.UI_DASHBOARD_PAYMENTS],
+    });
+    expect(revoke.status).toBe(200);
+    const transactions = (await revoke.json()) as {
+      data: { permissions: string[] };
+    };
+    expect(new Set(transactions.data.permissions)).toEqual(
+      new Set([
+        PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+        PERMISSION.PAYMENT_READ,
+        PERMISSION.PAYMENT_SYNC,
+      ]),
+    );
+
+    const remove = await writeRole('PATCH', id, {
+      revokePermissions: [PERMISSION.UI_DASHBOARD_TRANSACTIONS],
+    });
+    await expect(remove.json()).resolves.toMatchObject({
+      data: { permissions: [] },
+    });
+  });
+
   it('merges concurrent partial role edits and retains shared read permissions', async () => {
     const { id } = await roleRepository.create({
       name: 'operator',

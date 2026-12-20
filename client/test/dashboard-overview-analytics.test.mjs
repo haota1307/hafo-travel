@@ -232,7 +232,7 @@ function renderAt(today) {
       retreatLabels: {},
       today,
       permissions: [
-        "UI:dashboard/payments",
+        "UI:dashboard/transactions",
         "UI:dashboard/bookings",
         "booking.get_all",
       ],

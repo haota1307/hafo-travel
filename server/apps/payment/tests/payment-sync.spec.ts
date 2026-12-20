@@ -238,7 +238,7 @@ describePayment('Payment history sync', () => {
       method: 'POST',
       headers: {
         'Content-Type': 'application/json',
-        Authorization: 'Bearer ' + http.token([permission], staffId),
+        Authorization: 'Bearer ' + http.transactionToken(permission, staffId),
       },
       body: JSON.stringify(body),
     });

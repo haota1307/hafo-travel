@@ -2,6 +2,7 @@
 
 import { useSearchParams } from "next/navigation";
 import { Ban, Download } from "lucide-react";
+import { canReadPaymentPage } from "@/features/dashboard/sections";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { z } from "zod";
@@ -86,9 +87,7 @@ export function PaymentsScreen({
   const id = z.uuid().safeParse(params.get("record")).data;
   const receipts = kind === "transactions";
   const page = receipts ? "transactions" : "payments";
-  const canRead =
-    permissions.includes("UI:dashboard/payments") &&
-    permissions.includes("payment.read");
+  const canRead = canReadPaymentPage(permissions, page);
   const queue = usePayments(
     reader,
     "transactions",

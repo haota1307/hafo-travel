@@ -27,7 +27,11 @@ const MANUAL_SYNC_TIMEOUT_MS = 120_000;
 
 @ApiTags('Payments')
 @Authorization({ secured: true })
-@Permissions([PERMISSION.PAYMENT_SYNC])
+@Permissions([
+  PERMISSION.UI_DASHBOARD_TRANSACTIONS,
+  PERMISSION.PAYMENT_READ,
+  PERMISSION.PAYMENT_SYNC,
+])
 @Controller('payments/transactions')
 export class PaymentSyncController implements OnModuleInit {
   private payments: PaymentServiceClient;
