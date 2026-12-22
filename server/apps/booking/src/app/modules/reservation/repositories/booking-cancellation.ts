@@ -1,11 +1,24 @@
-import type { CancelBookingRequest } from '@common/interfaces/grpc/booking/v1/booking';
+import type { EntityManager } from 'typeorm';
+
+import type {
+  Booking,
+  CancelBookingRequest,
+  CancelCustomerBookingRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
+import { getProcessId } from '@common/utils/string.util';
 
 import {
   recordBookingAudit,
-  staffBookingAudit,
+  type BookingAuditContext,
 } from '@booking/common/booking-audit';
-import { isBookingEditable } from '@booking/reservation/domain/booking-policy';
+import { bookingCancelledEmail } from '@booking/reservation/domain/booking-email';
+import {
+  bookingDate,
+  isBookingEditable,
+} from '@booking/reservation/domain/booking-policy';
+import { finishBookingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
+import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
 import {
   enqueuePaymentRevision,
@@ -33,36 +46,29 @@ export async function cancelBooking(
         await checkBalance();
       }
 
-      await manager.query(
-        `UPDATE bookings SET status = 'cancelled', data = data || $2::jsonb WHERE id = $1`,
-        [
-          request.id,
-          JSON.stringify({
-            cancellationReason: request.reason,
-            cancellationNote: request.note ?? '',
-            cancelledBy: request.actorUserId,
-            cancelledAt: now.toISOString(),
-          }),
-        ],
-      );
+      const { customerRequest } = current;
 
-      const updated = await getBooking(manager, request.id, request.locale);
+      if (customerRequest?.status === 'pending') {
+        const expired = customerRequest.expiresOn <= bookingDate(now);
+        const resolution =
+          customerRequest.type === 'cancellation' ? 'approved' : 'rejected';
 
-      await recordHistory(
+        await finishBookingCustomerRequest(
+          manager,
+          customerRequest.id,
+          expired ? 'expired' : resolution,
+          now,
+          expired ? undefined : request.note || undefined,
+        );
+      }
+
+      const updated = await saveCancellation(
         manager,
-        'cancelled',
-        request.actorUserId,
-        now,
         current,
-        updated,
-      );
-
-      await recordBookingAudit(
-        manager,
-        staffBookingAudit(request.actorUserId, now, context.processId),
-        'booking.cancel',
-        { id: updated.id, code: updated.code },
-        [{ name: 'status', before: current.status, after: updated.status }],
+        request,
+        { userId: request.actorUserId, type: 'staff' },
+        now,
+        context.processId,
       );
 
       await enqueuePaymentRevision(
@@ -74,4 +80,113 @@ export async function cancelBooking(
       return updated;
     },
   );
+}
+
+export function cancelCustomerBooking(
+  bookings: ReservationRepository,
+  request: CancelCustomerBookingRequest,
+  context: GrpcCallContext,
+  checkBalance: () => Promise<void>,
+) {
+  return bookings.withLockedBooking(
+    request,
+    context,
+    'BOOKING_CANCEL_UNAVAILABLE',
+    async (manager, current, now) => {
+      if (
+        current.status !== 'pending' ||
+        current.departureDate <= bookingDate(now) ||
+        current.paidVnd > 0 ||
+        current.customerRequest?.status === 'pending' ||
+        current.totalVnd === 0
+      ) {
+        return undefined;
+      }
+
+      if (await hasBookingCollections(manager, current.id)) {
+        await checkBalance();
+      }
+
+      const updated = await saveCancellation(
+        manager,
+        current,
+        request,
+        { type: 'customer', userId: request.customerUserId },
+        now,
+        context.processId,
+      );
+
+      await enqueuePaymentRevision(
+        manager,
+        { referenceId: current.id, cancelled: true },
+        context.processId,
+      );
+
+      return updated;
+    },
+  );
+}
+
+export async function saveCancellation(
+  manager: EntityManager,
+  current: Booking,
+  request: { id: string; locale: string; reason: string; note?: string },
+  actor: Extract<BookingAuditContext['actor'], { userId: string }>,
+  occurredAt: Date,
+  processId = getProcessId(),
+) {
+  await manager.query(
+    `UPDATE bookings SET status = 'cancelled', data = data || $2::jsonb WHERE id = $1`,
+    [
+      request.id,
+      JSON.stringify({
+        cancellationReason: request.reason,
+        cancellationNote: request.note ?? '',
+        cancelledBy: actor.userId,
+        cancelledAt: occurredAt.toISOString(),
+      }),
+    ],
+  );
+
+  const updated = await getBooking(manager, request.id, request.locale);
+
+  await recordHistory(
+    manager,
+    'cancelled',
+    actor.userId,
+    occurredAt,
+    current,
+    updated,
+  );
+
+  await recordBookingAudit(
+    manager,
+    { actor, occurredAt, processId },
+    'booking.cancel',
+    { id: updated.id, code: updated.code },
+    [{ name: 'status', before: current.status, after: updated.status }],
+  );
+
+  const { customerRequest } = updated;
+  const resolutionReason =
+    customerRequest?.type === 'cancellation' &&
+    customerRequest.status === 'approved'
+      ? customerRequest.resolutionReason
+      : undefined;
+
+  await enqueueBookingEmail(
+    manager,
+    updated,
+    'cancelled',
+    (locale) =>
+      bookingCancelledEmail(
+        updated.code,
+        updated.paidVnd > 0,
+        locale,
+        resolutionReason,
+      ),
+    processId,
+  );
+
+  return updated;
 }

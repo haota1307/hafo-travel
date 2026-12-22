@@ -7,7 +7,9 @@ import type {
 } from '@common/interfaces/grpc/booking/v1/booking';
 
 import { departureSeats } from '@booking/common/departure-capacity.expression';
+import { customerRequestProjection } from '@booking/reservation/repositories/booking-customer-request-query';
 
+export const bookingCode = `'DT-' || lpad(booking.code_number::text, greatest(3, length(booking.code_number::text)), '0')`;
 export const title = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(vi.draft_page->>'title', ''), tour.slug)`;
 export const joins = `JOIN tours tour ON tour.id = departure.tour_id
   LEFT JOIN tour_locales localized ON localized.tour_id = tour.id AND localized.locale = $1
@@ -21,7 +23,7 @@ export const paymentStatus = `CASE
   ELSE 'partial' END`;
 
 export const bookingSelect = `SELECT booking.data || jsonb_build_object(
-  'id', booking.id, 'code', 'DT-' || lpad(booking.code_number::text, greatest(3, length(booking.code_number::text)), '0'),
+  'id', booking.id, 'code', ${bookingCode},
   'departureId', booking.departure_id, 'departureCode', 'KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0'),
   'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
   'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
@@ -29,7 +31,8 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'paidVnd', receipts.paid, 'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
   'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
-  ) AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+  ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}))
+  AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
   CROSS JOIN LATERAL (
     SELECT coalesce(sum(collection.amount), 0) AS paid
     FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
@@ -51,10 +54,12 @@ export async function getBooking(
   manager: EntityManager,
   id: string,
   locale: string,
+  customerUserId?: string,
 ) {
   const [row] = await manager.query<{ item: Booking }[]>(
-    `${bookingSelect} WHERE booking.id = $2`,
-    [locale, id],
+    `${bookingSelect} WHERE booking.id = $2
+      AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)`,
+    [locale, id, customerUserId ?? null],
   );
 
   if (!row) {

@@ -1,6 +1,7 @@
 "use client";
 import { useTranslations } from "next-intl";
-import { ProfileSheetHeader, useAvatarDraft } from "./profile-sheet-header";
+import { useAvatarDraft } from "./profile-avatar";
+import { ProfileSheetHeader } from "./profile-sheet-header";
 import { Button } from "@/components/ui/button";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { useOwnProfile, useUpdateOwnProfile } from "../users.queries";

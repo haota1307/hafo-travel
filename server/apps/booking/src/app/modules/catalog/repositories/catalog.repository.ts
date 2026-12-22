@@ -27,7 +27,9 @@ import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
+import { BookingClock } from '@booking/common/booking-clock';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
+import { departureSeatsAt } from '@booking/common/departure-capacity.expression';
 import {
   departureCode,
   departureDateText,
@@ -63,7 +65,7 @@ const isPublished =
   '(vi.published_at IS NOT NULL OR en.published_at IS NOT NULL)';
 const matchesStatus = `($3 = '' OR ($3 = 'published' AND ${isPublished}) OR ($3 = 'draft' AND NOT ${isPublished}))`;
 const guestAgeFields = `tour.child_min_age AS "childMinAge", tour.adult_min_age AS "adultMinAge"`;
-const upcomingDepartures = `COALESCE((
+const upcomingDepartures = (includeCapacity = false) => `COALESCE((
   SELECT jsonb_agg(jsonb_build_object(
     'id', departure.id,
     'code', ${departureCode},
@@ -71,8 +73,10 @@ const upcomingDepartures = `COALESCE((
     'priceVnd', departure.price_vnd::text,
     'childPriceVnd', departure.child_price_vnd::text,
     'infantPriceVnd', departure.infant_price_vnd::text
+    ${includeCapacity ? `, 'remainingSeats', greatest(0, departure.capacity - seats."heldSeats" - seats."confirmedSeats")` : ''}
   ) ORDER BY departure.departure_date, departure.code_number)
   FROM departures AS departure
+  ${includeCapacity ? `CROSS JOIN LATERAL (${departureSeatsAt('$3::timestamptz')}) AS seats` : ''}
   WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
 ), '[]'::jsonb) AS departures`;
 
@@ -124,6 +128,7 @@ export type TourDepartureRow = {
   priceVnd: string;
   childPriceVnd: string | null;
   infantPriceVnd: string | null;
+  remainingSeats?: number;
 };
 
 type GuestAgeRow = Pick<TourEntity, 'childMinAge' | 'adultMinAge'>;
@@ -161,7 +166,10 @@ export type PublicTourRow = GuestAgeRow & {
 
 @Injectable()
 export class CatalogRepository {
-  constructor(private readonly dataSource: DataSource) {}
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly clock: BookingClock,
+  ) {}
 
   async list({
     locale,
@@ -218,7 +226,7 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures},
+      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures()},
         tour.public_id AS "publicId",
         (CASE WHEN $1 = 'en' THEN en.published_page ELSE vi.published_page END)->>'title' AS "publishedTitle"
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
@@ -446,11 +454,11 @@ export class CatalogRepository {
       `SELECT tour.slug, tour.public_id AS "publicId", content.published_page AS page, ${guestAgeFields},
         (SELECT jsonb_object_agg(locale, published_page->>'title')
          FROM tour_locales WHERE tour_id = tour.id AND published_page IS NOT NULL) AS "publishedTitles",
-        ${upcomingDepartures}
+        ${upcomingDepartures(true)}
        FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
        WHERE content.locale = $1 AND tour.${field} = $2 AND content.published_page IS NOT NULL
          AND tour.deleted_at IS NULL`,
-      [locale, identifier],
+      [locale, identifier, this.clock.now()],
     );
 
     return tour;

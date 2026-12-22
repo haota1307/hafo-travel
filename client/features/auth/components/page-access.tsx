@@ -36,7 +36,10 @@ export async function PageAccess({
   }
 
   if (!session && scope !== "guest") {
-    return redirect({ href: "/auth/login", locale });
+    return redirect({
+      href: { pathname: "/auth/login", query: next ? { next } : undefined },
+      locale,
+    });
   }
 
   if (session && scope === "guest") {

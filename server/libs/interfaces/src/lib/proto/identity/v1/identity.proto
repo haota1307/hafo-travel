@@ -410,6 +410,7 @@ message UpdateCustomerRequest {
   optional string address = 7;
   optional string support_staff_id = 9;
   optional string full_name = 10;
+  optional string avatar_media_id = 11;
 }
 
 message SetInternalUserRoleRequest {

@@ -50,6 +50,8 @@ export const TourDepartureSchema = DepartureSchema.pick({
   priceVnd: true,
   childPriceVnd: true,
   infantPriceVnd: true,
+}).extend({
+  remainingSeats: DepartureSchema.shape.remainingSeats.optional(),
 });
 
 export const DepartureListSchema = z.object({

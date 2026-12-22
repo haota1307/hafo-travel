@@ -2,26 +2,35 @@ import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
+import type { RejectedBookingTransfer } from '@common/interfaces/grpc/payment/v1/payment';
 import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 import { PaymentEntity } from '@common/entities/payment.entity';
 import { getProcessId } from '@common/utils/string.util';
 
+import { PaymentClock } from '@payment/common/payment-clock';
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';
 import {
   enqueuePaymentAudit,
   enqueueTransactionAudit,
 } from '@payment/transaction/repositories/payment-audit.repository';
-import { cancelPayment } from '@payment/transaction/repositories/payment-cancellation.repository';
+import {
+  cancelPayment,
+  recordCancellations,
+} from '@payment/transaction/repositories/payment-cancellation.repository';
 import { recordPaymentChange } from '@payment/transaction/repositories/payment-history.repository';
 import { enqueuePaymentEvent } from '@payment/transaction/repositories/payment-outbox.repository';
-import { closeCollection } from '@payment/transaction/repositories/transaction.repository';
+import {
+  closeCollection,
+  lockPayment,
+} from '@payment/transaction/repositories/transaction.repository';
 
 @Injectable()
 export class IncomingTransferRepository {
   constructor(
     private readonly database: DataSource,
     private readonly events: PaymentEvents,
+    private readonly clock: PaymentClock,
   ) {}
 
   record(
@@ -236,6 +245,67 @@ export class IncomingTransferRepository {
     );
   }
 
+  rejectBookingTransfer(
+    referenceId: string,
+    {
+      paymentId,
+      transactionId,
+      duringCustomerRequest,
+    }: RejectedBookingTransfer,
+    processId: string,
+  ) {
+    return this.database.transaction(async (transaction) => {
+      const transfer = await transaction.findOne(IncomingTransferEntity, {
+        where: { id: transactionId, paymentId },
+        lock: { mode: 'pessimistic_write' },
+      });
+
+      if (!transfer || transfer.source === 'cash') {
+        return {};
+      }
+
+      const payment = await lockPayment(transaction, { id: paymentId });
+
+      if (
+        !payment?.bookingCode ||
+        payment.referenceId !== referenceId ||
+        payment.status !== 'SUCCEEDED'
+      ) {
+        return {};
+      }
+
+      await transaction.update(PaymentEntity, paymentId, {
+        status: 'CANCELLED',
+        statusVersion: payment.statusVersion + 1,
+        openRequest: false,
+      });
+      await transaction.update(IncomingTransferEntity, transactionId, {
+        paymentId: null,
+        reconciliation: null,
+      });
+      await this.requireReconciliation(
+        transaction,
+        transfer,
+        'CANCELLED',
+        processId,
+        paymentId,
+      );
+      await recordCancellations(
+        transaction,
+        this.events,
+        [payment],
+        duringCustomerRequest ? 'CALLER_REQUEST' : 'BOOKING_CANCELLED',
+        processId,
+        undefined,
+        duringCustomerRequest
+          ? 'CUSTOMER_REQUEST_PENDING'
+          : 'BOOKING_CANCELLED',
+      );
+
+      return {};
+    });
+  }
+
   async confirm(
     transaction: EntityManager,
     payment: PaymentEntity,
@@ -270,6 +340,10 @@ export class IncomingTransferRepository {
         ...event,
         transactionId,
         status: 'SUCCEEDED',
+        ...(payment.bookingCode && {
+          bookingTransfer: true,
+          bookingTransferMatchedAt: this.clock.now().toISOString(),
+        }),
       },
       processId,
     );

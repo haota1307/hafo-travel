@@ -27,6 +27,7 @@ import { CatalogIdDto } from '@common/interfaces/gateway/booking/booking-request
 import {
   BookingDuplicateDto,
   BookingContactDto,
+  BookingCustomerRequestParamsDto,
   BookingListDto,
   BookingPriceDto,
   CatalogLocaleQueryDto,
@@ -37,6 +38,7 @@ import {
   UpdateBookingPassengersDto,
   UpdateBookingCountsDto,
   ChangeBookingDepartureDto,
+  ResolveBookingCancellationRequestDto,
 } from '@common/interfaces/gateway/booking/reservation-request.dto';
 import {
   BOOKING_SERVICE_NAME,
@@ -302,6 +304,46 @@ export class BookingsController implements OnModuleInit {
     return requestGrpc(
       this.bookings.confirmBooking,
       { id, locale, actorUserId: actor.userId, note: body.note },
+      { processId },
+    ).pipe(bookingResponse(actor));
+  }
+
+  @Post(':id/cancellation-requests/:requestId/resolve')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_BOOKINGS,
+    PERMISSION.BOOKING_GET_ALL,
+    PERMISSION.BOOKING_CANCEL,
+  ])
+  resolveCancellationRequest(
+    @Param() { id, requestId }: BookingCustomerRequestParamsDto,
+    @Body() body: ResolveBookingCancellationRequestDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.bookings.resolveBookingCancellationRequest,
+      { ...body, id, requestId, locale, actorUserId: actor.userId },
+      { processId },
+    ).pipe(bookingResponse(actor));
+  }
+
+  @Post(':id/departure-change-requests/:requestId/resolve')
+  @Permissions([
+    PERMISSION.UI_DASHBOARD_BOOKINGS,
+    PERMISSION.BOOKING_GET_ALL,
+    PERMISSION.BOOKING_CHANGE_DEPARTURE,
+  ])
+  resolveDepartureChangeRequest(
+    @Param() { id, requestId }: BookingCustomerRequestParamsDto,
+    @Body() body: ResolveBookingCancellationRequestDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.bookings.resolveBookingDepartureChangeRequest,
+      { ...body, id, requestId, locale, actorUserId: actor.userId },
       { processId },
     ).pipe(bookingResponse(actor));
   }

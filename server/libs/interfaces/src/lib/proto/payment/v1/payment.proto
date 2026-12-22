@@ -90,6 +90,7 @@ message BookingPaymentContext {
   int64 total_vnd = 7;
   optional string hold_expires_at = 8;
   optional string reissue_payment_id = 13;
+  optional string switch_deposit_payment_id = 14;
 }
 
 message ReviseBookingCollectionsRequest {
@@ -97,6 +98,15 @@ message ReviseBookingCollectionsRequest {
   optional string hold_expires_at = 2;
   optional int64 total_vnd = 3;
   optional bool cancelled = 4;
+  optional bool unpaid_only = 5;
+  optional bool close_requests = 6;
+  optional RejectedBookingTransfer rejected_transfer = 8;
+}
+
+message RejectedBookingTransfer {
+  string payment_id = 1;
+  string transaction_id = 2;
+  optional bool during_customer_request = 3;
 }
 
 message ReviseBookingCollectionsResponse {}
@@ -104,6 +114,8 @@ message ReviseBookingCollectionsResponse {}
 message BookingCollectionsRequest {
   string reference_id = 1;
   optional string collection_id = 2;
+  optional bool include_current = 3;
+  optional bool include_transfer_review = 4;
 }
 
 message BookingCollections {
@@ -111,6 +123,8 @@ message BookingCollections {
   int64 pending_vnd = 2;
   optional Payment original = 3;
   bool deposit_paid = 4;
+  optional Payment current = 5;
+  optional bool transfer_needs_review = 6;
 }
 
 message PaymentActivity {
@@ -128,6 +142,7 @@ message PaymentHistoryEntry {
 
 message PaymentId {
   string payment_id = 1;
+  optional string booking_id = 2;
 }
 
 message CancelPaymentRequest {
@@ -295,4 +310,5 @@ message Payment {
   optional string method = 23;
   optional string paid_at = 24;
   optional bool can_reissue = 33;
+  optional Payment collection_settlement = 34;
 }

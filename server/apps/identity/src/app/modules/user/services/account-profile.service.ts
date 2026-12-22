@@ -106,8 +106,14 @@ export class AccountProfileService implements OnModuleInit {
     if (fullName !== undefined && !isAccountFullNameValid(fullName)) {
       throw new BadRequestException('Invalid account name');
     }
-    if (input.avatarMediaId !== undefined && audience !== 'internal') {
-      throw new BadRequestException('Expected an internal profile');
+    if (
+      input.avatarMediaId !== undefined &&
+      audience === 'customer' &&
+      input.actorUserId !== input.userId
+    ) {
+      throw new BadRequestException(
+        'Expected the customer to update their own avatar',
+      );
     }
     if (
       supportStaffId !== undefined &&

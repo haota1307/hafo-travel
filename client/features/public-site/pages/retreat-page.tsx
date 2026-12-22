@@ -1,4 +1,4 @@
-import { Fragment, type ReactNode } from "react";
+import { Fragment, type ComponentProps, type ReactNode } from "react";
 import {
   BedDouble,
   Check,
@@ -325,11 +325,13 @@ export function RetreatPage({
   related,
   preview,
   canSubmitInquiry = true,
+  booking,
 }: {
   tour: TourPageContent;
   related: PublicTourCard[];
   preview?: TourPreview;
   canSubmitInquiry?: boolean;
+  booking?: ComponentProps<typeof RetreatSummary>["booking"];
 }) {
   const t = useTranslations("publicSite");
   const { page } = tour;
@@ -820,6 +822,7 @@ export function RetreatPage({
               tour={tour}
               preview={preview}
               canSubmitInquiry={canSubmitInquiry}
+              booking={booking}
               titleAction={<TourCanvasAction id="summary" preview={preview} />}
             />
           </div>

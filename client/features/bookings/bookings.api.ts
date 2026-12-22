@@ -1,4 +1,4 @@
-﻿import { z } from "zod";
+import { z } from "zod";
 import http from "@/lib/http";
 import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import {
@@ -14,6 +14,8 @@ import {
   type BookingPassenger,
   type BookingCountsInput,
   type ChangeBookingDepartureInput,
+  resolveBookingRequestSchema,
+  type ResolveBookingRequestInput,
 } from "./bookings.schema";
 
 export const bookingsApi = {
@@ -80,6 +82,25 @@ export const bookingsApi = {
     return bookingSchema.parse(payload);
   },
 
+  async resolveCustomerRequest(
+    id: string,
+    requestId: string,
+    type: "cancellation" | "departure_change",
+    locale: string,
+    input: ResolveBookingRequestInput,
+  ) {
+    const path =
+      type === "cancellation"
+        ? "cancellation-requests"
+        : "departure-change-requests";
+    const { payload } = await http.post(
+      `/bookings/${encodeURIComponent(id)}/${path}/${encodeURIComponent(requestId)}/resolve?${new URLSearchParams({ locale })}`,
+      resolveBookingRequestSchema.parse(input),
+    );
+
+    return bookingSchema.parse(payload);
+  },
+
   async updatePassengers(
     id: string,
     locale: string,
@@ -127,6 +148,7 @@ export const bookingsApi = {
       .object({
         items: z.array(bookingSchema),
         total: z.number(),
+        pendingCustomerRequestCount: z.number().optional(),
         filterDepartures: z
           .array(
             departureSchema.pick({

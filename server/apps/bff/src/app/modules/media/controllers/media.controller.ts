@@ -20,6 +20,7 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import {
   DASHBOARD_PERMISSIONS,
   PERMISSION,
+  ROLE,
 } from '@common/constants/enum/role.enum';
 import { MEDIA_CONFIRMATION_RETRY_STATUSES } from '@common/constants/media.constants';
 import { Authorization } from '@common/decorators/authorization.decorator';
@@ -58,7 +59,7 @@ export class MediaController implements OnModuleInit {
   @Post('avatar/uploads')
   @Header('Cache-Control', 'no-store')
   @ApiOperation({
-    summary: 'Create an upload for the signed-in dashboard user avatar',
+    summary: 'Create an avatar upload for a customer or dashboard user',
   })
   createAvatarUpload(
     @Body() body: CreateMediaUploadRequestDto,
@@ -66,6 +67,7 @@ export class MediaController implements OnModuleInit {
     @ProcessId() processId: string,
   ) {
     if (
+      actor.role.name !== ROLE.CLIENT &&
       !DASHBOARD_PERMISSIONS.some((permission) =>
         actor.permissions.includes(permission),
       )

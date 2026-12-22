@@ -1,0 +1,407 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { QueryClient } from "@tanstack/react-query";
+import { renderOverview } from "./support/dashboard-overview-render.mjs";
+
+const { CustomerBookingDetailScreen } =
+  await import("../features/customer-bookings/components/customer-booking-detail-screen.tsx");
+const { customerBookingsQueryKeys } =
+  await import("../features/customer-bookings/customer-bookings.queries.ts");
+const { HttpError } = await import("../lib/http.ts");
+
+const detail = {
+  id: "7ad83039-e010-48dd-bda5-317eb9d17f4c",
+  code: "DT-010",
+  tourTitle: "Mountain day trip",
+  departureDate: "2030-01-12",
+  endDate: "2030-01-12",
+  status: "confirmed",
+  paymentStatus: "partial",
+  name: "Nguyễn An",
+  email: "an@example.com",
+  phoneNumber: "0901234567",
+  adultCount: 2,
+  childCount: 1,
+  infantCount: 0,
+  adultPriceVnd: 4_000_000,
+  childPriceVnd: 2_000_000,
+  totalVnd: 10_000_000,
+  paidVnd: 3_000_000,
+  remainingVnd: 7_000_000,
+  passengers: [{ name: "Nguyễn Minh", ageGroup: "adult" }],
+  itinerary: [{ title: "Mountain walk", description: "Meet your guide" }],
+  payments: [{ paymentType: "deposit", amountVnd: 3_000_000 }],
+  history: [{ action: "created", createdAt: "2029-12-01T03:00:00.000Z" }],
+};
+
+function render(locale, result, payment, now) {
+  const queryClient = new QueryClient({
+    defaultOptions: {
+      queries: { retry: false, retryOnMount: false, staleTime: Infinity },
+    },
+  });
+  const userId = "customer-a";
+  const { id } = detail;
+  const queryKey = customerBookingsQueryKeys.detail(userId, locale, id);
+
+  if (result instanceof Error) {
+    queryClient.getQueryCache().build(queryClient, { queryKey }).setState({
+      status: "error",
+      fetchStatus: "idle",
+      error: result,
+    });
+  } else if (result) {
+    queryClient.setQueryData(queryKey, result);
+  }
+
+  if (payment) {
+    queryClient.setQueryData(
+      ["customer-booking-payment-current", userId, locale, id],
+      payment,
+    );
+  }
+
+  return renderOverview(
+    CustomerBookingDetailScreen,
+    { userId, id },
+    { locale, queryClient, now },
+  );
+}
+
+test("the balance is payable on either side of the deadline and the warning clears when paid", () => {
+  const before = new Date("2030-01-11T16:58:59.999Z");
+  const deadline = new Date("2030-01-11T16:59:00.000Z");
+  const current = { booking: detail, canCreate: true };
+  const settled = {
+    ...detail,
+    paymentStatus: "paid",
+    paidVnd: 10_000_000,
+    remainingVnd: 0,
+  };
+
+  for (const [locale, warning, action, zeroBalance] of [
+    [
+      "en",
+      "Payment is overdue",
+      "Pay the remaining balance",
+      /Balance due<\/dt><dd>VND\s0<\/dd>/,
+    ],
+    [
+      "vi",
+      "Đã quá hạn thanh toán",
+      "Thanh toán toàn bộ số dư",
+      /Còn phải trả<\/dt><dd>0\sVND<\/dd>/,
+    ],
+  ]) {
+    const beforeDeadline = render(locale, detail, current, before);
+    const atDeadline = render(locale, detail, current, deadline);
+    const afterPayment = render(locale, settled, current, deadline);
+
+    assert.ok(beforeDeadline.includes(action));
+    assert.ok(!beforeDeadline.includes(warning));
+    assert.ok(atDeadline.includes(action));
+    assert.ok(atDeadline.includes(warning));
+    assert.match(atDeadline, /7[,.]000[,.]000/);
+    assert.match(afterPayment, zeroBalance);
+    assert.ok(!afterPayment.includes(warning));
+    assert.ok(!afterPayment.includes(action));
+  }
+});
+
+test("an expired deposit can be reissued or switched to full payment from the booking details", () => {
+  const pending = {
+    ...detail,
+    status: "pending",
+    paidVnd: 0,
+    remainingVnd: 10_000_000,
+    holdExpiresAt: "2099-01-11T03:30:00.000Z",
+  };
+  const current = {
+    booking: pending,
+    payment: {
+      id: "89b39a07-1f54-4db8-87f5-c1e0087a3c27",
+      code: "PAY-012",
+      status: "EXPIRED",
+      amountVnd: 3_000_000,
+      expiresAt: "2099-01-11T03:15:00.000Z",
+    },
+    canReissue: true,
+    canSwitchToFull: true,
+  };
+
+  const html = render("en", pending, current);
+
+  assert.ok(html.includes("Get a new QR code"));
+  assert.ok(html.includes("Switch to full payment"));
+  assert.doesNotMatch(html, /Download QR/);
+  assert.doesNotMatch(
+    render("en", { ...pending, status: "cancelled" }, current),
+    /Get a new QR code|Switch to full payment/,
+  );
+});
+
+test("the cancelled booking detail shows verification guidance for an identified transfer", () => {
+  const cancelled = { ...detail, status: "cancelled" };
+
+  assert.doesNotMatch(render("vi", cancelled), /Giao dịch cần kiểm tra/);
+
+  const html = render("vi", { ...cancelled, transferNeedsReview: true });
+
+  assert.match(html, /Giao dịch cần kiểm tra/);
+  assert.match(html, /DT-010 khi liên hệ để xác minh trước khi chuyển lại/);
+  assert.doesNotMatch(html, /Tải mã QR/);
+});
+
+test("details show trip, passengers and separate order and payment statuses in both languages", () => {
+  for (const [locale, status, payment, progress, meeting, deposit] of [
+    [
+      "vi",
+      "Đã xác nhận",
+      "Thanh toán một phần",
+      "1/3 hành khách",
+      "Sẽ được thông báo trước ngày khởi hành",
+      "Tiền cọc",
+    ],
+    [
+      "en",
+      "Confirmed",
+      "Partially paid",
+      "1/3 passengers",
+      "To be announced before departure",
+      "Deposit",
+    ],
+  ]) {
+    const html = render(locale, detail);
+
+    for (const value of [
+      detail.code,
+      detail.tourTitle,
+      detail.name,
+      detail.email,
+      detail.phoneNumber,
+      "Nguyễn Minh",
+      "Mountain walk",
+      "Meet your guide",
+      status,
+      payment,
+      progress,
+      meeting,
+      deposit,
+    ]) {
+      assert.ok(html.includes(value), value);
+    }
+
+    assert.match(html, /3[,.]000[,.]000/);
+    assert.match(html, /7[,.]000[,.]000/);
+    assert.match(html, /10[,.]000[,.]000/);
+    assert.ok(html.includes(`href="/${locale}/contacts"`));
+    assert.ok(html.includes(`href="/${locale}/account#booked-tours"`));
+  }
+});
+
+test("a directly opened detail page can load, report a missing order and retry a connection error", () => {
+  for (const [locale, loading, missing, error, retry] of [
+    [
+      "vi",
+      "Đang tải chi tiết đơn",
+      "Không tìm thấy đơn đặt tour.",
+      "Không tải được chi tiết đơn đặt tour.",
+      "Thử lại",
+    ],
+    [
+      "en",
+      "Loading booking details",
+      "Booking not found.",
+      "Booking details could not be loaded.",
+      "Try again",
+    ],
+  ]) {
+    assert.ok(render(locale).includes(loading));
+    assert.ok(render(locale, new HttpError(404, {})).includes(missing));
+    const failed = render(locale, new Error("Network unavailable"));
+    assert.ok(failed.includes(error));
+    assert.ok(failed.includes(retry));
+  }
+});
+
+test("only an unpaid booking with a valid hold shows the direct cancellation action", () => {
+  const pending = {
+    ...detail,
+    status: "pending",
+    paymentStatus: "unpaid",
+    paidVnd: 0,
+    holdExpiresAt: "2030-01-10T03:00:00.000Z",
+  };
+
+  for (const [locale, action] of [
+    ["vi", "Hủy đơn đặt tour"],
+    ["en", "Cancel booking"],
+  ]) {
+    assert.ok(render(locale, pending).includes(action));
+    assert.ok(
+      render(locale, { ...pending, status: "cancelled" }).includes(
+        `href="/${locale}/account?bookings=cancelled#booked-tours"`,
+      ),
+    );
+
+    for (const booking of [
+      detail,
+      { ...pending, status: "cancelled" },
+      { ...pending, paidVnd: 3_000_000 },
+      { ...pending, holdExpiresAt: "2000-01-10T03:00:00.000Z" },
+      { ...pending, departureDate: "2000-01-12" },
+    ]) {
+      assert.ok(!render(locale, booking).includes(action));
+    }
+  }
+});
+
+test("booking edit controls follow the server permission and offer support after the cutoff", () => {
+  for (const [locale, contact, passengers, help] of [
+    [
+      "vi",
+      "Sửa thông tin liên hệ",
+      "Sửa danh sách hành khách",
+      "Liên hệ hỗ trợ để cập nhật thông tin.",
+    ],
+    [
+      "en",
+      "Edit contact information",
+      "Edit passenger list",
+      "Contact support to update booking details.",
+    ],
+  ]) {
+    const editable = render(locale, { ...detail, canEditDetails: true });
+    const locked = render(locale, { ...detail, canEditDetails: false });
+
+    assert.ok(editable.includes(contact));
+    assert.ok(editable.includes(passengers));
+    assert.ok(!editable.includes(help));
+    assert.ok(!locked.includes(contact));
+    assert.ok(!locked.includes(passengers));
+    assert.ok(locked.includes(help));
+  }
+});
+
+test("a pending cancellation request replaces customer booking actions in both languages", () => {
+  for (const [locale, action, withdraw, pending, expires, refund] of [
+    [
+      "en",
+      "Request cancellation",
+      "Withdraw request",
+      "Awaiting review",
+      "This request expires at the start of",
+      "Contact support about your refund",
+    ],
+    [
+      "vi",
+      "Gửi yêu cầu hủy",
+      "Rút yêu cầu",
+      "Đang chờ xử lý",
+      "Yêu cầu hết hạn lúc 00:00 ngày",
+      "Liên hệ hỗ trợ về khoản hoàn tiền",
+    ],
+  ]) {
+    const confirmed = {
+      ...detail,
+      canEditDetails: true,
+      canRequestCancellation: true,
+    };
+    assert.ok(render(locale, confirmed).includes(action));
+
+    const request = {
+      id: "89b39a07-1f54-4db8-87f5-c1e0087a3c27",
+      type: "cancellation",
+      status: "pending",
+      reason: "customer_requested",
+      createdAt: "2029-12-01T03:00:00.000Z",
+      expiresOn: detail.departureDate,
+    };
+    const waiting = render(
+      locale,
+      {
+        ...confirmed,
+        customerRequest: request,
+      },
+      { canCreate: true, booking: confirmed },
+    );
+
+    assert.ok(waiting.includes(withdraw));
+    assert.ok(waiting.includes(pending));
+    assert.ok(waiting.includes(expires));
+    assert.ok(!waiting.includes(action));
+    assert.doesNotMatch(
+      waiting,
+      /Edit contact information|Sửa thông tin liên hệ|Edit passenger list|Sửa danh sách hành khách|Get a new QR code/,
+    );
+
+    const approved = render(locale, {
+      ...confirmed,
+      status: "cancelled",
+      canRequestCancellation: false,
+      canEditDetails: false,
+      customerRequest: { ...request, status: "approved" },
+    });
+    assert.ok(approved.includes(refund));
+    assert.ok(!approved.includes(withdraw));
+  }
+});
+
+test("the departure change action follows eligibility and a pending request shows the agreed quote", () => {
+  for (const [locale, action, guidance, difference, support] of [
+    [
+      "en",
+      "Request a departure change",
+      "Cancel this booking and book another departure",
+      "Estimated price difference",
+      "Contact support about the overpayment",
+    ],
+    [
+      "vi",
+      "Yêu cầu đổi chuyến",
+      "Hủy đơn này rồi đặt lịch khởi hành khác",
+      "Chênh lệch giá dự kiến",
+      "Liên hệ hỗ trợ về khoản thanh toán thừa",
+    ],
+  ]) {
+    const confirmed = { ...detail, canRequestDepartureChange: true };
+    const reference = {
+      id: "89b39a07-1f54-4db8-87f5-c1e0087a3c27",
+      type: "departure_change",
+      status: "pending",
+      expiresOn: "2030-01-12",
+      proposedDepartureDate: "2030-01-13",
+      proposedTotalVnd: 9_000_000,
+      priceDifferenceVnd: -1_000_000,
+    };
+    const pending = render(locale, {
+      ...confirmed,
+      customerRequest: reference,
+    });
+
+    assert.ok(render(locale, confirmed).includes(action));
+    assert.ok(
+      render(locale, {
+        ...detail,
+        status: "pending",
+        paidVnd: 0,
+        holdExpiresAt: "2030-01-10T03:00:00.000Z",
+      }).includes(guidance),
+    );
+    assert.ok(!pending.includes(`>${action}</button>`));
+    assert.ok(pending.includes(difference));
+    assert.match(pending, /9[,.]000[,.]000/);
+
+    assert.ok(
+      render(locale, {
+        ...detail,
+        departureDate: "2030-01-13",
+        totalVnd: 9_000_000,
+        paidVnd: 10_000_000,
+        remainingVnd: 0,
+        paymentStatus: "overpaid",
+        customerRequest: { ...reference, status: "approved" },
+      }).includes(support),
+    );
+  }
+});

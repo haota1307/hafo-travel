@@ -24,6 +24,7 @@ import { ProviderService } from '@payment/provider/services/provider.service';
 import { mapPayment } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';
 import { reviseBookingCollections } from '@payment/transaction/repositories/booking-collections.repository';
+import { IncomingTransferRepository } from '@payment/transaction/repositories/incoming-transfer.repository';
 import { voidCashReceipt } from '@payment/transaction/repositories/cash-void.repository';
 import {
   requestBulkCancellation,
@@ -62,16 +63,40 @@ export class TransactionService {
     private readonly database: DataSource,
     private readonly events: PaymentEvents,
     private readonly clock: PaymentClock,
+    private readonly transfers: IncomingTransferRepository,
   ) {}
 
   async collections(request: BookingCollectionsRequest) {
-    const { original, ...totals } =
-      await this.transactions.collections(request);
+    const asOf = request.includeCurrent ? this.clock.now() : undefined;
+    const { original, current, ...totals } =
+      await this.transactions.collections(request, asOf);
 
-    return { ...totals, original: original ? mapPayment(original) : undefined };
+    return {
+      ...totals,
+      original: original ? mapPayment(original) : undefined,
+      current: current ? mapPayment(current, asOf) : undefined,
+    };
   }
 
   revise(request: ReviseBookingCollectionsRequest, processId: string) {
+    if (request.rejectedTransfer) {
+      const { paymentId, transactionId } = request.rejectedTransfer;
+
+      if (
+        !request.referenceId ||
+        !isUUID(paymentId) ||
+        !isUUID(transactionId)
+      ) {
+        throw new BadRequestException('Invalid rejected booking transfer');
+      }
+
+      return this.transfers.rejectBookingTransfer(
+        request.referenceId,
+        request.rejectedTransfer,
+        processId,
+      );
+    }
+
     return reviseBookingCollections(
       this.database,
       this.events,
@@ -158,10 +183,20 @@ export class TransactionService {
     }
   }
 
-  async get(paymentId: string, processId: string) {
-    const payment = await this.findPayment(paymentId, processId);
+  async get(paymentId: string, processId: string, bookingId?: string) {
+    const payment = await this.findPayment(paymentId, processId, bookingId);
+    const asOf = bookingId ? this.clock.now() : undefined;
+    const collectionSettlement =
+      bookingId && payment.bookingCode && payment.status === 'CANCELLED'
+        ? await this.transactions.collectionSettlement(payment)
+        : null;
 
-    return mapPayment(payment);
+    return {
+      ...mapPayment(payment, asOf),
+      collectionSettlement: collectionSettlement
+        ? mapPayment(collectionSettlement, asOf)
+        : undefined,
+    };
   }
 
   async voidCashReceipt(
@@ -240,12 +275,20 @@ export class TransactionService {
     };
   }
 
-  private async findPayment(paymentId: string, processId: string) {
-    if (!isUUID(paymentId)) {
+  private async findPayment(
+    paymentId: string,
+    processId: string,
+    bookingId?: string,
+  ) {
+    if (!isUUID(paymentId) || (bookingId !== undefined && !isUUID(bookingId))) {
       throw new BadRequestException('Invalid payment ID');
     }
 
-    const payment = await this.transactions.findById(paymentId, processId);
+    const payment = await this.transactions.findById(
+      paymentId,
+      processId,
+      bookingId,
+    );
 
     if (!payment) {
       throw new NotFoundException('Payment not found');

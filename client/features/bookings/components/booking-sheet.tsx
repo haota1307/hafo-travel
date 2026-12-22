@@ -38,6 +38,7 @@ import { BookingBalanceNotice } from "./booking-balance-notice";
 import { BookingPriceAdjustment } from "./booking-price-adjustment";
 import { BookingConfirmation } from "./booking-confirmation";
 import { BookingCancellation } from "./booking-cancellation";
+import { BookingCustomerRequestPanel } from "./booking-customer-request";
 import { BookingInquiryLink } from "./booking-inquiry-link";
 import { Button } from "@/components/ui/button";
 import { BookingForm } from "./booking-form";
@@ -150,7 +151,7 @@ export function bookingActions(
   if (permissions.canConfirm && booking.status === "pending") {
     actions.push({ id: "confirm", label: "confirmBooking" });
   }
-  if (permissions.canCancel) {
+  if (permissions.canCancel && booking.customerRequest?.status !== "pending") {
     actions.push({ id: "cancel", label: "cancelBooking" });
   }
 
@@ -421,6 +422,11 @@ export function BookingSheet({
                     <TabsTrigger value="history">
                       {t("history.title")}
                     </TabsTrigger>
+                    {record.customerRequest && (
+                      <TabsTrigger value="customer-requests">
+                        {t("requests.title")}
+                      </TabsTrigger>
+                    )}
                   </TabsList>
                 </div>
                 <TabsContent value="overview" className="grid gap-4">
@@ -578,6 +584,20 @@ export function BookingSheet({
                     locale={locale}
                   />
                 </TabsContent>
+                {record.customerRequest && (
+                  <TabsContent value="customer-requests">
+                    <BookingCustomerRequestPanel
+                      key={record.customerRequest.id}
+                      bookingId={record.id}
+                      request={record.customerRequest}
+                      canChangeDeparture={canChangeDeparture}
+                      reader={reader}
+                      locale={locale}
+                      canCancel={canCancel}
+                      paidVnd={record.paidVnd}
+                    />
+                  </TabsContent>
+                )}
               </Tabs>
             )}
           </>

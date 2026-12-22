@@ -27,7 +27,7 @@ export type BookingSnapshot = Pick<
   | 'inquiryId'
   | 'passengers'
   | 'customerUserId'
->;
+> & { customerLocale?: 'en' | 'vi' };
 
 @Entity('bookings')
 export class BookingEntity {

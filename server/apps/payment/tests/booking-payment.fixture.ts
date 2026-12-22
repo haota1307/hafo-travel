@@ -21,6 +21,7 @@ export async function transfer(
   content: string,
   transferAmount = 21_700_000,
   transactionDate = new Date().toISOString(),
+  code: string | null = null,
 ) {
   const body = JSON.stringify({
     id,
@@ -30,7 +31,7 @@ export async function transfer(
     transferType: 'in',
     transferAmount,
     content,
-    code: null,
+    code,
     referenceCode: `SB${id}`,
   });
   const timestamp = String(Math.floor(Date.now() / 1000));

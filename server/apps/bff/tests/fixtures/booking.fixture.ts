@@ -130,10 +130,13 @@ export function bookingFixture(
 
     const authenticate: RequestHandler = (request, response, next) => {
       Reflect.set(request, 'processId', request.get('x-test-process'));
-      Reflect.set(request, MetadataKeys.USER_DATA, {
-        userId: request.get('x-test-actor') ?? 'booking-staff',
-        permissions: permissions(request),
-      });
+
+      if (!request.get('x-test-unauthenticated')) {
+        Reflect.set(request, MetadataKeys.USER_DATA, {
+          userId: request.get('x-test-actor') ?? 'booking-staff',
+          permissions: permissions(request),
+        });
+      }
 
       if (request.get('x-test-drop-response')) {
         response.end = (() => response.destroy()) as typeof response.end;

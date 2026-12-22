@@ -1,9 +1,12 @@
 "use client";
 
 import { zodResolver } from "@hookform/resolvers/zod";
+import { Camera, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { useRef } from "react";
 import { useForm } from "react-hook-form";
 import { z } from "zod";
+import { Button } from "@/components/ui/button";
 import {
   Field,
   FieldError,
@@ -13,10 +16,15 @@ import {
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
 import { PublicButton } from "@/features/public-site/components/public-button";
+import {
+  avatarImageTypes,
+  ProfileAvatar,
+  useAvatarDraft,
+} from "@/features/users/components/profile-avatar";
 import { fullNameMaxLength } from "@/lib/full-name";
 import { useUpdateCustomerProfile } from "../auth.queries";
 import {
-  UpdateCustomerProfileSchema,
+  CustomerProfileFieldsSchema,
   type Session,
   type UpdateCustomerProfileInput,
 } from "../auth.schema";
@@ -31,10 +39,21 @@ const fields = [
   { name: "phoneNumber", type: "tel", autoComplete: "tel", maxLength: 32 },
 ] as const;
 
-export function AccountProfileForm({ user }: { user: Session["user"] }) {
+export function AccountProfileForm({
+  user,
+  close,
+}: {
+  user: Session["user"];
+  close: () => void;
+}) {
   const t = useTranslations("auth");
   const publicSite = useTranslations("publicSite");
-  const update = useUpdateCustomerProfile(user.userId);
+  const users = useTranslations("users");
+  const images = useTranslations("siteSettings.images");
+  const picker = useRef<HTMLInputElement>(null);
+  const avatar = useAvatarDraft();
+  const image = avatar.preview === null ? undefined : user.avatar;
+  const update = useUpdateCustomerProfile(user.userId, avatar.file);
   const editable = user.roles[0].name === "client";
   const values = {
     fullName: user.fullName,
@@ -56,7 +75,7 @@ export function AccountProfileForm({ user }: { user: Session["user"] }) {
 
       return changes;
     })
-    .pipe(UpdateCustomerProfileSchema);
+    .pipe(CustomerProfileFieldsSchema);
   const form = useForm({
     resolver: zodResolver(schema, {
       error: ({ path }) => {
@@ -74,15 +93,17 @@ export function AccountProfileForm({ user }: { user: Session["user"] }) {
     resetOptions: { keepDirtyValues: true, keepErrors: true },
   });
   const { dirtyFields, errors } = form.formState;
+  const hasChanges =
+    avatar.file !== undefined || Object.keys(dirtyFields).length > 0;
   const submit = form.handleSubmit((changes) => {
-    if (!editable || update.isPending) {
+    if (!editable || !hasChanges || update.isPending) {
       return;
     }
 
     update.mutate(changes, {
-      onSuccess: (profile) => {
-        form.reset({ ...profile, phoneNumber: profile.phoneNumber ?? "" });
+      onSuccess: () => {
         toast.add({ type: "success", title: t("profileSaved") });
+        close();
       },
       onError: () => form.setError("root", { message: t("profileSaveFailed") }),
     });
@@ -92,6 +113,60 @@ export function AccountProfileForm({ user }: { user: Session["user"] }) {
     <form noValidate onSubmit={submit}>
       <fieldset disabled={update.isPending}>
         <FieldGroup>
+          {editable && (
+            <div className="grid gap-2">
+              <div className="flex items-center gap-3">
+                <ProfileAvatar
+                  image={image}
+                  preview={avatar.preview ?? undefined}
+                  large
+                />
+                <div className="grid min-w-0 justify-items-start">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => picker.current?.click()}
+                  >
+                    <Camera aria-hidden="true" />
+                    {users("changeAvatar")}
+                  </Button>
+                  {(image || avatar.preview) && (
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      size="sm"
+                      className="text-destructive hover:text-destructive"
+                      onClick={() =>
+                        user.avatar ? avatar.select(null) : avatar.reset()
+                      }
+                    >
+                      <Trash2 aria-hidden="true" />
+                      {users("removeAvatar")}
+                    </Button>
+                  )}
+                </div>
+                <input
+                  hidden
+                  type="file"
+                  ref={picker}
+                  accept={avatarImageTypes.join(",")}
+                  onChange={(event) => {
+                    const file = event.target.files?.[0];
+
+                    if (file) {
+                      avatar.select(file);
+                    }
+
+                    event.target.value = "";
+                  }}
+                />
+              </div>
+              <p className="text-xs text-muted-foreground">
+                {images("requirements")}
+              </p>
+            </div>
+          )}
           {fields.map(({ name, type, autoComplete, maxLength }) => {
             const id = `account-${name}`;
             const error = errors[name];
@@ -135,14 +210,24 @@ export function AccountProfileForm({ user }: { user: Session["user"] }) {
           </Field>
           <FieldError>{errors.root?.message}</FieldError>
           {editable && (
-            <PublicButton
-              type="submit"
-              className="self-start"
-              withArrow={false}
-              disabled={update.isPending || !Object.keys(dirtyFields).length}
-            >
-              {t(update.isPending ? "profileSaving" : "profileSave")}
-            </PublicButton>
+            <div className="flex flex-wrap gap-2">
+              <PublicButton
+                type="submit"
+                className="grow"
+                withArrow={false}
+                disabled={update.isPending || !hasChanges}
+              >
+                {t(update.isPending ? "profileSaving" : "profileSave")}
+              </PublicButton>
+              <PublicButton
+                type="button"
+                variant="outline"
+                withArrow={false}
+                onClick={close}
+              >
+                {t("profileCancel")}
+              </PublicButton>
+            </div>
           )}
         </FieldGroup>
       </fieldset>

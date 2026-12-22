@@ -10,6 +10,7 @@ import { DataSource, type EntityManager } from 'typeorm';
 import type {
   Booking,
   CreateBookingPaymentRequest,
+  CustomerBookingPaymentSummary,
   PaymentBookingOption,
   TourRevenue,
 } from '@common/interfaces/grpc/booking/v1/booking';
@@ -23,7 +24,12 @@ import {
   IDEMPOTENCY_CONFLICT,
 } from '@common/utils/create-idempotency.util';
 
-import { getBooking } from '@booking/reservation/repositories/booking-query';
+import {
+  bookingCode,
+  getBooking,
+  joins,
+} from '@booking/reservation/repositories/booking-query';
+import { hasPendingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
 
 export async function hasBookingCollections(
   manager: EntityManager,
@@ -55,9 +61,20 @@ type PaymentRevision = {
   processId: string;
 };
 
+export type BookingPaymentIssue = Omit<
+  CreateBookingPaymentRequest,
+  'amount'
+> & {
+  amount?: number;
+};
+
 @Injectable()
 export class BookingPaymentRepository {
   constructor(private readonly database: DataSource) {}
+
+  hasCollections(id: string) {
+    return hasBookingCollections(this.database.manager, id);
+  }
 
   async pendingRevisions(id?: string) {
     return this.database.query<{ bookingId: string }[]>(
@@ -119,9 +136,9 @@ export class BookingPaymentRepository {
   async options(search: string, now: Date) {
     const items = await this.database.query<PaymentBookingOption[]>(
       `SELECT id, code, name FROM (
-        SELECT id, code_number, 'DT-' || lpad(code_number::text, greatest(3, length(code_number::text)), '0') AS code,
+        SELECT id, code_number, ${bookingCode} AS code,
           data->>'name' AS name, data->>'email' AS email, data->>'phoneNumber' AS phone
-        FROM bookings
+        FROM bookings booking
         WHERE (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $1))
           AND (data->>'totalVnd')::bigint > 0
       ) choices
@@ -138,12 +155,59 @@ export class BookingPaymentRepository {
     return getBooking(this.database.manager, id, 'vi');
   }
 
+  async getCustomer(
+    id: string,
+    customerUserId: string,
+    locale: string,
+    paymentId?: string,
+  ) {
+    const [row] = await this.database.query<
+      {
+        booking: CustomerBookingPaymentSummary;
+        received: boolean;
+        pendingCustomerRequest: boolean;
+      }[]
+    >(
+      `SELECT jsonb_build_object(
+        'id', booking.id,
+        'code', ${bookingCode},
+        'status', booking.status,
+        'tourTitle', COALESCE(NULLIF(localized.published_page->>'title', ''), NULLIF(vi.published_page->>'title', ''), tour.slug),
+        'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+        'totalVnd', (booking.data->>'totalVnd')::bigint,
+        'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
+        'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+      ) AS booking, receipts.received, ${hasPendingCustomerRequest} AS "pendingCustomerRequest"
+      FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(sum(collection.amount), 0) AS paid,
+          COALESCE(bool_or(receipt.payment_id = $4::uuid), false) AS received
+        FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
+        WHERE collection.booking_id = booking.id AND NOT receipt.voided
+      ) receipts
+      WHERE booking.id = $2 AND booking.data->>'customerUserId' = $3`,
+      [locale, id, customerUserId, paymentId],
+    );
+
+    if (!row) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    return row;
+  }
+
   private async collection(
     manager: EntityManager,
     request: CreateBookingPaymentRequest,
+    customerUserId?: string,
+    switchDepositPaymentId?: string,
   ) {
     const { actorUserId, idempotencyKey, bookingId, amount } = request;
-    const fingerprint = fingerprintCreateInput(request);
+    const fingerprint = fingerprintCreateInput({
+      ...request,
+      customerUserId,
+      switchDepositPaymentId,
+    });
     const [row] = await manager.query<{ id: string; fingerprint: string }[]>(
       `INSERT INTO booking_collections (id, booking_id, amount, payment_type, created_by, idempotency_key, fingerprint)
         SELECT $1, id, $3, $7, $4, $5, $6 FROM bookings WHERE id = $2
@@ -171,16 +235,28 @@ export class BookingPaymentRepository {
   }
 
   locked<T>(
-    request: CreateBookingPaymentRequest,
+    request: BookingPaymentIssue,
     existingId: string | undefined,
-    collect: (booking: Booking, collectionId: string) => Promise<T>,
+    collect: (
+      booking: Booking,
+      collectionId: string,
+      amount: number,
+    ) => Promise<T>,
+    customerUserId?: string,
+    switchDepositPaymentId?: string,
   ) {
     const id = request.bookingId;
 
     return this.database.transaction(async (manager) => {
-      await manager.query('SELECT id FROM bookings WHERE id = $1 FOR UPDATE', [
-        id,
-      ]);
+      const [owned] = await manager.query<{ id: string }[]>(
+        `SELECT id FROM bookings WHERE id = $1
+         AND ($2::text IS NULL OR data->>'customerUserId' = $2) FOR UPDATE`,
+        [id, customerUserId],
+      );
+
+      if (!owned) {
+        throw new NotFoundException('Booking not found');
+      }
 
       const [revision] = await manager.query<{ id: string }[]>(
         'SELECT id FROM booking_payment_revisions WHERE booking_id = $1 LIMIT 1',
@@ -192,10 +268,39 @@ export class BookingPaymentRepository {
       }
 
       const booking = await getBooking(manager, id, 'vi');
-      const collectionId =
-        existingId ?? (await this.collection(manager, request));
 
-      return collect(booking, collectionId);
+      if (
+        customerUserId !== undefined &&
+        booking.customerRequest?.status === 'pending'
+      ) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      let amount = request.amount;
+
+      if (amount === undefined) {
+        const [previous] = await manager.query<{ amount: string }[]>(
+          `SELECT amount FROM booking_collections
+           WHERE booking_id = $1 AND created_by = $2 AND idempotency_key = $3`,
+          [id, request.actorUserId, request.idempotencyKey],
+        );
+        amount = previous ? Number(previous.amount) : booking.remainingVnd;
+      }
+
+      if (amount <= 0) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      const collectionId =
+        existingId ??
+        (await this.collection(
+          manager,
+          { ...request, amount },
+          customerUserId,
+          switchDepositPaymentId,
+        ));
+
+      return collect(booking, collectionId, amount);
     });
   }
 }

@@ -26,6 +26,34 @@ export const passengerSchema = z.object({
 
 export type BookingPassenger = z.infer<typeof passengerSchema>;
 
+export const bookingCustomerRequestSchema = z.object({
+  proposedDepartureId: z.string().uuid().optional(),
+  proposedDepartureDate: z.iso.date().optional(),
+  proposedTotalVnd: z.number().optional(),
+  priceDifferenceVnd: z.number().optional(),
+  id: z.uuidv4(),
+  type: z.enum(["cancellation", "departure_change"]),
+  status: z.enum(["pending", "withdrawn", "approved", "rejected", "expired"]),
+  reason: z.string(),
+  createdAt: z.iso.datetime(),
+  expiresOn: z.iso.date(),
+  resolvedAt: z.iso.datetime().optional(),
+  resolutionReason: z.string().optional(),
+});
+
+export type BookingCustomerRequest = z.infer<
+  typeof bookingCustomerRequestSchema
+>;
+
+export const resolveBookingRequestSchema = z.object({
+  decision: z.enum(["approved", "rejected"]),
+  reason: z.string().trim().min(1).max(5000),
+});
+
+export type ResolveBookingRequestInput = z.infer<
+  typeof resolveBookingRequestSchema
+>;
+
 export const bookingSchema = z.object({
   passengers: z.array(passengerSchema).default([]),
   id: z.string(),
@@ -69,6 +97,7 @@ export const bookingSchema = z.object({
   cancellationNote: z.string().nullish(),
   cancelledBy: z.string().nullish(),
   cancelledAt: z.string().nullish(),
+  customerRequest: bookingCustomerRequestSchema.optional(),
 });
 
 export const departureSchema = z.object({
@@ -161,6 +190,7 @@ export const bookingFiltersSchema = z.object({
   createdTo: z.iso.date().optional(),
   departureFrom: z.iso.date().optional(),
   departureTo: z.iso.date().optional(),
+  customerRequest: z.literal("pending").optional(),
 });
 
 export type BookingFilters = z.infer<typeof bookingFiltersSchema> &

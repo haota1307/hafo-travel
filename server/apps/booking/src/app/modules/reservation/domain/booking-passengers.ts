@@ -6,8 +6,8 @@ import type {
   BookingPassenger,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-export function validateBookingPassengers(
-  passengers: BookingPassenger[],
+export function validateBookingPassengers<T extends BookingPassenger>(
+  passengers: T[],
   booking: Pick<
     Booking,
     | 'adultCount'

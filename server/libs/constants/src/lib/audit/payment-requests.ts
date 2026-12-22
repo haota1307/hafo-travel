@@ -53,7 +53,7 @@ export const paymentRequestsActions = {
     vi: 'Hủy yêu cầu thanh toán',
     en: 'Cancel payment request',
     fields: {
-      status: { before: ['PENDING'], after: ['CANCELLED'] },
+      status: { before: ['PENDING', 'SUCCEEDED'], after: ['CANCELLED'] },
       reason: {
         after: [
           'CALLER_REQUEST',

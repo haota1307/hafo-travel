@@ -20,7 +20,8 @@ import {
   type UserAccess,
   type UserEditAction,
 } from "../users-ui";
-import { ProfileSheetHeader, useAvatarDraft } from "./profile-sheet-header";
+import { useAvatarDraft } from "./profile-avatar";
+import { ProfileSheetHeader } from "./profile-sheet-header";
 import {
   UserProfileForm,
   UserRoleForm,

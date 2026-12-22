@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "next-intl";
+import { useAvatarUpload } from "@/features/media/media.queries";
 import { getPathname } from "@/i18n/navigation";
 import { authApiRequest } from "./auth.api";
 import type { Session, UpdateCustomerProfileInput } from "./auth.schema";
@@ -43,13 +44,20 @@ export function useAccountAction() {
   return useMutation({ mutationFn: authApiRequest.accountAction });
 }
 
-export function useUpdateCustomerProfile(userId: string) {
+export function useUpdateCustomerProfile(userId: string, avatar?: File | null) {
   const client = useQueryClient();
   const queryKey = authQueryKeys.session;
+  const uploadAvatar = useAvatarUpload(avatar);
 
   return useMutation({
-    mutationFn: (changes: UpdateCustomerProfileInput) =>
-      authApiRequest.updateCustomerProfile(userId, changes),
+    mutationFn: async (changes: UpdateCustomerProfileInput) => {
+      const avatarMediaId = await uploadAvatar();
+
+      return authApiRequest.updateCustomerProfile(userId, {
+        ...changes,
+        avatarMediaId,
+      });
+    },
     onSuccess: async (profile) => {
       if (
         client.getQueryData<Session | null>(queryKey)?.user.userId !== userId
@@ -72,6 +80,7 @@ export function useUpdateCustomerProfile(userId: string) {
               ...current.user,
               ...profile,
               phoneNumber: profile.phoneNumber,
+              avatar: profile.avatar,
             },
           };
         },

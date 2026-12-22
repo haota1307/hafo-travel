@@ -31,6 +31,7 @@ export function DepartureSelectionFields({
   onDepartureChange,
   onCountsChange,
   disabled,
+  showAvailability,
 }: {
   departures: TourDeparture[];
   departure?: TourDeparture;
@@ -39,6 +40,7 @@ export function DepartureSelectionFields({
   onDepartureChange: (id: string) => void;
   onCountsChange: (counts: Partial<GuestCounts>) => void;
   disabled?: boolean;
+  showAvailability?: boolean;
 }) {
   const t = useTranslations("publicSite.departureQuote");
   const format = useFormatter();
@@ -72,9 +74,10 @@ export function DepartureSelectionFields({
     ([departureDate, trips]) => {
       const date = formatDateOnly(departureDate);
 
-      return trips.map(({ id, priceVnd }, index) => ({
+      return trips.map(({ id, priceVnd, remainingSeats }, index) => ({
         value: id,
         priceVnd,
+        remainingSeats,
         label:
           trips.length > 1
             ? t("sameDateOption", { date, number: index + 1 })
@@ -96,7 +99,7 @@ export function DepartureSelectionFields({
         onValueChange={onDepartureChange}
         disabled={disabled}
       >
-        {departureOptions.map(({ value, label, priceVnd }) => (
+        {departureOptions.map(({ value, label, priceVnd, remainingSeats }) => (
           <label
             key={value}
             htmlFor={`${id}-${value}`}
@@ -105,6 +108,11 @@ export function DepartureSelectionFields({
             <span className="text-xs font-semibold wrap-break-word tabular-nums sm:text-sm">
               {label}
             </span>
+            {showAvailability && remainingSeats !== undefined && (
+              <span className="text-xs wrap-break-word text-muted-foreground tabular-nums">
+                {t("availableSeats", { count: remainingSeats })}
+              </span>
+            )}
             <span className="text-xs wrap-break-word text-muted-foreground tabular-nums sm:text-sm">
               <span className="sr-only">{t("adultCount")} </span>
               {priceVnd === 0

@@ -264,6 +264,7 @@ export type TourLocaleState = z.infer<typeof TourLocaleStateSchema>;
 export type TourDetail = z.infer<typeof TourDetailSchema>;
 export type CreateTourInput = z.infer<typeof CreateTourSchema>;
 export type PublicTourCard = z.infer<typeof PublicTourCardSchema>;
+export type PublicTourDetail = z.infer<typeof PublicTourDetailSchema>;
 export type TourPageContent = z.infer<typeof TourPageContentSchema>;
 export type TourListParams = {
   locale: TourLocale;

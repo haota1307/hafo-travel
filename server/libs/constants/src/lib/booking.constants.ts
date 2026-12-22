@@ -1,3 +1,5 @@
+export const MAX_ONLINE_BOOKING_GUESTS = 10;
+
 export const BOOKING_SORT_FIELDS = [
   'code',
   'name',
@@ -20,4 +22,10 @@ export const BOOKING_PAYMENT_STATUSES = [
   'paid',
   'overpaid',
   'not_required',
+] as const;
+
+export const CUSTOMER_BOOKING_CANCELLATION_REASONS = [
+  'customer_requested',
+  'duplicate',
+  'other',
 ] as const;

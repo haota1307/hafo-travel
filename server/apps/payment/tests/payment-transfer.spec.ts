@@ -65,6 +65,33 @@ describePayment('Payment bank transfer', () => {
     await expect(payment.get(deposit.paymentId)).resolves.toEqual(deposit);
   });
 
+  it('includes SEVQR in both transfer details and the VietinBank QR', async () => {
+    const vietinBank = new PaymentFixture({
+      PAYMENT_MODE: 'test',
+      PAYMENT_TEST_BANK_CODE: 'VietinBank',
+      PAYMENT_TEST_ACCOUNT_NUMBER: '0012345678',
+      PAYMENT_TEST_ACCOUNT_NAME: 'TAI KHOAN THU',
+      PAYMENT_TEST_WEBHOOK_SECRET: randomUUID(),
+      PAYMENT_TEST_API_TOKEN: randomUUID(),
+    });
+
+    try {
+      await vietinBank.start();
+      const result = await vietinBank.create(createPaymentRequest());
+      const transfer = result.bankTransfer;
+      const content = `SEVQR ${result.paymentCode}`;
+
+      expect(result.paymentCode).toMatch(/^DH[A-HJ-NP-Z2-9]{5}$/);
+      expect(transfer?.transferContent).toBe(content);
+      expect(new URL(transfer?.qrCodeUrl ?? '').searchParams.get('des')).toBe(
+        content,
+      );
+      await expect(vietinBank.get(result.paymentId)).resolves.toEqual(result);
+    } finally {
+      await vietinBank.close();
+    }
+  });
+
   it('assigns distinct codes when concurrent payments draw the same code', async () => {
     const random = jest.spyOn(crypto, 'randomInt');
 

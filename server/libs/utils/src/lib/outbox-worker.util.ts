@@ -27,6 +27,7 @@ export type OutboxFailure = {
 type OutboxOptions<TEntry extends OutboxEntry, TResult> = {
   name: string;
   logger: Pick<Logger, 'error' | 'warn'>;
+  prepare?: () => Promise<void>;
   claim: (now: Date, lease: OutboxLease) => Promise<TEntry | null>;
   deliver: (entry: TEntry) => Promise<TResult>;
   complete: (entry: TEntry, result: TResult, now: Date) => Promise<unknown>;
@@ -95,7 +96,11 @@ export class OutboxWorker<TEntry extends OutboxEntry, TResult> {
   }
 
   private async processDue() {
-    const { claim } = this.options;
+    const { claim, prepare } = this.options;
+
+    if (prepare && !this.stopping) {
+      await prepare();
+    }
 
     for (let index = 0; index < BATCH_SIZE && !this.stopping; index++) {
       const now = new Date(Date.now());

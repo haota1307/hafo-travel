@@ -1,4 +1,4 @@
-﻿"use client";
+"use client";
 
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { bookingsApi } from "./bookings.api";
@@ -11,6 +11,7 @@ import type {
   BookingContact,
   BookingCountsInput,
   ChangeBookingDepartureInput,
+  ResolveBookingRequestInput,
 } from "./bookings.schema";
 
 export type BookingReader = { actorId: string; roleId: string };
@@ -99,6 +100,28 @@ export function useCancelBooking(reader: BookingReader, locale: string) {
   });
 }
 
+export function useResolveBookingCustomerRequest(
+  reader: BookingReader,
+  locale: string,
+  id: string,
+  requestId: string,
+  type: "cancellation" | "departure_change",
+) {
+  const refresh = useRefreshBooking(reader, locale, paymentKeys);
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: (input: ResolveBookingRequestInput) =>
+      bookingsApi.resolveCustomerRequest(id, requestId, type, locale, input),
+    onSuccess: refresh,
+    onError: () =>
+      Promise.all([
+        client.invalidateQueries({ queryKey: ["booking", reader, locale, id] }),
+        client.invalidateQueries({ queryKey: ["bookings", reader] }),
+      ]),
+  });
+}
+
 export function useBookings(
   reader: BookingReader,
   locale: string,
@@ -123,7 +146,10 @@ export function useBooking(reader: BookingReader, locale: string, id?: string) {
     queryFn: ({ signal }) => bookingsApi.get(id ?? "", locale, signal),
     enabled: Boolean(id),
     refetchInterval: (query) =>
-      query.state.data?.status === "pending" ? 15000 : false,
+      query.state.data?.status === "pending" ||
+      query.state.data?.customerRequest?.status === "pending"
+        ? 15000
+        : false,
   });
 }
 

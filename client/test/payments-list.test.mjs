@@ -662,6 +662,7 @@ test("the booking payment tab keeps outstanding debt visible and limits creation
     paidVnd: 3000000,
     remainingVnd: 7000000,
     status: "confirmed",
+    departureDate: "2030-01-12",
   };
   const permissions = [
     ...grants,
@@ -684,22 +685,32 @@ test("the booking payment tab keeps outstanding debt visible and limits creation
   });
 
   const props = { reader, permissions, booking };
-  const renderTab = (extra = {}) =>
-    renderOverview(BookingPayments, { ...props, ...extra }, { queryClient });
+  const deadline = new Date("2030-01-11T16:59:00.000Z");
+  const renderTab = (extra = {}, now = deadline) =>
+    renderOverview(
+      BookingPayments,
+      { ...props, ...extra },
+      { queryClient, now },
+    );
   const html = renderTab();
 
   assert.match(html, /10[.,]000[.,]000.*3[.,]000[.,]000.*7[.,]000[.,]000/s);
+  assert.match(html, /Đã quá hạn thanh toán/);
   assert.match(html, /Tạo QR chuyển khoản/);
   assert.match(html, /DHABC12.*2[.,]000[.,]000.*Chờ thanh toán/s);
+  assert.doesNotMatch(
+    renderTab({}, new Date("2030-01-11T16:58:59.999Z")),
+    /Đã quá hạn thanh toán/,
+  );
   assert.doesNotMatch(
     renderTab({ permissions: permissions.slice(0, -1) }),
     /Tạo QR chuyển khoản/,
   );
   assert.doesNotMatch(
     renderTab({
-      booking: { ...booking, remainingVnd: 0, totalVnd: 0, paidVnd: 0 },
+      booking: { ...booking, remainingVnd: 0, paidVnd: 10_000_000 },
     }),
-    /Tạo QR chuyển khoản/,
+    /Đã quá hạn thanh toán|Tạo QR chuyển khoản/,
   );
   assert.doesNotMatch(
     renderTab({ booking: { ...booking, status: "cancelled" } }),
@@ -707,7 +718,7 @@ test("the booking payment tab keeps outstanding debt visible and limits creation
   );
   assert.doesNotMatch(
     renderTab({ permissions: ["UI:dashboard/payments", "payment.create"] }),
-    /DHABC12|Tạo QR chuyển khoản/,
+    /Đã quá hạn thanh toán|DHABC12|Tạo QR chuyển khoản/,
   );
 });
 test("transactions show the review count, independent filters and sortable receipt columns", () => {

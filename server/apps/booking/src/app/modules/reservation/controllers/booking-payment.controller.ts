@@ -10,8 +10,13 @@ import {
   type BookingOverviewQuery,
   type TourRevenueRanking,
   type CreateBookingPaymentRequest,
+  type CreateCustomerBookingPaymentRequest,
+  type CustomerBookingIdRequest,
+  type CustomerBookingPaymentResponse,
+  type GetCustomerBookingPaymentRequest,
   type PaymentBookingsQuery,
   type ReissueBookingPaymentRequest,
+  type UpdateCustomerBookingPaymentRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type { Payment } from '@common/interfaces/grpc/payment/v1/payment';
 import { grpcCallContext } from '@common/utils/rpc.util';
@@ -70,5 +75,74 @@ export class BookingPaymentController {
     call: ServerUnaryCall<ReissueBookingPaymentRequest, Payment>,
   ) {
     return this.payments.reissue(request, grpcCallContext(metadata, call));
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.CREATE_CUSTOMER_BOOKING_PAYMENT,
+  )
+  createCustomer(
+    request: CreateCustomerBookingPaymentRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<
+      CreateCustomerBookingPaymentRequest,
+      CustomerBookingPaymentResponse
+    >,
+  ) {
+    return this.payments.createCustomer(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_CUSTOMER_BOOKING_PAYMENT,
+  )
+  getCustomer(
+    request: GetCustomerBookingPaymentRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<
+      GetCustomerBookingPaymentRequest,
+      CustomerBookingPaymentResponse
+    >,
+  ) {
+    return this.payments.getCustomer(request, grpcCallContext(metadata, call));
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_CURRENT_CUSTOMER_BOOKING_PAYMENT,
+  )
+  currentCustomer(
+    request: CustomerBookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<
+      CustomerBookingIdRequest,
+      CustomerBookingPaymentResponse
+    >,
+  ) {
+    return this.payments.currentCustomer(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.UPDATE_CUSTOMER_BOOKING_PAYMENT,
+  )
+  updateCustomer(
+    request: UpdateCustomerBookingPaymentRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<
+      UpdateCustomerBookingPaymentRequest,
+      CustomerBookingPaymentResponse
+    >,
+  ) {
+    return this.payments.updateCustomer(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 }

@@ -120,6 +120,18 @@ Trạng thái của **Đơn đặt tour** không còn hiệu lực và không c�
 
 **Đơn đặt tour** ở trạng thái **Chờ thanh toán** còn hạn giữ chỗ hoặc **Đã xác nhận**.
 
+**Hạn giữ chỗ**
+
+Thời điểm kết thúc việc giữ chỗ cho **Đơn đặt tour** đang **Chờ thanh toán**. Một mã QR có thể hết hạn trước thời điểm này.
+
+**Yêu cầu hủy đơn**
+
+Đề nghị của **Người đặt tour** để nhân viên xem xét hủy một **Đơn đặt tour** đã thu tiền hoặc **Đã xác nhận**, kể cả đơn miễn phí. Việc gửi đề nghị chưa làm đơn chuyển sang **Đã hủy**.
+
+**Yêu cầu đổi chuyến**
+
+Đề nghị của **Người đặt tour** để nhân viên xem xét chuyển **Đơn đặt tour** sang lịch khởi hành khác. Lịch hiện tại vẫn được giữ khi gửi đề nghị.
+
 **Số chỗ còn lại**
 
 Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số chỗ đã xác nhận. Mỗi **Hành khách** chiếm một chỗ, kể cả em bé.
@@ -129,6 +141,10 @@ Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số ch�
 **Khoản cần thu**
 
 Số tiền cố định cần thu một lần cho một mục đích cụ thể. Tiền cọc và phần còn lại của cùng một đơn đặt tour là hai khoản cần thu riêng.
+
+**Hạn thanh toán phần còn lại**
+
+Mốc **Người đặt tour** cần trả hết **Số tiền còn phải thu** sau khi đặt cọc. Quá hạn không tự làm mất chỗ đã xác nhận.
 
 **Tiền cọc**
 

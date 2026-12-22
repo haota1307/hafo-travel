@@ -21,18 +21,22 @@ export class BankTransferProvider extends ProviderService {
 
   transfer({ amount, paymentCode }: TransferInput): BankTransfer {
     const { bankCode, accountNumber, accountName } = this.account;
+    const transferContent =
+      bankCode.toUpperCase() === 'VIETINBANK'
+        ? `SEVQR ${paymentCode}`
+        : paymentCode;
     const query = new URLSearchParams({
       acc: accountNumber,
       bank: bankCode,
       amount: String(amount),
-      des: paymentCode,
+      des: transferContent,
     });
 
     return {
       bankCode,
       accountNumber,
       accountName,
-      transferContent: paymentCode,
+      transferContent,
       qrCodeUrl: `${this.qrUrl}?${query}`,
     };
   }

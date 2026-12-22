@@ -56,6 +56,7 @@ Payment cung cấp cho dịch vụ nội bộ một cách tạo, tra cứu và h
 ### Tạo và kết thúc yêu cầu
 
 - Bên gọi cung cấp mã tham chiếu, số tiền và nội dung cần thu. Payment trả thông tin hiển thị mã QR gồm tài khoản nhận, số tiền VND và nội dung chuyển khoản chứa mã thanh toán. Mỗi môi trường cấu hình một tài khoản nhận.
+- Với VietinBank, nội dung chuyển khoản hiển thị và mã QR dùng `SEVQR <mã thanh toán>` để hỗ trợ tài khoản cá nhân và hộ kinh doanh. Mã thanh toán dùng để đối soát giữ nguyên.
 - Để khách dễ nhập tay, mã thanh toán gồm tiền tố `DH` và 5 ký tự ngẫu nhiên trong `ABCDEFGHJKLMNPQRSTUVWXYZ23456789`, ví dụ `DH7K3M9`. Chấp nhận chữ thường khi nhận tiền. Nếu trùng mã trong PostgreSQL, sinh lại mã khác. Không cấp lại mã đã dùng kể cả khi yêu cầu đã hết hạn hoặc bị hủy.
 - Bên gọi xác định từng khoản cần thu bằng `collectionId`. Tiền cọc và phần còn lại của cùng đơn dùng chung `referenceId` nhưng khác `collectionId`. Khi cấp lại QR sau khi hết hạn, giữ nguyên `collectionId` và tạo yêu cầu mới với `paymentId` và mã thanh toán mới.
 - Mỗi khoản cần thu có tối đa một yêu cầu đang chờ. Mở lại trang khi yêu cầu còn hiệu lực trả về cùng mã và thời hạn ban đầu. Một khoản đã thanh toán thành công không được cấp thêm mã.

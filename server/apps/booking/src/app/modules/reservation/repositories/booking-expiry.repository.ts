@@ -7,6 +7,12 @@ import { getProcessId } from '@common/utils/string.util';
 
 import { recordBookingAudit } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
+import {
+  bookingHoldExpiredEmail,
+  bookingRequestEmail,
+} from '@booking/reservation/domain/booking-email';
+import { bookingDate } from '@booking/reservation/domain/booking-policy';
+import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
 import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
@@ -21,10 +27,14 @@ export class BookingExpiryRepository {
   async expire(
     id?: string,
     context: GrpcCallContext = { deadline: Date.now() + 1000 },
+    customerUserId?: string,
   ) {
     const trips = await this.dataSource.query<{ id: string }[]>(
-      `SELECT DISTINCT departure_id AS id FROM bookings WHERE status = 'pending' AND hold_expires_at <= $1 AND ($2::uuid IS NULL OR id = $2) ORDER BY departure_id`,
-      [this.clock.now().toISOString(), id],
+      `SELECT DISTINCT departure_id AS id FROM bookings
+       WHERE status = 'pending' AND hold_expires_at <= $1 AND ($2::uuid IS NULL OR id = $2)
+         AND ($3::text IS NULL OR data->>'customerUserId' = $3)
+       ORDER BY departure_id`,
+      [this.clock.now().toISOString(), id, customerUserId],
     );
 
     for (const trip of trips) {
@@ -36,8 +46,11 @@ export class BookingExpiryRepository {
 
         const now = this.clock.now();
         const bookings = await manager.query<{ id: string }[]>(
-          `SELECT id FROM bookings WHERE departure_id = $1 AND status = 'pending' AND hold_expires_at <= $2 AND ($3::uuid IS NULL OR id = $3) ORDER BY id FOR UPDATE`,
-          [trip.id, now.toISOString(), id],
+          `SELECT id FROM bookings
+           WHERE departure_id = $1 AND status = 'pending' AND hold_expires_at <= $2 AND ($3::uuid IS NULL OR id = $3)
+             AND ($4::text IS NULL OR data->>'customerUserId' = $4)
+           ORDER BY id FOR UPDATE`,
+          [trip.id, now.toISOString(), id, customerUserId],
         );
 
         for (const booking of bookings) {
@@ -47,6 +60,63 @@ export class BookingExpiryRepository {
         }
       });
     }
+
+    await this.expireCustomerRequests(id, context, customerUserId);
+  }
+
+  expireCustomerRequests(
+    id: string | undefined,
+    context: GrpcCallContext,
+    customerUserId?: string,
+  ) {
+    const now = this.clock.now();
+
+    return this.dataSource.transaction(async (manager) => {
+      const expired = await manager.query<
+        {
+          id: string;
+          bookingId: string;
+          type: 'cancellation' | 'departure_change';
+        }[]
+      >(
+        `WITH due AS MATERIALIZED (
+           SELECT booking.id FROM booking_customer_requests request
+           JOIN bookings booking ON booking.id = request.booking_id
+           JOIN departures departure ON departure.id = booking.departure_id
+           LEFT JOIN departures proposed ON proposed.id = request.proposed_departure_id
+           WHERE request.status = 'pending'
+             AND least(request.expires_on, departure.departure_date, proposed.departure_date) <= $1::date
+             AND ($2::uuid IS NULL OR booking.id = $2)
+             AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)
+           ORDER BY booking.id FOR UPDATE OF booking
+         ), expired AS (
+           UPDATE booking_customer_requests request
+           SET status = 'expired', resolved_at = $4
+           FROM due WHERE request.booking_id = due.id AND request.status = 'pending'
+             AND least(request.expires_on,
+               (SELECT departure.departure_date FROM bookings booking
+                JOIN departures departure ON departure.id = booking.departure_id WHERE booking.id = due.id),
+               (SELECT proposed.departure_date FROM departures proposed
+                WHERE proposed.id = request.proposed_departure_id)) <= $1::date
+           RETURNING request.id, request.booking_id, request.type
+         )
+         SELECT id, booking_id AS "bookingId", type FROM expired`,
+        [bookingDate(now), id, customerUserId, now],
+      );
+
+      for (const request of expired) {
+        const booking = await getBooking(manager, request.bookingId, 'vi');
+
+        await enqueueBookingEmail(
+          manager,
+          booking,
+          `customer-request:${request.id}`,
+          (locale) =>
+            bookingRequestEmail(booking.code, request.type, 'expired', locale),
+          context.processId,
+        );
+      }
+    });
   }
 
   async expireBooking(
@@ -75,6 +145,14 @@ export class BookingExpiryRepository {
     };
 
     await recordHistory(manager, 'expired', 'system', now, current, saved);
+
+    await enqueueBookingEmail(
+      manager,
+      current,
+      'hold-expired',
+      (locale) => bookingHoldExpiredEmail(current.code, locale),
+      processId,
+    );
 
     await recordBookingAudit(
       manager,

@@ -38,6 +38,7 @@ import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import { BookingCreator, type CreatorAccess } from "./booking-creator";
 import { canReadBookingPayments } from "./booking-payments";
+import { isBookingPaymentOverdue } from "../booking-payment-deadline";
 import { useBookings, type BookingReader } from "../bookings.queries";
 import {
   bookingFiltersSchema,
@@ -242,6 +243,7 @@ function BookingList({
     totalVnd: t("total"),
     status: t("status"),
     paymentStatus: t("paymentStatus"),
+    customerRequest: t("requests.title"),
     createdAt: t("createdAt"),
     holdExpiresAt: t("hold"),
     createdBy: t("createdBy"),
@@ -272,13 +274,20 @@ function BookingList({
       const balance = `${t("paidVnd")} ${paid} · ${t("remainingVnd")} ${due}`;
 
       return (
-        <LabeledTooltip label={balance} portalContainer={container}>
-          <span tabIndex={0} aria-description={balance}>
-            <StatusBadge tone={paymentTones[original.paymentStatus]}>
-              {t(original.paymentStatus)}
-            </StatusBadge>
-          </span>
-        </LabeledTooltip>
+        <div className="grid justify-items-start gap-1">
+          <LabeledTooltip label={balance} portalContainer={container}>
+            <span tabIndex={0} aria-description={balance}>
+              <StatusBadge tone={paymentTones[original.paymentStatus]}>
+                {t(original.paymentStatus)}
+              </StatusBadge>
+            </span>
+          </LabeledTooltip>
+          {isBookingPaymentOverdue(original, now) && (
+            <span className="text-xs font-medium text-destructive">
+              {t("paymentOverdue")}
+            </span>
+          )}
+        </div>
       );
     },
   };
@@ -333,6 +342,16 @@ function BookingList({
       ),
     },
     ...(canReadPayments ? [paymentColumn] : []),
+    {
+      id: "customerRequest",
+      accessorFn: (booking) => booking.customerRequest?.status,
+      header,
+      enableSorting: false,
+      cell: ({ row }) =>
+        row.original.customerRequest?.status === "pending" && (
+          <StatusBadge tone="warning">{t("requests.pending")}</StatusBadge>
+        ),
+    },
     {
       accessorKey: "createdAt",
       header,
@@ -404,6 +423,12 @@ function BookingList({
   if (filters.paymentStatus) {
     columnFilters.push({ id: "paymentStatus", value: [filters.paymentStatus] });
   }
+  if (filters.customerRequest) {
+    columnFilters.push({
+      id: "customerRequest",
+      value: [filters.customerRequest],
+    });
+  }
   if (createdRange) {
     columnFilters.push({ id: "createdAt", value: createdRange });
   }
@@ -445,6 +470,8 @@ function BookingList({
           string[] | undefined;
         const paymentStatus = next.find(({ id }) => id === "paymentStatus")
           ?.value as string[] | undefined;
+        const customerRequest = next.find(({ id }) => id === "customerRequest")
+          ?.value as string[] | undefined;
         const created = next.find(({ id }) => id === "createdAt")?.value as
           DateRangeFilterValue | undefined;
         const departure = next.find(({ id }) => id === "departureDate")
@@ -454,12 +481,14 @@ function BookingList({
           tourId: tour?.[0],
           status: status?.[0],
           paymentStatus: paymentStatus?.[0],
+          customerRequest: customerRequest?.[0],
           departureId: undefined,
           createdFrom: created?.from,
           createdTo: created?.to,
           departureFrom: departure?.from,
           departureTo: departure?.to,
         });
+        setPagination((current) => ({ ...current, pageIndex: 0 }));
       },
     },
     sorting: {
@@ -565,6 +594,14 @@ function BookingList({
                 options: bookingFiltersSchema.shape.status
                   .unwrap()
                   .options.map((value) => ({ value, label: t(value) })),
+              },
+              {
+                columnId: "customerRequest",
+                title: t("requests.count", {
+                  count: list.data?.pendingCustomerRequestCount ?? 0,
+                }),
+                maxSelections: 1,
+                options: [{ value: "pending", label: t("requests.pending") }],
               },
               ...(canReadPayments
                 ? [

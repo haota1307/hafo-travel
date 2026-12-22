@@ -53,10 +53,10 @@ export class TransactionController {
 
   @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.GET_PAYMENT)
   getPayment(
-    @Payload() { paymentId }: PaymentId,
+    @Payload() { paymentId, bookingId }: PaymentId,
     @ProcessId() processId: string,
   ) {
-    return this.transactions.get(paymentId, processId);
+    return this.transactions.get(paymentId, processId, bookingId);
   }
 
   @GrpcMethod(PAYMENT_SERVICE_NAME, PAYMENT_SERVICE_METHODS.VOID_CASH_RECEIPT)

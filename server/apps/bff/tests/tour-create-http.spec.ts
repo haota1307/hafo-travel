@@ -36,6 +36,7 @@ import { CatalogController } from '@booking/catalog/controllers/catalog.controll
 import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { CatalogService } from '@booking/catalog/services/catalog.service';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
+import { BookingClock } from '@booking/common/booking-clock';
 
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
@@ -96,6 +97,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
         CatalogService,
         CatalogRepository,
         TourMediaService,
+        BookingClock,
         { provide: DataSource, useValue: postgres },
         {
           provide: GRPC_SERVICES.MEDIA_SERVICE,

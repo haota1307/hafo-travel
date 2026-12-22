@@ -11,11 +11,15 @@ import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import type {
   Booking,
+  BookingPassenger,
   UpdateBookingContactRequest,
   AdjustBookingPriceRequest,
   CreateBookingRequest,
+  CreateCustomerBookingRequest,
+  CustomerBookingCreation,
   ConfirmBookingRequest,
   CancelBookingRequest,
+  CancelCustomerBookingRequest,
   ExtendBookingHoldRequest,
   UpdateBookingPassengersRequest,
   UpdateBookingCountsRequest,
@@ -25,21 +29,33 @@ import type {
 import {
   recordBookingAudit,
   staffBookingAudit,
+  type BookingAuditContext,
 } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
+import { getProcessId } from '@common/utils/string.util';
 import { runIdempotentCreate } from '@booking/idempotency/create-idempotency';
 import { createBookingData } from '@booking/reservation/domain/booking-creation';
+import {
+  bookingHoldEmail,
+  freeBookingEmail,
+} from '@booking/reservation/domain/booking-email';
 import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
 import {
   bookingHoldCutoff,
+  bookingDate,
   bookingTotal,
+  canCustomerEditDetails,
   isBookingEditable,
   isBookingExpired,
 } from '@booking/reservation/domain/booking-policy';
-import { cancelBooking } from '@booking/reservation/repositories/booking-cancellation';
+import {
+  cancelBooking,
+  cancelCustomerBooking,
+} from '@booking/reservation/repositories/booking-cancellation';
 import { changeBookingDeparture } from '@booking/reservation/repositories/booking-change-departure';
 import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
 import { updateBookingCounts } from '@booking/reservation/repositories/booking-counts';
+import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
 import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
 import {
@@ -53,6 +69,11 @@ import {
   type DepartureRow,
 } from '@booking/reservation/repositories/booking-query';
 
+type StoredBookingPassenger = BookingPassenger & {
+  id?: string;
+  customerNote?: string;
+};
+
 @Injectable()
 export class ReservationRepository {
   constructor(
@@ -62,15 +83,24 @@ export class ReservationRepository {
   ) {}
 
   async updateContact(
-    request: UpdateBookingContactRequest,
+    request: Omit<UpdateBookingContactRequest, 'note'> & {
+      note?: string;
+      customerUserId?: string;
+    },
     context: GrpcCallContext,
   ) {
+    const customer = !!request.customerUserId;
+
     return this.withLockedBooking(
       request,
       context,
       'BOOKING_CONTACT_UNAVAILABLE',
       async (manager, current, now) => {
-        if (!isBookingEditable(current, now)) {
+        if (
+          !(customer
+            ? canCustomerEditDetails(current, now)
+            : isBookingEditable(current, now))
+        ) {
           return undefined;
         }
 
@@ -91,7 +121,7 @@ export class ReservationRepository {
 
         await recordHistory(
           manager,
-          'contact_updated',
+          customer ? 'customer_contact_updated' : 'contact_updated',
           request.actorUserId,
           now,
           current,
@@ -106,6 +136,7 @@ export class ReservationRepository {
           current,
           updated,
           context.processId,
+          customer,
         );
 
         return updated;
@@ -126,6 +157,173 @@ export class ReservationRepository {
         (transaction) => this.write(transaction, request, processId),
       ),
     );
+  }
+
+  async createCustomerBooking(
+    request: CreateCustomerBookingRequest,
+    processId = getProcessId(),
+  ) {
+    let replayed = false;
+    const result = await this.dataSource.transaction((manager) =>
+      runIdempotentCreate<CustomerBookingCreation>(
+        manager,
+        {
+          operation: 'booking.createCustomer',
+          actorId: request.customerUserId,
+          key: request.idempotencyKey,
+        },
+        request,
+        async (transaction) => {
+          const { departureId, locale, customerUserId } = request;
+          const { departure, now } = await this.lockDeparture(
+            transaction,
+            departureId,
+            locale,
+            true,
+          );
+          const [existing] = await transaction.query<
+            { id: string; status: string }[]
+          >(
+            `SELECT id, status FROM bookings
+             WHERE departure_id = $1 AND data->>'customerUserId' = $2
+               AND ((status = 'pending' AND hold_expires_at > $3) OR (status = 'confirmed' AND NOT $4))
+             ORDER BY (status = 'pending') DESC, created_at DESC, id LIMIT 1`,
+            [
+              departureId,
+              customerUserId,
+              now,
+              request.allowAdditionalBooking ?? false,
+            ],
+          );
+
+          if (existing) {
+            const booking = await getBooking(transaction, existing.id, locale);
+
+            return {
+              outcome:
+                existing.status === 'pending'
+                  ? 'reopened'
+                  : 'already_confirmed',
+              booking: this.customerBookingSummary(booking),
+            };
+          }
+
+          if (
+            !departure ||
+            departure.tourDeleted ||
+            departure.status !== 'open' ||
+            departure.departureDate <= bookingDate(now)
+          ) {
+            throw new BadRequestException('BOOKING_DEPARTURE_UNAVAILABLE');
+          }
+
+          const { adultCount, childCount, infantCount } = request;
+          const {
+            priceVnd: adultPriceVnd,
+            childPriceVnd,
+            infantPriceVnd,
+          } = departure;
+          const pricesAvailable =
+            (childCount === 0 || childPriceVnd !== undefined) &&
+            (infantCount === 0 || infantPriceVnd !== undefined);
+          const quote = {
+            adultPriceVnd,
+            childPriceVnd,
+            infantPriceVnd,
+            remainingSeats: Math.max(0, departure.remainingSeats),
+            totalVnd: pricesAvailable
+              ? bookingTotal({
+                  adultCount,
+                  childCount,
+                  infantCount,
+                  adultPriceVnd,
+                  childPriceVnd,
+                  infantPriceVnd,
+                  discountVnd: 0,
+                  surchargeVnd: 0,
+                })
+              : undefined,
+          };
+
+          if (adultCount + childCount + infantCount > quote.remainingSeats) {
+            return { outcome: 'capacity_exceeded', quote };
+          }
+          if (
+            !pricesAvailable ||
+            adultPriceVnd !== request.expectedAdultPriceVnd ||
+            (childCount > 0 &&
+              childPriceVnd !== request.expectedChildPriceVnd) ||
+            (infantCount > 0 &&
+              infantPriceVnd !== request.expectedInfantPriceVnd)
+          ) {
+            return { outcome: 'price_changed', quote };
+          }
+
+          const holdExpiresAt = new Date(
+            Math.min(
+              now.getTime() + 30 * 60_000,
+              bookingHoldCutoff(departure.departureDate).getTime(),
+            ),
+          ).toISOString();
+          const context = {
+            actor: { type: 'customer', userId: customerUserId },
+            occurredAt: now,
+            processId,
+          } as const;
+          const held = await this.insertBooking(
+            transaction,
+            {
+              ...request,
+              actorUserId: customerUserId,
+              passengers: [],
+              holdExpiresAt,
+            },
+            departure,
+            now,
+            context,
+          );
+          const saved = await this.completeBookingCreation(
+            transaction,
+            held,
+            context,
+            locale,
+          );
+
+          return {
+            outcome: 'created',
+            booking: this.customerBookingSummary(saved),
+          };
+        },
+        {
+          onReplay: () => {
+            replayed = true;
+          },
+        },
+      ),
+    );
+
+    if (replayed && result.booking) {
+      await this.expiry.expire(result.booking.id, { processId });
+      const booking = await getBooking(
+        this.dataSource.manager,
+        result.booking.id,
+        request.locale,
+      );
+
+      return { ...result, booking: this.customerBookingSummary(booking) };
+    }
+
+    return result;
+  }
+
+  private customerBookingSummary({
+    id,
+    code,
+    status,
+    totalVnd,
+    holdExpiresAt,
+  }: Booking) {
+    return { id, code, status, totalVnd, holdExpiresAt };
   }
 
   changeDeparture(
@@ -227,6 +425,14 @@ export class ReservationRepository {
     );
   }
 
+  cancelCustomer(
+    request: CancelCustomerBookingRequest,
+    context: GrpcCallContext,
+    checkBalance: () => Promise<void>,
+  ) {
+    return cancelCustomerBooking(this, request, context, checkBalance);
+  }
+
   cancel(
     request: CancelBookingRequest,
     context: GrpcCallContext,
@@ -316,7 +522,7 @@ export class ReservationRepository {
   }
 
   async withLockedBooking(
-    request: { id: string; locale: string },
+    request: { id: string; locale: string; customerUserId?: string },
     context: GrpcCallContext,
     unavailable: string,
     write: (
@@ -324,20 +530,25 @@ export class ReservationRepository {
       current: Booking,
       now: Date,
     ) => Promise<Booking | undefined>,
-    departureIds: string[] = [],
+    departureIds: string[] | ((before: Booking) => string[]) = [],
   ) {
     const saved = await this.dataSource.transaction(async (manager) => {
-      const before = await getBooking(manager, request.id, request.locale);
+      const { id, locale, customerUserId } = request;
+      const before = await getBooking(manager, id, locale, customerUserId);
+      const targets =
+        typeof departureIds === 'function'
+          ? departureIds(before)
+          : departureIds;
 
       await manager.query(
         'SELECT id FROM departures WHERE id = ANY($1::uuid[]) ORDER BY id FOR UPDATE',
-        [[before.departureId, ...departureIds]],
+        [[before.departureId, ...targets]],
       );
       await manager.query('SELECT id FROM bookings WHERE id = $1 FOR UPDATE', [
-        request.id,
+        id,
       ]);
 
-      const current = await getBooking(manager, request.id, request.locale);
+      const current = await getBooking(manager, id, locale, customerUserId);
       const now = this.clock.now();
 
       if (current.departureId !== before.departureId) {
@@ -360,22 +571,57 @@ export class ReservationRepository {
   }
 
   async updatePassengers(
-    request: UpdateBookingPassengersRequest,
+    request: Omit<UpdateBookingPassengersRequest, 'passengers'> & {
+      passengers: (BookingPassenger & { id?: string })[];
+      customerUserId?: string;
+    },
     context: GrpcCallContext,
   ) {
+    const customer = !!request.customerUserId;
+
     return this.withLockedBooking(
       request,
       context,
       'BOOKING_UPDATE_UNAVAILABLE',
       async (manager, current, now) => {
-        if (!isBookingEditable(current, now)) {
+        if (
+          !(customer
+            ? canCustomerEditDetails(current, now)
+            : isBookingEditable(current, now))
+        ) {
           throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
         }
 
-        const passengers = validateBookingPassengers(
+        const validated = validateBookingPassengers(
           request.passengers,
           current,
         );
+        const previous = new Map(
+          (current.passengers as StoredBookingPassenger[]).map(
+            (passenger, index) => [
+              passenger.id ?? `legacy-${index + 1}`,
+              passenger,
+            ],
+          ),
+        );
+        const passengers = validated.map(({ id, note, ...passenger }) => {
+          if (!customer) {
+            return { ...passenger, id: randomUUID(), note };
+          }
+
+          const existing = id === undefined ? undefined : previous.get(id);
+
+          if (id !== undefined && !previous.delete(id)) {
+            throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
+          }
+
+          return {
+            ...passenger,
+            id: existing?.id ?? randomUUID(),
+            note: existing?.note,
+            customerNote: note,
+          };
+        });
 
         await manager.query(
           'UPDATE bookings SET data = data || $2::jsonb WHERE id = $1',
@@ -386,7 +632,7 @@ export class ReservationRepository {
 
         await recordHistory(
           manager,
-          'passengers_updated',
+          customer ? 'customer_passengers_updated' : 'passengers_updated',
           request.actorUserId,
           now,
           current,
@@ -401,6 +647,7 @@ export class ReservationRepository {
           current,
           saved,
           context.processId,
+          customer,
         );
 
         return saved;
@@ -428,22 +675,80 @@ export class ReservationRepository {
       inquiryStatus = inquiry.status;
     }
 
-    await manager.query('SELECT id FROM departures WHERE id = $1 FOR UPDATE', [
+    const { departure, now } = await this.lockDeparture(
+      manager,
       request.departureId,
+      request.locale,
+    );
+    const context = staffBookingAudit(request.actorUserId, now, processId);
+    const saved = await this.insertBooking(
+      manager,
+      request,
+      departure,
+      now,
+      context,
+    );
+
+    if (request.inquiryId && inquiryStatus && inquiryStatus !== 'closed') {
+      await manager.query(
+        "UPDATE inquiries SET status = 'closed' WHERE id = $1",
+        [request.inquiryId],
+      );
+      await recordBookingAudit(
+        manager,
+        context,
+        'inquiry.update',
+        { id: request.inquiryId },
+        [{ name: 'status', before: inquiryStatus, after: 'closed' }],
+      );
+    }
+
+    return this.completeBookingCreation(
+      manager,
+      saved,
+      context,
+      request.locale,
+    );
+  }
+
+  private async lockDeparture(
+    manager: EntityManager,
+    departureId: string,
+    locale: string,
+    publishedOnly = false,
+  ) {
+    await manager.query('SELECT id FROM departures WHERE id = $1 FOR UPDATE', [
+      departureId,
     ]);
+
     const now = this.clock.now();
     const [row] = await manager.query<DepartureRow[]>(
-      `${departureSelect()} WHERE departure.id = $3 AND departure.deleted_at IS NULL FOR SHARE OF tour`,
-      [request.locale, now.toISOString(), request.departureId],
+      `${departureSelect()} WHERE departure.id = $3 AND departure.deleted_at IS NULL
+       ${publishedOnly ? 'AND localized.published_page IS NOT NULL' : ''} FOR SHARE OF tour`,
+      [locale, now.toISOString(), departureId],
     );
-    const { data, holdExpiresAt, status } = createBookingData(
-      row
+
+    return {
+      now,
+      departure: row
         ? {
             ...mapDeparture(row),
             status: row.status,
             tourDeleted: row.tourDeleted,
           }
         : undefined,
+    };
+  }
+
+  private async insertBooking(
+    manager: EntityManager,
+    request: CreateBookingRequest,
+    departure: Parameters<typeof createBookingData>[0],
+    now: Date,
+    context: BookingAuditContext & { occurredAt: Date },
+  ) {
+    const { data, holdExpiresAt, status } = createBookingData(
+      departure,
       request,
       now,
     );
@@ -477,8 +782,6 @@ export class ReservationRepository {
       saved,
     );
 
-    const context = staffBookingAudit(request.actorUserId, now, processId);
-
     await recordBookingAudit(
       manager,
       context,
@@ -487,30 +790,45 @@ export class ReservationRepository {
       [{ name: 'status', after: status }],
     );
 
-    if (request.inquiryId && inquiryStatus && inquiryStatus !== 'closed') {
-      await manager.query(
-        "UPDATE inquiries SET status = 'closed' WHERE id = $1",
-        [request.inquiryId],
-      );
-      await recordBookingAudit(
-        manager,
-        context,
-        'inquiry.update',
-        { id: request.inquiryId },
-        [{ name: 'status', before: inquiryStatus, after: 'closed' }],
-      );
-    }
+    return saved;
+  }
 
+  private async completeBookingCreation(
+    manager: EntityManager,
+    saved: Booking,
+    { occurredAt, processId }: BookingAuditContext & { occurredAt: Date },
+    locale: string,
+  ) {
     if (saved.totalVnd === 0) {
-      return confirmBooking(
+      const confirmed = await confirmBooking(
         manager,
         saved,
         {
           actor: { type: 'system' },
-          occurredAt: now,
-          processId: context.processId,
+          occurredAt,
+          processId,
         },
-        request.locale,
+        locale,
+      );
+
+      await enqueueBookingEmail(
+        manager,
+        saved,
+        'created',
+        (locale) => freeBookingEmail(saved.code, locale),
+        processId,
+      );
+
+      return confirmed;
+    }
+
+    if (saved.status === 'pending') {
+      await enqueueBookingEmail(
+        manager,
+        saved,
+        'created',
+        (locale) => bookingHoldEmail(saved, locale),
+        processId,
       );
     }
 

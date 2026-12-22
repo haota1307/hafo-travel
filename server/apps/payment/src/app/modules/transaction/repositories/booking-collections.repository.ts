@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { IsNull, Not, type DataSource } from 'typeorm';
 
 import type { ReviseBookingCollectionsRequest } from '@common/interfaces/grpc/payment/v1/payment';
@@ -21,12 +21,18 @@ export function reviseBookingCollections(
     holdExpiresAt,
     totalVnd,
     cancelled,
+    unpaidOnly,
+    closeRequests,
   }: ReviseBookingCollectionsRequest,
   processId: string,
 ) {
   if (
     !referenceId ||
-    (!cancelled && holdExpiresAt === undefined && totalVnd === undefined) ||
+    (unpaidOnly && !cancelled) ||
+    (!cancelled &&
+      !closeRequests &&
+      holdExpiresAt === undefined &&
+      totalVnd === undefined) ||
     (holdExpiresAt !== undefined &&
       !Number.isFinite(Date.parse(holdExpiresAt))) ||
     (totalVnd !== undefined &&
@@ -37,17 +43,29 @@ export function reviseBookingCollections(
 
   return database.transaction(async (transaction) => {
     const open = await lockBookingCollections(transaction, referenceId);
+
+    if (
+      unpaidOnly &&
+      (await transaction.existsBy(PaymentEntity, {
+        referenceId,
+        bookingCode: Not(IsNull()),
+        status: 'SUCCEEDED',
+      }))
+    ) {
+      throw new ConflictException('BOOKING_BALANCE_CHANGED');
+    }
+
     const cutoff = holdExpiresAt ? new Date(holdExpiresAt) : undefined;
     const pending: PaymentEntity[] = [];
     const inactive: PaymentEntity[] = [];
 
     for (const item of open) {
-      if (cancelled) {
+      if (cancelled || closeRequests) {
         const closed = await cancelPayment(
           transaction,
           events,
           item,
-          'BOOKING_CANCELLED',
+          cancelled ? 'BOOKING_CANCELLED' : 'CALLER_REQUEST',
           processId,
         );
 

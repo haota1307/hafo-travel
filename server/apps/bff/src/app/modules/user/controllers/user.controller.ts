@@ -272,14 +272,22 @@ export class UserController implements OnModuleInit {
         forbidNonWhitelisted: true,
       }),
     )
-    { fullName, phoneNumber }: UpdateOwnCustomerProfileRequestDto,
+    {
+      fullName,
+      phoneNumber,
+      avatarMediaId,
+    }: UpdateOwnCustomerProfileRequestDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
     if (actor.role.name !== ROLE.CLIENT) {
       throw new ForbiddenException('Expected a customer account');
     }
-    if (fullName === undefined && phoneNumber === undefined) {
+    if (
+      fullName === undefined &&
+      phoneNumber === undefined &&
+      avatarMediaId === undefined
+    ) {
       throw new BadRequestException('Expected a profile field');
     }
 
@@ -290,6 +298,7 @@ export class UserController implements OnModuleInit {
         actorUserId: actor.userId,
         fullName,
         phoneNumber,
+        avatarMediaId,
       },
       { processId },
     ).pipe(
@@ -301,6 +310,7 @@ export class UserController implements OnModuleInit {
         return {
           fullName: user.fullName,
           phoneNumber: user.phoneNumber || undefined,
+          avatar: user.avatar ?? undefined,
         };
       }),
     );

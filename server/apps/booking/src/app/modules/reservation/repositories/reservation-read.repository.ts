@@ -1,4 +1,8 @@
-import { Injectable } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
 import type { GrpcCallContext } from '@common/utils/rpc.util';
@@ -8,12 +12,27 @@ import type {
   BookingDuplicateRequest,
   BookingListQuery,
   BookingFilterDeparture,
+  CustomerBookingCard,
+  CustomerBookingDetail,
+  TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { publicTourPage } from '@booking/catalog/mappers/public-tour.mapper';
 import { BookingClock } from '@booking/common/booking-clock';
+import {
+  canCustomerEditDetails,
+  canCustomerRequestCancellation,
+  canCustomerRequestDepartureChange,
+} from '@booking/reservation/domain/booking-policy';
+import {
+  customerRequestProjection,
+  hasPendingCustomerRequest,
+} from '@booking/reservation/repositories/booking-customer-request-query';
+import { departureChangePrice } from '@booking/reservation/repositories/booking-change-departure';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
 import { listBookingHistory } from '@booking/reservation/repositories/booking-history.repository';
 import {
+  bookingCode,
   bookingSelect,
   departureSelect,
   getBooking,
@@ -52,6 +71,160 @@ export class ReservationReadRepository {
     private readonly expiry: BookingExpiryRepository,
   ) {}
 
+  async listCustomerBookings(
+    locale: string,
+    customerUserId: string,
+    context: GrpcCallContext,
+  ) {
+    await this.expiry.expire(undefined, context, customerUserId);
+
+    const items = await this.dataSource.query<CustomerBookingCard[]>(
+      `SELECT booking.id, booking.departure_id AS "departureId",
+        ${bookingCode} AS code,
+        COALESCE(NULLIF(localized.published_page->>'title', ''), NULLIF(vi.published_page->>'title', ''), tour.slug) AS "tourTitle",
+        to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate",
+        booking.adult_count + booking.child_count + booking.infant_count AS "guestCount",
+        (booking.data->>'totalVnd')::bigint AS "totalVnd",
+        booking.status,
+        COALESCE(NULLIF(localized.published_page->'coverImage', 'null'::jsonb), localized.published_page->'images'->0,
+          NULLIF(vi.published_page->'coverImage', 'null'::jsonb), vi.published_page->'images'->0) AS image,
+        CASE WHEN booking.status = 'confirmed' THEN
+          CASE WHEN trip.today < departure.departure_date THEN 'upcoming'
+            WHEN trip.today = departure.departure_date THEN 'in_progress'
+            WHEN trip.days ~ '^[1-9][0-9]{0,3}$' THEN
+              CASE WHEN trip.today < departure.departure_date + trip.days::integer THEN 'in_progress' ELSE 'completed' END
+          END
+        END AS "tripPhase"
+       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+       CROSS JOIN LATERAL (
+         SELECT ($3::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today,
+           COALESCE(localized.published_page->>'durationDays', vi.published_page->>'durationDays') AS days
+       ) trip
+       WHERE booking.data->>'customerUserId' = $2
+       ORDER BY booking.created_at DESC, booking.code_number DESC`,
+      [locale, customerUserId, this.clock.now().toISOString()],
+    );
+
+    return { items };
+  }
+
+  async getCustomerBooking(
+    id: string,
+    locale: string,
+    customerUserId: string,
+    context: GrpcCallContext,
+  ): Promise<CustomerBookingDetail> {
+    await this.expiry.expire(id, context, customerUserId);
+
+    const [row] = await this.dataSource.query<
+      {
+        item: Omit<
+          CustomerBookingDetail,
+          'itinerary' | 'meetingPoint' | 'canEditDetails'
+        >;
+        page: TourPage | null;
+      }[]
+    >(
+      `SELECT jsonb_strip_nulls(jsonb_build_object(
+        'id', booking.id,
+        'code', ${bookingCode},
+        'tourTitle', COALESCE(NULLIF(trip.page->>'title', ''), tour.slug),
+        'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+        'endDate', CASE WHEN trip.page->>'durationDays' ~ '^[1-9][0-9]{0,3}$'
+          THEN to_char(departure.departure_date + (trip.page->>'durationDays')::integer - 1, 'YYYY-MM-DD') END,
+        'status', booking.status, 'customerRequest', ${customerRequestProjection},
+        'holdExpiresAt', CASE WHEN booking.status = 'pending'
+          THEN to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
+        'name', booking.data->'name', 'email', booking.data->'email', 'phoneNumber', booking.data->'phoneNumber',
+        'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
+        'adultPriceVnd', booking.data->'adultPriceVnd', 'childPriceVnd', booking.data->'childPriceVnd',
+        'infantPriceVnd', booking.data->'infantPriceVnd',
+        'discountVnd', booking.data->'discountVnd', 'surchargeVnd', booking.data->'surchargeVnd',
+        'totalVnd', booking.data->'totalVnd', 'paymentStatus', ${paymentStatus},
+        'paidVnd', receipts.paid, 'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
+        'passengers', COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'name', passenger->'name', 'ageGroup', passenger->'ageGroup',
+            'dateOfBirth', passenger->'dateOfBirth', 'gender', passenger->'gender', 'phoneNumber', passenger->'phoneNumber',
+            'id', COALESCE(passenger->>'id', 'legacy-' || position),
+            'note', passenger->'customerNote'
+          ) ORDER BY position)
+          FROM jsonb_array_elements(NULLIF(booking.data->'passengers', 'null'::jsonb))
+            WITH ORDINALITY AS passengers(passenger, position)
+        ), '[]'::jsonb),
+        'payments', receipts.payments,
+        'history', COALESCE((
+          SELECT jsonb_agg(jsonb_build_object(
+            'action', history.action, 'createdAt', to_char(history.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+          ) ORDER BY history.created_at, history.action <> 'created', history.id)
+          FROM booking_history history WHERE history.booking_id = booking.id
+            AND history.action IN ('created', 'confirmed', 'cancelled', 'expired', 'departure_changed',
+              'customer_contact_updated', 'customer_passengers_updated')
+        ), '[]'::jsonb)
+      )) AS item, trip.page
+      FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+      CROSS JOIN LATERAL (
+        SELECT COALESCE(NULLIF(localized.published_page, 'null'::jsonb), vi.published_page) AS page
+      ) trip
+      CROSS JOIN LATERAL (
+        SELECT coalesce(sum(collection.amount), 0) AS paid,
+          coalesce(jsonb_agg(jsonb_build_object('paymentType', collection.payment_type, 'amountVnd', collection.amount)
+            ORDER BY collection.created_at, collection.id), '[]'::jsonb) AS payments
+        FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
+        WHERE collection.booking_id = booking.id AND NOT receipt.voided
+      ) receipts
+      WHERE booking.id = $2 AND booking.data->>'customerUserId' = $3`,
+      [locale, id, customerUserId],
+    );
+
+    if (!row) {
+      throw new NotFoundException('Booking not found');
+    }
+
+    const page = row.page ? publicTourPage(row.page) : undefined;
+    const days = page?.layout
+      ? page.layout.blocks.flatMap(({ kind, days }) => {
+          if (kind === 'full-program') {
+            return page.itinerary ?? [];
+          }
+
+          return kind === 'itinerary' ? days : [];
+        })
+      : (page?.itinerary ?? []);
+    const itinerary = days
+      .filter(({ title, description }) => title?.trim() || description?.trim())
+      .map(({ title, description }) => ({
+        title: title ?? '',
+        description: description ?? '',
+      }));
+    const meetingPoint = [
+      ...(page?.meeting?.address ?? []),
+      ...(page?.meeting?.description ?? []),
+    ]
+      .filter((line) => line.trim())
+      .join('\n');
+
+    const history = row.item.history.map(({ action, createdAt }) => ({
+      action: action.replace(/^customer_/, ''),
+      createdAt,
+    }));
+
+    const now = this.clock.now();
+
+    return {
+      ...row.item,
+      history,
+      itinerary,
+      meetingPoint: meetingPoint || undefined,
+      canEditDetails: canCustomerEditDetails(row.item, now),
+      canRequestCancellation: canCustomerRequestCancellation(row.item, now),
+      canRequestDepartureChange: canCustomerRequestDepartureChange(
+        row.item,
+        now,
+      ),
+    };
+  }
+
   async list(
     {
       locale,
@@ -72,7 +245,7 @@ export class ReservationReadRepository {
         `($2 = '' OR strpos(lower(booking.data->>'name'), lower($2)) > 0
         OR strpos(lower(COALESCE(booking.data->>'email', '')), lower($2)) > 0
         OR strpos(COALESCE(booking.data->>'phoneNumber', ''), $2) > 0
-        OR strpos(lower('DT-' || lpad(booking.code_number::text, greatest(3, length(booking.code_number::text)), '0')), lower($2)) > 0)`,
+        OR strpos(lower(${bookingCode}), lower($2)) > 0)`,
       ];
 
       if (filters.status === 'expiring') {
@@ -80,6 +253,10 @@ export class ReservationReadRepository {
         conditions.push(
           `booking.status = 'pending' AND booking.hold_expires_at > $3::timestamptz AND booking.hold_expires_at < $3::timestamptz + interval '2 hours'`,
         );
+      }
+
+      if (filters.customerRequest === 'pending') {
+        conditions.push(hasPendingCustomerRequest);
       }
 
       const fields = {
@@ -128,11 +305,15 @@ export class ReservationReadRepository {
          ORDER BY departure.departure_date DESC, departure.code_number DESC`,
         [locale],
       );
+      const [requests] = await manager.query<{ total: string }[]>(
+        `SELECT count(*) AS total FROM booking_customer_requests WHERE status = 'pending'`,
+      );
 
       return {
         items: rows.map(({ item }) => item),
         total: Number(total),
         filterDepartures,
+        pendingCustomerRequestCount: Number(requests.total),
       };
     });
   }
@@ -169,8 +350,8 @@ export class ReservationReadRepository {
 
   async duplicates(request: BookingDuplicateRequest) {
     const items = await this.dataSource.query<{ id: string; code: string }[]>(
-      `SELECT id, 'DT-' || lpad(code_number::text, greatest(3, length(code_number::text)), '0') AS code
-       FROM bookings WHERE departure_id = $1
+      `SELECT id, ${bookingCode} AS code
+       FROM bookings booking WHERE departure_id = $1
        AND (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $4::timestamptz))
        AND (($2 <> '' AND lower(trim(data->>'email')) = lower($2))
          OR ($3 <> '' AND regexp_replace(data->>'phoneNumber', '[^0-9+]', '', 'g') = $3))
@@ -194,6 +375,68 @@ export class ReservationReadRepository {
     );
 
     return mapDeparture(row);
+  }
+
+  async customerDepartureChangeOptions(
+    id: string,
+    locale: string,
+    customerUserId: string,
+    context: GrpcCallContext,
+  ) {
+    await this.expiry.expire(id, context, customerUserId);
+
+    const current = await getBooking(
+      this.dataSource.manager,
+      id,
+      locale,
+      customerUserId,
+    );
+    const now = this.clock.now();
+
+    if (!canCustomerRequestDepartureChange(current, now)) {
+      return { items: [] };
+    }
+
+    const rows = await this.dataSource.query<DepartureRow[]>(
+      `${departureSelect()} WHERE departure.deleted_at IS NULL AND tour.deleted_at IS NULL
+       AND departure.status = 'open' AND departure.tour_id = $3 AND departure.id <> $4
+       AND departure.departure_date > ($2::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
+       AND departure.capacity - seats."heldSeats" - seats."confirmedSeats" >= $5
+       ORDER BY departure.departure_date, departure.code_number`,
+      [
+        locale,
+        now.toISOString(),
+        current.tourId,
+        current.departureId,
+        current.adultCount + current.childCount + current.infantCount,
+      ],
+    );
+
+    const items = rows.flatMap((row) => {
+      try {
+        const { totalVnd, priceDifferenceVnd } = departureChangePrice(
+          current,
+          row,
+        );
+
+        return [
+          {
+            departureId: row.id,
+            departureDate: row.departureDate,
+            totalVnd,
+            priceDifferenceVnd,
+          },
+        ];
+      } catch (error) {
+        if (error instanceof BadRequestException) {
+          return [];
+        }
+
+        throw error;
+      }
+    });
+
+    return { items };
   }
 
   async changeDepartureOptions(

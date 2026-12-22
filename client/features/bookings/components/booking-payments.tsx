@@ -11,6 +11,7 @@ import { useBookingPayments } from "@/features/payments/payments.queries";
 import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
+import { isBookingPaymentOverdue } from "../booking-payment-deadline";
 import type { BookingReader } from "../bookings.queries";
 import type { Booking } from "../bookings.schema";
 import { BookingBalanceNotice } from "./booking-balance-notice";
@@ -62,6 +63,11 @@ export function BookingPayments({
   return (
     <section className="grid gap-4">
       <BookingBalanceNotice booking={booking} />
+      {isBookingPaymentOverdue(booking, now) && (
+        <p role="alert" className="text-sm font-medium text-destructive">
+          {labels("paymentOverdue")}
+        </p>
+      )}
       <dl className="grid gap-2 rounded-lg border p-4">
         {(["totalVnd", "paidVnd", "remainingVnd"] as const).map((key) => (
           <div

@@ -39,8 +39,8 @@ export default async function PublicLayout({
         {t("skipToContent")}
       </a>
       <SiteHeader name={settings.values.name} logo={settings.logo} />
-      <div className="page-wrapper">
-        <main id="public-main" className="main-wrapper" tabIndex={-1}>
+      <div className="page-wrapper flex min-h-[inherit] flex-col">
+        <main id="public-main" className="main-wrapper grow" tabIndex={-1}>
           {children}
         </main>
         <SiteFooter settings={settings} />

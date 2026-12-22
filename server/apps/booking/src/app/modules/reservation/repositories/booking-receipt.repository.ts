@@ -9,8 +9,12 @@ import type {
 import { KafkaRetryableError } from '@common/kafka';
 
 import { BookingClock } from '@booking/common/booking-clock';
+import { bookingPaidEmail } from '@booking/reservation/domain/booking-email';
 import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
 import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
+import { wasCustomerRequestPending } from '@booking/reservation/repositories/booking-customer-request-query';
+import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
+import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
 
 @Injectable()
@@ -97,23 +101,77 @@ export class BookingReceiptRepository {
         );
       }
 
+      const inactive =
+        current.status === 'cancelled' || isBookingExpired(current, now);
+      const duringCustomerRequest =
+        event.bookingTransfer &&
+        !inactive &&
+        (event.bookingTransferMatchedAt
+          ? await wasCustomerRequestPending(
+              manager,
+              current.id,
+              event.bookingTransferMatchedAt,
+            )
+          : current.customerRequest?.status === 'pending');
+
+      if (event.bookingTransfer && (inactive || duringCustomerRequest)) {
+        const [received] = await manager.query<{ collection_id: string }[]>(
+          `SELECT collection_id FROM booking_receipts
+           WHERE collection_id = $1 AND payment_id = $2 AND transaction_id = $3 AND NOT voided`,
+          [collectionId, paymentId, transactionId],
+        );
+
+        if (!received) {
+          await enqueuePaymentRevision(
+            manager,
+            {
+              referenceId,
+              rejectedTransfer: {
+                paymentId,
+                transactionId,
+                duringCustomerRequest,
+              },
+            },
+            processId,
+          );
+        }
+
+        return;
+      }
+
       const [receipt] = await manager.query<{ collection_id: string }[]>(
         `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version)
          VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING collection_id`,
         [collectionId, paymentId, transactionId, statusVersion],
       );
 
+      if (!receipt || inactive) {
+        return;
+      }
+
+      const isDeposit = collection.paymentType === 'deposit';
+      const paidInFull =
+        current.remainingVnd > 0 && amount >= current.remainingVnd;
+
       if (
-        receipt &&
         current.status === 'pending' &&
-        !isBookingExpired(current, now) &&
-        (collection.paymentType === 'deposit' || amount >= current.remainingVnd)
+        (isDeposit || amount >= current.remainingVnd)
       ) {
         await confirmBooking(
           manager,
           current,
           { actor: { type: 'system' }, occurredAt: now, processId },
           'vi',
+        );
+      }
+
+      if (paidInFull || isDeposit) {
+        await enqueueBookingEmail(
+          manager,
+          current,
+          `payment:${collectionId}`,
+          (locale) => bookingPaidEmail(current.code, paidInFull, locale),
+          processId,
         );
       }
     });

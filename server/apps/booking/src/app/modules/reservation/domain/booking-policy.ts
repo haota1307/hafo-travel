@@ -29,7 +29,10 @@ export function bookingHoldCutoff(departureDate: string) {
   );
 }
 
-export function isBookingExpired(booking: Booking, now: Date) {
+export function isBookingExpired(
+  booking: Pick<Booking, 'status' | 'holdExpiresAt'>,
+  now: Date,
+) {
   return booking.status === 'pending' && new Date(booking.holdExpiresAt) <= now;
 }
 
@@ -39,6 +42,40 @@ export function isBookingEditable(booking: Booking, now: Date) {
     !isBookingExpired(booking, now) &&
     booking.departureDate >= bookingDate(now)
   );
+}
+
+export function canCustomerEditDetails(
+  booking: Pick<Booking, 'status' | 'departureDate' | 'customerRequest'> & {
+    holdExpiresAt?: string;
+  },
+  now: Date,
+) {
+  return (
+    booking.customerRequest?.status !== 'pending' &&
+    (booking.status === 'confirmed' ||
+      (booking.status === 'pending' &&
+        !!booking.holdExpiresAt &&
+        new Date(booking.holdExpiresAt) > now)) &&
+    booking.departureDate > bookingDate(now)
+  );
+}
+
+export function canCustomerRequestCancellation(
+  booking: Parameters<typeof canCustomerEditDetails>[0] &
+    Pick<Booking, 'paidVnd'>,
+  now: Date,
+) {
+  return (
+    canCustomerEditDetails(booking, now) &&
+    (booking.status === 'confirmed' || booking.paidVnd > 0)
+  );
+}
+
+export function canCustomerRequestDepartureChange(
+  booking: Parameters<typeof canCustomerEditDetails>[0],
+  now: Date,
+) {
+  return booking.status === 'confirmed' && canCustomerEditDetails(booking, now);
 }
 
 export function bookingTotal(

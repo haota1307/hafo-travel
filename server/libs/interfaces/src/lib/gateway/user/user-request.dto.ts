@@ -4,6 +4,7 @@ import {
   IntersectionType,
   OmitType,
   PartialType,
+  PickType,
 } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
 import {
@@ -174,9 +175,9 @@ export class UpdateCustomerProfileRequestDto extends UpdateUserProfileRequestDto
   supportStaffId?: string;
 }
 
-export class UpdateOwnCustomerProfileRequestDto extends PartialType(
-  AccountNameRequestDto,
-  { skipNullProperties: false },
+export class UpdateOwnCustomerProfileRequestDto extends IntersectionType(
+  PartialType(AccountNameRequestDto, { skipNullProperties: false }),
+  PickType(UpdateInternalProfileRequestDto, ['avatarMediaId'] as const),
 ) {
   @ApiPropertyOptional({ maxLength: 32 })
   @Transform(({ value }: { value: unknown }) =>

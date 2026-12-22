@@ -31,11 +31,11 @@ export async function lockCollection(
   );
 }
 
-export function isDue(payment: PaymentEntity) {
+export function isDue(payment: PaymentEntity, asOf = new Date()) {
   return (
     payment.status === 'PENDING' &&
     !!payment.expiresAt &&
-    payment.expiresAt.getTime() <= Date.now()
+    payment.expiresAt.getTime() <= asOf.getTime()
   );
 }
 
@@ -44,8 +44,9 @@ export async function expireIfDue(
   payment: PaymentEntity,
   events: PaymentEvents,
   processId = getProcessId(),
+  asOf?: Date,
 ): Promise<PaymentEntity> {
-  if (!isDue(payment)) {
+  if (!isDue(payment, asOf)) {
     return payment;
   }
 
@@ -172,13 +173,14 @@ export async function cancelPayment(
   processId = getProcessId(),
   actorUserId?: string,
   historyReason: string = reason,
+  asOf = new Date(),
 ): Promise<PaymentEntity> {
   if (
     payment.status !== 'PENDING' ||
     !payment.expiresAt ||
-    payment.expiresAt.getTime() <= Date.now()
+    isDue(payment, asOf)
   ) {
-    return expireIfDue(transaction, payment, events, processId);
+    return expireIfDue(transaction, payment, events, processId, asOf);
   }
 
   const statusVersion = payment.statusVersion + 1;
@@ -204,7 +206,7 @@ export async function cancelPayment(
   return { ...payment, status: 'CANCELLED', statusVersion, openRequest };
 }
 
-async function recordCancellations(
+export async function recordCancellations(
   transaction: EntityManager,
   events: PaymentEvents,
   payments: PaymentEntity[],
@@ -247,7 +249,7 @@ async function recordCancellations(
     'payment.cancel',
     processId,
     [
-      { name: 'status', before: 'PENDING', after: 'CANCELLED' },
+      { name: 'status', before: payments[0].status, after: 'CANCELLED' },
       { name: 'reason', after: reason },
     ],
     actorUserId,

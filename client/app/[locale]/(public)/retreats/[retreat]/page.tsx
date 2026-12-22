@@ -1,5 +1,9 @@
 import { notFound, redirect } from "next/navigation";
 import { setRequestLocale } from "next-intl/server";
+import {
+  readBookingSelection,
+  todayInVietnam,
+} from "@/features/customer-bookings/booking-selection";
 import { PublishedTourLocales } from "@/features/public-site/components/language-switcher";
 import { createPublicMetadata } from "@/features/public-site/metadata";
 import { RetreatPage } from "@/features/public-site/pages/retreat-page";
@@ -53,11 +57,20 @@ export default async function Page({ params, searchParams }: PageProps) {
   const related = tour.page.relatedSlugs.flatMap(
     (slug) => bySlug.get(slug) ?? [],
   );
+  const selection = readBookingSelection(await searchParams);
 
   return (
     <>
       <PublishedTourLocales paths={tour.publicPaths} />
-      <RetreatPage tour={tour} related={related} />
+      <RetreatPage
+        tour={tour}
+        related={related}
+        booking={{
+          path: `${tour.publicPath}/book`,
+          today: todayInVietnam(),
+          selection,
+        }}
+      />
     </>
   );
 }

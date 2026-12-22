@@ -1,7 +1,0 @@
-{
-  "private": true,
-  "scripts": {
-    "generate:permissions": "node tools/permissions.mjs --write",
-    "check:permissions": "node tools/permissions.mjs && npm --prefix client run test:permissions && npm --prefix server run test:permissions"
-  }
-}

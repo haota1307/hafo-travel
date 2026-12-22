@@ -66,21 +66,26 @@ export function isAccountAction(action: string): action is AccountAction {
 export const CustomerProfileSchema = z.object({
   fullName: z.string(),
   phoneNumber: z.string().optional(),
+  avatar: MediaImageSchema.nullish().transform((image) => image ?? undefined),
 });
 
-export const UpdateCustomerProfileSchema = z
-  .strictObject({
-    fullName: FullNameSchema.optional(),
-    phoneNumber: z
-      .string()
-      .trim()
-      .refine((value) => value === "" || isPhoneNumber(value))
-      .optional(),
-  })
-  .refine(
-    ({ fullName, phoneNumber }) =>
-      fullName !== undefined || phoneNumber !== undefined,
-  );
+export const CustomerProfileFieldsSchema = z.strictObject({
+  fullName: FullNameSchema.optional(),
+  phoneNumber: z
+    .string()
+    .trim()
+    .refine((value) => value === "" || isPhoneNumber(value))
+    .optional(),
+});
+
+export const UpdateCustomerProfileSchema = CustomerProfileFieldsSchema.extend({
+  avatarMediaId: z.union([z.uuidv4(), z.literal("")]).optional(),
+}).refine(
+  ({ fullName, phoneNumber, avatarMediaId }) =>
+    fullName !== undefined ||
+    phoneNumber !== undefined ||
+    avatarMediaId !== undefined,
+);
 
 export type UpdateCustomerProfileInput = z.infer<
   typeof UpdateCustomerProfileSchema
@@ -92,9 +97,6 @@ export const SessionSchema = z
       userId: z.string().min(1),
       email: z.string(),
       ...CustomerProfileSchema.shape,
-      avatar: MediaImageSchema.nullish().transform(
-        (image) => image ?? undefined,
-      ),
       roles: z.array(z.object({ id: z.string(), name: z.string() })).length(1),
     }),
     permissions: z.array(z.string()),

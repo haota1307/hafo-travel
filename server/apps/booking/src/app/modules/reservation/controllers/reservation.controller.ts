@@ -12,10 +12,20 @@ import {
   type BookingIdRequest,
   type AdjustBookingPriceRequest,
   type BookingListQuery,
+  type CustomerBookingIdRequest,
+  type CustomerBookingsQuery,
+  type UpdateCustomerBookingContactRequest,
+  type UpdateCustomerBookingPassengersRequest,
   type BookingLocaleRequest,
   type CreateBookingRequest,
+  type CreateCustomerBookingRequest,
   type ConfirmBookingRequest,
   type CancelBookingRequest,
+  type CancelCustomerBookingRequest,
+  type RequestCustomerBookingCancellationRequest,
+  type RequestCustomerBookingDepartureChangeInput,
+  type ResolveBookingCancellationRequestInput,
+  type WithdrawCustomerBookingRequestInput,
   type ExtendBookingHoldRequest,
   type UpdateBookingPassengersRequest,
   type UpdateBookingCountsRequest,
@@ -69,6 +79,66 @@ export class ReservationController {
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.LIST_CUSTOMER_BOOKINGS,
+  )
+  listCustomerBookings(
+    request: CustomerBookingsQuery,
+    metadata: Metadata,
+    call: ServerUnaryCall<CustomerBookingsQuery, unknown>,
+  ) {
+    return this.bookings.listCustomerBookings(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_CUSTOMER_BOOKING,
+  )
+  getCustomerBooking(
+    request: CustomerBookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
+  ) {
+    return this.bookings.getCustomerBooking(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.UPDATE_CUSTOMER_BOOKING_CONTACT,
+  )
+  updateCustomerBookingContact(
+    request: UpdateCustomerBookingContactRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateCustomerBookingContactRequest, unknown>,
+  ) {
+    return this.bookings.updateCustomerBookingContact(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.UPDATE_CUSTOMER_BOOKING_PASSENGERS,
+  )
+  updateCustomerBookingPassengers(
+    request: UpdateCustomerBookingPassengersRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<UpdateCustomerBookingPassengersRequest, unknown>,
+  ) {
+    return this.bookings.updateCustomerBookingPassengers(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
     BOOKING_SERVICE_METHODS.CHECK_BOOKING_DUPLICATES,
   )
   checkBookingDuplicates(request: BookingDuplicateRequest) {
@@ -111,6 +181,21 @@ export class ReservationController {
     return this.bookings.adjustPrice(request, grpcCallContext(metadata, call));
   }
 
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.CANCEL_CUSTOMER_BOOKING,
+  )
+  cancelCustomerBooking(
+    request: CancelCustomerBookingRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<CancelCustomerBookingRequest, unknown>,
+  ) {
+    return this.bookings.cancelCustomerBooking(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CANCEL_BOOKING)
   cancelBooking(
     request: CancelBookingRequest,
@@ -118,6 +203,96 @@ export class ReservationController {
     call: ServerUnaryCall<CancelBookingRequest, unknown>,
   ) {
     return this.bookings.cancel(request, grpcCallContext(metadata, call));
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.REQUEST_CUSTOMER_BOOKING_CANCELLATION,
+  )
+  requestCustomerBookingCancellation(
+    request: RequestCustomerBookingCancellationRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<RequestCustomerBookingCancellationRequest, unknown>,
+  ) {
+    return this.bookings.requestCustomerBookingCancellation(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_CUSTOMER_BOOKING_DEPARTURE_CHANGE_OPTIONS,
+  )
+  getCustomerBookingDepartureChangeOptions(
+    request: CustomerBookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
+  ) {
+    return this.bookings.customerDepartureChangeOptions(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.REQUEST_CUSTOMER_BOOKING_DEPARTURE_CHANGE,
+  )
+  requestCustomerBookingDepartureChange(
+    request: RequestCustomerBookingDepartureChangeInput,
+    metadata: Metadata,
+    call: ServerUnaryCall<RequestCustomerBookingDepartureChangeInput, unknown>,
+  ) {
+    return this.bookings.requestCustomerBookingDepartureChange(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.RESOLVE_BOOKING_DEPARTURE_CHANGE_REQUEST,
+  )
+  resolveBookingDepartureChangeRequest(
+    request: ResolveBookingCancellationRequestInput,
+    metadata: Metadata,
+    call: ServerUnaryCall<ResolveBookingCancellationRequestInput, unknown>,
+  ) {
+    return this.bookings.resolveBookingDepartureChangeRequest(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.WITHDRAW_CUSTOMER_BOOKING_REQUEST,
+  )
+  withdrawCustomerBookingRequest(
+    request: WithdrawCustomerBookingRequestInput,
+    metadata: Metadata,
+    call: ServerUnaryCall<WithdrawCustomerBookingRequestInput, unknown>,
+  ) {
+    return this.bookings.withdrawCustomerBookingRequest(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.RESOLVE_BOOKING_CANCELLATION_REQUEST,
+  )
+  resolveBookingCancellationRequest(
+    request: ResolveBookingCancellationRequestInput,
+    metadata: Metadata,
+    call: ServerUnaryCall<ResolveBookingCancellationRequestInput, unknown>,
+  ) {
+    return this.bookings.resolveBookingCancellationRequest(
+      request,
+      grpcCallContext(metadata, call),
+    );
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.CONFIRM_BOOKING)
@@ -168,6 +343,17 @@ export class ReservationController {
     @ProcessId() processId?: string,
   ) {
     return this.bookings.create(request, processId);
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.CREATE_CUSTOMER_BOOKING,
+  )
+  createCustomerBooking(
+    @Payload() request: CreateCustomerBookingRequest,
+    @ProcessId() processId?: string,
+  ) {
+    return this.bookings.createCustomerBooking(request, processId);
   }
 
   @GrpcMethod(

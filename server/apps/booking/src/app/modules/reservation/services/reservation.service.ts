@@ -4,11 +4,13 @@ import {
   Injectable,
   Optional,
 } from '@nestjs/common';
-import { isEmail, isISO8601 } from 'class-validator';
+import { isIn, isEmail, isISO8601, isUUID } from 'class-validator';
 
 import {
   BOOKING_PAYMENT_STATUSES,
   BOOKING_SORT_FIELDS,
+  CUSTOMER_BOOKING_CANCELLATION_REASONS,
+  MAX_ONLINE_BOOKING_GUESTS,
 } from '@common/constants/booking.constants';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import type {
@@ -17,10 +19,20 @@ import type {
   BookingIdRequest,
   AdjustBookingPriceRequest,
   BookingListQuery,
+  CustomerBookingIdRequest,
+  CustomerBookingsQuery,
+  UpdateCustomerBookingContactRequest,
+  UpdateCustomerBookingPassengersRequest,
   BookingLocaleRequest,
   CreateBookingRequest,
+  CreateCustomerBookingRequest,
   ConfirmBookingRequest,
   CancelBookingRequest,
+  CancelCustomerBookingRequest,
+  RequestCustomerBookingCancellationRequest,
+  RequestCustomerBookingDepartureChangeInput,
+  ResolveBookingCancellationRequestInput,
+  WithdrawCustomerBookingRequestInput,
   ExtendBookingHoldRequest,
   UpdateBookingPassengersRequest,
   UpdateBookingCountsRequest,
@@ -34,8 +46,49 @@ import {
   requireListSort,
 } from '@booking/common/booking.validation';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
+import {
+  requestBookingCancellation,
+  requestBookingDepartureChange,
+  resolveBookingCancellationRequest,
+  resolveBookingDepartureRequest,
+  withdrawBookingCustomerRequest,
+} from '@booking/reservation/repositories/booking-customer-requests';
 import { ReservationReadRepository } from '@booking/reservation/repositories/reservation-read.repository';
 import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
+
+function requireCustomerUserId(customerUserId: string) {
+  if (!customerUserId?.trim() || customerUserId.length > 128) {
+    throw new BadRequestException('BOOKING_INVALID_INPUT');
+  }
+
+  return customerUserId;
+}
+
+function requireRequestResolution(
+  request: ResolveBookingCancellationRequestInput,
+) {
+  const { actorUserId, decision } = request;
+  const reason = request.reason?.trim();
+
+  if (
+    !actorUserId?.trim() ||
+    actorUserId.length > 128 ||
+    !reason ||
+    reason.length > 5000 ||
+    (decision !== 'approved' && decision !== 'rejected')
+  ) {
+    throw new BadRequestException('BOOKING_INVALID_INPUT');
+  }
+
+  return {
+    id: requireBookingId(request.id),
+    requestId: requireBookingId(request.requestId),
+    locale: requireTourLocale(request.locale),
+    actorUserId,
+    decision,
+    reason,
+  } as const;
+}
 
 @Injectable()
 export class ReservationService {
@@ -44,6 +97,91 @@ export class ReservationService {
     private readonly queries: ReservationReadRepository,
     @Optional() private readonly payments?: BookingPaymentService,
   ) {}
+
+  listCustomerBookings(
+    { locale, customerUserId }: CustomerBookingsQuery,
+    context: GrpcCallContext,
+  ) {
+    return this.queries.listCustomerBookings(
+      requireTourLocale(locale),
+      requireCustomerUserId(customerUserId),
+      context,
+    );
+  }
+
+  async getCustomerBooking(
+    { id, locale, customerUserId }: CustomerBookingIdRequest,
+    context: GrpcCallContext,
+  ) {
+    const booking = await this.queries.getCustomerBooking(
+      requireBookingId(id),
+      requireTourLocale(locale),
+      requireCustomerUserId(customerUserId),
+      context,
+    );
+
+    const transferNeedsReview = await this.payments?.detailTransferNeedsReview(
+      booking.id,
+      context,
+    );
+
+    return { ...booking, transferNeedsReview };
+  }
+
+  async updateCustomerBookingContact(
+    request: UpdateCustomerBookingContactRequest,
+    context: GrpcCallContext,
+  ) {
+    const name = request.name?.trim();
+    const email = request.email?.trim();
+    const phoneNumber = request.phoneNumber?.trim();
+    const id = requireBookingId(request.id);
+    const locale = requireTourLocale(request.locale);
+    const customerUserId = requireCustomerUserId(request.customerUserId);
+
+    if (
+      !name ||
+      name.length > 200 ||
+      !email ||
+      email.length > 254 ||
+      !isEmail(email) ||
+      !phoneNumber ||
+      phoneNumber.length > 40
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    await this.bookings.updateContact(
+      {
+        id,
+        locale,
+        actorUserId: customerUserId,
+        customerUserId,
+        name,
+        email,
+        phoneNumber,
+      },
+      context,
+    );
+
+    return this.getCustomerBooking({ id, locale, customerUserId }, context);
+  }
+
+  async updateCustomerBookingPassengers(
+    request: UpdateCustomerBookingPassengersRequest,
+    context: GrpcCallContext,
+  ) {
+    const id = requireBookingId(request.id);
+    const locale = requireTourLocale(request.locale);
+    const customerUserId = requireCustomerUserId(request.customerUserId);
+
+    await this.bookings.updatePassengers(
+      { ...request, id, locale, actorUserId: customerUserId, customerUserId },
+      context,
+    );
+
+    return this.getCustomerBooking({ id, locale, customerUserId }, context);
+  }
 
   private async withPaymentSync<T>(
     result: Promise<T>,
@@ -82,7 +220,9 @@ export class ReservationService {
       (status !== undefined &&
         !['pending', 'confirmed', 'cancelled', 'expiring'].includes(status)) ||
       (paymentStatus !== undefined &&
-        !BOOKING_PAYMENT_STATUSES.some((value) => value === paymentStatus))
+        !BOOKING_PAYMENT_STATUSES.some((value) => value === paymentStatus)) ||
+      (query.customerRequest !== undefined &&
+        query.customerRequest !== 'pending')
     ) {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
@@ -204,6 +344,157 @@ export class ReservationService {
         locale: requireTourLocale(request.locale),
       },
       context,
+    );
+  }
+
+  async cancelCustomerBooking(
+    { id, locale, reason, customerUserId }: CancelCustomerBookingRequest,
+    context: GrpcCallContext,
+  ) {
+    if (!isIn(reason, CUSTOMER_BOOKING_CANCELLATION_REASONS)) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    const bookingId = requireBookingId(id);
+
+    await this.withPaymentSync(
+      this.bookings.cancelCustomer(
+        {
+          id: bookingId,
+          locale: requireTourLocale(locale),
+          customerUserId: requireCustomerUserId(customerUserId),
+          reason,
+        },
+        context,
+        async () => {
+          if (!this.payments) {
+            throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+          }
+
+          await this.payments.checkCancellation(bookingId, 0, context);
+        },
+      ),
+      context,
+      bookingId,
+    );
+
+    return {};
+  }
+
+  async requestCustomerBookingCancellation(
+    request: RequestCustomerBookingCancellationRequest,
+    context: GrpcCallContext,
+  ) {
+    const id = requireBookingId(request.id);
+    const locale = requireTourLocale(request.locale);
+    const customerUserId = requireCustomerUserId(request.customerUserId);
+
+    if (!isIn(request.reason, CUSTOMER_BOOKING_CANCELLATION_REASONS)) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    await this.withPaymentSync(
+      requestBookingCancellation(
+        this.bookings,
+        { id, locale, customerUserId, reason: request.reason },
+        context,
+      ),
+      context,
+      id,
+    );
+
+    return this.queries.getCustomerBooking(id, locale, customerUserId, context);
+  }
+
+  customerDepartureChangeOptions(
+    { id, locale, customerUserId }: CustomerBookingIdRequest,
+    context: GrpcCallContext,
+  ) {
+    return this.queries.customerDepartureChangeOptions(
+      requireBookingId(id),
+      requireTourLocale(locale),
+      requireCustomerUserId(customerUserId),
+      context,
+    );
+  }
+
+  async requestCustomerBookingDepartureChange(
+    request: RequestCustomerBookingDepartureChangeInput,
+    context: GrpcCallContext,
+  ) {
+    const id = requireBookingId(request.id);
+    const locale = requireTourLocale(request.locale);
+    const customerUserId = requireCustomerUserId(request.customerUserId);
+
+    if (
+      request.expectedTotalVnd === undefined ||
+      request.expectedTotalVnd < 0 ||
+      !Number.isSafeInteger(request.expectedTotalVnd) ||
+      !Number.isSafeInteger(request.expectedPriceDifferenceVnd)
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    await this.withPaymentSync(
+      requestBookingDepartureChange(
+        this.bookings,
+        {
+          ...request,
+          id,
+          locale,
+          customerUserId,
+          departureId: requireBookingId(request.departureId),
+        },
+        context,
+      ),
+      context,
+      id,
+    );
+
+    return this.queries.getCustomerBooking(id, locale, customerUserId, context);
+  }
+
+  async withdrawCustomerBookingRequest(
+    request: WithdrawCustomerBookingRequestInput,
+    context: GrpcCallContext,
+  ) {
+    const id = requireBookingId(request.id);
+    const requestId = requireBookingId(request.requestId);
+    const locale = requireTourLocale(request.locale);
+    const customerUserId = requireCustomerUserId(request.customerUserId);
+
+    await withdrawBookingCustomerRequest(
+      this.bookings,
+      { id, requestId, locale, customerUserId },
+      context,
+    );
+
+    return this.queries.getCustomerBooking(id, locale, customerUserId, context);
+  }
+
+  resolveBookingCancellationRequest(
+    request: ResolveBookingCancellationRequestInput,
+    context: GrpcCallContext,
+  ) {
+    const resolution = requireRequestResolution(request);
+
+    return this.withPaymentSync(
+      resolveBookingCancellationRequest(this.bookings, resolution, context),
+      context,
+      resolution.id,
+    );
+  }
+
+  resolveBookingDepartureChangeRequest(
+    request: ResolveBookingCancellationRequestInput,
+    context: GrpcCallContext,
+  ) {
+    const resolution = requireRequestResolution(request);
+
+    return this.withPaymentSync(
+      resolveBookingDepartureRequest(this.bookings, resolution, context),
+      context,
+      resolution.id,
     );
   }
 
@@ -390,6 +681,60 @@ export class ReservationService {
         inquiryId: request.inquiryId
           ? requireBookingId(request.inquiryId)
           : undefined,
+        locale: requireTourLocale(request.locale),
+      },
+      processId,
+    );
+  }
+
+  createCustomerBooking(
+    request: CreateCustomerBookingRequest,
+    processId?: string,
+  ) {
+    const name = request.name?.trim();
+    const email = request.email?.trim();
+    const phoneNumber = request.phoneNumber?.trim();
+    const note = request.note?.trim() ?? '';
+    const { adultCount, childCount, infantCount } = request;
+    const prices = [
+      request.expectedAdultPriceVnd,
+      ...(childCount > 0 ? [request.expectedChildPriceVnd] : []),
+      ...(infantCount > 0 ? [request.expectedInfantPriceVnd] : []),
+    ];
+
+    if (
+      !name ||
+      name.length > 200 ||
+      !email ||
+      !isEmail(email) ||
+      email.length > 254 ||
+      !phoneNumber ||
+      phoneNumber.length > 40 ||
+      note.length > 5000 ||
+      !request.customerUserId?.trim() ||
+      request.customerUserId.length > 128 ||
+      !isUUID(request.idempotencyKey, '4') ||
+      adultCount < 1 ||
+      adultCount + childCount + infantCount > MAX_ONLINE_BOOKING_GUESTS ||
+      [adultCount, childCount, infantCount].some(
+        (count) => !Number.isInteger(count) || count < 0,
+      ) ||
+      prices.some(
+        (price) =>
+          price === undefined || !Number.isSafeInteger(price) || price < 0,
+      )
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.createCustomerBooking(
+      {
+        ...request,
+        name,
+        email,
+        phoneNumber,
+        note,
+        departureId: requireBookingId(request.departureId),
         locale: requireTourLocale(request.locale),
       },
       processId,

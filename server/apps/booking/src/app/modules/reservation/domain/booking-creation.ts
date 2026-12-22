@@ -92,6 +92,11 @@ export function createBookingData(
     passengers,
     inquiryId: request.inquiryId,
     customerUserId: request.customerUserId,
+    customerLocale: request.customerUserId
+      ? request.locale === 'en'
+        ? 'en'
+        : 'vi'
+      : undefined,
     name: request.name,
     email: request.email,
     phoneNumber: request.phoneNumber,

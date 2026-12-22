@@ -1,7 +1,8 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
   IsDateString,
+  IsBoolean,
   IsEmail,
   IsInt,
   IsIn,
@@ -20,6 +21,7 @@ import {
 import {
   BOOKING_PAYMENT_STATUSES,
   BOOKING_SORT_FIELDS,
+  CUSTOMER_BOOKING_CANCELLATION_REASONS,
   type BookingSortField,
 } from '@common/constants/booking.constants';
 
@@ -46,6 +48,11 @@ export class BookingListDto extends CatalogListDto {
   @IsOptional()
   @IsIn(BOOKING_PAYMENT_STATUSES)
   paymentStatus?: string;
+
+  @ApiPropertyOptional({ enum: ['pending'] })
+  @IsOptional()
+  @IsIn(['pending'])
+  customerRequest?: string;
 
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -161,6 +168,22 @@ export class UpdateBookingPassengersDto {
   @ValidateNested({ each: true })
   @Type(() => BookingPassengerDto)
   passengers: BookingPassengerDto[];
+}
+
+export class CustomerBookingPassengerDto extends BookingPassengerDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(64)
+  id?: string;
+}
+
+export class UpdateCustomerBookingPassengersDto {
+  @ApiProperty({ type: [CustomerBookingPassengerDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CustomerBookingPassengerDto)
+  passengers: CustomerBookingPassengerDto[];
 }
 
 export class BookingContactDto {
@@ -290,6 +313,71 @@ export class CreateBookingDto extends BookingPriceDto {
   note?: string;
 }
 
+export class UpdateCustomerBookingContactDto extends PickType(
+  BookingContactDto,
+  ['name'] as const,
+) {
+  @ApiProperty()
+  @Transform(trim)
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  phoneNumber: string;
+}
+
+export class CreateCustomerBookingDto extends PickType(CreateBookingDto, [
+  'departureId',
+  'adultCount',
+  'childCount',
+  'infantCount',
+  'name',
+  'note',
+] as const) {
+  @ApiProperty()
+  @Transform(trim)
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(40)
+  phoneNumber: string;
+
+  @ApiProperty({ minimum: 0 })
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedAdultPriceVnd: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedChildPriceVnd?: number;
+
+  @ApiPropertyOptional({ minimum: 0 })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedInfantPriceVnd?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  allowAdditionalBooking?: boolean;
+}
+
 export class ConfirmBookingDto {
   @ApiPropertyOptional()
   @Transform(trim)
@@ -297,6 +385,55 @@ export class ConfirmBookingDto {
   @IsString()
   @MaxLength(5000)
   note?: string;
+}
+
+export class CancelCustomerBookingDto {
+  @ApiProperty({ enum: CUSTOMER_BOOKING_CANCELLATION_REASONS })
+  @IsIn(CUSTOMER_BOOKING_CANCELLATION_REASONS)
+  reason: (typeof CUSTOMER_BOOKING_CANCELLATION_REASONS)[number];
+}
+
+export class RequestCustomerBookingDepartureChangeDto {
+  @ApiProperty()
+  @IsUUID('4')
+  departureId: string;
+
+  @ApiProperty({ minimum: 0 })
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedTotalVnd: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(Number.MIN_SAFE_INTEGER)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedPriceDifferenceVnd: number;
+
+  @ApiProperty({ format: 'date' })
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  expectedDepartureDate: string;
+}
+
+export class BookingCustomerRequestParamsDto {
+  @IsUUID('4')
+  id: string;
+
+  @IsUUID('4')
+  requestId: string;
+}
+
+export class ResolveBookingCancellationRequestDto {
+  @ApiProperty({ enum: ['approved', 'rejected'] })
+  @IsIn(['approved', 'rejected'])
+  decision: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(5000)
+  reason: string;
 }
 
 export class CancelBookingDto extends ConfirmBookingDto {

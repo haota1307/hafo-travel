@@ -21,7 +21,7 @@ BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu ng
 
 - Giữ mã quyền trong [PERMISSION](../server/libs/constants/src/lib/enum/role.enum.ts). Khai báo nhóm menu, quyền đọc, quyền chi tiết và các thao tác của từng trang trong [dashboard-permissions.ts](../server/libs/constants/src/lib/dashboard-permissions.ts). Giữ module này độc lập để sinh mã cho client.
 - Identity và client dùng chung quy tắc cấp và thu hồi. Cấp thao tác của trang kèm quyền Xem. Khi bỏ Xem, gỡ thao tác phụ thuộc và giữ quyền đọc nếu trang khác còn dùng. Quyền dùng chéo như tải ảnh và gán vai trò không tự mở thêm trang. BFF vẫn kiểm tra quyền trên từng endpoint.
-- Sau khi cài dependency của client và server, chạy `npm run generate:permissions` từ thư mục gốc để đồng bộ client và quyền quản trị viên trong seed. Lệnh này không cập nhật vai trò đã lưu. Chạy `npm run check:permissions` để đối chiếu danh mục, kiểm thử frontend và kiểm thử HTTP qua BFF.
+- Sau khi cài dependency của client và server, chạy `npm run generate:permissions` trong `server/` để đồng bộ client và quyền quản trị viên trong seed. Lệnh này chỉ cập nhật các file trong repo. Chạy `npm run check:permissions` trong cùng thư mục để đối chiếu danh mục, kiểm thử frontend và kiểm thử HTTP qua BFF.
 
 ## Theo một request
 

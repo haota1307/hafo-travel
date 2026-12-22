@@ -6,6 +6,7 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { In } from 'typeorm';
 
 import { PaymentEntity } from '@common/entities/payment.entity';
 import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment';
@@ -27,7 +28,12 @@ function resolvePaymentCode(
   webhookCode?: string | null,
 ):
   | { paymentCode: string }
-  | { reason: ReconciliationReason; conflictingCode?: string } {
+  | { reason: 'MISSING_CODE' | 'INVALID_CODE' | 'AMBIGUOUS_CODE' }
+  | {
+      reason: 'CONFLICTING_CODE';
+      paymentCode: string;
+      conflictingCodes: string[];
+    } {
   const tokens = content.match(/[\p{L}\p{M}\p{N}]+/gu) ?? [];
   const candidates = new Set<string>();
 
@@ -54,10 +60,13 @@ function resolvePaymentCode(
     return { reason: 'AMBIGUOUS_CODE' };
   }
 
-  for (const candidate of [code, webhookCode]) {
-    if (candidate && candidate.toUpperCase() !== paymentCode) {
-      return { reason: 'CONFLICTING_CODE', conflictingCode: candidate };
-    }
+  const conflictingCodes = [code, webhookCode].filter(
+    (candidate): candidate is string =>
+      !!candidate && candidate.toUpperCase() !== paymentCode,
+  );
+
+  if (conflictingCodes.length) {
+    return { reason: 'CONFLICTING_CODE', paymentCode, conflictingCodes };
   }
 
   return { paymentCode };
@@ -120,8 +129,8 @@ export class IncomingTransferService {
     }
 
     const match = resolvePaymentCode(input, codePrefix, webhookCode);
-    const conflictingCode =
-      'reason' in match ? match.conflictingCode : undefined;
+    const conflicts = 'conflictingCodes' in match ? match.conflictingCodes : [];
+    const [conflictingCode] = conflicts;
     const transfer = {
       ...input,
       code: conflictingCode ?? input.code,
@@ -137,6 +146,33 @@ export class IncomingTransferService {
           'paymentCode' in match
             ? await lockPayment(transaction, { paymentCode: match.paymentCode })
             : null;
+
+        if ('conflictingCodes' in match) {
+          const otherPayments = payment?.bookingCode
+            ? await transaction.find(PaymentEntity, {
+                where: {
+                  paymentCode: In(conflicts.map((code) => code.toUpperCase())),
+                },
+                select: { referenceId: true },
+              })
+            : [];
+          const candidate =
+            payment?.bookingCode &&
+            otherPayments.every(
+              (other) => other.referenceId === payment.referenceId,
+            )
+              ? payment.id
+              : undefined;
+
+          return this.transfers.requireReconciliation(
+            transaction,
+            transfer,
+            match.reason,
+            processId,
+            candidate,
+            actorUserId,
+          );
+        }
 
         if (!payment) {
           const reason = 'reason' in match ? match.reason : 'UNKNOWN_CODE';

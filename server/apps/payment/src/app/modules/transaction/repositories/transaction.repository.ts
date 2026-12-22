@@ -117,7 +117,7 @@ async function prepareBookingRequest(
   replacePaymentId?: string,
 ) {
   const { referenceId, collectionId, amount } = payment;
-  const { reissuePaymentId, totalVnd } = booking;
+  const { reissuePaymentId, switchDepositPaymentId, totalVnd } = booking;
   const current = await lockBookingCollections(transaction, referenceId);
   const previous = current.find((item) => item.collectionId === collectionId);
 
@@ -126,7 +126,7 @@ async function prepareBookingRequest(
     (!previous ||
       previous.id !== reissuePaymentId ||
       previous.paymentType !== payment.paymentType ||
-      (previous.status === 'PENDING' && !isDue(previous)))
+      (previous.status === 'PENDING' && !isDue(previous, payment.createdAt)))
   ) {
     throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
   }
@@ -138,11 +138,49 @@ async function prepareBookingRequest(
       FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'`,
     [referenceId],
   );
+  const deposit = current.find(({ id }) => id === switchDepositPaymentId);
+
+  if (
+    switchDepositPaymentId &&
+    (paid !== 0 ||
+      !deposit ||
+      deposit.method !== 'transfer' ||
+      deposit.paymentType !== 'deposit' ||
+      deposit.createdBy !== payment.createdBy ||
+      payment.paymentType !== 'full')
+  ) {
+    throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+  }
+
+  if (deposit) {
+    await cancelPayment(
+      transaction,
+      events,
+      deposit,
+      'CALLER_REQUEST',
+      processId,
+      payment.createdBy,
+      'SWITCH_TO_FULL',
+      payment.createdAt,
+    );
+    await closeCollection(transaction, deposit.collectionId);
+  }
+
   const inactive: PaymentEntity[] = [];
   let pending = 0;
 
   for (const item of current) {
-    const request = await expireIfDue(transaction, item, events, processId);
+    if (item.id === deposit?.id) {
+      continue;
+    }
+
+    const request = await expireIfDue(
+      transaction,
+      item,
+      events,
+      processId,
+      payment.createdAt,
+    );
 
     if (request.status === 'PENDING') {
       pending += request.amount;
@@ -185,15 +223,33 @@ export class TransactionRepository {
     private readonly events: PaymentEvents,
   ) {}
 
-  async collections({ referenceId, collectionId }: BookingCollectionsRequest) {
+  async collections(
+    {
+      referenceId,
+      collectionId,
+      includeCurrent,
+      includeTransferReview,
+    }: BookingCollectionsRequest,
+    asOf?: Date,
+  ) {
     const [totals] = await this.payments.manager.query<
-      { paidVnd: number; pendingVnd: number; depositPaid: boolean }[]
+      {
+        paidVnd: number;
+        pendingVnd: number;
+        depositPaid: boolean;
+        transferNeedsReview: boolean | null;
+      }[]
     >(
       `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'SUCCEEDED'), 0)::float8 AS "paidVnd",
-          COALESCE(sum(amount) FILTER (WHERE status = 'PENDING' AND expires_at > now()), 0)::float8 AS "pendingVnd",
-          count(*) FILTER (WHERE status = 'SUCCEEDED' AND payment_type = 'deposit') > 0 AS "depositPaid"
+          COALESCE(sum(amount) FILTER (WHERE status = 'PENDING' AND expires_at > COALESCE($2, now())), 0)::float8 AS "pendingVnd",
+          count(*) FILTER (WHERE status = 'SUCCEEDED' AND payment_type = 'deposit') > 0 AS "depositPaid",
+          CASE WHEN $3::boolean THEN EXISTS (
+            SELECT 1 FROM payments payment JOIN incoming_transfers transfer ON transfer.candidate_payment_id = payment.id
+            WHERE payment.reference_id = $1 AND payment.booking_code IS NOT NULL
+              AND transfer.reconciliation_reason IS NOT NULL AND transfer.reconciliation IS NULL
+          ) END AS "transferNeedsReview"
         FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL`,
-      [referenceId],
+      [referenceId, asOf, includeTransferReview],
     );
     const original = collectionId
       ? await this.payments.findOne({
@@ -202,7 +258,30 @@ export class TransactionRepository {
         })
       : null;
 
-    return { ...totals, original };
+    const current = includeCurrent
+      ? await this.payments
+          .createQueryBuilder('payment')
+          .where('payment.referenceId = :referenceId', { referenceId })
+          .andWhere('payment.openRequest AND payment.method = :method', {
+            method: 'transfer',
+          })
+          .orderBy(
+            "payment.status = 'PENDING' AND payment.expiresAt > :asOf",
+            'DESC',
+          )
+          .addOrderBy('payment.createdAt', 'DESC')
+          .addOrderBy('payment.id', 'DESC')
+          .setParameter('asOf', asOf)
+          .limit(1)
+          .getOne()
+      : null;
+
+    return {
+      ...totals,
+      original,
+      current,
+      transferNeedsReview: totals.transferNeedsReview ?? undefined,
+    };
   }
 
   create(
@@ -304,7 +383,13 @@ export class TransactionRepository {
       }
 
       if (result) {
-        result = await expireIfDue(transaction, result, this.events, processId);
+        result = await expireIfDue(
+          transaction,
+          result,
+          this.events,
+          processId,
+          payment.createdAt,
+        );
       }
 
       if (!result || result.status === 'EXPIRED') {
@@ -414,7 +499,11 @@ export class TransactionRepository {
     );
   }
 
-  async findById(id: string, processId: string) {
+  async findById(id: string, processId: string, bookingId?: string) {
+    if (bookingId) {
+      return this.payments.findOneBy({ id, referenceId: bookingId });
+    }
+
     const payment = await this.payments.findOneBy({ id });
 
     if (!payment || !isDue(payment)) {
@@ -422,6 +511,25 @@ export class TransactionRepository {
     }
 
     return this.expirePayment(payment, processId);
+  }
+
+  collectionSettlement(payment: PaymentEntity) {
+    return this.payments
+      .createQueryBuilder('settlement')
+      .where({
+        referenceId: payment.referenceId,
+        collectionId: payment.collectionId,
+        status: 'SUCCEEDED',
+        method: 'transfer',
+      })
+      .andWhere(
+        `EXISTS (
+          SELECT 1 FROM payment_history
+          WHERE payment_id = :paymentId AND action = 'CANCELLED' AND reason = 'COLLECTION_PAID'
+        )`,
+        { paymentId: payment.id },
+      )
+      .getOne();
   }
 
   async expireDue() {

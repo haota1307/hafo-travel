@@ -51,6 +51,20 @@ const {
 const {
   PaymentRevisions1796256000039,
 } = require('../apps/booking/migrations/1796256000039-payment-revisions.cjs');
+const {
+  BookingEmailOutbox1796256000040,
+} = require('../apps/booking/migrations/1796256000040-booking-email-outbox.cjs');
+const {
+  BookingCustomerRequests1796256000041,
+} = require('../apps/booking/migrations/1796256000041-booking-customer-requests.cjs');
+
+const {
+  BookingDepartureRequests1796256000042,
+} = require('../apps/booking/migrations/1796256000042-booking-departure-requests.cjs');
+
+const {
+  BookingPaymentReminders1796256000043,
+} = require('../apps/booking/migrations/1796256000043-booking-payment-reminders.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -69,4 +83,8 @@ migratePostgres('Booking', [
   VoidReceipts1796256000037,
   ReceiptMessages1796256000038,
   PaymentRevisions1796256000039,
+  BookingEmailOutbox1796256000040,
+  BookingCustomerRequests1796256000041,
+  BookingDepartureRequests1796256000042,
+  BookingPaymentReminders1796256000043,
 ]);

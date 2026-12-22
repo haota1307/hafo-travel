@@ -4,6 +4,9 @@ import { renderOverview } from "./support/dashboard-overview-render.mjs";
 
 const { BookingForm } =
   await import("../features/bookings/components/booking-form.tsx");
+const { BookingCustomerRequestPanel } =
+  await import("../features/bookings/components/booking-customer-request.tsx");
+
 const booking = {
   id: "booking",
   tourId: "tour",
@@ -109,4 +112,38 @@ test("pending move previews the shortened Vietnam hold cutoff in both locales", 
     assert.ok(html.includes("01/12/2029"));
     assert.match(html, /value="23:59:00"/);
   }
+});
+
+test("staff can review the agreed quote and need departure-change permission to decide", () => {
+  const request = {
+    id: "request",
+    type: "departure_change",
+    status: "pending",
+    expiresOn: "2030-12-20",
+    proposedDepartureDate: "2030-12-21",
+    proposedTotalVnd: 11_000_000,
+    priceDifferenceVnd: 1_000_000,
+  };
+  const render = (canChangeDeparture, canCancel) =>
+    renderOverview(
+      BookingCustomerRequestPanel,
+      {
+        bookingId: booking.id,
+        request,
+        reader: { actorId: "staff", roleId: "role" },
+        locale: "en",
+        canChangeDeparture,
+        canCancel,
+      },
+      { locale: "en" },
+    );
+  const view = render(false, true);
+  const review = render(true, false);
+
+  assert.match(view, /Estimated price difference/);
+  assert.match(view, /11,000,000/);
+  assert.doesNotMatch(view, /Approve departure change|Decline request/);
+  assert.match(review, /Approve departure change/);
+  assert.match(review, /Decline request/);
+  assert.match(review, /<textarea[^>]*required/);
 });

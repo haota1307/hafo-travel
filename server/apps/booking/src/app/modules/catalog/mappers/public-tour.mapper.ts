@@ -17,7 +17,7 @@ import type {
   PublicTourRow,
 } from '@booking/catalog/repositories/catalog.repository';
 
-function publicTourPage(page: TourPage): TourPage {
+export function publicTourPage(page: TourPage): TourPage {
   const { layout } = page;
 
   if (!layout) {

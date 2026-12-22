@@ -367,6 +367,7 @@ export interface UpdateCustomerRequest {
   address?: string | undefined;
   supportStaffId?: string | undefined;
   fullName?: string | undefined;
+  avatarMediaId?: string | undefined;
 }
 
 export interface SetInternalUserRoleRequest {

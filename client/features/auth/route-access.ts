@@ -1,3 +1,5 @@
+import { isBookingPath } from "@/features/customer-bookings/booking-selection";
+import { CustomerBookingDetailSchema } from "@/features/customer-bookings/customer-bookings.schema";
 import {
   accessibleDestinations,
   dashboardPath,
@@ -15,8 +17,14 @@ export function signedInPath(
   if (next?.startsWith(`/${locale}/`)) {
     const target = new URL(next, "https://local.invalid");
     const path = target.pathname.slice(locale.length + 1);
+    const bookingId = /^\/account\/bookings\/([^/]+)$/.exec(path)?.[1];
 
-    if (target.pathname.startsWith(`/${locale}/`) && paths.includes(path)) {
+    if (
+      target.pathname.startsWith(`/${locale}/`) &&
+      (paths.includes(path) ||
+        isBookingPath(path) ||
+        CustomerBookingDetailSchema.shape.id.safeParse(bookingId).success)
+    ) {
       return path + target.search;
     }
   }

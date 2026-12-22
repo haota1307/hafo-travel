@@ -72,6 +72,7 @@ export interface BookingPaymentContext {
   totalVnd: number;
   holdExpiresAt?: string | undefined;
   reissuePaymentId?: string | undefined;
+  switchDepositPaymentId?: string | undefined;
 }
 
 export interface ReviseBookingCollectionsRequest {
@@ -79,6 +80,15 @@ export interface ReviseBookingCollectionsRequest {
   holdExpiresAt?: string | undefined;
   totalVnd?: number | undefined;
   cancelled?: boolean | undefined;
+  unpaidOnly?: boolean | undefined;
+  closeRequests?: boolean | undefined;
+  rejectedTransfer?: RejectedBookingTransfer | undefined;
+}
+
+export interface RejectedBookingTransfer {
+  paymentId: string;
+  transactionId: string;
+  duringCustomerRequest?: boolean | undefined;
 }
 
 export type ReviseBookingCollectionsResponse = Record<string, never>;
@@ -86,6 +96,8 @@ export type ReviseBookingCollectionsResponse = Record<string, never>;
 export interface BookingCollectionsRequest {
   referenceId: string;
   collectionId?: string | undefined;
+  includeCurrent?: boolean | undefined;
+  includeTransferReview?: boolean | undefined;
 }
 
 export interface BookingCollections {
@@ -93,6 +105,8 @@ export interface BookingCollections {
   pendingVnd: number;
   original?: Payment | undefined;
   depositPaid: boolean;
+  current?: Payment | undefined;
+  transferNeedsReview?: boolean | undefined;
 }
 
 export interface PaymentActivity {
@@ -110,6 +124,7 @@ export interface PaymentHistoryEntry {
 
 export interface PaymentId {
   paymentId: string;
+  bookingId?: string | undefined;
 }
 
 export interface CancelPaymentRequest {
@@ -277,6 +292,7 @@ export interface Payment {
   method?: string | undefined;
   paidAt?: string | undefined;
   canReissue?: boolean | undefined;
+  collectionSettlement?: Payment | undefined;
 }
 
 export const PAYMENT_V1_PACKAGE_NAME = 'payment.v1';

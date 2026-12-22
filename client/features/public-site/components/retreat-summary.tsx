@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import type { ComponentProps, ReactNode } from "react";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,11 +12,13 @@ export function RetreatSummary({
   preview,
   titleAction,
   canSubmitInquiry,
+  booking,
 }: {
   tour: TourPageContent;
   preview?: TourPreview;
   titleAction?: ReactNode;
   canSubmitInquiry: boolean;
+  booking?: ComponentProps<typeof RetreatDepartureQuote>["booking"];
 }) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
@@ -71,6 +73,7 @@ export function RetreatSummary({
           guestAgeRules={guestAgeRules}
           canSubmitInquiry={canSubmitInquiry}
           editing={Boolean(preview)}
+          booking={booking}
         />
       </Card>
     </aside>

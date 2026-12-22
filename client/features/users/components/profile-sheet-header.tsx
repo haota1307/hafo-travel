@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useRef } from "react";
 import { Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
 import {
@@ -6,31 +6,9 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
-import { toast } from "@/components/ui/toast";
-import { mediaUploadMaxBytes } from "@/features/media/media-file";
 import type { InternalUser } from "../users.schema";
 import { getUserName } from "../users-ui";
-import { ProfileAvatar } from "./profile-avatar";
-
-export function useAvatarDraft() {
-  const [draft, setDraft] = useState<{ file: File; preview: string } | null>();
-  useEffect(
-    () => () => {
-      if (draft) {
-        URL.revokeObjectURL(draft.preview);
-      }
-    },
-    [draft],
-  );
-
-  return {
-    file: draft === null ? null : draft?.file,
-    preview: draft === null ? null : draft?.preview,
-    select: (file: File | null) =>
-      setDraft(file ? { file, preview: URL.createObjectURL(file) } : null),
-    reset: () => setDraft(undefined),
-  };
-}
+import { avatarImageTypes, ProfileAvatar } from "./profile-avatar";
 
 export function ProfileSheetHeader({
   user,
@@ -52,24 +30,6 @@ export function ProfileSheetHeader({
   const avatar = (
     <ProfileAvatar image={image} preview={preview ?? undefined} large />
   );
-
-  function select(file?: File) {
-    if (!file) {
-      return;
-    }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(file.type)) {
-      toast.add({ type: "error", title: images("invalidType") });
-
-      return;
-    }
-    if (file.size < 1 || file.size > mediaUploadMaxBytes) {
-      toast.add({ type: "error", title: images("invalidSize") });
-
-      return;
-    }
-
-    onSelect?.(file);
-  }
 
   return (
     <SheetHeader className="flex-row items-center gap-3 border-b p-5 pe-12">
@@ -106,10 +66,15 @@ export function ProfileSheetHeader({
           <input
             hidden
             type="file"
-            accept="image/jpeg,image/png,image/webp"
+            accept={avatarImageTypes.join(",")}
             ref={picker}
             onChange={(event) => {
-              select(event.target.files?.[0]);
+              const file = event.target.files?.[0];
+
+              if (file) {
+                onSelect(file);
+              }
+
               event.target.value = "";
             }}
           />

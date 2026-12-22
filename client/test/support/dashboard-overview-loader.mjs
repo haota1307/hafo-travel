@@ -51,6 +51,14 @@ export async function resolve(specifier, context, nextResolve) {
 }
 
 export function load(url, context, nextLoad) {
+  if (url.startsWith(client.href) && url.endsWith(".json")) {
+    return {
+      format: "json",
+      source: readFileSync(new URL(url), "utf8"),
+      shortCircuit: true,
+    };
+  }
+
   if (url.startsWith(client.href) && /\.tsx?$/.test(url)) {
     const { outputText } = ts.transpileModule(
       readFileSync(new URL(url), "utf8"),

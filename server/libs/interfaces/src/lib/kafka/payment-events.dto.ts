@@ -2,6 +2,7 @@ import {
   Equals,
   IsIn,
   IsInt,
+  IsISO8601,
   IsNotEmpty,
   IsOptional,
   IsString,
@@ -40,6 +41,14 @@ export class PaymentSucceededDto extends PaymentStatusDto {
 
   @IsUUID()
   transactionId: string;
+
+  @IsOptional()
+  @Equals(true)
+  bookingTransfer?: true;
+
+  @IsOptional()
+  @IsISO8601({ strict: true, strictSeparator: true })
+  bookingTransferMatchedAt?: string;
 }
 
 const cancellationReasons = ['CALLER_REQUEST', 'COLLECTION_PAID'] as const;

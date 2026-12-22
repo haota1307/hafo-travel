@@ -15,7 +15,12 @@ const { DashboardLayoutProvider } =
 export function renderOverview(
   Component,
   props,
-  { locale = "vi", destinations = [], queryClient = new QueryClient() } = {},
+  {
+    locale = "vi",
+    destinations = [],
+    queryClient = new QueryClient(),
+    now,
+  } = {},
 ) {
   const messages = JSON.parse(
     readFileSync(new URL(`messages/${locale}.json`, client), "utf8"),
@@ -24,7 +29,7 @@ export function renderOverview(
   return renderToStaticMarkup(
     createElement(
       NextIntlClientProvider,
-      { locale, messages, timeZone: "Asia/Ho_Chi_Minh" },
+      { locale, messages, timeZone: "Asia/Ho_Chi_Minh", now },
       createElement(
         QueryClientProvider,
         { client: queryClient },

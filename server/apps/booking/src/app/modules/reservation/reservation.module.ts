@@ -12,6 +12,8 @@ import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
 import { PaymentConsumer } from '@booking/reservation/consumers/payment.consumer';
+import { BookingEmailOutboxRepository } from '@booking/reservation/repositories/booking-email-outbox.repository';
+import { BookingEmailPublisher } from '@booking/reservation/services/booking-email.publisher';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
 import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
@@ -29,7 +31,11 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
 @Module({
   imports: [
     TypeOrmModule.forFeature([BookingEntity, BookingHistoryEntity]),
-    ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE)]),
+    ClientsModule.registerAsync([
+      GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE),
+      GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
+      GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
+    ]),
   ],
   controllers: [
     ReservationController,
@@ -38,6 +44,8 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     PaymentConsumer,
   ],
   providers: [
+    BookingEmailOutboxRepository,
+    BookingEmailPublisher,
     BookingPaymentRepository,
     BookingReceiptRepository,
     BookingReceiptService,

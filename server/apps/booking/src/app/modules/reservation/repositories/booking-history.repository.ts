@@ -39,6 +39,7 @@ export async function recordEdit(
   before: Booking,
   after: Booking,
   processId?: string,
+  customer = false,
 ) {
   const rules: Record<string, string> = bookingEditActions[action].fields;
   const fields = (Object.keys(rules) as (keyof Booking)[])
@@ -60,7 +61,10 @@ export async function recordEdit(
   if (fields.length) {
     await recordBookingAudit(
       manager,
-      staffBookingAudit(actorUserId, now, processId),
+      {
+        ...staffBookingAudit(actorUserId, now, processId),
+        actor: { type: customer ? 'customer' : 'staff', userId: actorUserId },
+      },
       action,
       { id: after.id, code: after.code },
       fields,
@@ -76,10 +80,12 @@ export async function recordHistory(
   before: Booking | null,
   after: Booking & { reason?: string },
 ) {
+  const id = randomUUID();
+
   await manager.query(
     `INSERT INTO booking_history (id, booking_id, action, actor_user_id, created_at, before_data, after_data) VALUES ($1, $2, $3, $4, $5, $6::jsonb, $7::jsonb)`,
     [
-      randomUUID(),
+      id,
       after.id,
       action,
       actorUserId,
@@ -88,4 +94,6 @@ export async function recordHistory(
       JSON.stringify(after),
     ],
   );
+
+  return id;
 }
