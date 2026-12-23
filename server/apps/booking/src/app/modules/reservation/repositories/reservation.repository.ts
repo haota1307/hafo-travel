@@ -9,6 +9,7 @@ import {
 import { DataSource, type EntityManager } from 'typeorm';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
+import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type {
   Booking,
   BookingPassenger,
@@ -32,6 +33,15 @@ import {
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
+import {
+  invalidateDepartureAttendance,
+  readBookingAttendance,
+} from '@booking/departure-operations/repositories/departure-attendance-state';
+import { buildDepartureManifestRows } from '@booking/departure-operations/repositories/departure-manifest.repository';
+import {
+  prepareDeparturePassengerMutation,
+  recordDeparturePassengerMutation,
+} from '@booking/departure-operations/repositories/departure-passenger-mutation';
 import { getProcessId } from '@common/utils/string.util';
 import { runIdempotentCreate } from '@booking/idempotency/create-idempotency';
 import { createBookingData } from '@booking/reservation/domain/booking-creation';
@@ -45,6 +55,7 @@ import {
   bookingDate,
   bookingTotal,
   canCustomerEditDetails,
+  canCustomerEditPassengers,
   isBookingEditable,
   isBookingExpired,
 } from '@booking/reservation/domain/booking-policy';
@@ -65,12 +76,12 @@ import {
 import {
   departureSelect,
   getBooking,
+  getBookingWithDepartureOperation,
   mapDeparture,
   type DepartureRow,
 } from '@booking/reservation/repositories/booking-query';
 
 type StoredBookingPassenger = BookingPassenger & {
-  id?: string;
   customerNote?: string;
 };
 
@@ -446,8 +457,12 @@ export class ReservationRepository {
       request,
       context,
       'BOOKING_CONFIRM_UNAVAILABLE',
-      async (manager, current, now) => {
-        if (current.status !== 'pending' || !isBookingEditable(current, now)) {
+      async (manager, current, now, departureOperationStatus) => {
+        if (
+          departureOperationStatus === 'departed' ||
+          current.status !== 'pending' ||
+          !isBookingEditable(current, now)
+        ) {
           return undefined;
         }
 
@@ -470,8 +485,11 @@ export class ReservationRepository {
       request,
       context,
       'BOOKING_HOLD_UNAVAILABLE',
-      async (manager, current, now) => {
-        if (current.status !== 'pending') {
+      async (manager, current, now, departureOperationStatus) => {
+        if (
+          departureOperationStatus === 'departed' ||
+          current.status !== 'pending'
+        ) {
           return undefined;
         }
 
@@ -522,18 +540,24 @@ export class ReservationRepository {
   }
 
   async withLockedBooking(
-    request: { id: string; locale: string; customerUserId?: string },
+    request: {
+      id: string;
+      locale: string;
+      customerUserId?: string;
+      manifestDepartureId?: string;
+    },
     context: GrpcCallContext,
     unavailable: string,
     write: (
       manager: EntityManager,
       current: Booking,
       now: Date,
+      departureOperationStatus: DepartureOperationStatus,
     ) => Promise<Booking | undefined>,
     departureIds: string[] | ((before: Booking) => string[]) = [],
   ) {
     const saved = await this.dataSource.transaction(async (manager) => {
-      const { id, locale, customerUserId } = request;
+      const { id, locale, customerUserId, manifestDepartureId } = request;
       const before = await getBooking(manager, id, locale, customerUserId);
       const targets =
         typeof departureIds === 'function'
@@ -548,10 +572,23 @@ export class ReservationRepository {
         id,
       ]);
 
-      const current = await getBooking(manager, id, locale, customerUserId);
+      const { item: current, departureOperationStatus } =
+        await getBookingWithDepartureOperation(
+          manager,
+          id,
+          locale,
+          customerUserId,
+        );
       const now = this.clock.now();
 
       if (current.departureId !== before.departureId) {
+        throw new ConflictException(unavailable);
+      }
+      if (
+        manifestDepartureId !== undefined &&
+        (current.departureId !== manifestDepartureId ||
+          current.status !== 'confirmed')
+      ) {
         throw new ConflictException(unavailable);
       }
       if (isBookingExpired(current, now)) {
@@ -560,7 +597,7 @@ export class ReservationRepository {
         return undefined;
       }
 
-      return write(manager, current, now);
+      return write(manager, current, now, departureOperationStatus);
     });
 
     if (!saved) {
@@ -571,57 +608,110 @@ export class ReservationRepository {
   }
 
   async updatePassengers(
-    request: Omit<UpdateBookingPassengersRequest, 'passengers'> & {
-      passengers: (BookingPassenger & { id?: string })[];
+    request: UpdateBookingPassengersRequest & {
       customerUserId?: string;
     },
     context: GrpcCallContext,
   ) {
     const customer = !!request.customerUserId;
+    const mutation = request.departureMutation;
 
     return this.withLockedBooking(
-      request,
+      { ...request, manifestDepartureId: mutation?.departureId },
       context,
       'BOOKING_UPDATE_UNAVAILABLE',
-      async (manager, current, now) => {
+      async (manager, current, now, departureOperationStatus) => {
         if (
+          departureOperationStatus === 'departed' ||
           !(customer
-            ? canCustomerEditDetails(current, now)
+            ? canCustomerEditPassengers(
+                { ...current, departureOperationStatus },
+                now,
+              )
             : isBookingEditable(current, now))
         ) {
           throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
         }
 
+        if (mutation) {
+          const [departure] = await manager.query<{ id: string }[]>(
+            'SELECT id FROM departures WHERE id = $1 AND deleted_at IS NULL',
+            [current.departureId],
+          );
+
+          if (!departure) {
+            throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
+          }
+        }
+
+        const prepared =
+          mutation && prepareDeparturePassengerMutation(mutation, current);
         const validated = validateBookingPassengers(
-          request.passengers,
+          prepared?.passengers ?? request.passengers,
           current,
         );
         const previous = new Map(
-          (current.passengers as StoredBookingPassenger[]).map(
-            (passenger, index) => [
-              passenger.id ?? `legacy-${index + 1}`,
-              passenger,
-            ],
-          ),
+          (current.passengers as StoredBookingPassenger[]).map((passenger) => [
+            passenger.id,
+            passenger,
+          ]),
         );
-        const passengers = validated.map(({ id, note, ...passenger }) => {
-          if (!customer) {
-            return { ...passenger, id: randomUUID(), note };
+        const passengers = validated.map(
+          ({ id, note, name, ageGroup, dateOfBirth, gender, phoneNumber }) => {
+            const existing = id === undefined ? undefined : previous.get(id);
+
+            if (id !== undefined && !previous.delete(id)) {
+              throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
+            }
+
+            return {
+              id: id ?? randomUUID(),
+              name,
+              ageGroup,
+              dateOfBirth,
+              gender,
+              phoneNumber,
+              note: customer ? existing?.note : note,
+              customerNote: customer ? note : existing?.customerNote,
+            };
+          },
+        );
+
+        if (current.status === 'confirmed') {
+          const attendance = await readBookingAttendance(
+            manager,
+            current.departureId,
+            current.id,
+          );
+          const acknowledged = new Set(
+            request.removalConfirmation?.passengerIds,
+          );
+
+          if (
+            attendance.some(
+              ({ rowKey, status }) =>
+                status === 'present' &&
+                previous.has(rowKey) &&
+                !acknowledged.has(rowKey),
+            )
+          ) {
+            throw new ConflictException(
+              'BOOKING_PRESENT_PASSENGER_REMOVAL_REQUIRED',
+            );
           }
 
-          const existing = id === undefined ? undefined : previous.get(id);
-
-          if (id !== undefined && !previous.delete(id)) {
-            throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
-          }
-
-          return {
-            ...passenger,
-            id: existing?.id ?? randomUUID(),
-            note: existing?.note,
-            customerNote: note,
-          };
-        });
+          const retained = buildDepartureManifestRows({
+            ...current,
+            passengers,
+          });
+          await invalidateDepartureAttendance(
+            manager,
+            current.departureId,
+            current.id,
+            now,
+            retained.map(({ key }) => key),
+          );
+        }
 
         await manager.query(
           'UPDATE bookings SET data = data || $2::jsonb WHERE id = $1',
@@ -649,6 +739,18 @@ export class ReservationRepository {
           context.processId,
           customer,
         );
+
+        if (mutation && prepared) {
+          await recordDeparturePassengerMutation(
+            manager,
+            mutation.action,
+            prepared.position,
+            request.actorUserId,
+            now,
+            current,
+            saved,
+          );
+        }
 
         return saved;
       },
@@ -724,6 +826,7 @@ export class ReservationRepository {
     const now = this.clock.now();
     const [row] = await manager.query<DepartureRow[]>(
       `${departureSelect()} WHERE departure.id = $3 AND departure.deleted_at IS NULL
+       AND departure.operation_status <> 'departed'
        ${publishedOnly ? 'AND localized.published_page IS NOT NULL' : ''} FOR SHARE OF tour`,
       [locale, now.toISOString(), departureId],
     );

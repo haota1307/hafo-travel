@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { DepartureOperationStatusSchema } from "@/features/departure-operations/departure-operations.schema";
 
 export const DepartureStatusSchema = z.enum(["open", "closed"]);
 
@@ -35,6 +36,7 @@ export const DepartureSchema = WriteDepartureSchema.extend({
   id: z.uuidv4(),
   code: z.string().min(1),
   tourTitle: z.string(),
+  operationStatus: DepartureOperationStatusSchema.optional(),
   tourDeleted: z.boolean().default(false),
   childPriceVnd: departurePriceSchema.optional(),
   infantPriceVnd: departurePriceSchema.optional(),

@@ -146,12 +146,16 @@ describePostgres('customer bookings over BFF HTTP and Booking gRPC', () => {
       paidVnd: 0,
       remainingVnd: 15_800_000,
       paymentStatus: 'unpaid',
+      refundStatus: 'not_refunded',
+      refundedVnd: 0,
+      refunds: [],
       canEditDetails: true,
+      canEditPassengers: true,
       passengers: [
         { id: expect.any(String), name: 'Nguyễn Minh', ageGroup: 'adult' },
       ],
       itinerary,
-      meetingPoint: 'Trailhead\nGate 3',
+      meeting: null,
       payments: [],
       history: [{ action: 'created', createdAt: initialTime.toISOString() }],
     });
@@ -162,6 +166,7 @@ describePostgres('customer bookings over BFF HTTP and Booking gRPC', () => {
 
     const detail = await reloaded.json();
     expect(detail).toMatchObject({ id, code, tourTitle: 'Tour leo núi' });
+    expect(detail).toHaveProperty('meeting', null);
     expect(detail).not.toHaveProperty('meetingPoint');
   });
 

@@ -81,6 +81,7 @@ export function FormDatePicker({
   ref,
   disabled,
   invalid,
+  min,
   max,
 }: {
   id: string;
@@ -91,6 +92,7 @@ export function FormDatePicker({
   ref: Ref<HTMLButtonElement>;
   disabled: boolean;
   invalid: boolean;
+  min?: Date;
   max?: Date;
 }) {
   const locale = useLocale();
@@ -134,12 +136,16 @@ export function FormDatePicker({
             captionLayout={max ? "dropdown" : "label"}
             components={{ Dropdown: CalendarDropdown }}
             startMonth={
-              max
+              min ??
+              (max
                 ? new Date(Math.min(1900, selected?.getFullYear() ?? 1900), 0)
-                : undefined
+                : undefined)
             }
             endMonth={max}
-            disabled={max ? { after: max } : undefined}
+            disabled={[
+              ...(min ? [{ before: min }] : []),
+              ...(max ? [{ after: max }] : []),
+            ]}
             onSelect={(date) => {
               onChange(date ? format(date, "yyyy-MM-dd") : "");
               setCalendarOpen(false);

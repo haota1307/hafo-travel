@@ -165,6 +165,7 @@ test("the dashboard opens the overview status filter and renders real bookings i
     ],
     total: 1,
     filterDepartures: [],
+    pendingCustomerRequestCount: 2,
   };
 
   for (const locale of ["vi", "en"]) {
@@ -186,11 +187,32 @@ test("the dashboard opens the overview status filter and renders real bookings i
     assert.match(html, />3</);
     assert.match(html, /21[.,]700[.,]000/);
     assert.doesNotMatch(html, /selectAll|Dữ liệu mẫu|Sample data/);
-    assert.match(
-      html,
+    const toolbar = html.split("<table", 1)[0];
+    const filterLabels = Array.from(
+      toolbar.matchAll(
+        /<button[^>]*data-slot="popover-trigger"[^>]*>([\s\S]*?)<\/button>/g,
+      ),
+      ([, content]) =>
+        content
+          .replace(/<[^>]*>/g, " ")
+          .replace(/\s+/g, " ")
+          .trim(),
+    );
+    assert.deepEqual(
+      filterLabels,
       locale === "vi"
-        ? /Hành trình.*Trạng thái.*Ngày đặt.*Ngày khởi hành.*<table/s
-        : /Tour.*Status.*Booking date.*Departure date.*<table/s,
+        ? [
+            "Trạng thái 1 Đã xác nhận",
+            "Yêu cầu đang chờ (2)",
+            "Ngày khởi hành",
+            "Bộ lọc khác",
+          ]
+        : [
+            "Status 1 Confirmed",
+            "Pending requests (2)",
+            "Departure date",
+            "More filters",
+          ],
     );
     assert.doesNotMatch(html, /Ngày đặt từ|Booked from|Chọn ngày|Select date/);
     assert.equal(
@@ -201,11 +223,16 @@ test("the dashboard opens the overview status filter and renders real bookings i
     const grants = [...permissions, "UI:dashboard/payments", "payment.read"];
     const withPayments = render(locale, data, grants);
 
+    const paymentToolbar = withPayments.split("<table", 1)[0];
+    assert.doesNotMatch(
+      paymentToolbar,
+      locale === "vi" ? /Thanh toán/ : /Payment/,
+    );
     assert.match(
       withPayments,
       locale === "vi"
-        ? /Trạng thái.*Thanh toán.*<table.*Thanh toán.*<tbody.*Thanh toán một phần/s
-        : /Status.*Payment.*<table.*Payment.*<tbody.*Partially paid/s,
+        ? /<tbody.*Thanh toán một phần/s
+        : /<tbody.*Partially paid/s,
     );
     assert.match(withPayments, /3[.,]000[.,]000.*18[.,]700[.,]000/s);
 

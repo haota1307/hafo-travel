@@ -4,7 +4,7 @@ import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
 import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
-import { Download, Plus } from "lucide-react";
+import { Download, ListFilter, Plus } from "lucide-react";
 import type {
   ColumnFiltersState,
   PaginationState,
@@ -16,6 +16,7 @@ import {
   DataTableDateRangeFilter,
   type DateRangeFilterValue,
 } from "@/components/shared/data-table/date-range-filter";
+import { DataTableFacetedFilter } from "@/components/shared/data-table/faceted-filter";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
@@ -28,7 +29,14 @@ import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageHeading } from "@/components/shared/page-heading";
 import { PageError } from "@/components/shared/page-error";
 import { StatusBadge } from "@/components/shared/status-badge";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import {
+  Popover,
+  PopoverContent,
+  PopoverTitle,
+  PopoverTrigger,
+} from "@/components/ui/popover";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
@@ -462,6 +470,35 @@ function BookingList({
       ]),
     ).values(),
   );
+  const additionalFilters = [
+    {
+      columnId: "tourTitle",
+      title: t("tour"),
+      options: tours,
+    },
+    ...(canReadPayments
+      ? [
+          {
+            columnId: "paymentStatus",
+            title: t("paymentStatus"),
+            options: bookingFiltersSchema.shape.paymentStatus
+              .unwrap()
+              .options.map((value) => ({ value, label: t(value) })),
+          },
+          {
+            columnId: "refundStatus",
+            title: refundLabels("refundStatus"),
+            options: bookingFiltersSchema.shape.refundStatus
+              .unwrap()
+              .options.map((value) => ({ value, label: refundLabels(value) })),
+          },
+        ]
+      : []),
+  ];
+  const additionalFilterCount =
+    additionalFilters.filter(({ columnId }) =>
+      columnFilters.some(({ id }) => id === columnId),
+    ).length + Number(Boolean(createdRange));
   const table = useDataTable({
     columns,
     data: rows,
@@ -603,12 +640,6 @@ function BookingList({
             label={(id) => labels[id] ?? id}
             filters={[
               {
-                columnId: "tourTitle",
-                title: t("tour"),
-                maxSelections: 1,
-                options: tours,
-              },
-              {
                 columnId: "status",
                 title: t("status"),
                 maxSelections: 1,
@@ -624,41 +655,10 @@ function BookingList({
                 maxSelections: 1,
                 options: [{ value: "pending", label: t("requests.pending") }],
               },
-              ...(canReadPayments
-                ? [
-                    {
-                      columnId: "paymentStatus",
-                      title: t("paymentStatus"),
-                      maxSelections: 1,
-                      options: bookingFiltersSchema.shape.paymentStatus
-                        .unwrap()
-                        .options.map((value) => ({ value, label: t(value) })),
-                    },
-                    {
-                      columnId: "refundStatus",
-                      title: refundLabels("refundStatus"),
-                      maxSelections: 1,
-                      options: bookingFiltersSchema.shape.refundStatus
-                        .unwrap()
-                        .options.map((value) => ({
-                          value,
-                          label: refundLabels(value),
-                        })),
-                    },
-                  ]
-                : []),
             ]}
             searchPlaceholder={t("search")}
             searchMaxLength={100}
           >
-            <DataTableDateRangeFilter
-              title={t("bookingDate")}
-              container={container}
-              value={createdRange}
-              onChange={(value) =>
-                table.getColumn("createdAt")?.setFilterValue(value)
-              }
-            />
             <DataTableDateRangeFilter
               title={t("date")}
               container={container}
@@ -667,6 +667,63 @@ function BookingList({
                 table.getColumn("departureDate")?.setFilterValue(value)
               }
             />
+            <Popover>
+              <PopoverTrigger
+                render={
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    className="h-8 gap-1.5 rounded-md border-dashed px-2.5 text-sm shadow-xs"
+                    aria-label={
+                      additionalFilterCount > 0
+                        ? t("moreFiltersActive", {
+                            count: additionalFilterCount,
+                          })
+                        : undefined
+                    }
+                  />
+                }
+              >
+                <ListFilter />
+                {t("moreFilters")}
+                {additionalFilterCount > 0 && (
+                  <Badge variant="secondary" className="rounded-sm px-1">
+                    {additionalFilterCount}
+                  </Badge>
+                )}
+              </PopoverTrigger>
+              {container && (
+                <PopoverContent
+                  portalContainer={container}
+                  align="end"
+                  className="w-80 max-w-[calc(100vw-2rem)]"
+                >
+                  <PopoverTitle className="sr-only">
+                    {t("moreFilters")}
+                  </PopoverTitle>
+                  <div className="flex flex-wrap gap-2">
+                    {additionalFilters.map(({ columnId, title, options }) => (
+                      <DataTableFacetedFilter
+                        key={columnId}
+                        container={container}
+                        column={table.getColumn(columnId)}
+                        title={title}
+                        options={options}
+                        maxSelections={1}
+                      />
+                    ))}
+                    <DataTableDateRangeFilter
+                      title={t("bookingDate")}
+                      container={container}
+                      value={createdRange}
+                      onChange={(value) =>
+                        table.getColumn("createdAt")?.setFilterValue(value)
+                      }
+                    />
+                  </div>
+                </PopoverContent>
+              )}
+            </Popover>
           </DataTableToolbar>
           <DataTableGrid
             table={table}

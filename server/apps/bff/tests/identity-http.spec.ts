@@ -2017,7 +2017,63 @@ describe('BFF HTTP over real gRPC services', () => {
     ]);
   });
 
-  it('rejects editing or deleting built-in roles and assigning their codes to custom roles', async () => {
+  it('allows permission-only changes to the administrator role through the matrix API', async () => {
+    const featurePermissions = [
+      PERMISSION.UI_DASHBOARD_DEPARTURE_OPERATIONS,
+      PERMISSION.DEPARTURE_OPERATION_GET_ALL,
+      PERMISSION.DEPARTURE_OPERATION_GET_DETAIL,
+      PERMISSION.DEPARTURE_OPERATION_UPDATE,
+    ];
+
+    administrator.permissions = administrator.permissions.filter(
+      (permission) => !featurePermissions.includes(permission),
+    );
+    const denied = await fetch(`${baseUrl}/api/role/${administrator.id}`, {
+      method: 'PATCH',
+      headers: {
+        Authorization: `Bearer ${issueAccessToken({ permissions: [PERMISSION.ROLE_GET_ALL] })}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ grantPermissions: featurePermissions }),
+    });
+    expect(denied.status).toBe(403);
+
+    const grant = await writeRole('PATCH', administrator.id, {
+      grantPermissions: featurePermissions,
+    });
+    expect(grant.status).toBe(200);
+    await expect(grant.json()).resolves.toMatchObject({
+      data: { permissions: expect.arrayContaining(featurePermissions) },
+    });
+
+    const revoke = await writeRole('PATCH', administrator.id, {
+      revokePermissions: [PERMISSION.UI_DASHBOARD_DEPARTURE_OPERATIONS],
+    });
+    expect(revoke.status).toBe(200);
+
+    for (const permission of featurePermissions) {
+      expect(storedRoles.get(administrator.id)?.permissions).not.toContain(
+        permission,
+      );
+    }
+
+    expect(storedRoles.get(administrator.id)?.permissions).toContain(
+      PERMISSION.ROLE_UPDATE,
+    );
+    expect(
+      (await writeRole('PATCH', administrator.id, { description: 'Updated' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await writeRole('PATCH', clientRole.id, {
+          grantPermissions: featurePermissions,
+        })
+      ).status,
+    ).toBe(403);
+  });
+
+  it('rejects replacing or deleting built-in roles and assigning their codes to custom roles', async () => {
     const custom = await roleRepository.create({
       name: 'operator',
       description: 'Operations',

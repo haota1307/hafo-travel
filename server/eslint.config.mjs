@@ -338,6 +338,32 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    [
+      'apps/bff/tests/departure-{attendance,automatic-reminders,gathering,manifest-export,manifest,meeting,notifications,operation-overview,operations,readiness}-http.spec.ts',
+    ],
+    [
+      '@booking/departure-operations/controllers/departure-notifications.controller',
+      '@booking/departure-operations/controllers/departure-operations.controller',
+      '@booking/departure-operations/controllers/departure-readiness.controller',
+      '@booking/departure-operations/repositories/departure-notifications.repository',
+      '@booking/departure-operations/repositories/departure-operations.repository',
+      '@booking/departure-operations/repositories/departure-operator.repository',
+      '@booking/departure-operations/services/automatic-departure-reminders.service',
+      '@booking/departure-operations/services/departure-notification-policy',
+      '@booking/departure-operations/services/departure-notifications.publisher',
+      '@booking/departure-operations/services/departure-notifications.service',
+      '@booking/departure-operations/services/departure-operations.service',
+      '@booking/departure/controllers/departure.controller',
+      '@booking/departure/repositories/departure.repository',
+      '@booking/departure/services/departure.service',
+      '@notification/services/notification.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/customer-booking-edit-http.spec.ts'],
+    ['@booking/migrations/1796256000047-booking-passenger-ids.cjs'],
+  ),
+  createTestBoundaryRule(
     ['apps/bff/tests/departure-create-http.spec.ts'],
     [
       '@booking/departure/controllers/departure.controller',

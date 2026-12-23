@@ -34,7 +34,7 @@ import {
   CreateCustomerBookingDto,
   RequestCustomerBookingDepartureChangeDto,
   UpdateCustomerBookingContactDto,
-  UpdateCustomerBookingPassengersDto,
+  UpdateBookingPassengersDto,
 } from '@common/interfaces/gateway/booking/reservation-request.dto';
 import {
   BOOKING_SERVICE_NAME,
@@ -114,7 +114,7 @@ export class CustomerBookingsController implements OnModuleInit {
   updatePassengers(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @Body() body: UpdateCustomerBookingPassengersDto,
+    @Body() body: UpdateBookingPassengersDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {

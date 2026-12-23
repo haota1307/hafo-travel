@@ -8,6 +8,7 @@ import { TypeOrmProviders } from '@common/configuration/type-orm.config';
 import { CatalogModule } from '@booking/catalog/catalog.module';
 import { CheckoutModule } from '@booking/checkout/checkout.module';
 import { CONFIGURATION } from '@booking/config';
+import { DepartureOperationsModule } from '@booking/departure-operations/departure-operations.module';
 import { DepartureModule } from '@booking/departure/departure.module';
 import { InquiryModule } from '@booking/inquiry/inquiry.module';
 import { ReservationModule } from '@booking/reservation/reservation.module';
@@ -24,6 +25,7 @@ import { ReservationModule } from '@booking/reservation/reservation.module';
     CatalogModule,
     CheckoutModule,
     DepartureModule,
+    DepartureOperationsModule,
     InquiryModule,
     ReservationModule,
   ],

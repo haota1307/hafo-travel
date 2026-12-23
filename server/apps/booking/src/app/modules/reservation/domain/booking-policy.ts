@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 
+import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
 
 type BookingPrice = Pick<
@@ -60,22 +61,36 @@ export function canCustomerEditDetails(
   );
 }
 
+export function canCustomerEditPassengers(
+  booking: Parameters<typeof canCustomerEditDetails>[0] & {
+    departureOperationStatus: DepartureOperationStatus;
+  },
+  now: Date,
+) {
+  return (
+    booking.departureOperationStatus === 'preparing' &&
+    canCustomerEditDetails(booking, now)
+  );
+}
+
 export function canCustomerRequestCancellation(
-  booking: Parameters<typeof canCustomerEditDetails>[0] &
+  booking: Parameters<typeof canCustomerEditPassengers>[0] &
     Pick<Booking, 'paidVnd'>,
   now: Date,
 ) {
   return (
-    canCustomerEditDetails(booking, now) &&
+    canCustomerEditPassengers(booking, now) &&
     (booking.status === 'confirmed' || booking.paidVnd > 0)
   );
 }
 
 export function canCustomerRequestDepartureChange(
-  booking: Parameters<typeof canCustomerEditDetails>[0],
+  booking: Parameters<typeof canCustomerEditPassengers>[0],
   now: Date,
 ) {
-  return booking.status === 'confirmed' && canCustomerEditDetails(booking, now);
+  return (
+    booking.status === 'confirmed' && canCustomerEditPassengers(booking, now)
+  );
 }
 
 export function bookingTotal(

@@ -76,9 +76,27 @@ function withoutPayments(booking: Booking) {
 }
 
 function bookingResponse(actor: AuthenticatedActor) {
-  return map((booking: Booking) =>
-    canReadPayments(actor) ? booking : withoutPayments(booking),
-  );
+  const canReadAttendance = [
+    PERMISSION.UI_DASHBOARD_DEPARTURE_OPERATIONS,
+    PERMISSION.DEPARTURE_OPERATION_GET_ALL,
+    PERMISSION.DEPARTURE_OPERATION_GET_DETAIL,
+  ].every((permission) => actor.permissions.includes(permission));
+
+  return map((booking: Booking) => {
+    const result = canReadPayments(actor) ? booking : withoutPayments(booking);
+
+    if (canReadAttendance) {
+      return result;
+    }
+
+    return {
+      ...result,
+      passengers: result.passengers.map((passenger) => ({
+        ...passenger,
+        attendanceStatus: undefined,
+      })),
+    };
+  });
 }
 
 function historySnapshot(snapshot: string) {
@@ -420,7 +438,15 @@ export class BookingsController implements OnModuleInit {
   ) {
     return requestGrpc(
       this.bookings.updateBookingPassengers,
-      { id, locale, passengers: body.passengers, actorUserId: actor.userId },
+      {
+        id,
+        locale,
+        passengers: body.passengers,
+        actorUserId: actor.userId,
+        removalConfirmation: body.confirmedPresentPassengerIds?.length
+          ? { passengerIds: body.confirmedPresentPassengerIds }
+          : undefined,
+      },
       { processId },
     ).pipe(bookingResponse(actor));
   }

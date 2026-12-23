@@ -72,6 +72,24 @@ const {
 const {
   CustomerRefundHistory1796256000045,
 } = require('../apps/booking/migrations/1796256000045-customer-refund-history.cjs');
+const {
+  DepartureOperations1796256000046,
+} = require('../apps/booking/migrations/1796256000046-departure-operations.cjs');
+const {
+  BookingPassengerIds1796256000047,
+} = require('../apps/booking/migrations/1796256000047-booking-passenger-ids.cjs');
+const {
+  DepartureOperator1796256000048,
+} = require('../apps/booking/migrations/1796256000048-departure-operator.cjs');
+const {
+  DepartureMeeting1796256000049,
+} = require('../apps/booking/migrations/1796256000049-departure-meeting.cjs');
+const {
+  DepartureNotifications1796256000050,
+} = require('../apps/booking/migrations/1796256000050-departure-notifications.cjs');
+const {
+  DepartureAttendance1796256000051,
+} = require('../apps/booking/migrations/1796256000051-departure-attendance.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -96,4 +114,10 @@ migratePostgres('Booking', [
   BookingPaymentReminders1796256000043,
   BookingRefunds1796256000044,
   CustomerRefundHistory1796256000045,
+  DepartureOperations1796256000046,
+  BookingPassengerIds1796256000047,
+  DepartureOperator1796256000048,
+  DepartureMeeting1796256000049,
+  DepartureNotifications1796256000050,
+  DepartureAttendance1796256000051,
 ]);

@@ -3,6 +3,7 @@ import {
   bookingCustomerRequestSchema,
   passengerSchema,
 } from "@/features/bookings/bookings.schema";
+import { DepartureMeetingSchema } from "@/features/departure-operations/departure-meeting.schema";
 import { TourImageSchema } from "@/features/tours/tours.schema";
 import type { BookingSelection } from "./booking-selection";
 
@@ -44,12 +45,8 @@ export const CustomerBookingsSchema = z.object({
 
 const amount = z.int().nonnegative();
 
-export const CustomerBookingPassengerSchema = passengerSchema.extend({
-  id: z.string().min(1).max(64).optional(),
-});
-
 export const CustomerBookingPassengersSchema = z.object({
-  passengers: z.array(CustomerBookingPassengerSchema),
+  passengers: z.array(passengerSchema),
 });
 
 export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
@@ -98,12 +95,13 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
     "overpaid",
   ]),
   canEditDetails: z.boolean(),
+  canEditPassengers: z.boolean(),
   canRequestCancellation: z.boolean().optional(),
   canRequestDepartureChange: z.boolean().optional(),
   customerRequest: bookingCustomerRequestSchema.optional(),
   passengers: CustomerBookingPassengersSchema.shape.passengers,
   itinerary: z.array(z.object({ title: z.string(), description: z.string() })),
-  meetingPoint: z.string().optional(),
+  meeting: DepartureMeetingSchema.nullish(),
   payments: z.array(
     z.object({
       paymentType: z.enum(["deposit", "full", "supplement"]),

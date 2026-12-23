@@ -46,6 +46,19 @@ const pages = {
     edit: ["departure.update"],
     delete: ["departure.delete"],
   },
+  "departure-operations": {
+    group: "tourManagement",
+    read: ["departure_operation.get_all"],
+    details: ["departure_operation.get_detail"],
+    edit: [
+      "departure_operation.update",
+      "departure_operation.attendance",
+      "departure_operation.notify",
+      "departure_operation.confirm",
+      "departure_operation.reopen",
+      "departure_operation.export",
+    ],
+  },
   payments: {
     group: "paymentManagement",
     read: ["payment.read"],

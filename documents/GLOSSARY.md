@@ -136,6 +136,72 @@ Thời điểm kết thúc việc giữ chỗ cho **Đơn đặt tour** đang **
 
 Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số chỗ đã xác nhận. Mỗi **Hành khách** chiếm một chỗ, kể cả em bé.
 
+## Điều hành khởi hành
+
+**Nhân viên phụ trách chuyến**
+
+Nhân viên nội bộ chịu trách nhiệm chính về việc chuẩn bị và tập trung đoàn. Mỗi chuyến có thể chưa được phân công hoặc có một nhân viên phụ trách chính.
+
+**Danh sách đoàn**
+
+Toàn bộ **Hành khách** thuộc các **Đơn đặt tour** đã xác nhận của một chuyến, kể cả những người chưa được bổ sung thông tin. Mỗi chỗ đã xác nhận tương ứng với một người trong danh sách.
+
+**Hành khách thiếu thông tin**
+
+Người trong **Danh sách đoàn** chưa có đủ họ tên và nhóm tuổi.
+
+**Thay hành khách**
+
+Việc một người khác tham gia thay cho **Hành khách** đã đăng ký trên cùng một **Đơn đặt tour**. Người thay thế có kết quả **Điểm danh** riêng.
+
+**Thông tin tập trung**
+
+Ngày giờ, tên địa điểm và địa chỉ hẹn chung của một chuyến. Thông tin này có thể kèm liên kết bản đồ, số điện thoại liên hệ và lưu ý dành cho **Hành khách**.
+
+**Ngày tập trung**
+
+Ngày **Hành khách** được hẹn có mặt tại điểm tập trung theo giờ Việt Nam. Đây có thể là ngày khởi hành hoặc ngày liền trước.
+
+**Địa chỉ nhận thông báo khởi hành**
+
+Email liên hệ của **Người đặt tour** trên **Đơn đặt tour**. Nếu đơn thiếu email liên hệ, địa chỉ nhận thông báo là email của tài khoản sở hữu đơn, nếu có.
+
+**Email nhắc khởi hành**
+
+Thư nhắc **Người đặt tour** về **Thông tin tập trung** của chuyến sắp đi.
+
+**Email báo thay đổi**
+
+Thư thông báo cho **Người đặt tour** khi giờ hoặc địa điểm tập trung của chuyến thay đổi.
+
+**Email nhắc bổ sung hành khách**
+
+Thư báo cho **Người đặt tour** số **Hành khách thiếu thông tin** trong đơn và cách bổ sung thông tin cho những người này.
+
+**Trạng thái điều hành**
+
+Giai đoạn của chuyến trong quá trình chuẩn bị và tập trung đoàn. Một chuyến đã đóng bán vẫn có thể đang chuẩn bị hoặc tập trung đoàn.
+
+- **Chuẩn bị** khi chuyến chưa bắt đầu tập trung đoàn.
+- **Đang tập trung** khi nhân viên đã bắt đầu tập trung đoàn và có thể **Điểm danh**.
+- **Đã khởi hành** khi nhân viên xác nhận đoàn đã lên đường, kết thúc **Điểm danh** và chốt **Danh sách đoàn**. Chuyến ở trạng thái này luôn đóng bán.
+
+**Mở lại chuyến để điểm danh**
+
+Việc đưa chuyến **Đã khởi hành** về **Đang tập trung** để điều chỉnh kết quả **Điểm danh** đã ghi nhận. Chuyến vẫn đóng bán sau khi mở lại để điểm danh.
+
+**Điểm danh**
+
+Việc nhân viên ghi nhận tình hình có mặt của từng **Hành khách** tại điểm tập trung. Mỗi người có một trong ba trạng thái sau.
+
+- **Chưa điểm danh** khi nhân viên chưa xác nhận người đó có mặt hay vắng mặt.
+- **Có mặt** khi nhân viên xác nhận người đó đã đến điểm tập trung.
+- **Vắng mặt** khi nhân viên xác nhận người đó không tham gia chuyến đi.
+
+**Lịch sử điều hành**
+
+Các hoạt động liên quan đến một chuyến theo trình tự thời gian, gồm phân công, thay đổi **Thông tin tập trung**, gửi thông báo và kết quả gửi, **Điểm danh** và thay đổi **Trạng thái điều hành**. Mỗi hoạt động gắn với thời điểm và **Tác nhân** thực hiện.
+
 ## Thanh toán
 
 **Khoản cần thu**

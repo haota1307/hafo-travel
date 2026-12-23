@@ -22,6 +22,7 @@ export type DataTableToolbarProps<TData extends object> = {
   fullWidthSearchOnMobile?: boolean;
   searchMaxLength?: number;
   searchKey?: string;
+  showViewOptions?: boolean;
   filters?: {
     columnId: string;
     title: string;
@@ -46,6 +47,7 @@ export function DataTableToolbar<TData extends object>({
   children,
   actions,
   searchKey,
+  showViewOptions = true,
   filters = [],
 }: DataTableToolbarProps<TData>) {
   const t = useTranslations("template");
@@ -127,14 +129,18 @@ export function DataTableToolbar<TData extends object>({
           </Button>
         )}
       </div>
-      <div className="ms-auto flex items-center gap-2">
-        <DataTableViewOptions
-          table={table}
-          label={label}
-          container={container}
-        />
-        {actions}
-      </div>
+      {(showViewOptions || actions) && (
+        <div className="ms-auto flex items-center gap-2">
+          {showViewOptions && (
+            <DataTableViewOptions
+              table={table}
+              label={label}
+              container={container}
+            />
+          )}
+          {actions}
+        </div>
+      )}
     </div>
   );
 }

@@ -214,6 +214,19 @@ export interface UserProfile {
   fullName: string;
 }
 
+export interface ListDepartureOperatorsRequest {
+  userId?: string | undefined;
+}
+
+export interface DepartureOperator {
+  userId: string;
+  name: string;
+}
+
+export interface ListDepartureOperatorsResponse {
+  items: DepartureOperator[];
+}
+
 export interface ListInquiryOwnersRequest {
   userId?: string | undefined;
 }
@@ -741,6 +754,10 @@ export interface IdentityServiceClient {
     request: ListInternalUsersRequest,
     metadata?: Metadata,
   ): Observable<ListInternalUsersResponse>;
+  listDepartureOperators(
+    request: ListDepartureOperatorsRequest,
+    metadata?: Metadata,
+  ): Observable<ListDepartureOperatorsResponse>;
   listInquiryOwners(
     request: ListInquiryOwnersRequest,
     metadata?: Metadata,
@@ -937,6 +954,13 @@ export interface IdentityServiceController {
     | Promise<ListInternalUsersResponse>
     | Observable<ListInternalUsersResponse>
     | ListInternalUsersResponse;
+  listDepartureOperators(
+    request: ListDepartureOperatorsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListDepartureOperatorsResponse>
+    | Observable<ListDepartureOperatorsResponse>
+    | ListDepartureOperatorsResponse;
   listInquiryOwners(
     request: ListInquiryOwnersRequest,
     metadata?: Metadata,
@@ -1136,6 +1160,7 @@ export const IDENTITY_SERVICE_METHODS = {
   RESEND_CUSTOMER_INVITATION: 'ResendCustomerInvitation',
   LIST_CUSTOMERS: 'ListCustomers',
   LIST_INTERNAL_USERS: 'ListInternalUsers',
+  LIST_DEPARTURE_OPERATORS: 'ListDepartureOperators',
   LIST_INQUIRY_OWNERS: 'ListInquiryOwners',
   GET_INTERNAL_USER: 'GetInternalUser',
   UPDATE_INTERNAL_USER: 'UpdateInternalUser',

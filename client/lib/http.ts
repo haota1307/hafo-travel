@@ -29,6 +29,8 @@ type HttpBody = object | string | null;
 
 type HttpMethod = "GET" | "POST" | "PUT" | "PATCH" | "DELETE";
 
+type ResponseDecoder<T> = (response: Response) => Promise<T>;
+
 export class HttpError extends Error {
   constructor(
     public readonly status: number,
@@ -110,6 +112,7 @@ async function request<TPayload>(
   path: string,
   body: HttpBody | undefined,
   options: HttpOptions = {},
+  decode?: ResponseDecoder<TPayload>,
 ): Promise<HttpResponse<TPayload>> {
   const { baseUrl, headers: customHeaders, ...requestOptions } = options;
   const headers = new Headers(customHeaders);
@@ -136,6 +139,11 @@ async function request<TPayload>(
     headers,
     body: serializedBody,
   });
+
+  if (response.ok && decode) {
+    return { status: response.status, payload: await decode(response) };
+  }
+
   const text = await response.text();
   const contentType = response.headers.get("Content-Type") ?? "";
 
@@ -219,6 +227,7 @@ async function readFromBrowser<T>(
   path: string,
   options: HttpOptions = {},
   recoverSession = false,
+  decode?: ResponseDecoder<T>,
 ): Promise<HttpResponse<T>> {
   const deadline = performance.now() + READ_TIMEOUT_MS;
   const deadlineSignal = AbortSignal.timeout(READ_TIMEOUT_MS);
@@ -242,11 +251,13 @@ async function readFromBrowser<T>(
       headers.set(READ_BUDGET_HEADER, String(remaining));
 
       try {
-        return await request<T>("GET", path, undefined, {
-          ...options,
-          headers,
-          signal,
-        });
+        return await request<T>(
+          "GET",
+          path,
+          undefined,
+          { ...options, headers, signal },
+          decode,
+        );
       } catch (error) {
         signal.throwIfAborted();
 
@@ -294,6 +305,20 @@ async function readFromBrowser<T>(
   }
 }
 
+function authenticatedRead<T>(
+  path: string,
+  options?: Pick<HttpOptions, "signal">,
+  decode?: ResponseDecoder<T>,
+) {
+  if (typeof window === "undefined" || !/^\/(?!\/)/.test(path)) {
+    throw new Error(
+      "Authenticated reads require a browser and a relative BFF path.",
+    );
+  }
+
+  return readFromBrowser<T>(path, options, true, decode);
+}
+
 const http = {
   get<T>(path: string, options?: HttpOptions) {
     if (
@@ -310,13 +335,23 @@ const http = {
     path: string,
     options?: Pick<HttpOptions, "signal">,
   ) {
-    if (typeof window === "undefined" || !/^\/(?!\/)/.test(path)) {
-      throw new Error(
-        "Authenticated reads require a browser and a relative BFF path.",
-      );
-    }
+    return authenticatedRead<T>(path, options);
+  },
+  async getAuthenticatedFile(
+    path: string,
+    contentType: string,
+    options?: Pick<HttpOptions, "signal">,
+  ) {
+    return authenticatedRead(path, options, async (response) => {
+      const disposition = response.headers.get("Content-Disposition");
+      const filename = disposition?.match(/\bfilename="([^"]+)"/i)?.[1];
 
-    return readFromBrowser<T>(path, options, true);
+      if (response.headers.get("Content-Type") !== contentType || !filename) {
+        throw new HttpError(response.status, "Invalid file response");
+      }
+
+      return { filename, blob: await response.blob() };
+    });
   },
   post: <T>(path: string, body?: HttpBody, options?: HttpOptions) =>
     request<T>("POST", path, body, options),

@@ -8,6 +8,7 @@ import type {
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
+import { invalidateDepartureAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
 import { bookingDepartureChangedEmail } from '@booking/reservation/domain/booking-email';
 import { validateBookingPassengers } from '@booking/reservation/domain/booking-passengers';
 import {
@@ -93,6 +94,7 @@ export async function quoteDepartureChange(
       guestAgeRules: Booking['guestAgeRules'];
       departureDate: string;
       status: string;
+      operationStatus: string;
       capacity: number;
       priceVnd: string;
       childPriceVnd: string | null;
@@ -100,7 +102,7 @@ export async function quoteDepartureChange(
       deleted: boolean;
     }[]
   >(
-    `SELECT departure.tour_id AS "tourId", to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate", departure.status, departure.capacity,
+    `SELECT departure.tour_id AS "tourId", to_char(departure.departure_date, 'YYYY-MM-DD') AS "departureDate", departure.status, departure.operation_status AS "operationStatus", departure.capacity,
    jsonb_build_object('childMinAge', COALESCE(tour.child_min_age, 2),
      'adultMinAge', COALESCE(tour.adult_min_age, 12)) AS "guestAgeRules",
    departure.price_vnd AS "priceVnd", departure.child_price_vnd AS "childPriceVnd", departure.infant_price_vnd AS "infantPriceVnd",
@@ -112,6 +114,7 @@ export async function quoteDepartureChange(
     !target ||
     target.deleted ||
     target.status !== 'open' ||
+    target.operationStatus === 'departed' ||
     target.departureDate < today ||
     (customer &&
       (target.tourId !== current.tourId ||
@@ -187,6 +190,18 @@ export async function saveDepartureChange(
     ],
   );
 
+  if (
+    current.status === 'confirmed' &&
+    current.departureId !== request.departureId
+  ) {
+    await invalidateDepartureAttendance(
+      manager,
+      current.departureId,
+      current.id,
+      now,
+    );
+  }
+
   const updated = await getBooking(manager, request.id, request.locale);
 
   const historyId = await recordHistory(
@@ -229,8 +244,11 @@ export function changeBookingDeparture(
     request,
     context,
     'BOOKING_UPDATE_UNAVAILABLE',
-    async (manager, current, now) => {
-      if (!isBookingEditable(current, now)) {
+    async (manager, current, now, departureOperationStatus) => {
+      if (
+        departureOperationStatus === 'departed' ||
+        !isBookingEditable(current, now)
+      ) {
         return undefined;
       }
       if (current.departureId === request.departureId) {

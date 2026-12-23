@@ -1,0 +1,109 @@
+"use client";
+
+import { useId, useState } from "react";
+import { useTranslations } from "next-intl";
+
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
+import { Button } from "@/components/ui/button";
+import { Field, FieldLabel } from "@/components/ui/field";
+import { Textarea } from "@/components/ui/textarea";
+import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import type { DepartureReader } from "@/features/departures/departures.queries";
+
+import { useReopenDeparture } from "../departure-operations.queries";
+
+export function DepartureReopen({
+  reader,
+  id,
+}: {
+  reader: DepartureReader;
+  id: string;
+}) {
+  const t = useTranslations("dashboard.departureOperations.reopening");
+  const { container } = useDashboardLayout();
+  const reasonId = useId();
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const mutation = useReopenDeparture(reader, id);
+
+  return (
+    <div>
+      <Dialog
+        open={open}
+        onOpenChange={(next) => {
+          if (!mutation.isPending) {
+            setOpen(next);
+
+            if (next) {
+              setReason("");
+              mutation.reset();
+            }
+          }
+        }}
+      >
+        <DialogTrigger render={<Button variant="outline" />}>
+          {t("open")}
+        </DialogTrigger>
+        <DialogContent portalContainer={container} showCloseButton={false}>
+          <DialogHeader>
+            <DialogTitle>{t("open")}</DialogTitle>
+            <DialogDescription>{t("description")}</DialogDescription>
+          </DialogHeader>
+          <form
+            className="space-y-4"
+            onSubmit={(event) => {
+              event.preventDefault();
+
+              if (reason.trim()) {
+                mutation.mutate(reason.trim(), {
+                  onSuccess: () => setOpen(false),
+                });
+              }
+            }}
+          >
+            <Field>
+              <FieldLabel htmlFor={reasonId}>{t("reason")} *</FieldLabel>
+              <Textarea
+                id={reasonId}
+                required
+                maxLength={1000}
+                disabled={mutation.isPending}
+                value={reason}
+                onChange={(event) => setReason(event.target.value)}
+              />
+            </Field>
+            {mutation.isError && (
+              <p role="alert" className="text-sm text-destructive">
+                {t("error")}
+              </p>
+            )}
+            <DialogFooter>
+              <Button
+                type="button"
+                variant="outline"
+                disabled={mutation.isPending}
+                onClick={() => setOpen(false)}
+              >
+                {t("cancel")}
+              </Button>
+              <Button
+                type="submit"
+                disabled={!reason.trim() || mutation.isPending}
+              >
+                {t("open")}
+              </Button>
+            </DialogFooter>
+          </form>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

@@ -105,10 +105,14 @@ export const bookingsApi = {
     id: string,
     locale: string,
     passengers: BookingPassenger[],
+    confirmedPresentPassengerIds?: string[],
   ) {
     const { payload } = await http.patch(
       `/bookings/${encodeURIComponent(id)}/passengers?${new URLSearchParams({ locale })}`,
-      { passengers: passengerPayload(passengers) },
+      {
+        passengers: passengerPayload(passengers),
+        confirmedPresentPassengerIds,
+      },
     );
 
     return bookingSchema.parse(payload);
@@ -280,11 +284,15 @@ export const bookingsApi = {
 };
 
 function passengerPayload(passengers: BookingPassenger[]) {
-  return passengers.map((passenger) => ({
-    ...passenger,
-    dateOfBirth: passenger.dateOfBirth || undefined,
-    gender: passenger.gender || "other",
-    phoneNumber: passenger.phoneNumber || undefined,
-    note: passenger.note || undefined,
-  }));
+  return passengers.map(
+    ({ id, name, ageGroup, dateOfBirth, gender, phoneNumber, note }) => ({
+      id,
+      name,
+      ageGroup,
+      dateOfBirth: dateOfBirth || undefined,
+      gender: gender || "other",
+      phoneNumber: phoneNumber || undefined,
+      note: note || undefined,
+    }),
+  );
 }

@@ -237,10 +237,15 @@ function DepartureForm({
           <FormCombobox
             name={field.name}
             label={t("status")}
-            options={DepartureStatusSchema.options.map((value) => ({
-              value,
-              label: t(`departure.statuses.${value}`),
-            }))}
+            options={DepartureStatusSchema.options
+              .filter(
+                (value) =>
+                  value !== "open" || record?.operationStatus !== "departed",
+              )
+              .map((value) => ({
+                value,
+                label: t(`departure.statuses.${value}`),
+              }))}
             required
             disabled={pending}
             selection={{
@@ -323,11 +328,14 @@ export function DepartureSheet({
         toast.add({
           type: "error",
           title: t(
-            error instanceof HttpError && error.status === 409 && id
-              ? "departure.bookingConflict"
-              : !id && isCreateInProgress(error)
-                ? "departure.createPending"
-                : "departure.saveFailed",
+            error instanceof HttpError &&
+              error.message === "INVALID_DEPARTURE_MEETING_DATE"
+              ? "departure.meetingConflict"
+              : error instanceof HttpError && error.status === 409 && id
+                ? "departure.bookingConflict"
+                : !id && isCreateInProgress(error)
+                  ? "departure.createPending"
+                  : "departure.saveFailed",
           ),
         }),
     });

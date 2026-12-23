@@ -38,7 +38,9 @@ export type ManagedAccountRecord = AccountProfile &
     | 'invitationResendAt'
   > & {
     userId: string;
-    role: Pick<Role, '_id' | 'name' | 'disabledAt'> & RoleDisplayNames;
+    role: Pick<Role, '_id' | 'name' | 'disabledAt'> &
+      Partial<Pick<Role, 'permissions'>> &
+      RoleDisplayNames;
     status: 'pending' | 'active' | 'locked';
     initialAdministrator: boolean;
     supportStaff?: CustomerSupportStaff;
@@ -347,6 +349,7 @@ export class ManagedAccountRepository {
                   displayNameVi: 1,
                   displayNameEn: 1,
                   disabledAt: 1,
+                  permissions: 1,
                 },
               },
             ],

@@ -73,7 +73,16 @@
         "UI:dashboard/refunds",
         "refund.read",
         "refund.create",
-        "refund.void"
+        "refund.void",
+        "UI:dashboard/departure-operations",
+        "departure_operation.get_all",
+        "departure_operation.get_detail",
+        "departure_operation.update",
+        "departure_operation.attendance",
+        "departure_operation.notify",
+        "departure_operation.confirm",
+        "departure_operation.export",
+        "departure_operation.reopen"
       ]
     },
     {

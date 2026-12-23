@@ -7,6 +7,7 @@ import { DataSource } from 'typeorm';
 
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import type { BookingSortField } from '@common/constants/booking.constants';
+import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type {
   Booking,
   BookingDuplicateRequest,
@@ -19,9 +20,11 @@ import type {
 } from '@common/interfaces/grpc/booking/v1/booking';
 
 import { publicTourPage } from '@booking/catalog/mappers/public-tour.mapper';
+import { readBookingAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
 import { BookingClock } from '@booking/common/booking-clock';
 import {
   canCustomerEditDetails,
+  canCustomerEditPassengers,
   canCustomerRequestCancellation,
   canCustomerRequestDepartureChange,
 } from '@booking/reservation/domain/booking-policy';
@@ -38,6 +41,7 @@ import {
   bookingSelect,
   departureSelect,
   getBooking,
+  getBookingWithDepartureOperation,
   joins,
   mapDeparture,
   paymentStatus,
@@ -148,8 +152,9 @@ export class ReservationReadRepository {
       {
         item: Omit<
           CustomerBookingDetail,
-          'itinerary' | 'meetingPoint' | 'canEditDetails'
+          'itinerary' | 'canEditDetails' | 'canEditPassengers'
         >;
+        departureOperationStatus: DepartureOperationStatus;
         page: TourPage | null;
       }[]
     >(
@@ -158,6 +163,7 @@ export class ReservationReadRepository {
         'code', ${bookingCode},
         'tourTitle', COALESCE(NULLIF(trip.page->>'title', ''), tour.slug),
         'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+        'meeting', departure.meeting_details,
         'endDate', CASE WHEN trip.page->>'durationDays' ~ '^[1-9][0-9]{0,3}$'
           THEN to_char(departure.departure_date + (trip.page->>'durationDays')::integer - 1, 'YYYY-MM-DD') END,
         'status', booking.status, 'customerRequest', ${customerRequestProjection},
@@ -183,7 +189,7 @@ export class ReservationReadRepository {
           SELECT jsonb_agg(jsonb_build_object(
             'name', passenger->'name', 'ageGroup', passenger->'ageGroup',
             'dateOfBirth', passenger->'dateOfBirth', 'gender', passenger->'gender', 'phoneNumber', passenger->'phoneNumber',
-            'id', COALESCE(passenger->>'id', 'legacy-' || position),
+            'id', passenger->'id',
             'note', passenger->'customerNote'
           ) ORDER BY position)
           FROM jsonb_array_elements(NULLIF(booking.data->'passengers', 'null'::jsonb))
@@ -198,7 +204,7 @@ export class ReservationReadRepository {
             AND history.action IN ('created', 'confirmed', 'cancelled', 'expired', 'departure_changed',
               'customer_contact_updated', 'customer_passengers_updated')
         ), '[]'::jsonb)
-      )) AS item, trip.page
+      )) AS item, trip.page, departure.operation_status AS "departureOperationStatus"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
       CROSS JOIN LATERAL (
         SELECT COALESCE(NULLIF(localized.published_page, 'null'::jsonb), vi.published_page) AS page
@@ -235,29 +241,26 @@ export class ReservationReadRepository {
         title: title ?? '',
         description: description ?? '',
       }));
-    const meetingPoint = [
-      ...(page?.meeting?.address ?? []),
-      ...(page?.meeting?.description ?? []),
-    ]
-      .filter((line) => line.trim())
-      .join('\n');
-
     const history = row.item.history.map(({ action, createdAt }) => ({
       action: action.replace(/^customer_/, ''),
       createdAt,
     }));
 
     const now = this.clock.now();
+    const booking = {
+      ...row.item,
+      departureOperationStatus: row.departureOperationStatus,
+    };
 
     return {
       ...row.item,
       history,
       itinerary,
-      meetingPoint: meetingPoint || undefined,
       canEditDetails: canCustomerEditDetails(row.item, now),
-      canRequestCancellation: canCustomerRequestCancellation(row.item, now),
+      canEditPassengers: canCustomerEditPassengers(booking, now),
+      canRequestCancellation: canCustomerRequestCancellation(booking, now),
       canRequestDepartureChange: canCustomerRequestDepartureChange(
-        row.item,
+        booking,
         now,
       ),
     };
@@ -360,7 +363,30 @@ export class ReservationReadRepository {
   async get(id: string, locale: string, context: GrpcCallContext) {
     await this.expiry.expire(id, context);
 
-    return getBooking(this.dataSource.manager, id, locale);
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const booking = await getBooking(manager, id, locale);
+
+      if (booking.status !== 'confirmed') {
+        return booking;
+      }
+
+      const attendance = await readBookingAttendance(
+        manager,
+        booking.departureId,
+        booking.id,
+      );
+      const status = new Map(
+        attendance.map(({ rowKey, status }) => [rowKey, status]),
+      );
+
+      return {
+        ...booking,
+        passengers: booking.passengers.map((passenger) => ({
+          ...passenger,
+          attendanceStatus: status.get(passenger.id ?? '') ?? 'unmarked',
+        })),
+      };
+    });
   }
 
   async history(id: string, locale: string, context: GrpcCallContext) {
@@ -424,15 +450,21 @@ export class ReservationReadRepository {
   ) {
     await this.expiry.expire(id, context, customerUserId);
 
-    const current = await getBooking(
-      this.dataSource.manager,
-      id,
-      locale,
-      customerUserId,
-    );
+    const { item: current, departureOperationStatus } =
+      await getBookingWithDepartureOperation(
+        this.dataSource.manager,
+        id,
+        locale,
+        customerUserId,
+      );
     const now = this.clock.now();
 
-    if (!canCustomerRequestDepartureChange(current, now)) {
+    if (
+      !canCustomerRequestDepartureChange(
+        { ...current, departureOperationStatus },
+        now,
+      )
+    ) {
       return { items: [] };
     }
 

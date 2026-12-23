@@ -3,6 +3,9 @@ import { ClientsModule } from '@nestjs/microservices';
 
 import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 
+import { DepartureNotificationsController } from '@bff/booking/controllers/departure-notifications.controller';
+import { DepartureOperationsController } from '@bff/booking/controllers/departure-operations.controller';
+import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
 import { DeparturesController } from '@bff/booking/controllers/departures.controller';
 import { BookingCustomersController } from '@bff/booking/controllers/booking-customers.controller';
 import { BookingsController } from '@bff/booking/controllers/bookings.controller';
@@ -23,6 +26,9 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
   controllers: [
     ToursController,
     DeparturesController,
+    DepartureOperationsController,
+    DepartureNotificationsController,
+    DepartureReadinessController,
     PublicToursController,
     BookingCustomersController,
     BookingsController,

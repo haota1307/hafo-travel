@@ -33,6 +33,7 @@ export function DashboardOverview({
   bookingReader = null,
   inquiryReader,
   departureReader,
+  departureOperationReader = null,
   retreatLabels,
   today,
   permissions,
@@ -41,6 +42,7 @@ export function DashboardOverview({
   bookingReader?: BookingReader | null;
   inquiryReader: InquiryReader | null;
   departureReader: DepartureReader | null;
+  departureOperationReader?: DepartureReader | null;
   retreatLabels: Record<string, string>;
   today: string;
   permissions: readonly string[];
@@ -55,7 +57,10 @@ export function DashboardOverview({
   const view = getOverviewPermissions(permissions);
   const showBusiness =
     view.payments || view.bookings || view.customers || view.inquiries;
-  const hasOperations = inquiryReader || departureReader;
+  const operationReader = view.departureOperations
+    ? departureOperationReader
+    : null;
+  const hasOperations = inquiryReader || departureReader || operationReader;
   const periods = getOverviewPeriods(now, selection);
   const payments = usePaymentOverview(
     view.payments ? paymentReader : null,
@@ -205,6 +210,7 @@ export function DashboardOverview({
       <DashboardOperations
         inquiryReader={inquiryReader}
         departureReader={departureReader}
+        departureOperationReader={operationReader}
         retreatLabels={retreatLabels}
         canReadBookings={view.bookings}
       />

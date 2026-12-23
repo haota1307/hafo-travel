@@ -1,6 +1,8 @@
 import { Column, DeleteDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
+import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type { DepartureStatus } from '@common/constants/departure.constants';
+import type { DepartureMeeting } from '@common/interfaces/grpc/booking/v1/booking';
 
 @Entity('departures')
 export class DepartureEntity {
@@ -35,6 +37,34 @@ export class DepartureEntity {
 
   @Column({ type: 'varchar', length: 6, default: 'closed' })
   status: DepartureStatus;
+
+  @Column({
+    name: 'operation_status',
+    type: 'varchar',
+    length: 16,
+    default: 'preparing',
+  })
+  operationStatus: DepartureOperationStatus;
+
+  @Column({ name: 'operation_revision', type: 'integer', default: 0 })
+  operationRevision: number;
+
+  @Column({ name: 'operator_id', type: 'varchar', length: 128, nullable: true })
+  operatorId: string | null;
+
+  @Column({
+    name: 'operator_name',
+    type: 'varchar',
+    length: 255,
+    nullable: true,
+  })
+  operatorName: string | null;
+
+  @Column({ name: 'meeting_details', type: 'jsonb', nullable: true })
+  meetingDetails: DepartureMeeting | null;
+
+  @Column({ name: 'meeting_revision', type: 'integer', default: 0 })
+  meetingRevision: number;
 
   @DeleteDateColumn({ name: 'deleted_at', type: 'timestamptz' })
   deletedAt: Date | null;

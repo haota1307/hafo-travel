@@ -23,6 +23,12 @@ export const bookingCreateMigrations = [
   require('@booking/migrations/1796256000043-booking-payment-reminders.cjs'),
   require('@booking/migrations/1796256000044-booking-refunds.cjs'),
   require('@booking/migrations/1796256000045-customer-refund-history.cjs'),
+  require('@booking/migrations/1796256000046-departure-operations.cjs'),
+  require('@booking/migrations/1796256000047-booking-passenger-ids.cjs'),
+  require('@booking/migrations/1796256000048-departure-operator.cjs'),
+  require('@booking/migrations/1796256000049-departure-meeting.cjs'),
+  require('@booking/migrations/1796256000050-departure-notifications.cjs'),
+  require('@booking/migrations/1796256000051-departure-attendance.cjs'),
 ].flatMap((migration) => Object.values(migration)) as BookingMigration[];
 
 export const bookingInquiryMigrations = [

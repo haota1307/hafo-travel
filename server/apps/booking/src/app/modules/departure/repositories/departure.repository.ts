@@ -26,9 +26,13 @@ import {
 } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
 import { departureSeats } from '@booking/common/departure-capacity.expression';
+import { isMeetingDateForDeparture } from '@booking/departure-operations/domain/departure-meeting';
 import {
   departureCode,
   departureDateText,
+  departureTourRows,
+  tourLabels,
+  tourTitle,
   vietnamToday,
 } from '@booking/departure/repositories/departure.expression';
 import {
@@ -36,14 +40,8 @@ import {
   type CreateScope,
 } from '@booking/idempotency/create-idempotency';
 
-const tourLabels = `
-  LEFT JOIN tour_locales AS localized ON localized.tour_id = tour.id AND localized.locale = $1
-  LEFT JOIN tour_locales AS vi ON vi.tour_id = tour.id AND vi.locale = 'vi'`;
-
-const tourTitle = `COALESCE(NULLIF(localized.draft_page->>'title', ''), NULLIF(vi.draft_page->>'title', ''), tour.slug)`;
 const departureRows = `
-  FROM departures AS departure JOIN tours AS tour ON tour.id = departure.tour_id
-  ${tourLabels}
+  ${departureTourRows}
   CROSS JOIN LATERAL (${departureSeats}) AS seats`;
 
 const departureFields = `
@@ -60,6 +58,8 @@ const departureFields = `
   departure.child_price_vnd AS "childPriceVnd",
   departure.infant_price_vnd AS "infantPriceVnd",
   departure.status,
+  departure.operation_status AS "operationStatus",
+  departure.meeting_details->>'date' AS "meetingDate",
   (tour.deleted_at IS NOT NULL) AS "tourDeleted"`;
 
 const departureSortColumns = {
@@ -77,6 +77,7 @@ export type DepartureRow = Omit<
   priceVnd: string;
   childPriceVnd: string | null;
   infantPriceVnd: string | null;
+  meetingDate: string | null;
 };
 
 export type DepartureValues = Pick<
@@ -242,6 +243,13 @@ export class DepartureRepository {
     return this.dataSource.transaction(async (manager) => {
       const locked = await this.lockDepartures(manager, ids);
 
+      if (
+        status === 'open' &&
+        locked.some((row) => row.operationStatus === 'departed')
+      ) {
+        throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
+      }
+
       const result = await manager
         .createQueryBuilder()
         .update(DepartureEntity)
@@ -304,6 +312,13 @@ export class DepartureRepository {
           throw new NotFoundException('Departure not found');
         }
 
+        if (
+          current.operationStatus === 'departed' &&
+          values.status === 'open'
+        ) {
+          throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
+        }
+
         const occupiedSeats = current.heldSeats + current.confirmedSeats;
 
         if (values.capacity < occupiedSeats) {
@@ -315,6 +330,12 @@ export class DepartureRepository {
             current.departureDate !== values.departureDate)
         ) {
           throw new ConflictException('DEPARTURE_HAS_ACTIVE_BOOKINGS');
+        }
+        if (
+          current.meetingDate &&
+          !isMeetingDateForDeparture(current.meetingDate, values.departureDate)
+        ) {
+          throw new ConflictException('INVALID_DEPARTURE_MEETING_DATE');
         }
       }
 
@@ -402,9 +423,14 @@ export class DepartureRepository {
 
   private lockDepartures(manager: EntityManager, ids: string[]) {
     return manager.query<
-      { id: string; code: string; status: DepartureStatus }[]
+      {
+        id: string;
+        code: string;
+        status: DepartureStatus;
+        operationStatus: string;
+      }[]
     >(
-      `SELECT id, ${departureCode} AS code, status FROM departures AS departure
+      `SELECT id, ${departureCode} AS code, status, operation_status AS "operationStatus" FROM departures AS departure
        WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
       [ids],
     );

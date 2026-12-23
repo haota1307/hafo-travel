@@ -13,6 +13,7 @@ import { Link } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import { useCustomerBooking } from "../customer-bookings.queries";
+import { DepartureMeetingDetails } from "@/features/departure-operations/components/departure-meeting-details";
 import type { CustomerBookingDetail } from "../customer-bookings.schema";
 import { CustomerBookingDepartureChange } from "./customer-booking-departure-change";
 import { CustomerBookingCancellation } from "./customer-booking-cancellation";
@@ -220,8 +221,9 @@ function BookingDetails({
   const closeEdit = () => setEditSection(undefined);
   const requestPending = booking.customerRequest?.status === "pending";
   const canEditDetails = booking.canEditDetails && !requestPending;
+  const canEditPassengers = booking.canEditPassengers && !requestPending;
   const editingContact = canEditDetails && editSection === "contact";
-  const editingPassengers = canEditDetails && editSection === "passengers";
+  const editingPassengers = canEditPassengers && editSection === "passengers";
   const date = (value: string) =>
     format.dateTime(new Date(`${value}T00:00:00Z`), {
       dateStyle: "medium",
@@ -306,12 +308,7 @@ function BookingDetails({
                   </div>
                 )}
               </dl>
-              <div className="grid gap-1">
-                <h3 className="font-semibold">{t("meetingPoint")}</h3>
-                <p className="wrap-break-word whitespace-pre-line">
-                  {booking.meetingPoint ?? t("missingMeetingPoint")}
-                </p>
-              </div>
+              <DepartureMeetingDetails meeting={booking.meeting} />
               {booking.itinerary.length > 0 && (
                 <ul className="grid divide-y divide-border border-t border-border">
                   {booking.itinerary.map(({ title, description }, index) => (
@@ -361,7 +358,7 @@ function BookingDetails({
             <CardHeader>
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="h4 text-lg">{t("passengers")}</h2>
-                {canEditDetails && !editingPassengers && (
+                {canEditPassengers && !editingPassengers && (
                   <PublicButton
                     type="button"
                     variant="outline"
@@ -458,8 +455,10 @@ function BookingDetails({
           <BookingPaymentSummary booking={booking} />
           <CustomerBookingCancellation booking={booking} userId={userId} />
           <CustomerBookingDepartureChange booking={booking} userId={userId} />
-          {!booking.canEditDetails && !requestPending && (
-            <p className="text-sm text-muted-foreground">{t("edit.support")}</p>
+          {!canEditPassengers && !requestPending && (
+            <p className="text-sm text-muted-foreground">
+              {t(canEditDetails ? "edit.passengerSupport" : "edit.support")}
+            </p>
           )}
           <PublicButton href="/contacts">{t("support")}</PublicButton>
         </aside>

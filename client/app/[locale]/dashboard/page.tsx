@@ -25,6 +25,7 @@ export default async function DashboardPage() {
         bookingReader={view.bookings ? reader : null}
         inquiryReader={inquiryReader}
         departureReader={departureReader}
+        departureOperationReader={view.departureOperations ? reader : null}
         retreatLabels={retreatLabels}
         permissions={permissions}
         today={new Date().toISOString()}

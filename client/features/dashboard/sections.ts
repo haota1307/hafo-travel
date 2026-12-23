@@ -2,6 +2,7 @@ import {
   type LucideIcon,
   Banknote,
   CalendarDays,
+  ClipboardList,
   CreditCard,
   FileText,
   LayoutDashboard,
@@ -49,6 +50,7 @@ export const sectionIcons = {
   inquiries: MessagesSquare,
   tours: Map,
   departures: CalendarDays,
+  "departure-operations": ClipboardList,
   bookings: NotebookTabs,
   payments: CreditCard,
   transactions: Banknote,
@@ -82,7 +84,7 @@ export function withSystemDashboardPermissions(
 export function accessibleDestinations(permissions: readonly string[]) {
   return navigation.flatMap(({ pages }) =>
     pages.filter((page) =>
-      page === "refunds"
+      page === "refunds" || page === "departure-operations"
         ? getPagePermissions(page, permissions).canView
         : permissions.includes(dashboardPermission(page)),
     ),

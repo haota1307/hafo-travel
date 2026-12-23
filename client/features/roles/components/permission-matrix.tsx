@@ -87,6 +87,7 @@ export function PermissionMatrix({
       role,
       name: getRoleName(role, t, locale),
       system: isSystemRole(role),
+      canEdit: editable && role.name !== "client",
       changes,
       selected: new Set(
         changes
@@ -111,7 +112,7 @@ export function PermissionMatrix({
           {name}
         </TableHead>
         {columns.flatMap(
-          ({ role, name: roleName, system, selected, changes }) =>
+          ({ role, name: roleName, canEdit, selected, changes }) =>
             actions.map(({ action, label }, index) => {
               const permissions = rowActions.get(action);
 
@@ -136,7 +137,7 @@ export function PermissionMatrix({
                         })}
                         permissions={permissions}
                         selected={selected}
-                        disabled={!editable || system}
+                        disabled={!canEdit}
                         onChange={(value) => onChange(role, permissions, value)}
                       />
                     </div>
@@ -188,7 +189,7 @@ export function PermissionMatrix({
             ))}
           </TableRow>
           <TableRow className="hover:bg-transparent">
-            {columns.flatMap(({ role, name, selected, system }) =>
+            {columns.flatMap(({ role, name, selected, canEdit }) =>
               actions.map(({ action, label, permissions }, index) => (
                 <TableHead
                   key={`${role.id}-${action}`}
@@ -208,7 +209,7 @@ export function PermissionMatrix({
                         })}
                         permissions={permissions}
                         selected={selected}
-                        disabled={!editable || system}
+                        disabled={!canEdit}
                         onChange={(value) => onChange(role, permissions, value)}
                       />
                     ) : (

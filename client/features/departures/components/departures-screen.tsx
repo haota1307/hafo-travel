@@ -25,9 +25,12 @@ import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
+import { DepartureOperationStatusBadge } from "@/features/departure-operations/components/departure-operation-status-badge";
+import { departureOperationPath } from "@/features/departure-operations/departure-operations.paths";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
+import { Link } from "@/i18n/navigation";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
@@ -50,7 +53,8 @@ import { DepartureSheet, DepartureStatusBadge } from "./departure-sheet";
 
 const emptyRows: Departure[] = [];
 
-type DepartureRowAction = "view" | "edit" | "delete" | Departure["status"];
+type DepartureRowAction =
+  "view" | "edit" | "delete" | "operate" | Departure["status"];
 
 const statusActions = [
   { status: "open", icon: Power },
@@ -67,6 +71,7 @@ export function DeparturesScreen({
   const t = useTranslations("dashboard");
   const access = usePagePermissions("departures", permissions);
   const canRead = access.canView;
+  const operations = usePagePermissions("departure-operations", permissions);
 
   if (!canRead) {
     return (
@@ -83,6 +88,7 @@ export function DeparturesScreen({
   return (
     <DepartureList
       reader={reader}
+      canOperate={operations.canViewDetails}
       canCreate={access.canCreate}
       canEdit={access.canEdit}
       canDelete={access.canDelete}
@@ -92,11 +98,13 @@ export function DeparturesScreen({
 
 function DepartureList({
   reader,
+  canOperate,
   canCreate,
   canEdit,
   canDelete,
 }: {
   reader: DepartureReader;
+  canOperate: boolean;
   canCreate: boolean;
   canEdit: boolean;
   canDelete: boolean;
@@ -210,6 +218,7 @@ function DepartureList({
       childPriceVnd: t("departure.childPrice"),
       infantPriceVnd: t("departure.infantPrice"),
       status: t("status"),
+      operationStatus: t("departureOperations.status"),
     };
     const columns: ColumnDef<Departure>[] = [
       createSelectionColumn<Departure>(
@@ -325,6 +334,15 @@ function DepartureList({
         ),
       },
       {
+        accessorKey: "operationStatus",
+        header: columnLabels.operationStatus,
+        enableSorting: false,
+        cell: ({ row: { original } }) =>
+          original.operationStatus && (
+            <DepartureOperationStatusBadge status={original.operationStatus} />
+          ),
+      },
+      {
         id: "actions",
         enableHiding: false,
         enableSorting: false,
@@ -339,10 +357,23 @@ function DepartureList({
               label={t("viewRecord", { name: original.tourTitle })}
               actions={[
                 { id: "view", label: t("detail") },
+                ...(canOperate
+                  ? [
+                      {
+                        id: "operate" as const,
+                        label: t("departureOperations.open"),
+                        render: (
+                          <Link href={departureOperationPath(original.id)} />
+                        ),
+                      },
+                    ]
+                  : []),
                 ...(canEdit
                   ? [{ id: "edit" as const, label: t("departure.edit") }]
                   : []),
-                ...(canEdit && !original.tourDeleted
+                ...(canEdit &&
+                !original.tourDeleted &&
+                original.operationStatus !== "departed"
                   ? [
                       {
                         id: nextStatus,
@@ -365,7 +396,7 @@ function DepartureList({
                   requestDelete([original]);
                 } else if (action === "view" || action === "edit") {
                   openRecord(original.id, action);
-                } else {
+                } else if (action === "open" || action === "closed") {
                   requestStatusChange({ ids: [original.id], status: action });
                 }
               }}
@@ -377,6 +408,7 @@ function DepartureList({
 
     return { columns, columnLabels };
   }, [
+    canOperate,
     canDelete,
     canEdit,
     common,
@@ -602,7 +634,10 @@ function DepartureList({
             {canEdit &&
               statusActions.map(({ status, icon: Icon }) => {
                 const targets = selected.filter(
-                  (row) => !row.tourDeleted && row.status !== status,
+                  (row) =>
+                    !row.tourDeleted &&
+                    row.operationStatus !== "departed" &&
+                    row.status !== status,
                 );
 
                 if (!targets.length) {

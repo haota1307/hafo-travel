@@ -7,6 +7,7 @@ export type OverviewPermissions = {
   customers: boolean;
   inquiries: boolean;
   departures: boolean;
+  departureOperations: boolean;
   tours: boolean;
 };
 
@@ -39,6 +40,7 @@ export function getOverviewPermissions(
     customers: canView("customers"),
     inquiries: canView("inquiries"),
     departures: canView("departures"),
+    departureOperations: canView("overview") && canView("departure-operations"),
     tours: canView("tours"),
   };
 }

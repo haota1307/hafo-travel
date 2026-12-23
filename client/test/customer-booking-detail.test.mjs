@@ -306,26 +306,80 @@ test("only an unpaid booking with a valid hold shows the direct cancellation act
 });
 
 test("booking edit controls follow the server permission and offer support after the cutoff", () => {
-  for (const [locale, contact, passengers, help] of [
+  for (const [
+    locale,
+    contact,
+    passengers,
+    help,
+    passengerHelp,
+    cancel,
+    change,
+  ] of [
     [
       "vi",
       "Sửa thông tin liên hệ",
       "Sửa danh sách hành khách",
       "Liên hệ hỗ trợ để cập nhật thông tin.",
+      "Liên hệ nhân viên nếu cần sửa danh sách hành khách, hủy đơn hoặc đổi chuyến.",
+      "Gửi yêu cầu hủy",
+      "Yêu cầu đổi chuyến",
     ],
     [
       "en",
       "Edit contact information",
       "Edit passenger list",
       "Contact support to update booking details.",
+      "Contact staff to update passengers, cancel, or change your departure.",
+      "Request cancellation",
+      "Request a departure change",
     ],
   ]) {
-    const editable = render(locale, { ...detail, canEditDetails: true });
-    const locked = render(locale, { ...detail, canEditDetails: false });
+    const now = new Date("2030-01-11T15:00:00Z");
+    const editable = render(
+      locale,
+      {
+        ...detail,
+        canEditDetails: true,
+        canEditPassengers: true,
+        canRequestCancellation: true,
+        canRequestDepartureChange: true,
+      },
+      undefined,
+      now,
+    );
+    const gathering = render(
+      locale,
+      {
+        ...detail,
+        canEditDetails: true,
+        canEditPassengers: false,
+        canRequestCancellation: false,
+        canRequestDepartureChange: false,
+      },
+      undefined,
+      now,
+    );
+    const locked = render(
+      locale,
+      {
+        ...detail,
+        canEditDetails: false,
+        canEditPassengers: false,
+      },
+      undefined,
+      now,
+    );
 
     assert.ok(editable.includes(contact));
     assert.ok(editable.includes(passengers));
+    assert.ok(editable.includes(cancel));
+    assert.ok(editable.includes(change));
     assert.ok(!editable.includes(help));
+    assert.ok(gathering.includes(contact));
+    assert.ok(gathering.includes(passengerHelp));
+    assert.ok(!gathering.includes(passengers));
+    assert.ok(!gathering.includes(cancel));
+    assert.ok(!gathering.includes(change));
     assert.ok(!locked.includes(contact));
     assert.ok(!locked.includes(passengers));
     assert.ok(locked.includes(help));

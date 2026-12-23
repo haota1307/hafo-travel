@@ -299,10 +299,17 @@ describePostgres(
       expect(fresh).toMatchObject({
         name: old.name,
         email: old.email,
-        passengers: old.passengers,
+        passengers: [
+          {
+            name: old.passengers[0].name,
+            ageGroup: old.passengers[0].ageGroup,
+          },
+        ],
         adultPriceVnd: 8000000,
         status: 'pending',
       });
+      expect(fresh.passengers[0].id).toEqual(expect.any(String));
+      expect(fresh.passengers[0].id).not.toBe(old.passengers[0].id);
       expect((await create(input)).status).toBe(409);
       expect(await read<Booking>(`/${old.id}`)).toEqual(source);
       expect(

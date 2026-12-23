@@ -136,28 +136,36 @@ export class RoleService {
       );
     }
 
-    return this.withRoleUpdate(id, name, async (role) => {
-      const current = role.permissions ?? [];
-      const permissions =
-        grant.length || revoke.length
-          ? applyPermissionChanges(current, grant, revoke)
-          : current;
-      const permissionsChanged =
-        permissions.length !== current.length ||
-        permissions.some((permission) => !current.includes(permission));
-      const changes = { ...info, ...(permissionsChanged && { permissions }) };
+    const permissionsOnly =
+      Object.keys(info).length === 0 && (grant.length > 0 || revoke.length > 0);
 
-      if (Object.keys(changes).length === 0) {
-        return role;
-      }
+    return this.withRoleUpdate(
+      id,
+      name,
+      async (role) => {
+        const current = role.permissions ?? [];
+        const permissions =
+          grant.length || revoke.length
+            ? applyPermissionChanges(current, grant, revoke)
+            : current;
+        const permissionsChanged =
+          permissions.length !== current.length ||
+          permissions.some((permission) => !current.includes(permission));
+        const changes = { ...info, ...(permissionsChanged && { permissions }) };
 
-      return this.save(
-        id,
-        changes,
-        { actorUserId: data.actorUserId, processId },
-        permissionsChanged ? current : undefined,
-      );
-    });
+        if (Object.keys(changes).length === 0) {
+          return role;
+        }
+
+        return this.save(
+          id,
+          changes,
+          { actorUserId: data.actorUserId, processId },
+          permissionsChanged ? current : undefined,
+        );
+      },
+      permissionsOnly,
+    );
   }
 
   async setStatus(data: SetRolesStatusRequest, processId: string) {
@@ -319,10 +327,15 @@ export class RoleService {
     id: string,
     name: string | undefined,
     write: (role: Role) => Promise<Role | null>,
+    permissionsOnly = false,
   ) {
     try {
       const role = await this.roleWrites.run(id.toLowerCase(), async () => {
-        const current = await this.requireEditableRole(id);
+        const current = await this.requireEditableRole(
+          id,
+          undefined,
+          permissionsOnly,
+        );
 
         if (name !== undefined) {
           this.requireCustomName(name);
@@ -354,7 +367,15 @@ export class RoleService {
     currentPermissions?: PERMISSION[],
   ) {
     return this.audit.transact(context, async (session) => {
-      const before = await this.requireEditableRole(id, session);
+      const permissionsOnly =
+        currentPermissions !== undefined &&
+        changes.permissions !== undefined &&
+        Object.keys(changes).length === 1;
+      const before = await this.requireEditableRole(
+        id,
+        session,
+        permissionsOnly,
+      );
       const after = await this.roleRepository.update(
         id,
         changes,
@@ -373,10 +394,17 @@ export class RoleService {
     });
   }
 
-  private async requireEditableRole(id: string, session?: ClientSession) {
+  private async requireEditableRole(
+    id: string,
+    session?: ClientSession,
+    permissionsOnly = false,
+  ) {
     const role = await this.getById(id, session);
 
-    if (this.isSystemRole(role.name)) {
+    if (
+      this.isSystemRole(role.name) &&
+      !(permissionsOnly && role.name === ROLE.ADMINISTRATOR)
+    ) {
       throw new ForbiddenException(CODE_ERROR.ROLE_SYSTEM_PROTECTED);
     }
 

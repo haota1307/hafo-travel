@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import { DepartureAttendanceStatusSchema } from "@/features/departure-operations/departure-attendance.schema";
+import { DepartureOperationStatusSchema } from "@/features/departure-operations/departure-operations.schema";
+import { DepartureMeetingSchema } from "@/features/departure-operations/departure-meeting.schema";
+
 export const bookingHistorySchema = z.object({
   id: z.string(),
   action: z.string(),
@@ -16,12 +20,17 @@ const ageRules = z.object({ childMinAge: z.number(), adultMinAge: z.number() });
 export const passengerGroups = ["adult", "child", "infant"] as const;
 
 export const passengerSchema = z.object({
+  id: z.uuidv4().optional(),
   name: z.string().trim().min(1).max(200),
   ageGroup: z.enum(passengerGroups),
   dateOfBirth: z.union([z.iso.date(), z.literal("")]).optional(),
   gender: z.enum(["male", "female", "other", ""]).optional(),
   phoneNumber: z.string().trim().max(40).optional(),
   note: z.string().trim().max(5000).optional(),
+});
+
+export const bookingPassengerDetailSchema = passengerSchema.extend({
+  attendanceStatus: DepartureAttendanceStatusSchema.optional(),
 });
 
 export type BookingPassenger = z.infer<typeof passengerSchema>;
@@ -55,7 +64,7 @@ export type ResolveBookingRequestInput = z.infer<
 >;
 
 export const bookingSchema = z.object({
-  passengers: z.array(passengerSchema).default([]),
+  passengers: z.array(bookingPassengerDetailSchema).default([]),
   id: z.string(),
   code: z.string(),
   customerUserId: z.string().optional(),
@@ -65,6 +74,8 @@ export const bookingSchema = z.object({
   phoneNumber: z.string().nullish(),
   departureId: z.string(),
   departureCode: z.string(),
+  meeting: DepartureMeetingSchema.nullish(),
+  departureOperationStatus: DepartureOperationStatusSchema.optional(),
   tourId: z.string(),
   tourTitle: z.string(),
   departureDate: z.string(),

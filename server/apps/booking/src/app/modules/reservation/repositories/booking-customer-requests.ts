@@ -81,8 +81,13 @@ export function requestBookingCancellation(
     request,
     context,
     'BOOKING_REQUEST_UNAVAILABLE',
-    async (manager, current, now) => {
-      if (!canCustomerRequestCancellation(current, now)) {
+    async (manager, current, now, departureOperationStatus) => {
+      if (
+        !canCustomerRequestCancellation(
+          { ...current, departureOperationStatus },
+          now,
+        )
+      ) {
         return undefined;
       }
 
@@ -110,8 +115,13 @@ export function requestBookingDepartureChange(
     request,
     context,
     'BOOKING_REQUEST_UNAVAILABLE',
-    async (manager, current, now) => {
-      if (!canCustomerRequestDepartureChange(current, now)) {
+    async (manager, current, now, departureOperationStatus) => {
+      if (
+        !canCustomerRequestDepartureChange(
+          { ...current, departureOperationStatus },
+          now,
+        )
+      ) {
         return undefined;
       }
 
@@ -231,11 +241,13 @@ export function resolveBookingCancellationRequest(
     request,
     context,
     'BOOKING_REQUEST_UNAVAILABLE',
-    async (manager, current, now) => {
+    async (manager, current, now, departureOperationStatus) => {
       const { customerRequest } = current;
       const today = bookingDate(now);
 
       if (
+        (request.decision === 'approved' &&
+          departureOperationStatus === 'departed') ||
         customerRequest?.id !== request.requestId ||
         customerRequest.type !== 'cancellation' ||
         customerRequest.status !== 'pending' ||
@@ -295,11 +307,13 @@ export function resolveBookingDepartureRequest(
     request,
     context,
     'BOOKING_REQUEST_UNAVAILABLE',
-    async (manager, current, now) => {
+    async (manager, current, now, departureOperationStatus) => {
       const { customerRequest } = current;
       const today = bookingDate(now);
 
       if (
+        (request.decision === 'approved' &&
+          departureOperationStatus === 'departed') ||
         customerRequest?.id !== request.requestId ||
         customerRequest.type !== 'departure_change' ||
         customerRequest.status !== 'pending' ||

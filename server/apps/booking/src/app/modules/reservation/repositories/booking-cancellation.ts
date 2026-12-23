@@ -12,6 +12,7 @@ import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
+import { invalidateDepartureAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
 import { bookingCancelledEmail } from '@booking/reservation/domain/booking-email';
 import {
   bookingDate,
@@ -37,8 +38,11 @@ export async function cancelBooking(
     request,
     context,
     'BOOKING_CANCEL_UNAVAILABLE',
-    async (manager, current, now) => {
-      if (!isBookingEditable(current, now)) {
+    async (manager, current, now, departureOperationStatus) => {
+      if (
+        departureOperationStatus === 'departed' ||
+        !isBookingEditable(current, now)
+      ) {
         return undefined;
       }
 
@@ -92,8 +96,9 @@ export function cancelCustomerBooking(
     request,
     context,
     'BOOKING_CANCEL_UNAVAILABLE',
-    async (manager, current, now) => {
+    async (manager, current, now, departureOperationStatus) => {
       if (
+        departureOperationStatus === 'departed' ||
         current.status !== 'pending' ||
         current.departureDate <= bookingDate(now) ||
         current.paidVnd > 0 ||
@@ -147,6 +152,15 @@ export async function saveCancellation(
       }),
     ],
   );
+
+  if (current.status === 'confirmed') {
+    await invalidateDepartureAttendance(
+      manager,
+      current.departureId,
+      current.id,
+      occurredAt,
+    );
+  }
 
   const updated = await getBooking(manager, request.id, request.locale);
 

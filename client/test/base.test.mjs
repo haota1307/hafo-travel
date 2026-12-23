@@ -601,7 +601,7 @@ test("page permissions keep partial payment grants separate and require page acc
   );
 });
 
-test("Edit grants and revokes the page's status changes together", async () => {
+test("Edit grants and revokes the page's grouped permissions", async () => {
   const {
     applyPermissionChanges,
     getPermissionRows,
@@ -614,6 +614,17 @@ test("Edit grants and revokes the page's status changes together", async () => {
 
   for (const [page, expected] of [
     ["tours", ["tour.update", "tour.publish"]],
+    [
+      "departure-operations",
+      [
+        "departure_operation.update",
+        "departure_operation.attendance",
+        "departure_operation.notify",
+        "departure_operation.confirm",
+        "departure_operation.reopen",
+        "departure_operation.export",
+      ],
+    ],
     [
       "bookings",
       [

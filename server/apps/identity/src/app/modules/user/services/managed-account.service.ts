@@ -8,6 +8,7 @@ import {
 } from '@nestjs/common';
 import { type ClientSession, Types } from 'mongoose';
 
+import { PERMISSION } from '@common/constants/enum/role.enum';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import {
   ACCOUNT_BATCH_LIMIT,
@@ -36,6 +37,7 @@ import {
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { AuthSessionRepository } from '@identity/auth/repositories/auth.repository';
 import { normalizeListSort } from '@identity/common/list-sort.util';
+import { effectiveAccountPermissions } from '@identity/role/role-permissions';
 import { RoleService } from '@identity/role/services/role.service';
 import { sortInternalUsers } from '@identity/user/internal-user-list';
 import { internalUserProfileMapper } from '@identity/user/mappers/user-profile.mapper';
@@ -95,6 +97,29 @@ export class ManagedAccountService {
 
     return users
       .map(({ userId, fullName }) => ({ userId, name: fullName }))
+      .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
+  }
+
+  async listDepartureOperators(userId?: string) {
+    if (userId !== undefined && !ACCOUNT_ID_PATTERN.test(userId)) {
+      throw new BadRequestException('Invalid operator ID');
+    }
+
+    const staff = await this.managedAccounts.listActiveInternal(userId);
+
+    return staff
+      .filter(({ role }) => {
+        const permissions = effectiveAccountPermissions(
+          role.name,
+          role.permissions ?? [],
+        );
+
+        return (
+          permissions.includes(PERMISSION.UI_DASHBOARD_DEPARTURE_OPERATIONS) &&
+          permissions.includes(PERMISSION.DEPARTURE_OPERATION_GET_ALL)
+        );
+      })
+      .map(({ userId, fullName }) => ({ userId, name: fullName || userId }))
       .sort((left, right) => left.name.localeCompare(right.name, 'vi'));
   }
 

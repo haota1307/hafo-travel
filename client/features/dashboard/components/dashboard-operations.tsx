@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CalendarClock,
   Inbox,
+  MapPin,
   UserRoundSearch,
 } from "lucide-react";
 import { Link } from "@/i18n/navigation";
@@ -27,6 +28,8 @@ import { useDashboardLayout } from "./dashboard-layout-context";
 import { DashboardStatusBadge } from "./dashboard-status-badge";
 import { InquiryIdentity } from "./inquiry-identity";
 import { OverviewSeatProgress } from "./overview-seat-progress";
+import { departureOperationAlertPath } from "@/features/departure-operations/departure-operations.paths";
+import { useDepartureOperationOverview } from "@/features/departure-operations/departure-operations.queries";
 import {
   useGetInquiryOverview,
   type InquiryReader,
@@ -43,15 +46,15 @@ function OverviewLink({
   children,
   actionOnly = false,
 }: {
-  href: string;
+  href?: string;
   className?: string;
   children: ReactNode;
   actionOnly?: boolean;
 }) {
   const { destinations } = useDashboardLayout();
-  const [path] = href.split("?");
+  const path = href?.split("?")[0];
 
-  if (destinations.some((page) => dashboardPath(page) === path)) {
+  if (href && destinations.some((page) => dashboardPath(page) === path)) {
     return (
       <Link href={href} className={className}>
         {children}
@@ -65,11 +68,13 @@ function OverviewLink({
 export function DashboardOperations({
   inquiryReader,
   departureReader,
+  departureOperationReader = null,
   retreatLabels,
   canReadBookings = false,
 }: {
   inquiryReader: InquiryReader | null;
   departureReader: DepartureReader | null;
+  departureOperationReader?: DepartureReader | null;
   retreatLabels: Record<string, string>;
   canReadBookings?: boolean;
 }) {
@@ -85,8 +90,11 @@ export function DashboardOperations({
     status: "open",
     upcoming: true,
   });
+  const departureAlerts = useDepartureOperationOverview(
+    departureOperationReader,
+  );
 
-  if (!inquiryReader && !departureReader) {
+  if (!inquiryReader && !departureReader && !departureOperationReader) {
     return null;
   }
 
@@ -96,24 +104,56 @@ export function DashboardOperations({
     ? departures.data.total
     : undefined;
   const upcoming = departures.isSuccess ? departures.data.items : [];
+  const alerts = departureAlerts.isSuccess ? departureAlerts.data : undefined;
   const inquiryCards = [
     {
       label: "newInquiries",
       value: overview?.newCount,
       icon: Inbox,
       href: "/dashboard/inquiries?status=new",
+      query: inquiries,
     },
     {
       label: "unassigned",
       value: overview?.unassignedCount,
       icon: UserRoundSearch,
       href: "/dashboard/inquiries?queue=unassigned",
+      query: inquiries,
     },
     {
       label: "followUps",
       value: overview?.followUpCount,
       icon: CalendarClock,
       href: "/dashboard/inquiries?queue=follow-up",
+      query: inquiries,
+    },
+  ] as const;
+  const alertCards = [
+    {
+      label: "overview.missingMeetingDepartures",
+      value: alerts?.missingMeetingDepartures,
+      icon: MapPin,
+      href:
+        alerts &&
+        departureOperationAlertPath(
+          alerts.dateFrom,
+          alerts.dateTo,
+          "missingMeeting",
+        ),
+      query: departureAlerts,
+    },
+    {
+      label: "overview.missingPassengers",
+      value: alerts?.missingPassengers,
+      icon: UserRoundSearch,
+      href:
+        alerts &&
+        departureOperationAlertPath(
+          alerts.dateFrom,
+          alerts.dateTo,
+          "missingPassengers",
+        ),
+      query: departureAlerts,
     },
   ] as const;
   const cards = [
@@ -125,9 +165,11 @@ export function DashboardOperations({
             value: departureTotal,
             icon: CalendarDays,
             href: "/dashboard/departures",
+            query: departures,
           },
         ]
       : []),
+    ...(departureOperationReader ? alertCards : []),
   ] as const;
 
   return (
@@ -142,46 +184,51 @@ export function DashboardOperations({
         {t("operationsHeading")}
       </h2>
       <div className="grid grid-cols-[repeat(auto-fit,minmax(min(100%,12rem),1fr))] gap-3">
-        {cards.map(({ label, value, icon: Icon, href }) => {
-          const { isPending, isError } =
-            label === "upcoming" ? departures : inquiries;
-
-          return (
-            <Card
-              key={label}
-              size="sm"
-              className="min-w-0 gap-0 p-0 transition-colors has-[a:hover]:ring-primary/50"
-            >
-              <OverviewLink
-                href={href}
-                className="flex h-full min-w-0 items-center gap-3 rounded-xl p-3 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
+        {cards.map(
+          ({
+            label,
+            value,
+            icon: Icon,
+            href,
+            query: { isPending, isError },
+          }) => {
+            return (
+              <Card
+                key={label}
+                size="sm"
+                className="min-w-0 gap-0 p-0 transition-colors has-[a:hover]:ring-primary/50"
               >
-                <span
-                  aria-hidden
-                  className="shrink-0 rounded-lg bg-accent p-2 text-accent-foreground"
+                <OverviewLink
+                  href={href}
+                  className="flex h-full min-w-0 items-center gap-3 rounded-xl p-3 focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring focus-visible:outline-none"
                 >
-                  <Icon className="size-4" />
-                </span>
-                <div className="min-w-0">
-                  <p className="text-sm leading-tight font-medium text-muted-foreground">
-                    {t(label)}
-                  </p>
-                  {isPending ? (
-                    <Skeleton aria-hidden className="mt-1.5 h-5 w-10" />
-                  ) : isError ? (
-                    <p className="mt-0.5 text-sm font-medium text-destructive">
-                      {t("overview.operationsUnavailable")}
+                  <span
+                    aria-hidden
+                    className="shrink-0 rounded-lg bg-accent p-2 text-accent-foreground"
+                  >
+                    <Icon className="size-4" />
+                  </span>
+                  <div className="min-w-0">
+                    <p className="text-sm leading-tight font-medium text-muted-foreground">
+                      {t(label)}
                     </p>
-                  ) : (
-                    <p className="text-xl leading-tight font-semibold tracking-tight tabular-nums">
-                      {value === undefined ? "—" : format.number(value)}
-                    </p>
-                  )}
-                </div>
-              </OverviewLink>
-            </Card>
-          );
-        })}
+                    {isPending ? (
+                      <Skeleton aria-hidden className="mt-1.5 h-5 w-10" />
+                    ) : isError ? (
+                      <p className="mt-0.5 text-sm font-medium text-destructive">
+                        {t("overview.operationsUnavailable")}
+                      </p>
+                    ) : (
+                      <p className="text-xl leading-tight font-semibold tracking-tight tabular-nums">
+                        {value === undefined ? "—" : format.number(value)}
+                      </p>
+                    )}
+                  </div>
+                </OverviewLink>
+              </Card>
+            );
+          },
+        )}
       </div>
       <div
         className={

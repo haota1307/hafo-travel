@@ -1,0 +1,295 @@
+import { Injectable } from '@nestjs/common';
+import { DataSource, type EntityManager } from 'typeorm';
+
+import type { DepartureAttendanceStatus } from '@common/constants/departure-operation.constants';
+import type { TourLocale } from '@common/constants/tour.constants';
+import type {
+  DepartureMeeting,
+  UpdateDepartureAttendanceRequest,
+  DepartureOperation,
+  DepartureOperationListQuery,
+  DepartureOperationOverview,
+  DepartureTourOption,
+} from '@common/interfaces/grpc/booking/v1/booking';
+
+import { BookingClock } from '@booking/common/booking-clock';
+import { departureSeatsAt } from '@booking/common/departure-capacity.expression';
+import {
+  departureManifestCounts,
+  readDepartureManifest,
+} from '@booking/departure-operations/repositories/departure-manifest.repository';
+import { updateDepartureAttendance } from './departure-attendance.repository';
+
+import { startDepartureGathering } from '@booking/departure-operations/repositories/departure-gathering.repository';
+import { updateDepartureMeeting } from '@booking/departure-operations/repositories/departure-meeting.repository';
+import { listDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
+import {
+  departureCode,
+  departureDateText,
+  departureTourRows,
+  tourLabels,
+  tourTitle,
+} from '@booking/departure/repositories/departure.expression';
+
+const missingPassengersCount = `(seats."confirmedSeats" - manifest."completePassengers")`;
+const hasMissingPassengers = `${missingPassengersCount} > 0`;
+const hasConfirmedPassengers = `seats."confirmedSeats" > 0`;
+const hasMissingMeeting = 'departure.meeting_details IS NULL';
+const hasNotDeparted = "departure.operation_status <> 'departed'";
+const vietnamDay = (now: string) =>
+  `(${now}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
+const today = vietnamDay('$2');
+
+const fields = `
+  departure.id,
+  ${departureCode} AS code,
+  departure.tour_id AS "tourId",
+  ${tourTitle} AS "tourTitle",
+  ${departureDateText} AS "departureDate",
+  departure.capacity,
+  seats."confirmedSeats",
+  manifest."completePassengers",
+  attendance."presentPassengers",
+  attendance."absentPassengers",
+  (seats."confirmedSeats" - attendance."presentPassengers" - attendance."absentPassengers") AS "unmarkedPassengers",
+  ${missingPassengersCount} AS "missingPassengers",
+  departure.operation_status AS "operationStatus",
+  departure.operation_revision AS "operationRevision",
+  departure.operator_id AS "operatorId",
+  departure.operator_name AS "operatorName",
+  departure.meeting_details AS meeting,
+  departure.meeting_revision AS "meetingRevision",
+  COALESCE(departure.operation_status = 'preparing' AND
+    departure.meeting_details->>'date' <= to_char(${today}, 'YYYY-MM-DD'), false) AS "canStartGathering"`;
+const seatRowsAt = (now: string) =>
+  `CROSS JOIN LATERAL (${departureSeatsAt(now)}) AS seats`;
+const seatRows = seatRowsAt('$2::timestamptz');
+const manifestRows = `CROSS JOIN LATERAL (${departureManifestCounts}) AS manifest`;
+const departureDateFrom = (date: string) =>
+  `departure.departure_date >= ${date}`;
+const departureDateTo = (date: string) => `departure.departure_date <= ${date}`;
+
+const attendanceRows = `CROSS JOIN LATERAL (
+  SELECT count(*) FILTER (WHERE attendance.status = 'present')::integer AS "presentPassengers",
+    count(*) FILTER (WHERE attendance.status = 'absent')::integer AS "absentPassengers"
+  FROM departure_attendance attendance
+  JOIN bookings booking ON booking.id = attendance.booking_id AND booking.departure_id = attendance.departure_id
+  WHERE attendance.departure_id = departure.id AND attendance.invalidated_at IS NULL AND booking.status = 'confirmed'
+) AS attendance`;
+
+type ListOptions = Omit<
+  DepartureOperationListQuery,
+  'locale' | 'page' | 'limit' | 'search'
+> & {
+  locale: TourLocale;
+  page: number;
+  limit: number;
+  search: string;
+};
+
+@Injectable()
+export class DepartureOperationsRepository {
+  constructor(
+    private readonly dataSource: DataSource,
+    private readonly clock: BookingClock,
+  ) {}
+
+  list({
+    locale,
+    page,
+    limit,
+    search,
+    tourId,
+    dateFrom,
+    dateTo,
+    operationStatus,
+    includePast,
+    operatorId,
+    missingPassengers,
+    missingMeeting,
+    excludeDeparted,
+    hasConfirmedBookings,
+  }: ListOptions) {
+    const filter = `
+      WHERE departure.deleted_at IS NULL
+        AND ($3 = '' OR strpos(lower(${departureCode}), lower($3)) > 0
+          OR strpos(lower(${tourTitle}), lower($3)) > 0)
+        AND ($4::uuid IS NULL OR departure.tour_id = $4)
+        AND ($5::date IS NULL OR ${departureDateFrom('$5')})
+        AND ($6::date IS NULL OR ${departureDateTo('$6')})
+        AND ($7 = '' OR departure.operation_status = $7)
+        AND ($8::boolean OR ${departureDateFrom(today)})
+        AND ($9::text IS NULL OR departure.operator_id = $9)
+        AND (NOT $10::boolean OR ${hasMissingMeeting})
+        ${excludeDeparted ? `AND ${hasNotDeparted}` : ''}
+        ${hasConfirmedBookings ? `AND ${hasConfirmedPassengers}` : ''}
+        ${missingPassengers ? `AND ${hasMissingPassengers}` : ''}`;
+    const parameters = [
+      locale,
+      this.clock.now().toISOString(),
+      search,
+      tourId ?? null,
+      dateFrom ?? null,
+      dateTo ?? null,
+      operationStatus ?? '',
+      Boolean(includePast || dateFrom || dateTo),
+      operatorId ?? null,
+      Boolean(missingMeeting),
+    ];
+
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const items = await manager.query<DepartureOperation[]>(
+        `SELECT ${fields} ${departureTourRows} ${seatRows} ${manifestRows} ${attendanceRows} ${filter}
+         ORDER BY (departure.departure_date < ${today}),
+           CASE WHEN departure.departure_date >= ${today} THEN departure.departure_date END,
+           departure.departure_date DESC, departure.code_number
+         LIMIT $11 OFFSET $12`,
+        [...parameters, limit, (page - 1) * limit],
+      );
+      const [{ total }] = await manager.query<{ total: string }[]>(
+        `SELECT count(*) AS total ${departureTourRows}
+         ${hasConfirmedBookings || missingPassengers ? seatRows : ''}
+         ${missingPassengers ? manifestRows : ''} ${filter}`,
+        parameters,
+      );
+
+      return { items, total: Number(total) };
+    });
+  }
+
+  async overview(): Promise<DepartureOperationOverview> {
+    const [overview] = await this.dataSource.query<
+      (Pick<DepartureOperationOverview, 'dateFrom' | 'dateTo'> & {
+        missingMeetingDepartures: string;
+        missingPassengers: string;
+      })[]
+    >(
+      `WITH dates AS (SELECT ${vietnamDay('$1')} AS first_day)
+       SELECT to_char(dates.first_day, 'YYYY-MM-DD') AS "dateFrom",
+         to_char(dates.first_day + 6, 'YYYY-MM-DD') AS "dateTo", alerts.*
+       FROM dates
+       CROSS JOIN LATERAL (
+         SELECT count(*) FILTER (WHERE ${hasConfirmedPassengers} AND ${hasMissingMeeting})
+           AS "missingMeetingDepartures",
+           coalesce(sum(${missingPassengersCount}) FILTER (WHERE ${hasMissingPassengers}), 0)
+           AS "missingPassengers"
+         FROM departures AS departure
+         ${seatRowsAt('$1::timestamptz')}
+         ${manifestRows}
+         WHERE departure.deleted_at IS NULL AND ${hasNotDeparted}
+           AND ${departureDateFrom('dates.first_day')}
+           AND ${departureDateTo('dates.first_day + 6')}
+       ) AS alerts`,
+      [this.clock.now().toISOString()],
+    );
+
+    return {
+      ...overview,
+      missingMeetingDepartures: Number(overview.missingMeetingDepartures),
+      missingPassengers: Number(overview.missingPassengers),
+    };
+  }
+
+  async get(
+    id: string,
+    locale: TourLocale,
+    manager: EntityManager = this.dataSource.manager,
+  ) {
+    const [departure] = await manager.query<DepartureOperation[]>(
+      `SELECT ${fields}
+       ${departureTourRows}
+       ${seatRows}
+       ${manifestRows}
+       ${attendanceRows}
+       WHERE departure.id = $3 AND departure.deleted_at IS NULL`,
+      [locale, this.clock.now().toISOString(), id],
+    );
+
+    return departure;
+  }
+
+  manifest(departureId: string, locale?: TourLocale) {
+    return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
+      const operation = locale
+        ? await this.get(departureId, locale, manager)
+        : undefined;
+      const exists = locale
+        ? operation !== undefined
+        : (
+            await manager.query<{ id: string }[]>(
+              `SELECT id FROM departures WHERE id = $1 AND deleted_at IS NULL`,
+              [departureId],
+            )
+          ).length > 0;
+
+      if (!exists) {
+        return undefined;
+      }
+
+      const groups = await readDepartureManifest(
+        manager,
+        departureId,
+        this.clock.now(),
+      );
+
+      return { groups, operation };
+    });
+  }
+
+  updateMeeting(
+    id: string,
+    locale: TourLocale,
+    meeting: DepartureMeeting,
+    actorUserId: string,
+    processId?: string,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const meetingScheduleChanged = await updateDepartureMeeting(
+        manager,
+        id,
+        meeting,
+        actorUserId,
+        this.clock,
+        processId,
+      );
+
+      const operation = await this.get(id, locale, manager);
+
+      return { ...operation, meetingScheduleChanged };
+    });
+  }
+
+  updateAttendance(
+    request: Omit<UpdateDepartureAttendanceRequest, 'status'> & {
+      status: DepartureAttendanceStatus;
+    },
+    processId?: string,
+  ) {
+    return this.dataSource.transaction((manager) =>
+      updateDepartureAttendance(manager, request, this.clock, processId),
+    );
+  }
+
+  startGathering(id: string, actorUserId: string, processId?: string) {
+    return this.dataSource.transaction((manager) =>
+      startDepartureGathering(manager, id, actorUserId, this.clock, processId),
+    );
+  }
+
+  listTours(locale: TourLocale) {
+    return this.dataSource.query<DepartureTourOption[]>(
+      `SELECT tour.id, ${tourTitle} AS title
+       FROM tours AS tour ${tourLabels}
+       WHERE EXISTS (
+         SELECT 1 FROM departures AS departure
+         WHERE departure.tour_id = tour.id AND departure.deleted_at IS NULL
+       )
+       ORDER BY title, tour.id`,
+      [locale],
+    );
+  }
+
+  history(departureId: string) {
+    return listDepartureOperationHistory(this.dataSource.manager, departureId);
+  }
+}

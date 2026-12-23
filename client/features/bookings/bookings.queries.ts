@@ -44,6 +44,7 @@ function useRefreshBooking(
         "booking-change-departure-options",
         "booking-departures",
         "departures",
+        "departure-operations",
         "overview",
         ...relatedKeys,
       ].map((key) => client.invalidateQueries({ queryKey: [key] })),
@@ -225,16 +226,27 @@ export function useUpdateBookingPassengers(
   locale: string,
 ) {
   const refresh = useRefreshBooking(reader, locale);
+  const client = useQueryClient();
 
   return useMutation({
     mutationFn: ({
       id,
       passengers,
+      confirmedPresentPassengerIds,
     }: {
       id: string;
       passengers: BookingPassenger[];
-    }) => bookingsApi.updatePassengers(id, locale, passengers),
+      confirmedPresentPassengerIds?: string[];
+    }) =>
+      bookingsApi.updatePassengers(
+        id,
+        locale,
+        passengers,
+        confirmedPresentPassengerIds,
+      ),
     onSuccess: refresh,
+    onError: (_error, { id }) =>
+      client.invalidateQueries({ queryKey: ["booking", reader, locale, id] }),
   });
 }
 

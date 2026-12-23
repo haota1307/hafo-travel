@@ -176,6 +176,7 @@ service IdentityService {
   rpc ResendCustomerInvitation(ResendInternalUserInvitationRequest) returns (InternalUserInvitationResponse);
   rpc ListCustomers(ListCustomersRequest) returns (ListCustomersResponse);
   rpc ListInternalUsers(ListInternalUsersRequest) returns (ListInternalUsersResponse);
+  rpc ListDepartureOperators(ListDepartureOperatorsRequest) returns (ListDepartureOperatorsResponse);
   rpc ListInquiryOwners(ListInquiryOwnersRequest) returns (ListInquiryOwnersResponse);
   rpc GetInternalUser(InternalUserTarget) returns (InternalUserResponse);
   rpc UpdateInternalUser(UpdateInternalUserRequest) returns (InternalUserResponse);
@@ -243,6 +244,19 @@ message UserProfile {
   optional string phone_number = 9;
   media.v1.MediaImage avatar = 10;
   string full_name = 11;
+}
+
+message ListDepartureOperatorsRequest {
+  optional string user_id = 1;
+}
+
+message DepartureOperator {
+  string user_id = 1;
+  string name = 2;
+}
+
+message ListDepartureOperatorsResponse {
+  repeated DepartureOperator items = 1;
 }
 
 message ListInquiryOwnersRequest {

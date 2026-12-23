@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   BadRequestException,
   ConflictException,
@@ -89,7 +91,10 @@ export function createBookingData(
     surchargeVnd: request.surchargeVnd ?? 0,
     discountReason: request.discountReason ?? '',
     surchargeReason: request.surchargeReason ?? '',
-    passengers,
+    passengers: passengers.map((passenger) => ({
+      ...passenger,
+      id: randomUUID(),
+    })),
     inquiryId: request.inquiryId,
     customerUserId: request.customerUserId,
     customerLocale: request.customerUserId

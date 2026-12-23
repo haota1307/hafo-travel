@@ -17,7 +17,7 @@ import {
   applyPermissionChanges,
   canApplyPermissionChanges,
 } from "../role-permissions";
-import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
+import { getRoleErrorKey, getRoleName } from "../roles-ui";
 import {
   useGetRolePermissions,
   useGetRoles,
@@ -151,7 +151,7 @@ function PermissionsEditor({
     permissions: string[],
     checked: boolean,
   ) {
-    if (!canEdit || saving.current || confirmation || isSystemRole(role)) {
+    if (!canEdit || saving.current || confirmation || role.name === "client") {
       return;
     }
 

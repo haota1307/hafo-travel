@@ -1,6 +1,7 @@
 import { NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
+import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type {
   Booking,
   BookingDeparture,
@@ -32,6 +33,12 @@ export const refundStatus = `CASE
   WHEN refunds.refunded = receipts.paid THEN 'fully_refunded'
   ELSE 'partially_refunded' END`;
 
+export const bookingReceiptBalance = `CROSS JOIN LATERAL (
+    SELECT coalesce(sum(collection.amount), 0) AS paid
+    FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
+    WHERE collection.booking_id = booking.id AND NOT receipt.voided
+  ) receipts`;
+
 export const bookingRefundBalance = `CROSS JOIN LATERAL (
     SELECT coalesce(sum(refund.amount), 0) AS refunded
     FROM booking_refunds refund WHERE refund.booking_id = booking.id AND NOT refund.voided
@@ -45,7 +52,7 @@ export const bookingRefundBalance = `CROSS JOIN LATERAL (
 export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'id', booking.id, 'code', ${bookingCode},
   'departureId', booking.departure_id, 'departureCode', 'KH-' || lpad(departure.code_number::text, greatest(3, length(departure.code_number::text)), '0'),
-  'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
+  'departureOperationStatus', departure.operation_status, 'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
   'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
   'paymentStatus', ${paymentStatus},
   'paidVnd', receipts.paid, 'refundedVnd', refunds.refunded, 'retainedVnd', balance.retained,
@@ -57,13 +64,10 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'refundStatus', ${refundStatus},
   'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
-  ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}))
-  AS item FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
-  CROSS JOIN LATERAL (
-    SELECT coalesce(sum(collection.amount), 0) AS paid
-    FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
-    WHERE collection.booking_id = booking.id AND NOT receipt.voided
-  ) receipts
+  ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}, 'meeting', departure.meeting_details))
+  AS item, departure.operation_status AS "departureOperationStatus"
+  FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+  ${bookingReceiptBalance}
   ${bookingRefundBalance}`;
 
 export type DepartureRow = Omit<
@@ -83,7 +87,25 @@ export async function getBooking(
   locale: string,
   customerUserId?: string,
 ) {
-  const [row] = await manager.query<{ item: Booking }[]>(
+  const { item } = await getBookingWithDepartureOperation(
+    manager,
+    id,
+    locale,
+    customerUserId,
+  );
+
+  return item;
+}
+
+export async function getBookingWithDepartureOperation(
+  manager: EntityManager,
+  id: string,
+  locale: string,
+  customerUserId?: string,
+) {
+  const [row] = await manager.query<
+    { item: Booking; departureOperationStatus: DepartureOperationStatus }[]
+  >(
     `${bookingSelect} WHERE booking.id = $2
       AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)`,
     [locale, id, customerUserId ?? null],
@@ -93,7 +115,7 @@ export async function getBooking(
     throw new NotFoundException('Booking not found');
   }
 
-  return row.item;
+  return row;
 }
 
 export function departureSelect() {

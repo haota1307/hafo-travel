@@ -21,6 +21,7 @@ import {
 } from "@/components/ui/dialog";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import { DepartureMeetingDetails } from "@/features/departure-operations/components/departure-meeting-details";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
@@ -139,19 +140,28 @@ export function bookingActions(
     return actions;
   }
 
-  if (permissions.canUpdate || permissions.canChangeDeparture) {
+  const hasDeparted = booking.departureOperationStatus === "departed";
+
+  if (
+    !hasDeparted &&
+    (permissions.canUpdate || permissions.canChangeDeparture)
+  ) {
     actions.push({ id: "edit", label: "edit" });
   }
-  if (permissions.canUpdate) {
+  if (!hasDeparted && permissions.canUpdate) {
     actions.push({ id: "passengers", label: "passengers" });
   }
   if (permissions.canAdjustPrice) {
     actions.push({ id: "adjust-price", label: "adjustPrice" });
   }
-  if (permissions.canConfirm && booking.status === "pending") {
+  if (!hasDeparted && permissions.canConfirm && booking.status === "pending") {
     actions.push({ id: "confirm", label: "confirmBooking" });
   }
-  if (permissions.canCancel && booking.customerRequest?.status !== "pending") {
+  if (
+    !hasDeparted &&
+    permissions.canCancel &&
+    booking.customerRequest?.status !== "pending"
+  ) {
     actions.push({ id: "cancel", label: "cancelBooking" });
   }
 
@@ -434,6 +444,9 @@ export function BookingSheet({
                   </TabsList>
                 </div>
                 <TabsContent value="overview" className="grid gap-4">
+                  <section className="rounded-lg border p-3">
+                    <DepartureMeetingDetails meeting={record.meeting} />
+                  </section>
                   <BookingBalanceNotice booking={record} />
                   <BookingInquiryLink
                     inquiryId={record.inquiryId}
@@ -595,10 +608,16 @@ export function BookingSheet({
                       key={record.customerRequest.id}
                       bookingId={record.id}
                       request={record.customerRequest}
-                      canChangeDeparture={canChangeDeparture}
+                      canChangeDeparture={
+                        canChangeDeparture &&
+                        record.departureOperationStatus !== "departed"
+                      }
                       reader={reader}
                       locale={locale}
-                      canCancel={canCancel}
+                      canCancel={
+                        canCancel &&
+                        record.departureOperationStatus !== "departed"
+                      }
                       paidVnd={record.paidVnd}
                     />
                   </TabsContent>

@@ -29,6 +29,95 @@ service CatalogService {
   rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
 }
 
+service DepartureReadinessService {
+  rpc GetDepartureReadiness(DepartureReadinessRequest) returns (DepartureReadiness);
+  rpc ConfirmDeparture(ConfirmDepartureRequest) returns (ConfirmDepartureResponse);
+  rpc ReopenDeparture(ReopenDepartureRequest) returns (ReopenDepartureResponse);
+}
+
+service DepartureOperationsService {
+  rpc ListDepartureOperations(DepartureOperationListQuery) returns (DepartureOperationListResponse);
+  rpc GetDepartureOperationOverview(GetDepartureOperationOverviewRequest) returns (DepartureOperationOverview);
+  rpc GetDepartureOperation(DepartureIdRequest) returns (DepartureOperation);
+  rpc ListDepartureOperationHistory(DepartureIdRequest) returns (DepartureOperationHistoryResponse);
+  rpc ListDepartureOperationTours(PublicTourListQuery) returns (DepartureTourOptions);
+  rpc UpdateDepartureOperator(UpdateDepartureOperatorRequest) returns (UpdateDepartureOperatorResponse);
+  rpc GetDepartureManifest(DepartureManifestRequest) returns (DepartureManifestResponse);
+  rpc UpdateDepartureMeeting(UpdateDepartureMeetingRequest) returns (DepartureOperation);
+  rpc UpdateDepartureAttendance(UpdateDepartureAttendanceRequest) returns (UpdateDepartureAttendanceResponse);
+  rpc StartDepartureGathering(DepartureOperationActorRequest) returns (StartDepartureGatheringResponse);
+}
+
+service DepartureNotificationsService {
+  rpc PreviewDepartureNotifications(PreviewDepartureNotificationsRequest) returns (DepartureNotificationPreview);
+  rpc QueueDepartureNotifications(QueueDepartureNotificationsRequest) returns (QueueDepartureNotificationsResponse);
+  rpc ListDepartureNotifications(DepartureIdRequest) returns (DepartureNotificationHistory);
+  rpc RetryDepartureNotification(RetryDepartureNotificationRequest) returns (QueueDepartureNotificationsResponse);
+}
+
+message PreviewDepartureNotificationsRequest {
+  string id = 1;
+  optional string note = 2;
+  optional string kind = 3;
+}
+
+message DepartureNotificationPreviewItem {
+  string booking_id = 1;
+  string booking_code = 2;
+  string contact_name = 3;
+  optional string contact_phone = 4;
+  optional string recipient = 5;
+  string state = 6;
+  string subject = 7;
+  string text = 8;
+  string preview_key = 9;
+}
+
+message DepartureNotificationPreview {
+  repeated DepartureNotificationPreviewItem items = 1;
+}
+
+message DepartureNotificationSelection {
+  string booking_id = 1;
+  string preview_key = 2;
+}
+
+message QueueDepartureNotificationsRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  string request_id = 3;
+  optional string note = 4;
+  repeated DepartureNotificationSelection selections = 5;
+  optional string kind = 6;
+}
+
+message QueueDepartureNotificationsResponse {
+  uint32 queued = 1;
+}
+
+message RetryDepartureNotificationRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  string request_id = 3;
+  string notification_id = 4;
+}
+
+message DepartureNotificationHistoryItem {
+  string id = 1;
+  string booking_code = 2;
+  string kind = 3;
+  string recipient = 4;
+  optional string actor_user_id = 5;
+  string requested_at = 6;
+  optional string completed_at = 7;
+  string status = 8;
+  bool can_retry = 9;
+}
+
+message DepartureNotificationHistory {
+  repeated DepartureNotificationHistoryItem items = 1;
+}
+
 service DepartureService {
   rpc ListDepartures(DepartureListQuery) returns (DepartureListResponse);
   rpc ListDepartureTours(PublicTourListQuery) returns (DepartureTourOptions);
@@ -376,6 +465,157 @@ message Departure {
   uint32 held_seats = 12;
   uint32 confirmed_seats = 13;
   uint32 remaining_seats = 14;
+  optional string operation_status = 15;
+}
+
+message DepartureOperationListQuery {
+  string locale = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string search = 4;
+  optional string tour_id = 5;
+  optional string date_from = 6;
+  optional string date_to = 7;
+  optional string operation_status = 8;
+  optional bool include_past = 9;
+  optional string operator_id = 30;
+  optional bool missing_passengers = 12;
+  optional bool missing_meeting = 20;
+  optional bool exclude_departed = 40;
+  optional bool has_confirmed_bookings = 41;
+}
+
+message GetDepartureOperationOverviewRequest {}
+
+message DepartureOperationOverview {
+  string date_from = 1;
+  string date_to = 2;
+  uint32 missing_meeting_departures = 3;
+  uint32 missing_passengers = 4;
+}
+
+message DepartureOperation {
+  string id = 1;
+  string code = 2;
+  string tour_id = 3;
+  string tour_title = 4;
+  string departure_date = 5;
+  uint32 capacity = 6;
+  uint32 confirmed_seats = 7;
+  string operation_status = 8;
+  uint32 operation_revision = 9;
+  optional string operator_id = 30;
+  optional string operator_name = 31;
+  uint32 complete_passengers = 15;
+  uint32 missing_passengers = 16;
+  DepartureMeeting meeting = 20;
+  uint32 meeting_revision = 21;
+  bool can_start_gathering = 22;
+  optional uint32 present_passengers = 23;
+  optional uint32 absent_passengers = 24;
+  optional uint32 unmarked_passengers = 25;
+  optional bool meeting_schedule_changed = 26;
+}
+
+message DepartureOperationActorRequest {
+  string id = 1;
+  string actor_user_id = 2;
+}
+
+message StartDepartureGatheringResponse {}
+
+message UpdateDepartureAttendanceRequest {
+  string id = 1;
+  string booking_id = 2;
+  optional string row_key = 3;
+  string status = 4;
+  string actor_user_id = 5;
+}
+
+message UpdateDepartureAttendanceResponse {}
+
+message DepartureMeeting {
+  string date = 1;
+  string time = 2;
+  string location_name = 3;
+  string address = 4;
+  optional string maps_url = 5;
+  optional string contact_phone = 6;
+  optional string notes = 7;
+}
+
+message UpdateDepartureMeetingRequest {
+  string id = 1;
+  string locale = 2;
+  string actor_user_id = 3;
+  DepartureMeeting meeting = 4;
+}
+
+message DepartureManifestRow {
+  string key = 1;
+  string age_group = 2;
+  optional string passenger_id = 3;
+  optional string slot_key = 4;
+  optional string name = 5;
+  optional string date_of_birth = 6;
+  optional string gender = 7;
+  optional string phone_number = 8;
+  optional string note = 9;
+  string attendance_status = 10;
+}
+
+message DepartureManifestPendingRequest {
+  string id = 1;
+  string type = 2;
+}
+
+message DepartureManifestGroup {
+  string booking_id = 1;
+  string booking_code = 2;
+  string contact_name = 3;
+  optional string contact_phone = 4;
+  optional string contact_email = 5;
+  int64 remaining_vnd = 6;
+  optional DepartureManifestPendingRequest pending_request = 7;
+  repeated DepartureManifestRow rows = 8;
+  optional TourGuestAgeRules guest_age_rules = 9;
+}
+
+message DepartureManifestRequest {
+  string id = 1;
+  string locale = 2;
+  bool include_operation = 3;
+}
+
+message DepartureManifestResponse {
+  repeated DepartureManifestGroup groups = 1;
+  DepartureOperation operation = 2;
+}
+
+message UpdateDepartureOperatorRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  optional string operator_id = 3;
+  optional string operator_name = 4;
+}
+
+message UpdateDepartureOperatorResponse {}
+
+message DepartureOperationListResponse {
+  repeated DepartureOperation items = 1;
+  uint32 total = 2;
+}
+
+message DepartureOperationHistoryEntry {
+  string id = 1;
+  string occurred_at = 2;
+  optional string actor_user_id = 3;
+  string action = 4;
+  string details_json = 5;
+}
+
+message DepartureOperationHistoryResponse {
+  repeated DepartureOperationHistoryEntry items = 1;
 }
 
 message CreatePublicInquiryRequest {
@@ -823,6 +1063,8 @@ message CustomerBookingDetail {
   int64 refunded_vnd = 41;
   string refund_status = 42;
   repeated CustomerBookingRefund refunds = 43;
+  DepartureMeeting meeting = 60;
+  bool can_edit_passengers = 61;
 }
 
 message PaymentBookingOption {
@@ -905,6 +1147,8 @@ message BookingPassenger {
   optional string gender = 4;
   optional string phone_number = 5;
   optional string note = 6;
+  optional string id = 7;
+  optional string attendance_status = 8;
 }
 
 message UpdateBookingPassengersRequest {
@@ -912,6 +1156,19 @@ message UpdateBookingPassengersRequest {
   string locale = 2;
   string actor_user_id = 3;
   repeated BookingPassenger passengers = 4;
+  optional DeparturePassengerMutation departure_mutation = 5;
+  PresentPassengerRemovalConfirmation removal_confirmation = 6;
+}
+
+message PresentPassengerRemovalConfirmation {
+  repeated string passenger_ids = 1;
+}
+
+message DeparturePassengerMutation {
+  string departure_id = 1;
+  string action = 2;
+  optional string passenger_id = 3;
+  optional BookingPassenger passenger = 4;
 }
 
 message ConfirmBookingRequest {
@@ -1144,6 +1401,8 @@ message Booking {
   optional double retained_vnd = 48;
   optional double refundable_vnd = 49;
   optional string refund_status = 50;
+  DepartureMeeting meeting = 60;
+  optional string departure_operation_status = 61;
 }
 
 message BookingListResponse {
@@ -1210,4 +1469,44 @@ message ChangeBookingDepartureRequest {
   string actor_user_id = 3;
   string departure_id = 4;
   optional string reason = 5;
+}
+
+message ConfirmDepartureRequest {
+  string id = 1;
+  string manifest_revision = 2;
+  optional uint32 confirmed_absent_count = 3;
+  string actor_user_id = 4;
+}
+
+message ConfirmDepartureResponse {}
+
+message ReopenDepartureRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  string reason = 3;
+}
+
+message ReopenDepartureResponse {}
+
+message DepartureReadinessRequest {
+  string id = 1;
+}
+
+message DepartureReadinessBlocker {
+  string type = 1;
+  string booking_id = 2;
+  string booking_code = 3;
+  string source_departure_id = 4;
+  optional string proposed_departure_id = 5;
+  optional string request_id = 6;
+  optional string hold_expires_at = 7;
+  optional string expires_on = 8;
+}
+
+message DepartureReadiness {
+  string departure_id = 1;
+  bool ready = 2;
+  repeated DepartureReadinessBlocker blockers = 3;
+  string manifest_revision = 4;
+  int32 unmarked_passengers = 5;
 }

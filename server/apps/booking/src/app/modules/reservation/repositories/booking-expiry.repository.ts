@@ -12,6 +12,7 @@ import {
   bookingRequestEmail,
 } from '@booking/reservation/domain/booking-email';
 import { bookingDate } from '@booking/reservation/domain/booking-policy';
+import { customerRequestExpiresOn } from '@booking/reservation/repositories/booking-customer-request-query';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
 import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
@@ -85,7 +86,7 @@ export class BookingExpiryRepository {
            JOIN departures departure ON departure.id = booking.departure_id
            LEFT JOIN departures proposed ON proposed.id = request.proposed_departure_id
            WHERE request.status = 'pending'
-             AND least(request.expires_on, departure.departure_date, proposed.departure_date) <= $1::date
+             AND ${customerRequestExpiresOn} <= $1::date
              AND ($2::uuid IS NULL OR booking.id = $2)
              AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)
            ORDER BY booking.id FOR UPDATE OF booking

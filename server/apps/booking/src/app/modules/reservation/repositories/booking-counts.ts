@@ -3,6 +3,8 @@ import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { UpdateBookingCountsRequest } from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
+import { invalidateDepartureAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
+import { buildDepartureManifestRows } from '@booking/departure-operations/repositories/departure-manifest.repository';
 import { occupiedSeatsQuery } from '@booking/common/departure-capacity.expression';
 import {
   bookingTotal,
@@ -24,8 +26,11 @@ export async function updateBookingCounts(
     request,
     context,
     'BOOKING_UPDATE_UNAVAILABLE',
-    async (manager, current, now) => {
-      if (!isBookingEditable(current, now)) {
+    async (manager, current, now, departureOperationStatus) => {
+      if (
+        departureOperationStatus === 'departed' ||
+        !isBookingEditable(current, now)
+      ) {
         return undefined;
       }
 
@@ -128,6 +133,17 @@ export async function updateBookingCounts(
       );
 
       const updated = await getBooking(manager, request.id, request.locale);
+
+      if (updated.status === 'confirmed') {
+        const retained = buildDepartureManifestRows(updated);
+        await invalidateDepartureAttendance(
+          manager,
+          updated.departureId,
+          updated.id,
+          now,
+          retained.map(({ key }) => key),
+        );
+      }
 
       await recordHistory(
         manager,

@@ -1,10 +1,13 @@
 import type { EntityManager } from 'typeorm';
 
+export const customerRequestExpiresOn =
+  'least(request.expires_on, departure.departure_date, proposed.departure_date)';
+
 export const customerRequestProjection = `(
   SELECT jsonb_strip_nulls(jsonb_build_object(
     'id', request.id, 'type', request.type, 'status', request.status, 'reason', request.reason,
     'createdAt', to_char(request.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
-    'expiresOn', to_char(least(request.expires_on, departure.departure_date, proposed.departure_date), 'YYYY-MM-DD'),
+    'expiresOn', to_char(${customerRequestExpiresOn}, 'YYYY-MM-DD'),
     'resolvedAt', to_char(request.resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'resolutionReason', request.resolution_reason,
     'proposedDepartureId', request.proposed_departure_id,

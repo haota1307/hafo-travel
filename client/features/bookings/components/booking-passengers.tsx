@@ -11,6 +11,17 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
+import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -48,9 +59,13 @@ export function BookingPassengers({
 }) {
   const t = useTranslations("dashboard.booking");
   const common = useTranslations("dashboard");
+  const attendance = useTranslations(
+    "dashboard.departureOperations.attendance.statuses",
+  );
   const [original] = useState(booking.passengers);
   const [passengers, setPassengers] = useState(original);
   const [submitted, setSubmitted] = useState(false);
+  const [confirmRemoval, setConfirmRemoval] = useState(false);
   const save = useUpdateBookingPassengers(reader, locale);
   const current = useNow({ updateInterval: 1000 });
   const timestamp = now ?? current.getTime();
@@ -94,9 +109,17 @@ export function BookingPassengers({
         {progress}
         <ul className="divide-y">
           {booking.passengers.map((passenger, index) => (
-            <li key={index} className="grid gap-1 py-3 wrap-anywhere">
+            <li
+              key={passenger.id ?? index}
+              className="grid gap-1 py-3 wrap-anywhere"
+            >
               <p className="font-medium">
                 {passenger.name} · {t(passenger.ageGroup)}
+                {passenger.attendanceStatus && (
+                  <Badge variant="secondary" className="ms-2">
+                    {attendance(passenger.attendanceStatus)}
+                  </Badge>
+                )}
               </p>
               {passenger.dateOfBirth && (
                 <p>
@@ -156,11 +179,32 @@ export function BookingPassengers({
     });
   }
 
-  function submit() {
+  const retainedPassengerIds = new Set(passengers.map(({ id }) => id));
+  const removedPresentPassengers = booking.passengers.flatMap(
+    ({ id, attendanceStatus }) =>
+      id && attendanceStatus === "present" && !retainedPassengerIds.has(id)
+        ? [id]
+        : [],
+  );
+
+  function submit(confirmedPresentPassengerIds?: string[]) {
     if (save.isPending) {
       return;
     }
-    if (JSON.stringify(original) !== JSON.stringify(booking.passengers)) {
+    if (
+      JSON.stringify(
+        original.map((passenger) => ({
+          ...passenger,
+          attendanceStatus: undefined,
+        })),
+      ) !==
+      JSON.stringify(
+        booking.passengers.map((passenger) => ({
+          ...passenger,
+          attendanceStatus: undefined,
+        })),
+      )
+    ) {
       toast.add({ type: "error", title: t("passengerChanged") });
 
       return;
@@ -188,9 +232,19 @@ export function BookingPassengers({
       return;
     }
 
+    if (
+      removedPresentPassengers.some(
+        (id) => !confirmedPresentPassengerIds?.includes(id),
+      )
+    ) {
+      setConfirmRemoval(true);
+
+      return;
+    }
+
     onPendingChange?.(true);
     save.mutate(
-      { id: booking.id, passengers },
+      { id: booking.id, passengers, confirmedPresentPassengerIds },
       {
         onSuccess: () => {
           toast.add({ type: "success", title: t("passengersSaved") });
@@ -212,6 +266,35 @@ export function BookingPassengers({
         submit();
       }}
     >
+      <AlertDialog open={confirmRemoval} onOpenChange={setConfirmRemoval}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>
+              {t("confirmPresentRemovalTitle")}
+            </AlertDialogTitle>
+            <AlertDialogDescription>
+              {t("confirmPresentRemoval", {
+                count: removedPresentPassengers.length,
+              })}
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel type="button">
+              {common("cancel")}
+            </AlertDialogCancel>
+            <AlertDialogAction
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setConfirmRemoval(false);
+                submit(removedPresentPassengers);
+              }}
+            >
+              {common("save")}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-3 px-5 py-4">
         <dl
           className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums"
@@ -289,7 +372,7 @@ export function BookingPassengers({
             )}
             {passengers.map((passenger, index) => (
               <BookingPassengerFields
-                key={index}
+                key={passenger.id ?? index}
                 index={index}
                 booking={booking}
                 passenger={passenger}

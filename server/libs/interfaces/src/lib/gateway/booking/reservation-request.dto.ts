@@ -1,6 +1,8 @@
 import { ApiProperty, ApiPropertyOptional, PickType } from '@nestjs/swagger';
 import { Transform, Type, type TransformFnParams } from 'class-transformer';
 import {
+  ArrayMaxSize,
+  ArrayUnique,
   IsDateString,
   IsBoolean,
   IsEmail,
@@ -168,28 +170,27 @@ export class BookingPassengerDto {
   note?: string;
 }
 
-export class UpdateBookingPassengersDto {
-  @ApiProperty({ type: [BookingPassengerDto] })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => BookingPassengerDto)
-  passengers: BookingPassengerDto[];
-}
-
-export class CustomerBookingPassengerDto extends BookingPassengerDto {
-  @ApiPropertyOptional()
+export class UpdateBookingPassengerDto extends BookingPassengerDto {
+  @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
-  @IsString()
-  @MaxLength(64)
+  @IsUUID('4')
   id?: string;
 }
 
-export class UpdateCustomerBookingPassengersDto {
-  @ApiProperty({ type: [CustomerBookingPassengerDto] })
+export class UpdateBookingPassengersDto {
+  @ApiProperty({ type: [UpdateBookingPassengerDto] })
   @IsArray()
   @ValidateNested({ each: true })
-  @Type(() => CustomerBookingPassengerDto)
-  passengers: CustomerBookingPassengerDto[];
+  @Type(() => UpdateBookingPassengerDto)
+  passengers: UpdateBookingPassengerDto[];
+
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(1000)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  confirmedPresentPassengerIds?: string[];
 }
 
 export class BookingContactDto {

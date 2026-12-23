@@ -12,6 +12,69 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface PreviewDepartureNotificationsRequest {
+  id: string;
+  note?: string | undefined;
+  kind?: string | undefined;
+}
+
+export interface DepartureNotificationPreviewItem {
+  bookingId: string;
+  bookingCode: string;
+  contactName: string;
+  contactPhone?: string | undefined;
+  recipient?: string | undefined;
+  state: string;
+  subject: string;
+  text: string;
+  previewKey: string;
+}
+
+export interface DepartureNotificationPreview {
+  items: DepartureNotificationPreviewItem[];
+}
+
+export interface DepartureNotificationSelection {
+  bookingId: string;
+  previewKey: string;
+}
+
+export interface QueueDepartureNotificationsRequest {
+  id: string;
+  actorUserId: string;
+  requestId: string;
+  note?: string | undefined;
+  selections: DepartureNotificationSelection[];
+  kind?: string | undefined;
+}
+
+export interface QueueDepartureNotificationsResponse {
+  queued: number;
+}
+
+export interface RetryDepartureNotificationRequest {
+  id: string;
+  actorUserId: string;
+  requestId: string;
+  notificationId: string;
+}
+
+export interface DepartureNotificationHistoryItem {
+  id: string;
+  bookingCode: string;
+  kind: string;
+  recipient: string;
+  actorUserId?: string | undefined;
+  requestedAt: string;
+  completedAt?: string | undefined;
+  status: string;
+  canRetry: boolean;
+}
+
+export interface DepartureNotificationHistory {
+  items: DepartureNotificationHistoryItem[];
+}
+
 export interface TourImage {
   asset?: string | undefined;
   mediaId?: string | undefined;
@@ -356,6 +419,157 @@ export interface Departure {
   heldSeats: number;
   confirmedSeats: number;
   remainingSeats: number;
+  operationStatus?: string | undefined;
+}
+
+export interface DepartureOperationListQuery {
+  locale: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  tourId?: string | undefined;
+  dateFrom?: string | undefined;
+  dateTo?: string | undefined;
+  operationStatus?: string | undefined;
+  includePast?: boolean | undefined;
+  operatorId?: string | undefined;
+  missingPassengers?: boolean | undefined;
+  missingMeeting?: boolean | undefined;
+  excludeDeparted?: boolean | undefined;
+  hasConfirmedBookings?: boolean | undefined;
+}
+
+export type GetDepartureOperationOverviewRequest = Record<string, never>;
+
+export interface DepartureOperationOverview {
+  dateFrom: string;
+  dateTo: string;
+  missingMeetingDepartures: number;
+  missingPassengers: number;
+}
+
+export interface DepartureOperation {
+  id: string;
+  code: string;
+  tourId: string;
+  tourTitle: string;
+  departureDate: string;
+  capacity: number;
+  confirmedSeats: number;
+  operationStatus: string;
+  operationRevision: number;
+  operatorId?: string | undefined;
+  operatorName?: string | undefined;
+  completePassengers: number;
+  missingPassengers: number;
+  meeting?: DepartureMeeting | undefined;
+  meetingRevision: number;
+  canStartGathering: boolean;
+  presentPassengers?: number | undefined;
+  absentPassengers?: number | undefined;
+  unmarkedPassengers?: number | undefined;
+  meetingScheduleChanged?: boolean | undefined;
+}
+
+export interface DepartureOperationActorRequest {
+  id: string;
+  actorUserId: string;
+}
+
+export type StartDepartureGatheringResponse = Record<string, never>;
+
+export interface UpdateDepartureAttendanceRequest {
+  id: string;
+  bookingId: string;
+  rowKey?: string | undefined;
+  status: string;
+  actorUserId: string;
+}
+
+export type UpdateDepartureAttendanceResponse = Record<string, never>;
+
+export interface DepartureMeeting {
+  date: string;
+  time: string;
+  locationName: string;
+  address: string;
+  mapsUrl?: string | undefined;
+  contactPhone?: string | undefined;
+  notes?: string | undefined;
+}
+
+export interface UpdateDepartureMeetingRequest {
+  id: string;
+  locale: string;
+  actorUserId: string;
+  meeting?: DepartureMeeting | undefined;
+}
+
+export interface DepartureManifestRow {
+  key: string;
+  ageGroup: string;
+  passengerId?: string | undefined;
+  slotKey?: string | undefined;
+  name?: string | undefined;
+  dateOfBirth?: string | undefined;
+  gender?: string | undefined;
+  phoneNumber?: string | undefined;
+  note?: string | undefined;
+  attendanceStatus: string;
+}
+
+export interface DepartureManifestPendingRequest {
+  id: string;
+  type: string;
+}
+
+export interface DepartureManifestGroup {
+  bookingId: string;
+  bookingCode: string;
+  contactName: string;
+  contactPhone?: string | undefined;
+  contactEmail?: string | undefined;
+  remainingVnd: number;
+  pendingRequest?: DepartureManifestPendingRequest | undefined;
+  rows: DepartureManifestRow[];
+  guestAgeRules?: TourGuestAgeRules | undefined;
+}
+
+export interface DepartureManifestRequest {
+  id: string;
+  locale: string;
+  includeOperation: boolean;
+}
+
+export interface DepartureManifestResponse {
+  groups: DepartureManifestGroup[];
+  operation?: DepartureOperation | undefined;
+}
+
+export interface UpdateDepartureOperatorRequest {
+  id: string;
+  actorUserId: string;
+  operatorId?: string | undefined;
+  operatorName?: string | undefined;
+}
+
+export type UpdateDepartureOperatorResponse = Record<string, never>;
+
+export interface DepartureOperationListResponse {
+  items: DepartureOperation[];
+  total: number;
+}
+
+export interface DepartureOperationHistoryEntry {
+  id: string;
+  occurredAt: string;
+  actorUserId?: string | undefined;
+  action: string;
+  detailsJson: string;
+}
+
+export interface DepartureOperationHistoryResponse {
+  items: DepartureOperationHistoryEntry[];
 }
 
 export interface CreatePublicInquiryRequest {
@@ -755,6 +969,8 @@ export interface CustomerBookingDetail {
   refundedVnd: number;
   refundStatus: string;
   refunds: CustomerBookingRefund[];
+  meeting?: DepartureMeeting | undefined;
+  canEditPassengers: boolean;
 }
 
 export interface PaymentBookingOption {
@@ -837,6 +1053,8 @@ export interface BookingPassenger {
   gender?: string | undefined;
   phoneNumber?: string | undefined;
   note?: string | undefined;
+  id?: string | undefined;
+  attendanceStatus?: string | undefined;
 }
 
 export interface UpdateBookingPassengersRequest {
@@ -844,6 +1062,19 @@ export interface UpdateBookingPassengersRequest {
   locale: string;
   actorUserId: string;
   passengers: BookingPassenger[];
+  departureMutation?: DeparturePassengerMutation | undefined;
+  removalConfirmation?: PresentPassengerRemovalConfirmation | undefined;
+}
+
+export interface PresentPassengerRemovalConfirmation {
+  passengerIds: string[];
+}
+
+export interface DeparturePassengerMutation {
+  departureId: string;
+  action: string;
+  passengerId?: string | undefined;
+  passenger?: BookingPassenger | undefined;
 }
 
 export interface ConfirmBookingRequest {
@@ -1074,6 +1305,8 @@ export interface Booking {
   retainedVnd?: number | undefined;
   refundableVnd?: number | undefined;
   refundStatus?: string | undefined;
+  meeting?: DepartureMeeting | undefined;
+  departureOperationStatus?: string | undefined;
 }
 
 export interface BookingListResponse {
@@ -1140,6 +1373,46 @@ export interface ChangeBookingDepartureRequest {
   actorUserId: string;
   departureId: string;
   reason?: string | undefined;
+}
+
+export interface ConfirmDepartureRequest {
+  id: string;
+  manifestRevision: string;
+  confirmedAbsentCount?: number | undefined;
+  actorUserId: string;
+}
+
+export type ConfirmDepartureResponse = Record<string, never>;
+
+export interface ReopenDepartureRequest {
+  id: string;
+  actorUserId: string;
+  reason: string;
+}
+
+export type ReopenDepartureResponse = Record<string, never>;
+
+export interface DepartureReadinessRequest {
+  id: string;
+}
+
+export interface DepartureReadinessBlocker {
+  type: string;
+  bookingId: string;
+  bookingCode: string;
+  sourceDepartureId: string;
+  proposedDepartureId?: string | undefined;
+  requestId?: string | undefined;
+  holdExpiresAt?: string | undefined;
+  expiresOn?: string | undefined;
+}
+
+export interface DepartureReadiness {
+  departureId: string;
+  ready: boolean;
+  blockers: DepartureReadinessBlocker[];
+  manifestRevision: string;
+  unmarkedPassengers: number;
 }
 
 export const BOOKING_V1_PACKAGE_NAME = 'booking.v1';
@@ -1331,6 +1604,218 @@ export interface CatalogServiceController {
 }
 
 export const CATALOG_SERVICE_NAME = 'CatalogService';
+
+export interface DepartureReadinessServiceClient {
+  getDepartureReadiness(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureReadiness>;
+  confirmDeparture(
+    request: ConfirmDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmDepartureResponse>;
+  reopenDeparture(
+    request: ReopenDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<ReopenDepartureResponse>;
+}
+
+export interface DepartureReadinessServiceController {
+  getDepartureReadiness(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureReadiness>
+    | Observable<DepartureReadiness>
+    | DepartureReadiness;
+  confirmDeparture(
+    request: ConfirmDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ConfirmDepartureResponse>
+    | Observable<ConfirmDepartureResponse>
+    | ConfirmDepartureResponse;
+  reopenDeparture(
+    request: ReopenDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ReopenDepartureResponse>
+    | Observable<ReopenDepartureResponse>
+    | ReopenDepartureResponse;
+}
+
+export const DEPARTURE_READINESS_SERVICE_NAME = 'DepartureReadinessService';
+
+export interface DepartureOperationsServiceClient {
+  listDepartureOperations(
+    request: DepartureOperationListQuery,
+    metadata?: Metadata,
+  ): Observable<DepartureOperationListResponse>;
+  getDepartureOperationOverview(
+    request: GetDepartureOperationOverviewRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureOperationOverview>;
+  getDepartureOperation(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureOperation>;
+  listDepartureOperationHistory(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureOperationHistoryResponse>;
+  listDepartureOperationTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ): Observable<DepartureTourOptions>;
+  updateDepartureOperator(
+    request: UpdateDepartureOperatorRequest,
+    metadata?: Metadata,
+  ): Observable<UpdateDepartureOperatorResponse>;
+  getDepartureManifest(
+    request: DepartureManifestRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureManifestResponse>;
+  updateDepartureMeeting(
+    request: UpdateDepartureMeetingRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureOperation>;
+  updateDepartureAttendance(
+    request: UpdateDepartureAttendanceRequest,
+    metadata?: Metadata,
+  ): Observable<UpdateDepartureAttendanceResponse>;
+  startDepartureGathering(
+    request: DepartureOperationActorRequest,
+    metadata?: Metadata,
+  ): Observable<StartDepartureGatheringResponse>;
+}
+
+export interface DepartureOperationsServiceController {
+  listDepartureOperations(
+    request: DepartureOperationListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureOperationListResponse>
+    | Observable<DepartureOperationListResponse>
+    | DepartureOperationListResponse;
+  getDepartureOperationOverview(
+    request: GetDepartureOperationOverviewRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureOperationOverview>
+    | Observable<DepartureOperationOverview>
+    | DepartureOperationOverview;
+  getDepartureOperation(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureOperation>
+    | Observable<DepartureOperation>
+    | DepartureOperation;
+  listDepartureOperationHistory(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureOperationHistoryResponse>
+    | Observable<DepartureOperationHistoryResponse>
+    | DepartureOperationHistoryResponse;
+  listDepartureOperationTours(
+    request: PublicTourListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureTourOptions>
+    | Observable<DepartureTourOptions>
+    | DepartureTourOptions;
+  updateDepartureOperator(
+    request: UpdateDepartureOperatorRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<UpdateDepartureOperatorResponse>
+    | Observable<UpdateDepartureOperatorResponse>
+    | UpdateDepartureOperatorResponse;
+  getDepartureManifest(
+    request: DepartureManifestRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureManifestResponse>
+    | Observable<DepartureManifestResponse>
+    | DepartureManifestResponse;
+  updateDepartureMeeting(
+    request: UpdateDepartureMeetingRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureOperation>
+    | Observable<DepartureOperation>
+    | DepartureOperation;
+  updateDepartureAttendance(
+    request: UpdateDepartureAttendanceRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<UpdateDepartureAttendanceResponse>
+    | Observable<UpdateDepartureAttendanceResponse>
+    | UpdateDepartureAttendanceResponse;
+  startDepartureGathering(
+    request: DepartureOperationActorRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<StartDepartureGatheringResponse>
+    | Observable<StartDepartureGatheringResponse>
+    | StartDepartureGatheringResponse;
+}
+
+export const DEPARTURE_OPERATIONS_SERVICE_NAME = 'DepartureOperationsService';
+
+export interface DepartureNotificationsServiceClient {
+  previewDepartureNotifications(
+    request: PreviewDepartureNotificationsRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureNotificationPreview>;
+  queueDepartureNotifications(
+    request: QueueDepartureNotificationsRequest,
+    metadata?: Metadata,
+  ): Observable<QueueDepartureNotificationsResponse>;
+  listDepartureNotifications(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureNotificationHistory>;
+  retryDepartureNotification(
+    request: RetryDepartureNotificationRequest,
+    metadata?: Metadata,
+  ): Observable<QueueDepartureNotificationsResponse>;
+}
+
+export interface DepartureNotificationsServiceController {
+  previewDepartureNotifications(
+    request: PreviewDepartureNotificationsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureNotificationPreview>
+    | Observable<DepartureNotificationPreview>
+    | DepartureNotificationPreview;
+  queueDepartureNotifications(
+    request: QueueDepartureNotificationsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<QueueDepartureNotificationsResponse>
+    | Observable<QueueDepartureNotificationsResponse>
+    | QueueDepartureNotificationsResponse;
+  listDepartureNotifications(
+    request: DepartureIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureNotificationHistory>
+    | Observable<DepartureNotificationHistory>
+    | DepartureNotificationHistory;
+  retryDepartureNotification(
+    request: RetryDepartureNotificationRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<QueueDepartureNotificationsResponse>
+    | Observable<QueueDepartureNotificationsResponse>
+    | QueueDepartureNotificationsResponse;
+}
+
+export const DEPARTURE_NOTIFICATIONS_SERVICE_NAME =
+  'DepartureNotificationsService';
 
 export interface DepartureServiceClient {
   listDepartures(
@@ -1855,6 +2340,32 @@ export const CATALOG_SERVICE_METHODS = {
   BULK_DELETE_TOURS: 'BulkDeleteTours',
   LIST_PUBLIC_TOURS: 'ListPublicTours',
   GET_PUBLIC_TOUR: 'GetPublicTour',
+} as const;
+
+export const DEPARTURE_READINESS_SERVICE_METHODS = {
+  GET_DEPARTURE_READINESS: 'GetDepartureReadiness',
+  CONFIRM_DEPARTURE: 'ConfirmDeparture',
+  REOPEN_DEPARTURE: 'ReopenDeparture',
+} as const;
+
+export const DEPARTURE_OPERATIONS_SERVICE_METHODS = {
+  LIST_DEPARTURE_OPERATIONS: 'ListDepartureOperations',
+  GET_DEPARTURE_OPERATION_OVERVIEW: 'GetDepartureOperationOverview',
+  GET_DEPARTURE_OPERATION: 'GetDepartureOperation',
+  LIST_DEPARTURE_OPERATION_HISTORY: 'ListDepartureOperationHistory',
+  LIST_DEPARTURE_OPERATION_TOURS: 'ListDepartureOperationTours',
+  UPDATE_DEPARTURE_OPERATOR: 'UpdateDepartureOperator',
+  GET_DEPARTURE_MANIFEST: 'GetDepartureManifest',
+  UPDATE_DEPARTURE_MEETING: 'UpdateDepartureMeeting',
+  UPDATE_DEPARTURE_ATTENDANCE: 'UpdateDepartureAttendance',
+  START_DEPARTURE_GATHERING: 'StartDepartureGathering',
+} as const;
+
+export const DEPARTURE_NOTIFICATIONS_SERVICE_METHODS = {
+  PREVIEW_DEPARTURE_NOTIFICATIONS: 'PreviewDepartureNotifications',
+  QUEUE_DEPARTURE_NOTIFICATIONS: 'QueueDepartureNotifications',
+  LIST_DEPARTURE_NOTIFICATIONS: 'ListDepartureNotifications',
+  RETRY_DEPARTURE_NOTIFICATION: 'RetryDepartureNotification',
 } as const;
 
 export const DEPARTURE_SERVICE_METHODS = {

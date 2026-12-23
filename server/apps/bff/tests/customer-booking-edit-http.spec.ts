@@ -1,5 +1,6 @@
 import type {
   Booking,
+  BookingHistoryList,
   CustomerBookingDetail,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
@@ -37,6 +38,7 @@ describePostgres(
                 'booking.confirm',
                 'booking.get_all',
                 'booking.cancel',
+                ...(request.get('x-test-no-update') ? [] : ['booking.update']),
               ],
       });
     }, 20_000);
@@ -65,6 +67,33 @@ describePostgres(
       return response.json() as Promise<CustomerBookingDetail>;
     }
 
+    async function staffDetail(id: string) {
+      const response = await fetch(`${base}/bookings/${id}`);
+
+      expect(response.status).toBe(200);
+
+      return response.json() as Promise<Booking>;
+    }
+
+    function staffUpdate(id: string, passengers: unknown, canUpdate = true) {
+      return fetch(`${base}/bookings/${id}/passengers?locale=en`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(canUpdate ? {} : { 'x-test-no-update': 'true' }),
+        },
+        body: JSON.stringify({ passengers }),
+      });
+    }
+
+    async function history(id: string) {
+      const response = await fetch(`${base}/bookings/${id}/history`);
+
+      expect(response.status).toBe(200);
+
+      return response.json() as Promise<BookingHistoryList>;
+    }
+
     async function create() {
       const departureId = await fixture.departure(20);
       const response = await fixture.create({
@@ -83,6 +112,143 @@ describePostgres(
 
       return response.json() as Promise<Booking>;
     }
+
+    it('preserves passenger IDs and notes across edits by the owner and staff', async () => {
+      const {
+        id,
+        passengers: [existing],
+      } = await create();
+      const {
+        BookingPassengerIds1796256000047,
+      } = require('@booking/migrations/1796256000047-booking-passenger-ids.cjs');
+      await fixture.postgres.transaction(async (manager) => {
+        await manager.query(
+          "UPDATE bookings SET data = jsonb_set(data, '{passengers}', $2) WHERE id = $1",
+          [
+            id,
+            JSON.stringify([
+              existing,
+              {
+                name: existing.name,
+                ageGroup: 'adult',
+                note: 'Second staff note',
+              },
+            ]),
+          ],
+        );
+        await new BookingPassengerIds1796256000047().up(manager.queryRunner);
+      });
+
+      const [original, legacy] = (await detail(id)).passengers;
+      expect(original.id).toBe(existing.id);
+      expect(legacy.id).toEqual(expect.any(String));
+      expect(legacy.id).not.toBe(original.id);
+
+      const customerPassengers = [
+        { ...original, name: 'Edited guest', note: 'Customer note' },
+        legacy,
+        { name: 'New guest', ageGroup: 'adult' },
+      ];
+
+      expect(
+        (await update(id, 'passengers', { passengers: customerPassengers }))
+          .status,
+      ).toBe(200);
+      const [first, second, added] = (await staffDetail(id)).passengers;
+
+      expect(first).toMatchObject({ id: original.id, note: 'Staff only' });
+      expect(second).toMatchObject({
+        id: legacy.id,
+        note: 'Second staff note',
+      });
+      expect(added).toMatchObject({
+        id: expect.any(String),
+        name: 'New guest',
+      });
+      expect(new Set([first.id, second.id, added.id]).size).toBe(3);
+      expect(
+        (
+          await staffUpdate(id, [
+            added,
+            second,
+            { ...first, name: 'Corrected guest', dateOfBirth: '2010-01-12' },
+          ])
+        ).status,
+      ).toBe(200);
+
+      const saved = await staffDetail(id);
+      expect(saved.passengers).toMatchObject([
+        { id: added.id, name: 'New guest' },
+        { id: second.id, name: existing.name, note: 'Second staff note' },
+        {
+          id: first.id,
+          name: 'Corrected guest',
+          dateOfBirth: '2010-01-12',
+          note: 'Staff only',
+        },
+      ]);
+      const customerDetail = await detail(id);
+      expect(customerDetail.passengers).toMatchObject([
+        { id: added.id, name: 'New guest' },
+        { id: second.id, name: existing.name },
+        { id: first.id, name: 'Corrected guest', note: 'Customer note' },
+      ]);
+      expect(JSON.stringify(customerDetail)).not.toContain('Staff only');
+      expect(JSON.stringify(customerDetail)).not.toContain('Second staff note');
+
+      expect(
+        (
+          await staffUpdate(id, [
+            { name: 'Corrected guest', ageGroup: 'adult' },
+            second,
+            added,
+          ])
+        ).status,
+      ).toBe(200);
+
+      const replaced = await detail(id);
+      expect(replaced.passengers[0].id).toEqual(expect.any(String));
+      expect(replaced.passengers[0].id).not.toBe(first.id);
+      expect(replaced.passengers.slice(1)).toMatchObject([
+        { id: second.id, name: existing.name },
+        { id: added.id, name: 'New guest' },
+      ]);
+    });
+
+    it('rejects reused and foreign passenger IDs and unauthorised edits without changing either booking', async () => {
+      const first = await create();
+      const other = await create();
+      const before = await staffDetail(first.id);
+      const beforeOther = await staffDetail(other.id);
+      const historyBefore = await history(first.id);
+      const historyBeforeOther = await history(other.id);
+      const [passenger] = before.passengers;
+      const [foreign] = beforeOther.passengers;
+
+      for (const passengers of [[passenger, passenger], [foreign]]) {
+        expect((await staffUpdate(first.id, passengers)).status).toBe(409);
+        expect(
+          (await update(first.id, 'passengers', { passengers })).status,
+        ).toBe(409);
+      }
+
+      expect((await staffUpdate(first.id, [], false)).status).toBe(403);
+      expect(
+        (
+          await update(
+            first.id,
+            'passengers',
+            { passengers: [] },
+            'other-account',
+          )
+        ).status,
+      ).toBe(404);
+
+      expect(await staffDetail(first.id)).toEqual(before);
+      expect(await staffDetail(other.id)).toEqual(beforeOther);
+      expect(await history(first.id)).toEqual(historyBefore);
+      expect(await history(other.id)).toEqual(historyBeforeOther);
+    });
 
     it('saves contact edits and a partial manifest through the last minute before departure in Vietnam', async () => {
       const { id } = await create();
@@ -160,6 +326,7 @@ describePostgres(
       expect(await detail(id)).toEqual({
         ...body,
         canEditDetails: false,
+        canEditPassengers: false,
         canRequestCancellation: false,
         canRequestDepartureChange: false,
       });

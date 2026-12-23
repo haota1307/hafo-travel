@@ -10,6 +10,8 @@ import {
   type DeleteInternalUsersRequest,
   type InternalUserResponse,
   type InternalUserTarget,
+  type ListDepartureOperatorsRequest,
+  type ListDepartureOperatorsResponse,
   type ListInternalUsersRequest,
   type ListInternalUsersResponse,
   type ListInquiryOwnersRequest,
@@ -50,6 +52,16 @@ export class InternalUserController {
     request: ListInternalUsersRequest,
   ): Promise<ListInternalUsersResponse> {
     return { users: await this.users.list(request) };
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.LIST_DEPARTURE_OPERATORS,
+  )
+  async listDepartureOperators({
+    userId,
+  }: ListDepartureOperatorsRequest): Promise<ListDepartureOperatorsResponse> {
+    return { items: await this.users.listDepartureOperators(userId) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_INTERNAL_USER)
