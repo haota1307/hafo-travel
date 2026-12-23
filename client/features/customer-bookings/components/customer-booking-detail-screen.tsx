@@ -31,6 +31,12 @@ const paymentTones = {
   overpaid: "error",
 } as const;
 
+const refundTones = {
+  not_refunded: "neutral",
+  partially_refunded: "info",
+  fully_refunded: "success",
+} as const;
+
 function BookingPaymentSummary({
   booking,
 }: {
@@ -40,6 +46,10 @@ function BookingPaymentSummary({
   const format = useFormatter();
   const now = useNow({ updateInterval: 1000 });
   const money = (amount: number) => format.number(amount, vndFormatOptions);
+  const paymentBalance =
+    booking.status === "cancelled"
+      ? booking.paidVnd
+      : booking.paidVnd - booking.refundedVnd;
   const prices = [
     {
       group: "adult",
@@ -111,6 +121,10 @@ function BookingPaymentSummary({
             <dt>{t("paid")}</dt>
             <dd>{money(booking.paidVnd)}</dd>
           </div>
+          <div className="flex flex-wrap justify-between gap-x-3">
+            <dt>{t("refunded")}</dt>
+            <dd>{money(booking.refundedVnd)}</dd>
+          </div>
           <div className="flex flex-wrap justify-between gap-x-3 font-semibold">
             <dt>{t("remaining")}</dt>
             <dd>{money(booking.remainingVnd)}</dd>
@@ -118,7 +132,7 @@ function BookingPaymentSummary({
           {booking.paymentStatus === "overpaid" && (
             <div className="flex flex-wrap justify-between gap-x-3">
               <dt>{t("overpaid")}</dt>
-              <dd>{money(booking.paidVnd - booking.totalVnd)}</dd>
+              <dd>{money(paymentBalance - booking.totalVnd)}</dd>
             </div>
           )}
         </dl>
@@ -146,6 +160,43 @@ function BookingPaymentSummary({
             </ul>
           ) : (
             <p className="text-muted-foreground">{t("noPayments")}</p>
+          )}
+        </section>
+        <section
+          aria-labelledby="customer-refund-history"
+          className="grid gap-2 border-t border-border pt-4"
+        >
+          <h3 id="customer-refund-history" className="font-semibold">
+            {t("refunds")}
+          </h3>
+          <div>
+            <StatusBadge tone={refundTones[booking.refundStatus]}>
+              {t(`refundStatus.${booking.refundStatus}`)}
+            </StatusBadge>
+          </div>
+          {booking.refunds.length > 0 && (
+            <ul className="grid gap-2">
+              {booking.refunds.map(
+                ({ code, amountVnd, occurredAt, method }) => (
+                  <li key={code} className="grid gap-1">
+                    <div className="flex flex-wrap justify-between gap-x-3">
+                      <span>{code}</span>
+                      <span>{money(amountVnd)}</span>
+                    </div>
+                    <div className="flex flex-wrap justify-between gap-x-3 text-sm text-muted-foreground">
+                      <span>{t(`refundMethod.${method}`)}</span>
+                      <time dateTime={occurredAt}>
+                        {format.dateTime(new Date(occurredAt), {
+                          dateStyle: "medium",
+                          timeStyle: "short",
+                          timeZone: "Asia/Ho_Chi_Minh",
+                        })}
+                      </time>
+                    </div>
+                  </li>
+                ),
+              )}
+            </ul>
           )}
         </section>
       </CardContent>

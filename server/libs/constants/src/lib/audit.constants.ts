@@ -13,6 +13,7 @@ import { bookingStatusActions } from './audit/booking-status';
 import { paymentRequestsActions } from './audit/payment-requests';
 import { transactionsActions } from './audit/transactions';
 import { reconciliationActions } from './audit/reconciliation';
+import { refundActions } from './audit/refunds';
 
 export const AUDIT_ACTOR_TYPES = [
   'staff',
@@ -44,7 +45,12 @@ type AuditTransition = {
 };
 
 type AuditFieldRule =
-  readonly string[] | 'id' | 'integer' | 'changed' | AuditTransition;
+  | readonly string[]
+  | 'id'
+  | 'integer'
+  | 'timestamp'
+  | 'changed'
+  | AuditTransition;
 
 export type AuditActionDefinition = AuditLabel & {
   source: 'identity' | 'booking' | 'media' | 'payment';
@@ -134,6 +140,7 @@ const actions = {
   ...paymentRequestsActions,
   ...transactionsActions,
   ...reconciliationActions,
+  ...refundActions,
 } as const satisfies Record<string, AuditActionDefinition>;
 
 export type AuditAction = keyof typeof actions;

@@ -527,6 +527,7 @@ service BookingService {
   rpc ListPaymentBookings(PaymentBookingsQuery) returns (PaymentBookingOptions);
   rpc GetBookingBalance(BookingBalanceRequest) returns (BookingBalance);
   rpc CreateBookingPayment(CreateBookingPaymentRequest) returns (payment.v1.Payment);
+  rpc CreateBookingRefund(payment.v1.RefundInput) returns (payment.v1.CreateRefundResponse);
   rpc GetTourRevenue(BookingOverviewQuery) returns (TourRevenueRanking);
   rpc ReissueBookingPayment(ReissueBookingPaymentRequest) returns (payment.v1.Payment);
   rpc ListBookings(BookingListQuery) returns (BookingListResponse);
@@ -535,6 +536,8 @@ service BookingService {
   rpc UpdateCustomerBookingContact(UpdateCustomerBookingContactRequest) returns (CustomerBookingDetail);
   rpc UpdateCustomerBookingPassengers(UpdateCustomerBookingPassengersRequest) returns (CustomerBookingDetail);
   rpc GetBooking(BookingIdRequest) returns (Booking);
+  rpc ListRefundBookingSummaries(RefundBookingSummariesRequest) returns (RefundBookingSummaries);
+  rpc SearchRefundBookingIds(RefundBookingSearch) returns (RefundBookingIds);
   rpc CheckBookingDuplicates(BookingDuplicateRequest) returns (BookingDuplicateList);
   rpc UpdateBookingContact(UpdateBookingContactRequest) returns (Booking);
   rpc AdjustBookingPrice(AdjustBookingPriceRequest) returns (Booking);
@@ -638,6 +641,7 @@ message BookingListQuery {
   optional string sort_order = 14;
   optional string payment_status = 15;
   optional string customer_request = 16;
+  optional string refund_status = 17;
 }
 
 message PaymentBookingsQuery {
@@ -776,6 +780,13 @@ message CustomerBookingHistory {
   string created_at = 2;
 }
 
+message CustomerBookingRefund {
+  string code = 1;
+  int64 amount_vnd = 2;
+  string occurred_at = 3;
+  string method = 4;
+}
+
 message CustomerBookingDetail {
   string id = 1;
   string code = 2;
@@ -809,6 +820,9 @@ message CustomerBookingDetail {
   optional bool can_request_departure_change = 31;
   optional bool can_request_cancellation = 30;
   optional bool transfer_needs_review = 40;
+  int64 refunded_vnd = 41;
+  string refund_status = 42;
+  repeated CustomerBookingRefund refunds = 43;
 }
 
 message PaymentBookingOption {
@@ -859,6 +873,29 @@ message CreateBookingPaymentRequest {
 message BookingIdRequest {
   string id = 1;
   string locale = 2;
+}
+
+message RefundBookingSummariesRequest {
+  string locale = 1;
+  repeated string booking_ids = 2;
+}
+
+message RefundBookingSummary {
+  string booking_id = 1;
+  string customer_name = 2;
+  string tour_title = 3;
+}
+
+message RefundBookingSummaries {
+  repeated RefundBookingSummary items = 1;
+}
+
+message RefundBookingSearch {
+  string search = 1;
+}
+
+message RefundBookingIds {
+  repeated string booking_ids = 1;
 }
 
 message BookingPassenger {
@@ -1103,6 +1140,10 @@ message Booking {
   double paid_vnd = 44;
   double remaining_vnd = 45;
   optional BookingCustomerRequest customer_request = 46;
+  optional double refunded_vnd = 47;
+  optional double retained_vnd = 48;
+  optional double refundable_vnd = 49;
+  optional string refund_status = 50;
 }
 
 message BookingListResponse {

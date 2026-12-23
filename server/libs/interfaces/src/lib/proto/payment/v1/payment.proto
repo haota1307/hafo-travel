@@ -21,6 +21,119 @@ service PaymentService {
   rpc GetTransaction(TransactionId) returns (PaymentTransaction);
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
   rpc SyncTransactions(SyncTransactionsRequest) returns (SyncTransactionsResponse);
+  rpc CreateRefund(CreateRefundRequest) returns (CreateRefundResponse);
+  rpc ListBookingRefunds(BookingRefundsRequest) returns (ListBookingRefundsResponse);
+  rpc ListRefunds(ListRefundsRequest) returns (ListRefundsResponse);
+  rpc GetRefund(RefundId) returns (Refund);
+  rpc AppendRefundAttachments(AppendRefundAttachmentsRequest) returns (Refund);
+  rpc RemoveRefundAttachment(RemoveRefundAttachmentRequest) returns (Refund);
+  rpc VoidRefund(VoidRefundRequest) returns (Refund);
+}
+
+message RefundInput {
+  string booking_id = 1;
+  int64 amount = 2;
+  string method = 3;
+  optional string occurred_at = 4;
+  string reason = 5;
+  optional string reason_detail = 6;
+  optional string note = 7;
+  string actor_user_id = 8;
+  string idempotency_key = 9;
+  optional string bank_reference = 40;
+  repeated string attachment_ids = 50;
+}
+
+message CreateRefundRequest {
+  RefundInput refund = 1;
+  string booking_code = 2;
+  string booking_status = 3;
+  int64 total_vnd = 4;
+}
+
+message CreateRefundResponse {
+  optional Refund refund = 1;
+  int64 refundable_vnd = 2;
+}
+
+message RefundId {
+  string refund_id = 1;
+}
+
+message AppendRefundAttachmentsRequest {
+  string refund_id = 1;
+  string actor_user_id = 2;
+  repeated string attachment_ids = 3;
+}
+
+message RemoveRefundAttachmentRequest {
+  string refund_id = 1;
+  string actor_user_id = 2;
+  string media_id = 3;
+}
+
+message VoidRefundRequest {
+  string refund_id = 1;
+  string actor_user_id = 2;
+  string reason = 3;
+}
+
+message BookingRefundsRequest {
+  string booking_id = 1;
+}
+
+message ListBookingRefundsResponse {
+  repeated Refund refunds = 1;
+}
+
+message ListRefundsRequest {
+  optional uint32 page = 1;
+  optional uint32 limit = 2;
+  optional string search = 3;
+  repeated string matching_booking_ids = 4;
+  optional string occurred_from = 5;
+  optional string occurred_to = 6;
+  optional string method = 7;
+  optional string reason = 8;
+  optional string status = 9;
+  optional string created_by = 10;
+  optional string sort_by = 11;
+  optional string sort_order = 12;
+}
+
+message ListRefundsResponse {
+  repeated Refund items = 1;
+  uint32 total = 2;
+  repeated string created_by_options = 3;
+}
+
+message Refund {
+  string refund_id = 1;
+  string booking_id = 2;
+  string booking_code = 3;
+  string code = 4;
+  int64 amount = 5;
+  string method = 6;
+  string occurred_at = 7;
+  string reason = 8;
+  optional string reason_detail = 9;
+  optional string note = 10;
+  string created_by = 11;
+  string created_at = 12;
+  optional string voided_at = 13;
+  optional string voided_by = 20;
+  optional string void_reason = 21;
+  optional string bank_reference = 40;
+  repeated RefundAttachment attachments = 50;
+}
+
+message RefundAttachment {
+  string media_id = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint32 bytes = 4;
+  string uploaded_by = 5;
+  string uploaded_at = 6;
 }
 
 message ReceiptPeriod {
@@ -51,6 +164,8 @@ message PaymentOverviewBucket {
 message PaymentOverview {
   int64 collected_amount = 1;
   repeated PaymentOverviewBucket buckets = 2;
+  int64 refunded_amount = 3;
+  int64 net_amount = 4;
 }
 
 message SyncTransactionsRequest {
@@ -125,6 +240,7 @@ message BookingCollections {
   bool deposit_paid = 4;
   optional Payment current = 5;
   optional bool transfer_needs_review = 6;
+  optional int64 retained_vnd = 7;
 }
 
 message PaymentActivity {

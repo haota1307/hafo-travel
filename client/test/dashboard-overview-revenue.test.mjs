@@ -17,17 +17,26 @@ const key = [
   reader,
   getOverviewPeriods(Date.parse(today), { preset: "thisMonth" }),
 ];
-const empty = { collectedAmount: 0, buckets: [] };
+const empty = {
+  collectedAmount: 0,
+  refundedAmount: 0,
+  netAmount: 0,
+  buckets: [],
+};
 const previous = {
   collectedAmount: 8_000_000,
+  refundedAmount: 0,
+  netAmount: 8_000_000,
   buckets: [
     { start: Date.parse("2028-12-31T00:00:00+07:00"), amount: 8_000_000 },
   ],
 };
 const current = {
   collectedAmount: 10_000_000,
+  refundedAmount: 2_000_000,
+  netAmount: 8_000_000,
   buckets: [
-    { start: Date.parse("2029-01-01T00:00:00+07:00"), amount: 10_000_000 },
+    { start: Date.parse("2029-01-01T00:00:00+07:00"), amount: 8_000_000 },
   ],
 };
 
@@ -46,7 +55,7 @@ function render(queryClient, locale, grants = permissions) {
   );
 }
 
-test("collected payments drive the revenue card and trend comparison without sample or refund amounts", () => {
+test("net revenue drives the card and comparison while collected and refunded amounts remain visible", () => {
   const client = new QueryClient();
   client.setQueryData(key, { current, previous });
 
@@ -55,24 +64,47 @@ test("collected payments drive the revenue card and trend comparison without sam
 
   assert.match(
     vi,
-    /Thực thu.*>10\.000\.000\sVND<.*Đã thu.*>10\.000\.000\sVND</s,
+    /Thực thu.*>8\.000\.000\sVND<.*Đã thu.*>10\.000\.000\sVND<.*Đã hoàn.*>2\.000\.000\sVND</s,
   );
-  assert.match(vi, />\+25%/);
-  assert.doesNotMatch(vi, /Dữ liệu mẫu|Đã hoàn/);
+  assert.match(vi, />0%/);
+  assert.doesNotMatch(vi, /Dữ liệu mẫu/);
   assert.match(
     en,
-    /Net revenue.*>VND\s10,000,000<.*Collected.*>VND\s10,000,000</s,
+    /Net revenue.*>VND\s8,000,000<.*Collected.*>VND\s10,000,000<.*Refunded.*>VND\s2,000,000</s,
   );
   assert.match(en, /Current period.*Previous period/s);
   assert.match(en, /href="\/en\/dashboard\/transactions"/);
-  assert.doesNotMatch(en, /Sample data|Refunded/);
+  assert.doesNotMatch(en, /Sample data/);
 
   for (const grant of permissions) {
     assert.doesNotMatch(
       render(client, "en", [grant]),
-      /VND|Net revenue|Collected|Business trends/,
+      /VND|Net revenue|Collected|Refunded|Business trends/,
     );
   }
+});
+
+test("refund-only periods render signed revenue and compare to the previous period", () => {
+  const client = new QueryClient();
+  const refunded = {
+    collectedAmount: 0,
+    refundedAmount: 8_000_000,
+    netAmount: -8_000_000,
+    buckets: [{ start: key[3].current.start, amount: -8_000_000 }],
+  };
+
+  client.setQueryData(key, { current: refunded, previous: empty });
+  const html = render(client, "en");
+
+  assert.match(
+    html,
+    /Net revenue.*>-VND\s8,000,000<.*Collected.*>VND\s0<.*Refunded.*>VND\s8,000,000</s,
+  );
+  assert.match(html, /Current period.*Previous period/s);
+  assert.doesNotMatch(html, /No data in this period/);
+
+  client.setQueryData(key, { current: empty, previous: refunded });
+  assert.match(render(client, "en"), />\+VND\s8,000,000</);
 });
 
 test("revenue ranking requires tour and payment grants and keeps empty and failed results separate", async () => {
@@ -85,15 +117,16 @@ test("revenue ranking requires tour and payment grants and keeps empty and faile
   client.setQueryData(key, { current, previous });
   client.setQueryData(rankingKey, [
     { id: "trip", title: "Tour Mộc Châu", image: "", amount: 9_500_000 },
+    { id: "other-trip", title: "Tour Hạ Long", image: "", amount: -4_750_000 },
   ]);
 
   const html = render(client, "vi", grants);
 
   assert.match(
     html,
-    /Top 5 hành trình.*Thực thu.*Tour Mộc Châu.*9\.500\.000\sVND/s,
+    /Top 5 hành trình.*Thực thu.*Tour Mộc Châu.*9\.500\.000\sVND.*Tour Hạ Long.*-4\.750\.000\sVND.*width:50%/s,
   );
-  assert.doesNotMatch(html, /Dữ liệu mẫu|Đã hoàn/);
+  assert.doesNotMatch(html, /Dữ liệu mẫu/);
 
   for (const missing of grants) {
     assert.doesNotMatch(

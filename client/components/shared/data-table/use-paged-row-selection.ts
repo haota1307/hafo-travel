@@ -45,5 +45,20 @@ export function usePagedRowSelection<T>(
     });
   }
 
-  return { selected, rowSelection: { state, onChange } };
+  function updateSelected(id: string, changes: Partial<T>) {
+    setSelection((previous) => {
+      const current = previous.rows.get(id);
+
+      if (current === undefined) {
+        return previous;
+      }
+
+      const rows = new Map(previous.rows);
+      rows.set(id, { ...current, ...changes });
+
+      return { ...previous, rows };
+    });
+  }
+
+  return { selected, updateSelected, rowSelection: { state, onChange } };
 }

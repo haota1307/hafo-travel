@@ -90,8 +90,8 @@ export function DashboardBusiness({
         current: paymentTrend(revenue.current, buckets.current),
         previous: paymentTrend(revenue.previous, buckets.previous),
         hasData:
-          revenue.current.collectedAmount > 0 ||
-          revenue.previous.collectedAmount > 0,
+          revenue.current.buckets.length > 0 ||
+          revenue.previous.buckets.length > 0,
       }
     : null;
 
@@ -130,9 +130,9 @@ export function DashboardBusiness({
               linkLabel={t("openPayments")}
               icon={Banknote}
               sample={false}
-              value={revenue.current.collectedAmount}
-              empty={!revenue.current.collectedAmount}
-              previous={revenue.previous.collectedAmount}
+              value={revenue.current.netAmount}
+              empty={revenue.current.buckets.length === 0}
+              previous={revenue.previous.netAmount}
               trend={revenueTrend.current}
               href={
                 revenue.current.collectedAmount
@@ -149,6 +149,17 @@ export function DashboardBusiness({
                   <dd className="font-medium tabular-nums">
                     {format.number(
                       revenue.current.collectedAmount,
+                      vndFormatOptions,
+                    )}
+                  </dd>
+                </div>
+                <div className="flex flex-wrap justify-between gap-x-2">
+                  <dt className="text-muted-foreground">
+                    {t("refundedAmount")}
+                  </dt>
+                  <dd className="font-medium tabular-nums">
+                    {format.number(
+                      revenue.current.refundedAmount,
                       vndFormatOptions,
                     )}
                   </dd>

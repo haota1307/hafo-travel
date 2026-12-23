@@ -10,6 +10,8 @@ import {
   type BookingDuplicateRequest,
   type UpdateBookingContactRequest,
   type BookingIdRequest,
+  type RefundBookingSummariesRequest,
+  type RefundBookingSearch,
   type AdjustBookingPriceRequest,
   type BookingListQuery,
   type CustomerBookingIdRequest,
@@ -167,6 +169,24 @@ export class ReservationController {
     call: ServerUnaryCall<BookingIdRequest, unknown>,
   ) {
     return this.bookings.get(request, grpcCallContext(metadata, call));
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.LIST_REFUND_BOOKING_SUMMARIES,
+  )
+  listRefundBookingSummaries(
+    @Payload() request: RefundBookingSummariesRequest,
+  ) {
+    return this.bookings.listRefundBookingSummaries(request);
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.SEARCH_REFUND_BOOKING_IDS,
+  )
+  searchRefundBookingIds(@Payload() { search }: RefundBookingSearch) {
+    return this.bookings.searchRefundBookingIds(search);
   }
 
   @GrpcMethod(

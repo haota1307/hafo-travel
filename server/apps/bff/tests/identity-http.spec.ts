@@ -897,20 +897,22 @@ describe('BFF HTTP over real gRPC services', () => {
   });
 
   it('keeps access and refresh JWTs scoped to their own uses', async () => {
+    const accessToken = issueAccessToken({
+      permissions: [PERMISSION.UI_DASHBOARD],
+    });
+
     const protectedResponse = await getProtected(
       'user/me',
       tokenPair.refreshToken,
     );
     const refreshResponse = await postAuth('refresh', {
-      refreshToken: tokenPair.accessToken,
+      refreshToken: accessToken,
     });
 
     expect(protectedResponse.status).toBe(401);
     expect(repository.getByUserId).not.toHaveBeenCalled();
     expect(refreshResponse.status).toBe(401);
-    expect(authService.refreshSession).toHaveBeenCalledWith(
-      tokenPair.accessToken,
-    );
+    expect(authService.refreshSession).toHaveBeenCalledWith(accessToken);
   });
 
   it('keeps failed credentials indistinguishable and rejects invalid login input before gRPC', async () => {

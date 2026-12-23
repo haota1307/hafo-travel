@@ -27,7 +27,12 @@ function renderDashboard(permissions, locale = "vi") {
     { orders: [], tours: [] },
   );
 
-  const empty = { collectedAmount: 0, buckets: [] };
+  const empty = {
+    collectedAmount: 0,
+    refundedAmount: 0,
+    netAmount: 0,
+    buckets: [],
+  };
   queryClient.setQueryData(
     [
       "overview",
@@ -88,7 +93,12 @@ test("the dashboard shows only the business trend tabs the employee can view", (
 
 test("the trend chart can compare with a populated previous period and describes an empty comparison", () => {
   const now = Date.parse("2026-12-12T02:15:00Z");
-  const emptyPeriod = { collectedAmount: 0, buckets: [] };
+  const emptyPeriod = {
+    collectedAmount: 0,
+    refundedAmount: 0,
+    netAmount: 0,
+    buckets: [],
+  };
 
   function renderTrend(previous) {
     const html = renderOverview(
@@ -117,6 +127,8 @@ test("the trend chart can compare with a populated previous period and describes
 
   const comparison = renderTrend({
     collectedAmount: 3_000_000,
+    refundedAmount: 0,
+    netAmount: 3_000_000,
     buckets: [{ start: Date.parse("2026-11-01T17:00:00Z"), amount: 3_000_000 }],
   });
 

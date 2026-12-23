@@ -1,7 +1,12 @@
 import type { Metadata } from '@grpc/grpc-js';
 import { Observable } from 'rxjs';
 
-import { CashReceipt, Payment } from '../../payment/v1/payment';
+import {
+  CashReceipt,
+  CreateRefundResponse,
+  Payment,
+  RefundInput,
+} from '../../payment/v1/payment';
 
 export const protobufPackage = 'booking.v1';
 
@@ -568,6 +573,7 @@ export interface BookingListQuery {
   sortOrder?: string | undefined;
   paymentStatus?: string | undefined;
   customerRequest?: string | undefined;
+  refundStatus?: string | undefined;
 }
 
 export interface PaymentBookingsQuery {
@@ -706,6 +712,13 @@ export interface CustomerBookingHistory {
   createdAt: string;
 }
 
+export interface CustomerBookingRefund {
+  code: string;
+  amountVnd: number;
+  occurredAt: string;
+  method: string;
+}
+
 export interface CustomerBookingDetail {
   id: string;
   code: string;
@@ -739,6 +752,9 @@ export interface CustomerBookingDetail {
   canRequestDepartureChange?: boolean | undefined;
   canRequestCancellation?: boolean | undefined;
   transferNeedsReview?: boolean | undefined;
+  refundedVnd: number;
+  refundStatus: string;
+  refunds: CustomerBookingRefund[];
 }
 
 export interface PaymentBookingOption {
@@ -789,6 +805,29 @@ export interface CreateBookingPaymentRequest {
 export interface BookingIdRequest {
   id: string;
   locale: string;
+}
+
+export interface RefundBookingSummariesRequest {
+  locale: string;
+  bookingIds: string[];
+}
+
+export interface RefundBookingSummary {
+  bookingId: string;
+  customerName: string;
+  tourTitle: string;
+}
+
+export interface RefundBookingSummaries {
+  items: RefundBookingSummary[];
+}
+
+export interface RefundBookingSearch {
+  search: string;
+}
+
+export interface RefundBookingIds {
+  bookingIds: string[];
 }
 
 export interface BookingPassenger {
@@ -1031,6 +1070,10 @@ export interface Booking {
   paidVnd: number;
   remainingVnd: number;
   customerRequest?: BookingCustomerRequest | undefined;
+  refundedVnd?: number | undefined;
+  retainedVnd?: number | undefined;
+  refundableVnd?: number | undefined;
+  refundStatus?: string | undefined;
 }
 
 export interface BookingListResponse {
@@ -1378,6 +1421,10 @@ export interface BookingServiceClient {
     request: CreateBookingPaymentRequest,
     metadata?: Metadata,
   ): Observable<Payment>;
+  createBookingRefund(
+    request: RefundInput,
+    metadata?: Metadata,
+  ): Observable<CreateRefundResponse>;
   getTourRevenue(
     request: BookingOverviewQuery,
     metadata?: Metadata,
@@ -1410,6 +1457,14 @@ export interface BookingServiceClient {
     request: BookingIdRequest,
     metadata?: Metadata,
   ): Observable<Booking>;
+  listRefundBookingSummaries(
+    request: RefundBookingSummariesRequest,
+    metadata?: Metadata,
+  ): Observable<RefundBookingSummaries>;
+  searchRefundBookingIds(
+    request: RefundBookingSearch,
+    metadata?: Metadata,
+  ): Observable<RefundBookingIds>;
   checkBookingDuplicates(
     request: BookingDuplicateRequest,
     metadata?: Metadata,
@@ -1532,6 +1587,13 @@ export interface BookingServiceController {
     request: CreateBookingPaymentRequest,
     metadata?: Metadata,
   ): Promise<Payment> | Observable<Payment> | Payment;
+  createBookingRefund(
+    request: RefundInput,
+    metadata?: Metadata,
+  ):
+    | Promise<CreateRefundResponse>
+    | Observable<CreateRefundResponse>
+    | CreateRefundResponse;
   getTourRevenue(
     request: BookingOverviewQuery,
     metadata?: Metadata,
@@ -1582,6 +1644,18 @@ export interface BookingServiceController {
     request: BookingIdRequest,
     metadata?: Metadata,
   ): Promise<Booking> | Observable<Booking> | Booking;
+  listRefundBookingSummaries(
+    request: RefundBookingSummariesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<RefundBookingSummaries>
+    | Observable<RefundBookingSummaries>
+    | RefundBookingSummaries;
+  searchRefundBookingIds(
+    request: RefundBookingSearch,
+    metadata?: Metadata,
+  ):
+    Promise<RefundBookingIds> | Observable<RefundBookingIds> | RefundBookingIds;
   checkBookingDuplicates(
     request: BookingDuplicateRequest,
     metadata?: Metadata,
@@ -1797,6 +1871,7 @@ export const BOOKING_SERVICE_METHODS = {
   LIST_PAYMENT_BOOKINGS: 'ListPaymentBookings',
   GET_BOOKING_BALANCE: 'GetBookingBalance',
   CREATE_BOOKING_PAYMENT: 'CreateBookingPayment',
+  CREATE_BOOKING_REFUND: 'CreateBookingRefund',
   GET_TOUR_REVENUE: 'GetTourRevenue',
   REISSUE_BOOKING_PAYMENT: 'ReissueBookingPayment',
   LIST_BOOKINGS: 'ListBookings',
@@ -1805,6 +1880,8 @@ export const BOOKING_SERVICE_METHODS = {
   UPDATE_CUSTOMER_BOOKING_CONTACT: 'UpdateCustomerBookingContact',
   UPDATE_CUSTOMER_BOOKING_PASSENGERS: 'UpdateCustomerBookingPassengers',
   GET_BOOKING: 'GetBooking',
+  LIST_REFUND_BOOKING_SUMMARIES: 'ListRefundBookingSummaries',
+  SEARCH_REFUND_BOOKING_IDS: 'SearchRefundBookingIds',
   CHECK_BOOKING_DUPLICATES: 'CheckBookingDuplicates',
   UPDATE_BOOKING_CONTACT: 'UpdateBookingContact',
   ADJUST_BOOKING_PRICE: 'AdjustBookingPrice',

@@ -26,6 +26,18 @@ export async function startNext(t, apiUrl) {
 
   await new Promise((resolve) => reservation.close(resolve));
 
+  const env = {
+    ...process.env,
+    API_URL: apiUrl,
+    NEXT_PUBLIC_SITE_URL: origin,
+    NEXT_TELEMETRY_DISABLED: "1",
+    CI: "1",
+  };
+
+  if (process.platform === "win32") {
+    delete env.JEST_WORKER_ID;
+  }
+
   const next = spawn(
     process.execPath,
     [
@@ -38,13 +50,7 @@ export async function startNext(t, apiUrl) {
       String(port),
     ],
     {
-      env: {
-        ...process.env,
-        API_URL: apiUrl,
-        NEXT_PUBLIC_SITE_URL: origin,
-        NEXT_TELEMETRY_DISABLED: "1",
-        CI: "1",
-      },
+      env,
       windowsHide: true,
     },
   );

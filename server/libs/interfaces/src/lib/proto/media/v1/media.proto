@@ -6,6 +6,43 @@ service MediaService {
   rpc CreateUpload(CreateUploadRequest) returns (CreateUploadResponse);
   rpc ConfirmUpload(ConfirmUploadRequest) returns (MediaImage);
   rpc GetMediaById(GetMediaByIdRequest) returns (MediaImage);
+  rpc StoreRefundAttachment(StoreRefundAttachmentRequest) returns (RefundAttachmentMetadata);
+  rpc ResolveRefundAttachments(ResolveRefundAttachmentsRequest) returns (ResolvedRefundAttachments);
+  rpc ReadRefundAttachment(GetMediaByIdRequest) returns (RefundAttachmentContent);
+}
+
+message StoreRefundAttachmentRequest {
+  string upload_id = 1;
+  string booking_id = 2;
+  string actor_user_id = 3;
+  string name = 4;
+  string mime_type = 5;
+  bytes content = 6;
+  optional string refund_id = 7;
+}
+
+message ResolveRefundAttachmentsRequest {
+  repeated string media_ids = 1;
+  string booking_id = 2;
+  string actor_user_id = 3;
+  optional string refund_id = 4;
+}
+
+message ResolvedRefundAttachments {
+  repeated RefundAttachmentMetadata attachments = 1;
+}
+
+message RefundAttachmentMetadata {
+  string media_id = 1;
+  string name = 2;
+  string mime_type = 3;
+  uint32 bytes = 4;
+  string uploaded_by = 5;
+  string uploaded_at = 6;
+}
+
+message RefundAttachmentContent {
+  bytes content = 1;
 }
 
 message CreateUploadRequest {

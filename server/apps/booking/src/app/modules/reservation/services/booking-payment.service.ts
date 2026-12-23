@@ -28,6 +28,7 @@ import type {
 import {
   PAYMENT_SERVICE_NAME,
   type PaymentServiceClient,
+  type RefundInput,
 } from '@common/interfaces/grpc/payment/v1/payment';
 import {
   requestGrpcReadData,
@@ -100,7 +101,12 @@ export class BookingPaymentService implements OnModuleInit {
     const id = requireBookingId(bookingId);
     const { code, name, status, holdExpiresAt, totalVnd, createdAt } =
       await this.bookings.get(id);
-    const { paidVnd, pendingVnd, depositPaid } = await requestGrpcReadData(
+    const {
+      paidVnd,
+      retainedVnd = paidVnd,
+      pendingVnd,
+      depositPaid,
+    } = await requestGrpcReadData(
       this.payments.getBookingCollections,
       { referenceId: id },
       context,
@@ -117,7 +123,8 @@ export class BookingPaymentService implements OnModuleInit {
       paidVnd,
       pendingVnd,
       depositPaid,
-      remainingVnd: Math.max(0, totalVnd - paidVnd),
+      remainingVnd:
+        status === 'cancelled' ? 0 : Math.max(0, totalVnd - retainedVnd),
     };
   }
 
@@ -204,6 +211,23 @@ export class BookingPaymentService implements OnModuleInit {
         existingCollectionId: previous.collectionId,
         reissuePaymentId: paymentId,
       },
+    );
+  }
+
+  createRefund(refund: RefundInput, context: GrpcCallContext) {
+    const bookingId = requireBookingId(refund.bookingId);
+
+    return this.bookings.createRefund(bookingId, ({ code, status, totalVnd }) =>
+      requestGrpcData(
+        this.payments.createRefund,
+        {
+          refund: { ...refund, bookingId },
+          bookingCode: code,
+          bookingStatus: status,
+          totalVnd,
+        },
+        { ...context, retryOwned: true },
+      ),
     );
   }
 
@@ -319,7 +343,12 @@ export class BookingPaymentService implements OnModuleInit {
       customerUserId,
       language,
     );
-    const { paidVnd, current, transferNeedsReview } = await requestGrpcReadData(
+    const {
+      paidVnd,
+      retainedVnd = paidVnd,
+      current,
+      transferNeedsReview,
+    } = await requestGrpcReadData(
       this.payments.getBookingCollections,
       {
         referenceId: bookingId,
@@ -333,7 +362,7 @@ export class BookingPaymentService implements OnModuleInit {
       !pendingCustomerRequest &&
       booking.status !== 'cancelled' &&
       !isBookingExpired(booking, this.clock.now()) &&
-      paidVnd < booking.totalVnd &&
+      retainedVnd < booking.totalVnd &&
       booking.remainingVnd > 0;
 
     if (!canPay || !current) {
@@ -353,7 +382,7 @@ export class BookingPaymentService implements OnModuleInit {
         paymentId: current.paymentId,
       },
       context,
-      transferNeedsReview ?? false,
+      { transferNeedsReview, retainedVnd },
     );
     const canContinue =
       result.booking.status !== 'cancelled' &&
@@ -452,7 +481,7 @@ export class BookingPaymentService implements OnModuleInit {
   async getCustomer(
     request: GetCustomerBookingPaymentRequest,
     context: GrpcCallContext,
-    knownTransferNeedsReview?: boolean,
+    knownBalance?: { transferNeedsReview?: boolean; retainedVnd: number },
   ) {
     const bookingId = requireBookingId(request.bookingId);
     const locale = requireTourLocale(request.locale);
@@ -511,13 +540,15 @@ export class BookingPaymentService implements OnModuleInit {
       status = 'EXPIRED';
     }
 
+    const balance =
+      knownBalance ?? (await this.paymentBalance(bookingId, context));
+    const transferNeedsReview = balance.transferNeedsReview || undefined;
     const transfer =
-      status === 'PENDING' && booking.remainingVnd > 0
+      status === 'PENDING' &&
+      payment.amount <= booking.remainingVnd &&
+      payment.amount <= booking.totalVnd - balance.retainedVnd
         ? payment.bankTransfer
         : undefined;
-    const transferNeedsReview =
-      knownTransferNeedsReview ??
-      (await this.transferNeedsReview(bookingId, context));
 
     return {
       booking,
@@ -540,19 +571,23 @@ export class BookingPaymentService implements OnModuleInit {
     };
   }
 
-  private async transferNeedsReview(
+  private async paymentBalance(
     bookingId: string,
     context: GrpcReadContext,
     timeoutMs?: number,
   ) {
-    const { transferNeedsReview } = await requestGrpcReadData(
+    const {
+      transferNeedsReview,
+      paidVnd,
+      retainedVnd = paidVnd,
+    } = await requestGrpcReadData(
       this.payments.getBookingCollections,
       { referenceId: bookingId, includeTransferReview: true },
       context,
       timeoutMs,
     );
 
-    return transferNeedsReview || undefined;
+    return { transferNeedsReview, retainedVnd };
   }
 
   async detailTransferNeedsReview(bookingId: string, context: GrpcCallContext) {
@@ -561,11 +596,13 @@ export class BookingPaymentService implements OnModuleInit {
     }
 
     try {
-      return await this.transferNeedsReview(
+      const balance = await this.paymentBalance(
         bookingId,
         { ...context, maxRetries: 0 },
         750,
       );
+
+      return balance.transferNeedsReview || undefined;
     } catch (error) {
       if (
         error instanceof HttpException &&
@@ -600,16 +637,22 @@ export class BookingPaymentService implements OnModuleInit {
       request,
       existingCollectionId,
       async (order, collectionId, amount) => {
-        const { paidVnd, pendingVnd, depositPaid, original, current } =
-          await requestGrpcReadData(
-            this.payments.getBookingCollections,
-            {
-              referenceId: bookingId,
-              collectionId,
-              includeCurrent: customerUserId !== undefined,
-            },
-            context,
-          );
+        const {
+          paidVnd,
+          retainedVnd = paidVnd,
+          pendingVnd,
+          depositPaid,
+          original,
+          current,
+        } = await requestGrpcReadData(
+          this.payments.getBookingCollections,
+          {
+            referenceId: bookingId,
+            collectionId,
+            includeCurrent: customerUserId !== undefined,
+          },
+          context,
+        );
 
         const replacing =
           reissuePaymentId || cash?.replacePaymentId || switchDepositPaymentId;
@@ -652,11 +695,12 @@ export class BookingPaymentService implements OnModuleInit {
             ((switchDepositPaymentId !== undefined && !canSwitch) ||
               (!replacing && !canCreate))) ||
           (!replacing &&
-            ((paymentType === 'full' && amount !== order.totalVnd - paidVnd) ||
+            ((paymentType === 'full' &&
+              amount !== order.totalVnd - retainedVnd) ||
               (paymentType === 'supplement' && !depositPaid) ||
               (paymentType === 'deposit' &&
                 (depositPaid || pendingVnd > 0 || amount >= order.totalVnd)) ||
-              paidVnd + pendingVnd + amount > order.totalVnd))
+              retainedVnd + pendingVnd + amount > order.totalVnd))
         ) {
           throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
         }

@@ -67,6 +67,16 @@ async function proxyRequest(request: NextRequest, context: Context) {
     }
   }
 
+  const refundAttachmentUpload =
+    request.method === "POST" &&
+    (/^payments\/refunds\/[^/]+\/attachments\/upload$/.test(path.join("/")) ||
+      path.join("/") === "payments/refunds/attachments");
+  const filename = request.headers.get("x-filename");
+
+  if (refundAttachmentUpload && filename) {
+    headers.set("x-filename", filename);
+  }
+
   const readBudget = request.headers.get("x-read-retry-budget-ms");
 
   if (request.method === "GET" && readBudget !== null) {
@@ -74,17 +84,22 @@ async function proxyRequest(request: NextRequest, context: Context) {
   }
 
   try {
-    const body = ["GET", "HEAD"].includes(request.method)
-      ? undefined
-      : await request.arrayBuffer();
-    const response = await fetch(url, {
+    const body = refundAttachmentUpload
+      ? request.body
+      : ["GET", "HEAD"].includes(request.method)
+        ? undefined
+        : await request.arrayBuffer();
+    const options: RequestInit & { duplex?: "half" } = {
       method: request.method,
       headers,
-      body: body?.byteLength ? body : undefined,
+      body:
+        body instanceof ArrayBuffer && body.byteLength === 0 ? undefined : body,
       cache: "no-store",
       redirect: "manual",
       signal: request.signal,
-    });
+      ...(refundAttachmentUpload && { duplex: "half" }),
+    };
+    const response = await fetch(url, options);
 
     if (
       response.ok &&
@@ -99,6 +114,8 @@ async function proxyRequest(request: NextRequest, context: Context) {
     for (const name of [
       "content-type",
       "content-disposition",
+      "content-security-policy",
+      "x-content-type-options",
       "retry-after",
       "allow",
     ]) {

@@ -5,6 +5,112 @@ export const protobufPackage = 'payment.v1';
 
 export const protobufFileName = 'payment/v1/payment.proto';
 
+export interface RefundInput {
+  bookingId: string;
+  amount: number;
+  method: string;
+  occurredAt?: string | undefined;
+  reason: string;
+  reasonDetail?: string | undefined;
+  note?: string | undefined;
+  actorUserId: string;
+  idempotencyKey: string;
+  bankReference?: string | undefined;
+  attachmentIds: string[];
+}
+
+export interface CreateRefundRequest {
+  refund?: RefundInput | undefined;
+  bookingCode: string;
+  bookingStatus: string;
+  totalVnd: number;
+}
+
+export interface CreateRefundResponse {
+  refund?: Refund | undefined;
+  refundableVnd: number;
+}
+
+export interface RefundId {
+  refundId: string;
+}
+
+export interface AppendRefundAttachmentsRequest {
+  refundId: string;
+  actorUserId: string;
+  attachmentIds: string[];
+}
+
+export interface RemoveRefundAttachmentRequest {
+  refundId: string;
+  actorUserId: string;
+  mediaId: string;
+}
+
+export interface VoidRefundRequest {
+  refundId: string;
+  actorUserId: string;
+  reason: string;
+}
+
+export interface BookingRefundsRequest {
+  bookingId: string;
+}
+
+export interface ListBookingRefundsResponse {
+  refunds: Refund[];
+}
+
+export interface ListRefundsRequest {
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  matchingBookingIds: string[];
+  occurredFrom?: string | undefined;
+  occurredTo?: string | undefined;
+  method?: string | undefined;
+  reason?: string | undefined;
+  status?: string | undefined;
+  createdBy?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface ListRefundsResponse {
+  items: Refund[];
+  total: number;
+  createdByOptions: string[];
+}
+
+export interface Refund {
+  refundId: string;
+  bookingId: string;
+  bookingCode: string;
+  code: string;
+  amount: number;
+  method: string;
+  occurredAt: string;
+  reason: string;
+  reasonDetail?: string | undefined;
+  note?: string | undefined;
+  createdBy: string;
+  createdAt: string;
+  voidedAt?: string | undefined;
+  voidedBy?: string | undefined;
+  voidReason?: string | undefined;
+  bankReference?: string | undefined;
+  attachments: RefundAttachment[];
+}
+
+export interface RefundAttachment {
+  mediaId: string;
+  name: string;
+  mimeType: string;
+  bytes: number;
+  uploadedBy: string;
+  uploadedAt: string;
+}
+
 export interface ReceiptPeriod {
   from: string;
   to: string;
@@ -33,6 +139,8 @@ export interface PaymentOverviewBucket {
 export interface PaymentOverview {
   collectedAmount: number;
   buckets: PaymentOverviewBucket[];
+  refundedAmount: number;
+  netAmount: number;
 }
 
 export interface SyncTransactionsRequest {
@@ -107,6 +215,7 @@ export interface BookingCollections {
   depositPaid: boolean;
   current?: Payment | undefined;
   transferNeedsReview?: boolean | undefined;
+  retainedVnd?: number | undefined;
 }
 
 export interface PaymentActivity {
@@ -367,6 +476,31 @@ export interface PaymentServiceClient {
     request: SyncTransactionsRequest,
     metadata?: Metadata,
   ): Observable<SyncTransactionsResponse>;
+  createRefund(
+    request: CreateRefundRequest,
+    metadata?: Metadata,
+  ): Observable<CreateRefundResponse>;
+  listBookingRefunds(
+    request: BookingRefundsRequest,
+    metadata?: Metadata,
+  ): Observable<ListBookingRefundsResponse>;
+  listRefunds(
+    request: ListRefundsRequest,
+    metadata?: Metadata,
+  ): Observable<ListRefundsResponse>;
+  getRefund(request: RefundId, metadata?: Metadata): Observable<Refund>;
+  appendRefundAttachments(
+    request: AppendRefundAttachmentsRequest,
+    metadata?: Metadata,
+  ): Observable<Refund>;
+  removeRefundAttachment(
+    request: RemoveRefundAttachmentRequest,
+    metadata?: Metadata,
+  ): Observable<Refund>;
+  voidRefund(
+    request: VoidRefundRequest,
+    metadata?: Metadata,
+  ): Observable<Refund>;
 }
 
 export interface PaymentServiceController {
@@ -469,6 +603,43 @@ export interface PaymentServiceController {
     | Promise<SyncTransactionsResponse>
     | Observable<SyncTransactionsResponse>
     | SyncTransactionsResponse;
+  createRefund(
+    request: CreateRefundRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CreateRefundResponse>
+    | Observable<CreateRefundResponse>
+    | CreateRefundResponse;
+  listBookingRefunds(
+    request: BookingRefundsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListBookingRefundsResponse>
+    | Observable<ListBookingRefundsResponse>
+    | ListBookingRefundsResponse;
+  listRefunds(
+    request: ListRefundsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListRefundsResponse>
+    | Observable<ListRefundsResponse>
+    | ListRefundsResponse;
+  getRefund(
+    request: RefundId,
+    metadata?: Metadata,
+  ): Promise<Refund> | Observable<Refund> | Refund;
+  appendRefundAttachments(
+    request: AppendRefundAttachmentsRequest,
+    metadata?: Metadata,
+  ): Promise<Refund> | Observable<Refund> | Refund;
+  removeRefundAttachment(
+    request: RemoveRefundAttachmentRequest,
+    metadata?: Metadata,
+  ): Promise<Refund> | Observable<Refund> | Refund;
+  voidRefund(
+    request: VoidRefundRequest,
+    metadata?: Metadata,
+  ): Promise<Refund> | Observable<Refund> | Refund;
 }
 
 export const PAYMENT_SERVICE_NAME = 'PaymentService';
@@ -492,4 +663,11 @@ export const PAYMENT_SERVICE_METHODS = {
   GET_TRANSACTION: 'GetTransaction',
   LIST_TRANSACTIONS: 'ListTransactions',
   SYNC_TRANSACTIONS: 'SyncTransactions',
+  CREATE_REFUND: 'CreateRefund',
+  LIST_BOOKING_REFUNDS: 'ListBookingRefunds',
+  LIST_REFUNDS: 'ListRefunds',
+  GET_REFUND: 'GetRefund',
+  APPEND_REFUND_ATTACHMENTS: 'AppendRefundAttachments',
+  REMOVE_REFUND_ATTACHMENT: 'RemoveRefundAttachment',
+  VOID_REFUND: 'VoidRefund',
 } as const;

@@ -4,6 +4,7 @@ import { IsNull, Not, type DataSource } from 'typeorm';
 import type { ReviseBookingCollectionsRequest } from '@common/interfaces/grpc/payment/v1/payment';
 import { PaymentEntity } from '@common/entities/payment.entity';
 
+import { bookingRefundTotal } from '@payment/refund/repositories/refund.repository';
 import type { PaymentEvents } from '@payment/transaction/payment-events';
 import { cancelPayment } from '@payment/transaction/repositories/payment-cancellation.repository';
 import {
@@ -98,18 +99,18 @@ export function reviseBookingCollections(
       return {};
     }
 
-    const paid = await transaction.sum(PaymentEntity, 'amount', {
-      referenceId,
-      bookingCode: Not(IsNull()),
-      status: 'SUCCEEDED',
-    });
-    const limit = Math.max(0, totalVnd - (paid ?? 0));
+    const [{ retained }] = await transaction.query<{ retained: number }[]>(
+      `SELECT (COALESCE(sum(amount), 0) - ${bookingRefundTotal})::float8 AS retained
+       FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'`,
+      [referenceId],
+    );
+    const limit = Math.max(0, totalVnd - retained);
     let reserved = pending.reduce((sum, item) => sum + item.amount, 0);
 
     for (const item of pending) {
       if (
         reserved <= limit &&
-        isBookingAmountCompatible(item, totalVnd, paid ?? 0)
+        isBookingAmountCompatible(item, totalVnd, retained)
       ) {
         continue;
       }
@@ -134,7 +135,7 @@ export function reviseBookingCollections(
     for (const item of inactive.reverse()) {
       if (
         reserved + item.amount > limit ||
-        !isBookingAmountCompatible(item, totalVnd, paid ?? 0)
+        !isBookingAmountCompatible(item, totalVnd, retained)
       ) {
         await closeCollection(transaction, item.collectionId);
       } else {

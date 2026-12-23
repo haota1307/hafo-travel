@@ -16,8 +16,10 @@ import type {
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type {
   BookingReceiptTotal,
+  CreateRefundResponse,
   ReviseBookingCollectionsRequest,
 } from '@common/interfaces/grpc/payment/v1/payment';
+import type { RefundChangedDto } from '@common/interfaces/kafka/payment-events.dto';
 import { getProcessId } from '@common/utils/string.util';
 import {
   fingerprintCreateInput,
@@ -26,10 +28,39 @@ import {
 
 import {
   bookingCode,
+  bookingRefundBalance,
   getBooking,
   joins,
+  remainingVnd,
 } from '@booking/reservation/repositories/booking-query';
 import { hasPendingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
+
+export function applyBookingRefund(
+  transaction: EntityManager,
+  {
+    refundId,
+    bookingId,
+    amount,
+    voided,
+    code,
+    method,
+    occurredAt,
+  }: RefundChangedDto,
+) {
+  return transaction.query(
+    `INSERT INTO booking_refunds (refund_id, booking_id, amount, voided, code, method, occurred_at)
+     VALUES ($1, $2, $3, $4, $5, $6, $7)
+     ON CONFLICT (refund_id) DO UPDATE SET
+       voided = EXCLUDED.voided,
+       code = coalesce(booking_refunds.code, EXCLUDED.code),
+       method = coalesce(booking_refunds.method, EXCLUDED.method),
+       occurred_at = coalesce(booking_refunds.occurred_at, EXCLUDED.occurred_at)
+     WHERE NOT booking_refunds.voided AND (EXCLUDED.voided OR (
+       booking_refunds.code IS NULL AND EXCLUDED.code IS NOT NULL
+     ))`,
+    [refundId, bookingId, amount, voided, code, method, occurredAt],
+  );
+}
 
 export async function hasBookingCollections(
   manager: EntityManager,
@@ -74,6 +105,38 @@ export class BookingPaymentRepository {
 
   hasCollections(id: string) {
     return hasBookingCollections(this.database.manager, id);
+  }
+
+  createRefund(
+    id: string,
+    create: (booking: Booking) => Promise<CreateRefundResponse>,
+  ) {
+    return this.database.transaction(async (manager) => {
+      await manager.query(
+        'SELECT id FROM bookings WHERE id = $1 FOR NO KEY UPDATE',
+        [id],
+      );
+
+      const booking = await getBooking(manager, id, 'vi');
+      const result = await create(booking);
+
+      if (result.refund) {
+        const { refundId, amount, voidedAt, code, method, occurredAt } =
+          result.refund;
+
+        await applyBookingRefund(manager, {
+          refundId,
+          bookingId: id,
+          amount,
+          voided: Boolean(voidedAt),
+          code,
+          method,
+          occurredAt,
+        });
+      }
+
+      return result;
+    });
   }
 
   async pendingRevisions(id?: string) {
@@ -175,7 +238,7 @@ export class BookingPaymentRepository {
         'tourTitle', COALESCE(NULLIF(localized.published_page->>'title', ''), NULLIF(vi.published_page->>'title', ''), tour.slug),
         'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
         'totalVnd', (booking.data->>'totalVnd')::bigint,
-        'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
+        'remainingVnd', ${remainingVnd},
         'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ) AS booking, receipts.received, ${hasPendingCustomerRequest} AS "pendingCustomerRequest"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
@@ -185,6 +248,7 @@ export class BookingPaymentRepository {
         FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
         WHERE collection.booking_id = booking.id AND NOT receipt.voided
       ) receipts
+      ${bookingRefundBalance}
       WHERE booking.id = $2 AND booking.data->>'customerUserId' = $3`,
       [locale, id, customerUserId, paymentId],
     );

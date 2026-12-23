@@ -44,6 +44,32 @@ const {
   CashReceipts1797292800035,
 } = require('./1797292800035-cash-receipts.cjs');
 
+const { Refunds1797292800036 } = require('./1797292800036-refunds.cjs');
+
+const {
+  VoidRefunds1797292800037,
+} = require('./1797292800037-void-refunds.cjs');
+
+const {
+  RefundListOrder1797292800049,
+} = require('./1797292800049-refund-list-order.cjs');
+
+const {
+  RefundBankReference1797292800053,
+} = require('./1797292800053-refund-bank-reference.cjs');
+
+const {
+  RefundAttachments1797292800054,
+} = require('./1797292800054-refund-attachments.cjs');
+
+const {
+  ProjectCustomerRefundHistory1797292800057,
+} = require('./1797292800057-project-customer-refund-history.cjs');
+
+const {
+  RemoveRefundAttachments1797292800058,
+} = require('./1797292800058-remove-refund-attachments.cjs');
+
 module.exports = [
   CreatePayments1797292800000,
   PaymentIdempotency1797292800001,
@@ -58,4 +84,11 @@ module.exports = [
   PaymentMethod1797292800028,
   OpenRequest1797292800033,
   CashReceipts1797292800035,
+  Refunds1797292800036,
+  VoidRefunds1797292800037,
+  RefundListOrder1797292800049,
+  RefundBankReference1797292800053,
+  RefundAttachments1797292800054,
+  ProjectCustomerRefundHistory1797292800057,
+  RemoveRefundAttachments1797292800058,
 ];

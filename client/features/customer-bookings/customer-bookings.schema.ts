@@ -74,6 +74,20 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   discountVnd: amount.optional(),
   surchargeVnd: amount.optional(),
   paidVnd: amount,
+  refundedVnd: amount,
+  refundStatus: z.enum([
+    "not_refunded",
+    "partially_refunded",
+    "fully_refunded",
+  ]),
+  refunds: z.array(
+    z.object({
+      code: z.string().min(1),
+      amountVnd: amount,
+      occurredAt: z.iso.datetime(),
+      method: z.enum(["cash", "transfer"]),
+    }),
+  ),
   remainingVnd: amount,
   transferNeedsReview: z.boolean().optional(),
   paymentStatus: z.enum([

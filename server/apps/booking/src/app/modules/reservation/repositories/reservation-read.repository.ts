@@ -14,6 +14,7 @@ import type {
   BookingFilterDeparture,
   CustomerBookingCard,
   CustomerBookingDetail,
+  RefundBookingSummary,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
@@ -33,12 +34,15 @@ import { BookingExpiryRepository } from '@booking/reservation/repositories/booki
 import { listBookingHistory } from '@booking/reservation/repositories/booking-history.repository';
 import {
   bookingCode,
+  bookingRefundBalance,
   bookingSelect,
   departureSelect,
   getBooking,
   joins,
   mapDeparture,
   paymentStatus,
+  refundStatus,
+  remainingVnd,
   title,
   type DepartureRow,
 } from '@booking/reservation/repositories/booking-query';
@@ -70,6 +74,30 @@ export class ReservationReadRepository {
     private readonly clock: BookingClock,
     private readonly expiry: BookingExpiryRepository,
   ) {}
+
+  listRefundBookingSummaries(bookingIds: string[], locale: string) {
+    return this.dataSource.query<RefundBookingSummary[]>(
+      `SELECT booking.id AS "bookingId", booking.data->>'name' AS "customerName",
+        ${title} AS "tourTitle"
+       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+       WHERE booking.id = ANY($2::uuid[])`,
+      [locale, bookingIds],
+    );
+  }
+
+  searchRefundBookingIds(search: string) {
+    const phone = /^[\d+().\s-]+$/.test(search)
+      ? search.replace(/\D/g, '')
+      : '';
+
+    return this.dataSource.query<{ bookingId: string }[]>(
+      `SELECT id AS "bookingId"
+       FROM bookings
+       WHERE strpos(lower(data->>'name'), lower($1)) > 0
+          OR ($2 <> '' AND strpos(regexp_replace(data->>'phoneNumber', '[^0-9]', '', 'g'), $2) > 0)`,
+      [search, phone],
+    );
+  }
 
   async listCustomerBookings(
     locale: string,
@@ -141,7 +169,16 @@ export class ReservationReadRepository {
         'infantPriceVnd', booking.data->'infantPriceVnd',
         'discountVnd', booking.data->'discountVnd', 'surchargeVnd', booking.data->'surchargeVnd',
         'totalVnd', booking.data->'totalVnd', 'paymentStatus', ${paymentStatus},
-        'paidVnd', receipts.paid, 'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
+        'paidVnd', receipts.paid, 'remainingVnd', ${remainingVnd},
+        'refundedVnd', refunds.refunded, 'refundStatus', ${refundStatus},
+        'refunds', coalesce((
+          SELECT jsonb_agg(jsonb_build_object(
+            'code', refund.code, 'amountVnd', refund.amount, 'method', refund.method,
+            'occurredAt', to_char(refund.occurred_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+          ) ORDER BY refund.occurred_at DESC, refund.refund_id DESC)
+          FROM booking_refunds refund WHERE refund.booking_id = booking.id AND NOT refund.voided
+            AND refund.code IS NOT NULL AND refund.method IS NOT NULL AND refund.occurred_at IS NOT NULL
+        ), '[]'::jsonb),
         'passengers', COALESCE((
           SELECT jsonb_agg(jsonb_build_object(
             'name', passenger->'name', 'ageGroup', passenger->'ageGroup',
@@ -173,6 +210,7 @@ export class ReservationReadRepository {
         FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
         WHERE collection.booking_id = booking.id AND NOT receipt.voided
       ) receipts
+      ${bookingRefundBalance}
       WHERE booking.id = $2 AND booking.data->>'customerUserId' = $3`,
       [locale, id, customerUserId],
     );
@@ -263,6 +301,7 @@ export class ReservationReadRepository {
         inquiryId: "booking.data->>'inquiryId' =",
         status: 'booking.status =',
         paymentStatus: `${paymentStatus} =`,
+        refundStatus: `${refundStatus} =`,
         tourId: 'departure.tour_id =',
         departureId: 'booking.departure_id =',
         createdFrom:

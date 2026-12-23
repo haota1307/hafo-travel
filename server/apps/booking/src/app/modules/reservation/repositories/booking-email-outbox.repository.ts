@@ -14,6 +14,10 @@ import { getProcessId } from '@common/utils/string.util';
 
 import { BookingClock } from '@booking/common/booking-clock';
 import {
+  REFUND_RECORDED_EMAIL,
+  REFUND_VOIDED_EMAIL,
+} from '@booking/reservation/domain/booking-email';
+import {
   bookingPaymentReminderEmail,
   type BookingPaymentReminder,
 } from '@booking/reservation/domain/booking-payment-reminder';
@@ -36,6 +40,7 @@ export type BookingEmailEntry = OutboxEntry & {
   reminderAt: Date | null;
   reminderDepartureId: string | null;
   requiresPaymentCheck: boolean;
+  refundNoticeSent: boolean | null;
   eventKey: string;
 };
 
@@ -144,21 +149,27 @@ export class BookingEmailOutboxRepository {
   async claim(now: Date, lease: OutboxLease) {
     const [entry] = await this.database.query<BookingEmailEntry[]>(
       `WITH next AS (
-         SELECT id FROM booking_email_outbox
-         WHERE outcome IS NULL AND available_at <= $1
-           AND (lease_expires_at IS NULL OR lease_expires_at <= $1)
-         ORDER BY available_at, id
-         LIMIT 1 FOR UPDATE SKIP LOCKED
+         SELECT entry.id, notice.outcome = 'sent' AS refund_notice_sent
+         FROM booking_email_outbox entry
+         LEFT JOIN booking_email_outbox notice ON notice.booking_id = entry.booking_id
+           AND starts_with(entry.event_key, '${REFUND_VOIDED_EMAIL}')
+           AND notice.event_key = '${REFUND_RECORDED_EMAIL}' || substr(entry.event_key, ${REFUND_VOIDED_EMAIL.length + 1})
+         WHERE entry.outcome IS NULL AND entry.available_at <= $1
+           AND (entry.lease_expires_at IS NULL OR entry.lease_expires_at <= $1)
+           AND (NOT starts_with(entry.event_key, '${REFUND_VOIDED_EMAIL}') OR notice.outcome IS NOT NULL)
+         ORDER BY entry.available_at, entry.id
+         LIMIT 1 FOR UPDATE OF entry SKIP LOCKED
        ), claimed AS (
          UPDATE booking_email_outbox entry SET lease_token = $2, lease_expires_at = $3
          FROM next WHERE entry.id = next.id
-         RETURNING entry.*
+         RETURNING entry.*, next.refund_notice_sent
        )
        SELECT id, booking_id AS "bookingId", customer_user_id AS "customerUserId",
               event_key AS "eventKey", reminder_departure_id AS "reminderDepartureId",
               locale, subject, body, process_id AS "processId", request, attempts,
               lease_token AS "leaseToken", lease_expires_at AS "leaseExpiresAt",
               delivery_expires_at AS "deliveryExpiresAt", reminder_at AS "reminderAt",
+              refund_notice_sent AS "refundNoticeSent",
               (reminder_at IS NOT NULL AND EXISTS (
                 SELECT 1 FROM booking_collections collection WHERE collection.booking_id = claimed.booking_id
               )) AS "requiresPaymentCheck"
@@ -173,8 +184,31 @@ export class BookingEmailOutboxRepository {
     entry: BookingEmailEntry,
     request: SendEmailRequest,
     deadline: Date,
-    payment: { paidVnd: number; depositPaid: boolean } | undefined,
+    payment:
+      | { paidVnd: number; retainedVnd?: number; depositPaid: boolean }
+      | undefined,
   ) {
+    if (!entry.request && entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
+      return this.database.transaction(async (manager) => {
+        await manager.query(
+          'SELECT id FROM bookings WHERE id = $1 FOR NO KEY UPDATE',
+          [entry.bookingId],
+        );
+
+        const [effective] = await manager.query<{ refund_id: string }[]>(
+          `SELECT refund_id FROM booking_refunds
+           WHERE booking_id = $1 AND refund_id = $2 AND NOT voided`,
+          [entry.bookingId, entry.eventKey.slice(REFUND_RECORDED_EMAIL.length)],
+        );
+
+        if (!effective) {
+          return 'skipped';
+        }
+
+        return this.recordSend(manager, entry, request, deadline);
+      });
+    }
+
     if (!entry.reminderAt) {
       return this.recordSend(this.database.manager, entry, request, deadline);
     }
@@ -220,7 +254,7 @@ export class BookingEmailOutboxRepository {
 
       if (
         payment &&
-        (payment.paidVnd >= eligible.totalVnd ||
+        ((payment.retainedVnd ?? payment.paidVnd) >= eligible.totalVnd ||
           (eligible.kind === 'hold' && payment.depositPaid))
       ) {
         return 'skipped';

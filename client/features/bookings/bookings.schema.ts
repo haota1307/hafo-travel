@@ -79,7 +79,13 @@ export const bookingSchema = z.object({
     .enum(["not_required", "unpaid", "partial", "paid", "overpaid"])
     .optional(),
   paidVnd: z.number().optional(),
+  refundedVnd: z.number().optional(),
+  retainedVnd: z.number().optional(),
   remainingVnd: z.number().optional(),
+  refundableVnd: z.number().optional(),
+  refundStatus: z
+    .enum(["not_refunded", "partially_refunded", "fully_refunded"])
+    .optional(),
   discountVnd: z.number().optional(),
   surchargeVnd: z.number().optional(),
   discountReason: z.string().optional(),
@@ -185,6 +191,7 @@ export const bookingListSortSchema = z.object({
 export const bookingFiltersSchema = z.object({
   status: z.enum(["pending", "confirmed", "cancelled", "expiring"]).optional(),
   paymentStatus: bookingSchema.shape.paymentStatus,
+  refundStatus: bookingSchema.shape.refundStatus,
   tourId: z.uuid().optional(),
   createdFrom: z.iso.date().optional(),
   createdTo: z.iso.date().optional(),

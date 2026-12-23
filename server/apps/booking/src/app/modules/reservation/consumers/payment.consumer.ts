@@ -3,15 +3,24 @@ import { Controller } from '@nestjs/common';
 import type {
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
+  RefundChangedDto,
 } from '@common/interfaces/kafka/payment-events.dto';
 import { KafkaEvent, type KafkaMessageContext } from '@common/kafka';
 
-import { cancelledV2, succeeded } from '@booking/reservation/payment-topics';
+import {
+  cancelledV2,
+  refundChanged,
+  succeeded,
+} from '@booking/reservation/payment-topics';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
+import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
 
 @Controller()
 export class PaymentConsumer {
-  constructor(private readonly receipts: BookingReceiptService) {}
+  constructor(
+    private readonly receipts: BookingReceiptService,
+    private readonly refunds: BookingRefundService,
+  ) {}
 
   @KafkaEvent(succeeded)
   receive(event: PaymentSucceededDto, context: KafkaMessageContext) {
@@ -21,5 +30,10 @@ export class PaymentConsumer {
   @KafkaEvent(cancelledV2)
   voidCash(event: PaymentCancelledV2Dto, context: KafkaMessageContext) {
     return this.receipts.apply(event, context);
+  }
+
+  @KafkaEvent(refundChanged)
+  refundChanged(event: RefundChangedDto, { metadata }: KafkaMessageContext) {
+    return this.refunds.apply(event, metadata);
   }
 }

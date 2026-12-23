@@ -1,6 +1,90 @@
 import type { TourLocale } from '@common/constants/tour.constants';
 import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
 
+export const REFUND_RECORDED_EMAIL = 'refund-recorded:';
+export const REFUND_VOIDED_EMAIL = 'refund-voided:';
+
+type RefundEmailBooking = Pick<Booking, 'code' | 'tourTitle'> & {
+  refundedVnd: number;
+};
+
+export function bookingRefundEmail(
+  booking: RefundEmailBooking,
+  refund: { amount: number; method: string; occurredAt: string },
+  locale: TourLocale,
+) {
+  const en = locale === 'en';
+  const language = en ? 'en-GB' : 'vi-VN';
+  const numberFormat = new Intl.NumberFormat(language, {
+    style: 'currency',
+    currency: 'VND',
+    currencyDisplay: 'code',
+  });
+  const amount = numberFormat.format(refund.amount);
+  const total = numberFormat.format(booking.refundedVnd);
+  const paidAt = new Intl.DateTimeFormat(language, {
+    timeZone: 'Asia/Ho_Chi_Minh',
+    dateStyle: 'short',
+    timeStyle: 'short',
+    hourCycle: 'h23',
+  }).format(new Date(refund.occurredAt));
+  const method =
+    refund.method === 'cash'
+      ? en
+        ? 'Cash'
+        : 'Tiền mặt'
+      : en
+        ? 'Bank transfer'
+        : 'Chuyển khoản';
+
+  return en
+    ? {
+        subject: `Refund recorded for booking ${booking.code}`,
+        text: [
+          `Booking ${booking.code} · ${booking.tourTitle}`,
+          `Amount refunded: ${amount}`,
+          `Method: ${method}`,
+          `Paid at: ${paidAt} (Vietnam time)`,
+          `Total refunded: ${total}`,
+        ].join('\n'),
+      }
+    : {
+        subject: `Đã hoàn tiền cho đơn ${booking.code}`,
+        text: [
+          `Đơn ${booking.code} · ${booking.tourTitle}`,
+          `Số tiền vừa hoàn: ${amount}`,
+          `Hình thức: ${method}`,
+          `Thời điểm thực trả: ${paidAt} (giờ Việt Nam)`,
+          `Tổng tiền đã hoàn: ${total}`,
+        ].join('\n'),
+      };
+}
+
+export function bookingRefundCorrectionEmail(
+  booking: RefundEmailBooking,
+  refundAmount: number,
+  locale: TourLocale,
+) {
+  const en = locale === 'en';
+  const format = new Intl.NumberFormat(en ? 'en-GB' : 'vi-VN', {
+    style: 'currency',
+    currency: 'VND',
+    currencyDisplay: 'code',
+  });
+  const amount = format.format(refundAmount);
+  const total = format.format(booking.refundedVnd);
+
+  return en
+    ? {
+        subject: `Refund correction for booking ${booking.code}`,
+        text: `The refund record for ${amount} on booking ${booking.code} · ${booking.tourTitle} was voided. The updated total refunded is ${total}. Open your booking for details.`,
+      }
+    : {
+        subject: `Đính chính thông báo hoàn tiền cho đơn ${booking.code}`,
+        text: `Khoản hoàn ${amount} đã thông báo cho đơn ${booking.code} · ${booking.tourTitle} đã được đính chính. Tổng tiền đã hoàn sau cập nhật là ${total}. Mở chi tiết đơn để xem thông tin.`,
+      };
+}
+
 export function bookingHoldEmail(booking: Booking, locale: TourLocale) {
   const deadline = new Intl.DateTimeFormat(
     locale === 'en' ? 'en-GB' : 'vi-VN',

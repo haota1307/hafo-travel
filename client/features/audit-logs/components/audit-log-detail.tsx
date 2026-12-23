@@ -1,7 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
-import { useLocale, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 
 import {
   SheetDescription,
@@ -13,6 +13,7 @@ import { getPermissionLabel, getRoleName } from "@/features/roles/roles-ui";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 
 import { formatDateTime } from "@/lib/format-date-time";
+import { vndFormatOptions } from "@/lib/utils";
 import { getAuditActorName, getAuditTargetName } from "../audit-logs-ui";
 import {
   isLegacyAuditEvent,
@@ -125,6 +126,7 @@ function AuditEventChanges({
   const t = useTranslations("auditLogs");
   const roles = useTranslations("roles");
   const users = useTranslations("users");
+  const format = useFormatter();
   const locale = useLocale();
 
   if (!isLegacyAuditEvent(event)) {
@@ -134,6 +136,22 @@ function AuditEventChanges({
       return value ? (locale === "vi" ? value.vi : value.en) : key;
     }
 
+    function fieldValue(name: string, value?: string) {
+      if (value === undefined) {
+        return t("unavailableValue");
+      }
+
+      if (event.target.type === "refund" && name === "amountVnd") {
+        return format.number(Number(value), vndFormatOptions);
+      }
+
+      if (event.target.type === "refund" && name === "paidAt") {
+        return formatDateTime(value);
+      }
+
+      return label(value);
+    }
+
     return event.changes.details.fields.map(({ name, before, after }) =>
       before === undefined && after === undefined ? (
         <p key={name}>{t("fieldUpdated", { field: label(name) })}</p>
@@ -141,8 +159,8 @@ function AuditEventChanges({
         <Comparison
           key={name}
           label={label(name)}
-          before={before === undefined ? t("unavailableValue") : label(before)}
-          after={after === undefined ? t("unavailableValue") : label(after)}
+          before={fieldValue(name, before)}
+          after={fieldValue(name, after)}
         />
       ),
     );

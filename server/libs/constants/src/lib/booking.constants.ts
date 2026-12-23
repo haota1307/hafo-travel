@@ -24,6 +24,12 @@ export const BOOKING_PAYMENT_STATUSES = [
   'not_required',
 ] as const;
 
+export const BOOKING_REFUND_STATUSES = [
+  'not_refunded',
+  'partially_refunded',
+  'fully_refunded',
+] as const;
+
 export const CUSTOMER_BOOKING_CANCELLATION_REASONS = [
   'customer_requested',
   'duplicate',

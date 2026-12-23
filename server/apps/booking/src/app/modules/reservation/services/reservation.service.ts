@@ -8,15 +8,18 @@ import { isIn, isEmail, isISO8601, isUUID } from 'class-validator';
 
 import {
   BOOKING_PAYMENT_STATUSES,
+  BOOKING_REFUND_STATUSES,
   BOOKING_SORT_FIELDS,
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   MAX_ONLINE_BOOKING_GUESTS,
 } from '@common/constants/booking.constants';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
+import { REFUND_BANK_REFERENCE_MAX_LENGTH } from '@common/constants/refund.constants';
 import type {
   BookingDuplicateRequest,
   UpdateBookingContactRequest,
   BookingIdRequest,
+  RefundBookingSummariesRequest,
   AdjustBookingPriceRequest,
   BookingListQuery,
   CustomerBookingIdRequest,
@@ -42,6 +45,7 @@ import type {
 import {
   requireTourLocale,
   requireBookingId,
+  requireDistinctBookingIds,
   requireListRange,
   requireListSort,
 } from '@booking/common/booking.validation';
@@ -203,6 +207,7 @@ export class ReservationService {
       search = '',
       status,
       paymentStatus,
+      refundStatus,
       tourId,
       departureId,
       inquiryId,
@@ -221,6 +226,8 @@ export class ReservationService {
         !['pending', 'confirmed', 'cancelled', 'expiring'].includes(status)) ||
       (paymentStatus !== undefined &&
         !BOOKING_PAYMENT_STATUSES.some((value) => value === paymentStatus)) ||
+      (refundStatus !== undefined &&
+        !isIn(refundStatus, BOOKING_REFUND_STATUSES)) ||
       (query.customerRequest !== undefined &&
         query.customerRequest !== 'pending')
     ) {
@@ -275,6 +282,36 @@ export class ReservationService {
       context,
       id,
     );
+  }
+
+  async listRefundBookingSummaries({
+    bookingIds,
+    locale,
+  }: RefundBookingSummariesRequest) {
+    if (bookingIds.length > 100) {
+      throw new BadRequestException('Too many booking IDs');
+    }
+
+    const ids = requireDistinctBookingIds(bookingIds, 'Duplicate booking IDs');
+
+    return {
+      items: await this.queries.listRefundBookingSummaries(
+        ids,
+        requireTourLocale(locale),
+      ),
+    };
+  }
+
+  async searchRefundBookingIds(search: string) {
+    const term = search.trim();
+
+    if (!term || term.length > REFUND_BANK_REFERENCE_MAX_LENGTH) {
+      throw new BadRequestException('Invalid refund search');
+    }
+
+    const matches = await this.queries.searchRefundBookingIds(term);
+
+    return { bookingIds: matches.map(({ bookingId }) => bookingId) };
   }
 
   history({ id, locale }: BookingIdRequest, context: GrpcCallContext) {

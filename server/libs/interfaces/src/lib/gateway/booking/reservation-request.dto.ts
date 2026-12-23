@@ -20,6 +20,7 @@ import {
 
 import {
   BOOKING_PAYMENT_STATUSES,
+  BOOKING_REFUND_STATUSES,
   BOOKING_SORT_FIELDS,
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   type BookingSortField,
@@ -48,6 +49,11 @@ export class BookingListDto extends CatalogListDto {
   @IsOptional()
   @IsIn(BOOKING_PAYMENT_STATUSES)
   paymentStatus?: string;
+
+  @ApiPropertyOptional({ enum: BOOKING_REFUND_STATUSES })
+  @IsOptional()
+  @IsIn(BOOKING_REFUND_STATUSES)
+  refundStatus?: string;
 
   @ApiPropertyOptional({ enum: ['pending'] })
   @IsOptional()

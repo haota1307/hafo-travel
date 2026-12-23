@@ -65,6 +65,13 @@ const {
 const {
   BookingPaymentReminders1796256000043,
 } = require('../apps/booking/migrations/1796256000043-booking-payment-reminders.cjs');
+const {
+  BookingRefunds1796256000044,
+} = require('../apps/booking/migrations/1796256000044-booking-refunds.cjs');
+
+const {
+  CustomerRefundHistory1796256000045,
+} = require('../apps/booking/migrations/1796256000045-customer-refund-history.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -87,4 +94,6 @@ migratePostgres('Booking', [
   BookingCustomerRequests1796256000041,
   BookingDepartureRequests1796256000042,
   BookingPaymentReminders1796256000043,
+  BookingRefunds1796256000044,
+  CustomerRefundHistory1796256000045,
 ]);

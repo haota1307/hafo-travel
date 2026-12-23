@@ -11,12 +11,57 @@ const { BookingsScreen } =
   await import("../features/bookings/components/bookings-screen.tsx");
 const { bookingActions } =
   await import("../features/bookings/components/booking-sheet.tsx");
+const { BookingPayments } =
+  await import("../features/bookings/components/booking-payments.tsx");
 const reader = { actorId: "staff", roleId: "sales" };
 const permissions = [
   "UI:dashboard/bookings",
   "booking.get_all",
   "booking.create",
 ];
+
+test("the payment tab shows the refund balance to staff with both read grants", () => {
+  const booking = {
+    id: "c69ec2aa-b6a2-47ec-af9b-78af7bcd1f57",
+    status: "cancelled",
+    totalVnd: 8_000_000,
+    paidVnd: 3_000_000,
+    refundedVnd: 1_000_000,
+    retainedVnd: 2_000_000,
+    remainingVnd: 0,
+    refundableVnd: 2_000_000,
+  };
+  const grants = [...permissions, "UI:dashboard/payments", "payment.read"];
+  const html = renderOverview(BookingPayments, {
+    booking,
+    reader,
+    permissions: grants,
+  });
+
+  for (const [label, amount] of [
+    ["Giá trị đơn", "8\\.000\\.000"],
+    ["Đã thu", "3\\.000\\.000"],
+    ["Đã hoàn", "1\\.000\\.000"],
+    ["Còn giữ", "2\\.000\\.000"],
+    ["Còn phải thu", "0"],
+    ["Có thể hoàn thêm", "2\\.000\\.000"],
+  ]) {
+    assert.match(
+      html,
+      new RegExp(`>${label}</dt><dd[^>]*>${amount}\\s*VND</dd>`),
+    );
+  }
+
+  for (const deny of ["booking.get_all", "payment.read"]) {
+    const restricted = renderOverview(BookingPayments, {
+      booking,
+      reader,
+      permissions: grants.filter((grant) => grant !== deny),
+    });
+
+    assert.equal(restricted, "");
+  }
+});
 
 test("the creator links to the staff record only with account access", async () => {
   const { BookingCreator } =

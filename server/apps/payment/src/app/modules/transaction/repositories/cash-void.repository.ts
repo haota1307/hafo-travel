@@ -1,10 +1,15 @@
 import { ConflictException, NotFoundException } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 import type { DataSource } from 'typeorm';
 
 import type { PaymentCancellation } from '@common/interfaces/grpc/payment/v1/payment';
 import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 import { PaymentEntity } from '@common/entities/payment.entity';
 
+import {
+  bookingRefundTotal,
+  lockBookingRefunds,
+} from '@payment/refund/repositories/refund.repository';
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import type { PaymentEvents } from '@payment/transaction/payment-events';
 import {
@@ -30,6 +35,24 @@ export function voidCashReceipt(
     }
     if (payment.method !== 'cash' || payment.status !== 'SUCCEEDED') {
       throw new ConflictException('Cash receipt cannot be voided');
+    }
+
+    const bookingId = payment.referenceId;
+
+    if (payment.bookingCode != null && isUUID(bookingId)) {
+      await lockBookingRefunds(transaction, bookingId);
+
+      const [{ canVoid }] = await transaction.query<{ canVoid: boolean }[]>(
+        `SELECT coalesce(sum(amount), 0) >= ${bookingRefundTotal} AS "canVoid"
+         FROM payments
+         WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'
+           AND id <> $2`,
+        [bookingId, paymentId],
+      );
+
+      if (!canVoid) {
+        throw new ConflictException('CASH_VOID_REFUND_BALANCE');
+      }
     }
 
     const receipt = await transaction.findOneByOrFail(IncomingTransferEntity, {

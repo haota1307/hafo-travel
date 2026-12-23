@@ -18,7 +18,11 @@ import {
   type ReissueBookingPaymentRequest,
   type UpdateCustomerBookingPaymentRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import type { Payment } from '@common/interfaces/grpc/payment/v1/payment';
+import type {
+  CreateRefundResponse,
+  Payment,
+  RefundInput,
+} from '@common/interfaces/grpc/payment/v1/payment';
 import { grpcCallContext } from '@common/utils/rpc.util';
 
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
@@ -63,6 +67,18 @@ export class BookingPaymentController {
     call: ServerUnaryCall<CreateBookingPaymentRequest, Payment>,
   ) {
     return this.payments.create(request, grpcCallContext(metadata, call));
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.CREATE_BOOKING_REFUND,
+  )
+  createRefund(
+    request: RefundInput,
+    metadata: Metadata,
+    call: ServerUnaryCall<RefundInput, CreateRefundResponse>,
+  ) {
+    return this.payments.createRefund(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(

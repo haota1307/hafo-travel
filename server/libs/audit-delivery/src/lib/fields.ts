@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { isISO8601 } from 'class-validator';
 
 import {
   AUDIT_ACTIONS,
@@ -75,7 +76,10 @@ export function auditFields(action: AuditAction, fields: AuditField[]) {
           ? isAuditIdentifier(value)
           : rule === 'integer'
             ? /^-?\d+$/.test(value)
-            : rule.includes(value))
+            : rule === 'timestamp'
+              ? isISO8601(value, { strict: true, strictSeparator: true }) &&
+                /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+              : rule.includes(value))
       ) {
         throw new BadRequestException('Invalid audit field value');
       }

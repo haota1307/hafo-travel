@@ -12,7 +12,7 @@ import {
   NativeSelect,
   NativeSelectOption,
 } from "@/components/ui/native-select";
-import { vndFormatOptions } from "@/lib/utils";
+import { cn, vndFormatOptions } from "@/lib/utils";
 import { Link } from "@/i18n/navigation";
 import { useDashboardLayout } from "./dashboard-layout-context";
 import { inOverviewRange, type OverviewRange } from "../overview-period";
@@ -96,7 +96,7 @@ export function OverviewTourRanking({
           })
           .sort((first, second) => second.value - first.value)
           .slice(0, 5);
-  const scale = rows[0]?.value || 1;
+  const scale = Math.max(0, ...rows.map(({ value }) => Math.abs(value))) || 1;
 
   return (
     <Card className="min-w-0">
@@ -184,9 +184,12 @@ export function OverviewTourRanking({
                     className="relative h-1.5 overflow-hidden rounded-full bg-muted"
                   >
                     <div
-                      className="absolute inset-y-0 start-0 rounded-full bg-primary"
+                      className={cn(
+                        "absolute inset-y-0 start-0 rounded-full",
+                        tour.value < 0 ? "bg-destructive" : "bg-primary",
+                      )}
                       style={{
-                        width: `${(tour.value / scale) * 100}%`,
+                        width: `${(Math.abs(tour.value) / scale) * 100}%`,
                       }}
                     />
                   </div>

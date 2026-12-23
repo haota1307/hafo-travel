@@ -21,6 +21,7 @@ import {
 import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entity';
 import { PaymentEntity } from '@common/entities/payment.entity';
 
+import { bookingRefundTotal } from '@payment/refund/repositories/refund.repository';
 import {
   cancelPayment,
   expireIfDue,
@@ -99,10 +100,10 @@ export async function lockBookingCollections(
 export function isBookingAmountCompatible(
   { paymentType, amount }: PaymentEntity,
   totalVnd: number,
-  paid: number,
+  retained: number,
 ) {
   if (paymentType === 'full') {
-    return amount === totalVnd - paid;
+    return amount === totalVnd - retained;
   }
 
   return paymentType !== 'deposit' || amount < totalVnd;
@@ -131,10 +132,12 @@ async function prepareBookingRequest(
     throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
   }
 
-  const [{ paid, depositPaid }] = await transaction.query<
-    { paid: number; depositPaid: boolean }[]
+  const [{ paid, retained, depositPaid }] = await transaction.query<
+    { paid: number; retained: number; depositPaid: boolean }[]
   >(
-    `SELECT COALESCE(sum(amount), 0)::float8 AS paid, bool_or(payment_type = 'deposit') AS "depositPaid"
+    `SELECT COALESCE(sum(amount), 0)::float8 AS paid,
+      (COALESCE(sum(amount), 0) - ${bookingRefundTotal})::float8 AS retained,
+      bool_or(payment_type = 'deposit') AS "depositPaid"
       FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'`,
     [referenceId],
   );
@@ -190,15 +193,15 @@ async function prepareBookingRequest(
   }
 
   if (
-    paid + pending + amount > totalVnd ||
+    retained + pending + amount > totalVnd ||
     (payment.paymentType === 'supplement' && !depositPaid) ||
     (payment.paymentType === 'deposit' && (depositPaid || pending > 0)) ||
-    !isBookingAmountCompatible(payment, totalVnd, paid)
+    !isBookingAmountCompatible(payment, totalVnd, retained)
   ) {
     throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
   }
 
-  let available = totalVnd - paid - pending - amount;
+  let available = totalVnd - retained - pending - amount;
 
   for (const item of inactive.reverse()) {
     if (
@@ -235,12 +238,14 @@ export class TransactionRepository {
     const [totals] = await this.payments.manager.query<
       {
         paidVnd: number;
+        retainedVnd: number;
         pendingVnd: number;
         depositPaid: boolean;
         transferNeedsReview: boolean | null;
       }[]
     >(
       `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'SUCCEEDED'), 0)::float8 AS "paidVnd",
+          (COALESCE(sum(amount) FILTER (WHERE status = 'SUCCEEDED'), 0) - ${bookingRefundTotal})::float8 AS "retainedVnd",
           COALESCE(sum(amount) FILTER (WHERE status = 'PENDING' AND expires_at > COALESCE($2, now())), 0)::float8 AS "pendingVnd",
           count(*) FILTER (WHERE status = 'SUCCEEDED' AND payment_type = 'deposit') > 0 AS "depositPaid",
           CASE WHEN $3::boolean THEN EXISTS (

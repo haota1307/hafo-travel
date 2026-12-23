@@ -10,6 +10,7 @@ import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
+import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 
 export const kafka = new PaymentKafkaFixture();
@@ -113,15 +114,21 @@ export async function waitForReceipts() {
   });
 }
 
-export function startBookingConsumer(database: DataSource, now: () => Date) {
+export async function startBookingConsumer(
+  database: DataSource,
+  now: () => Date,
+) {
   const { PaymentConsumer } = jest.requireActual<
     typeof import('@booking/reservation/consumers/payment.consumer')
   >('@booking/reservation/consumers/payment.consumer');
+
+  await kafka.createTopic(kafka.topics.refundChanged);
 
   return kafka.startApp(
     [
       PaymentConsumer,
       BookingReceiptService,
+      BookingRefundService,
       BookingReceiptRepository,
       { provide: BookingClock, useValue: { now } },
       { provide: DataSource, useValue: database },

@@ -1,4 +1,9 @@
-﻿export const bookingPaymentReminderSchedule = `
+﻿import {
+  bookingRefundBalance,
+  remainingVnd,
+} from '@booking/reservation/repositories/booking-query';
+
+export const bookingPaymentReminderSchedule = `
   FROM bookings booking
   JOIN departures departure ON departure.id = booking.departure_id
   CROSS JOIN LATERAL (
@@ -16,6 +21,7 @@
     JOIN booking_receipts receipt ON receipt.collection_id = collection.id
     WHERE collection.booking_id = booking.id AND NOT receipt.voided
   ) receipts
+  ${bookingRefundBalance}
   WHERE booking.status IN ('pending', 'confirmed')
     AND (booking.status = 'confirmed' OR booking.hold_expires_at > $1)
     AND booking.data->>'customerUserId' <> ''
@@ -23,7 +29,7 @@
     AND reminder.active
     AND booking.created_at <= reminder.due_at
     AND reminder.due_at <= $1 AND reminder.deadline > $1
-    AND (booking.data->>'totalVnd')::bigint > receipts.paid
+    AND (${remainingVnd}) > 0
     AND (reminder.kind <> 'balance' OR receipts.paid > 0)
     AND NOT EXISTS (
       SELECT 1 FROM booking_history history

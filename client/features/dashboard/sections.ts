@@ -8,6 +8,7 @@ import {
   Map,
   MessagesSquare,
   NotebookTabs,
+  ReceiptText,
   ScrollText,
   Settings,
   UserRoundKey,
@@ -21,6 +22,7 @@ import {
   permissionDestinations,
   type Destination,
 } from "./permissions.generated";
+import { getPagePermissions } from "./page-permissions";
 
 export {
   dashboardPath,
@@ -50,6 +52,7 @@ export const sectionIcons = {
   bookings: NotebookTabs,
   payments: CreditCard,
   transactions: Banknote,
+  refunds: ReceiptText,
   content: FileText,
   "site-settings": Settings,
   users: UsersRound,
@@ -78,7 +81,11 @@ export function withSystemDashboardPermissions(
 
 export function accessibleDestinations(permissions: readonly string[]) {
   return navigation.flatMap(({ pages }) =>
-    pages.filter((page) => permissions.includes(dashboardPermission(page))),
+    pages.filter((page) =>
+      page === "refunds"
+        ? getPagePermissions(page, permissions).canView
+        : permissions.includes(dashboardPermission(page)),
+    ),
   );
 }
 

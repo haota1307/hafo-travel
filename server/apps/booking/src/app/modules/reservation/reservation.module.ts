@@ -26,6 +26,7 @@ import { ReservationReadRepository } from '@booking/reservation/repositories/res
 import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
 import { BookingOverviewService } from '@booking/reservation/services/booking-overview.service';
+import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 
 @Module({
@@ -49,6 +50,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     BookingPaymentRepository,
     BookingReceiptRepository,
     BookingReceiptService,
+    BookingRefundService,
     BookingPaymentService,
     BookingClock,
     BookingExpiryRepository,

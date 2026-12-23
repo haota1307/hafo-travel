@@ -156,11 +156,15 @@ Một đợt trả thêm một phần hoặc toàn bộ số tiền còn phải 
 
 **Trạng thái thanh toán của đơn**
 
-Mức độ thanh toán của **Đơn đặt tour** dựa trên tổng tiền đã thu thành công so với giá trị hiện tại của đơn. Các mức gồm **Chưa thanh toán**, **Thanh toán một phần**, **Đã thanh toán**, **Thanh toán thừa** và **Không cần thanh toán** đối với đơn miễn phí chưa thu tiền.
+Mức độ thanh toán so với giá trị **Đơn đặt tour**, dựa trên **Số tiền còn giữ** với **Đơn còn hiệu lực** và tổng tiền thu hợp lệ trước khi trừ tiền hoàn với đơn **Đã hủy**. Các mức gồm **Chưa thanh toán**, **Thanh toán một phần**, **Đã thanh toán**, **Thanh toán thừa** và **Không cần thanh toán** đối với đơn miễn phí chưa thu tiền.
+
+**Số tiền còn giữ**
+
+Tổng tiền thu hợp lệ của một **Đơn đặt tour** trừ tổng tiền trên các **Phiếu hoàn tiền** còn hiệu lực.
 
 **Số tiền còn phải thu**
 
-Phần giá trị **Đơn đặt tour** mà khách chưa trả. Khi khách đã trả đủ hoặc thừa, số tiền còn phải thu bằng 0.
+Phần giá trị **Đơn còn hiệu lực** vượt quá **Số tiền còn giữ**. Khi khách đã trả đủ, trả thừa hoặc đơn **Đã hủy**, số tiền còn phải thu bằng 0.
 
 **Yêu cầu thanh toán**
 
@@ -190,6 +194,34 @@ Bản ghi một lần **Thu tiền mặt** cho một **Đơn đặt tour**, gồ
 
 Việc loại một **Phiếu thu tiền mặt** ghi sai khỏi số tiền đã thanh toán của đơn và **Thực thu** của kỳ nhận tiền. Phiếu gốc vẫn còn trong lịch sử. Việc hủy phiếu không làm phát sinh khoản hoàn tiền cho khách.
 
+**Hoàn tiền thủ công**
+
+Việc nhân viên trả tiền cho khách bằng tiền mặt hoặc chuyển khoản ngân hàng bên ngoài hệ thống rồi ghi nhận khoản đã trả trên **Đơn đặt tour**. Một lần hoàn có thể bao gồm tiền từ nhiều **Giao dịch nhận tiền** của cùng đơn.
+
+**Phiếu hoàn tiền**
+
+Bản ghi một lần **Hoàn tiền thủ công** cho một **Đơn đặt tour**, gồm số tiền, hình thức, thời điểm thực trả và lý do hoàn.
+
+**Trạng thái phiếu hoàn tiền**
+
+Tình trạng của từng **Phiếu hoàn tiền**. Chỉ phiếu **Còn hiệu lực** được tính vào tổng tiền đã hoàn của đơn, còn phiếu **Đã hủy** được giữ để đối chiếu.
+
+**Chứng từ hoàn tiền**
+
+Tài liệu nội bộ xác nhận việc trả tiền cho khách, chẳng hạn biên lai chuyển khoản hoặc giấy nhận tiền mặt, được đính kèm **Phiếu hoàn tiền**.
+
+**Hủy phiếu hoàn tiền**
+
+Việc loại một **Phiếu hoàn tiền** ghi sai khỏi tổng tiền đã hoàn và điều chỉnh lại **Thực thu**. Phiếu gốc vẫn còn trong lịch sử và khách không bị thu hồi tiền qua thao tác này.
+
+**Trạng thái hoàn tiền**
+
+Mức tiền đã hoàn so với tổng tiền thu hợp lệ của **Đơn đặt tour**, gồm **Chưa hoàn tiền**, **Đã hoàn một phần** và **Đã hoàn toàn bộ**. Mức này độc lập với **Trạng thái thanh toán của đơn**.
+
+**Hạn mức hoàn tiền**
+
+Số tiền tối đa còn có thể hoàn cho một **Đơn đặt tour**. Hạn mức bằng toàn bộ **Số tiền còn giữ** với đơn **Đã hủy** và chỉ bằng phần vượt giá trị hiện tại của đơn với **Đơn còn hiệu lực**.
+
 **Đã khớp**
 
 Tình trạng của **Giao dịch nhận tiền** đã xác định được **Yêu cầu thanh toán** tương ứng và không có vướng mắc cần kiểm tra.
@@ -218,7 +250,7 @@ Số liệu phản ánh tình hình công việc tại thời điểm xem, như 
 
 **Thực thu**
 
-Tổng các khoản thu thành công còn hiệu lực trong **Kỳ thống kê** trừ tổng tiền hoàn thành công trong cùng kỳ. Khoản thu thuộc ngày thực nhận tiền theo giờ Việt Nam, kể cả khi được đối soát vào ngày sau. Khoản hoàn thuộc ngày hoàn thành công.
+Tổng các khoản thu hợp lệ trong **Kỳ thống kê** trừ tổng tiền trên các **Phiếu hoàn tiền** còn hiệu lực có thời điểm thực trả trong cùng kỳ. Khoản thu thuộc ngày thực nhận, khoản hoàn thuộc ngày thực trả theo giờ Việt Nam, kể cả khi ghi nhận hoặc đối soát muộn.
 
 **Đơn đặt tour trong kỳ**
 

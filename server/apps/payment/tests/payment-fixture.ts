@@ -26,6 +26,7 @@ import { PROCESS_ID_METADATA } from '@common/utils/rpc.util';
 
 import { PaymentClock } from '@payment/common/payment-clock';
 import { ProviderConfiguration } from '@payment/config/provider.configuration';
+import { RefundModule } from '@payment/refund/refund.module';
 import type { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 import { PaymentEvents } from '@payment/transaction/payment-events';
 import { PaymentSyncWorker } from '@payment/transaction/services/payment-sync.worker';
@@ -80,7 +81,7 @@ export class PaymentFixture {
     private readonly kafka?: PaymentKafkaFixture,
   ) {}
 
-  async start() {
+  async start(mediaOptions = grpcOptions(GRPC_SERVICES.MEDIA_SERVICE)) {
     const provider = new ProviderConfiguration(this.env);
 
     if (!this.root.isInitialized) {
@@ -102,6 +103,7 @@ export class PaymentFixture {
             () => ({
               PAYMENT_EXPIRY_MINUTES: 15,
               PROVIDER_CONFIG: provider,
+              GRPC_SERV: { [GRPC_SERVICES.MEDIA_SERVICE]: mediaOptions },
             }),
           ],
         }),
@@ -125,6 +127,7 @@ export class PaymentFixture {
           ? [PostgresAuditModule.forRoot('payment')]
           : []),
         TransactionModule,
+        RefundModule,
       ],
     });
 

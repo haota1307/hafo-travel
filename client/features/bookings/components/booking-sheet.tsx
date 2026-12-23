@@ -204,8 +204,12 @@ export function BookingSheet({
       ? {
           ...detail.data,
           paidVnd: undefined,
+          refundedVnd: undefined,
+          retainedVnd: undefined,
           remainingVnd: undefined,
+          refundableVnd: undefined,
           paymentStatus: undefined,
+          refundStatus: undefined,
         }
       : detail.data;
   const now = useNow({ updateInterval: 1000 });
@@ -571,6 +575,7 @@ export function BookingSheet({
                 {canReadPayments && (
                   <TabsContent value="payments">
                     <BookingPayments
+                      actorName={creatorAccess?.actorName}
                       booking={record}
                       reader={reader}
                       permissions={permissions}

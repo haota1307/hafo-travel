@@ -57,6 +57,12 @@ const pages = {
     read: ["payment.read"],
     edit: ["payment.reconcile", "payment.sync"],
   },
+  refunds: {
+    group: "paymentManagement",
+    read: ["refund.read"],
+    create: ["refund.create"],
+    edit: ["refund.void"],
+  },
   content: {
     group: "administration",
     read: ["website-content.read"],

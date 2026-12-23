@@ -14,12 +14,14 @@ export function BookingBalanceNotice({
   const t = useTranslations("dashboard.booking");
   const format = useFormatter();
 
-  if (booking.paidVnd === undefined) {
+  const retained = booking.retainedVnd ?? booking.paidVnd;
+
+  if (retained === undefined || booking.status === "cancelled") {
     return null;
   }
 
   const total = newTotal ?? booking.totalVnd;
-  const due = total - booking.paidVnd;
+  const due = total - retained;
 
   if (
     !Number.isSafeInteger(due) ||

@@ -55,6 +55,6 @@ import { TransactionService } from '@payment/transaction/services/transaction.se
     PaymentExpiryWorker,
     PaymentSyncService,
   ],
-  exports: [PaymentSyncService],
+  exports: [PaymentClock, PaymentEvents, PaymentSyncService],
 })
 export class TransactionModule {}

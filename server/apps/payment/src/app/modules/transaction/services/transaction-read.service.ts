@@ -142,16 +142,23 @@ export class TransactionReadService {
     }
 
     const rows = await this.transactions.overview(query);
-    const buckets = rows.map(({ start, amount }) => ({
+    const collectedAmount = rows.reduce(
+      (total, row) => total + Number(row.collected),
+      0,
+    );
+    const refundedAmount = rows.reduce(
+      (total, row) => total + Number(row.refunded),
+      0,
+    );
+    const buckets = rows.map(({ start, collected, refunded }) => ({
       start: start.toISOString(),
-      amount: Number(amount),
+      amount: Number(collected) - Number(refunded),
     }));
 
     return {
-      collectedAmount: buckets.reduce(
-        (total, bucket) => total + bucket.amount,
-        0,
-      ),
+      collectedAmount,
+      refundedAmount,
+      netAmount: collectedAmount - refundedAmount,
       buckets,
     };
   }

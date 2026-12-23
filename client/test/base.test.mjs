@@ -696,6 +696,10 @@ test("payment pages have independent access and one CRUD row each", async () => 
     new Set([
       "UI:dashboard/payments",
       "UI:dashboard/transactions",
+      "UI:dashboard/refunds",
+      "refund.create",
+      "refund.read",
+      "refund.void",
       "payment.read",
       "payment.create",
       "payment.collect_cash",
@@ -707,9 +711,9 @@ test("payment pages have independent access and one CRUD row each", async () => 
   );
   assert.deepEqual(
     pages.map(({ page }) => page),
-    ["payments", "transactions"],
+    ["payments", "transactions", "refunds"],
   );
-  const [requests, receipts] = pages.map(({ actions }) =>
+  const [requests, receipts, refunds] = pages.map(({ actions }) =>
     Object.fromEntries(actions),
   );
 
@@ -729,6 +733,16 @@ test("payment pages have independent access and one CRUD row each", async () => 
       new Map(codes.map((code) => [code, checked])),
     );
   }
+
+  assert.deepEqual(refunds, {
+    view: ["UI:dashboard/refunds"],
+    create: ["refund.create"],
+    edit: ["refund.void"],
+  });
+  const refundManager = change([], [...refunds.create, ...refunds.edit]);
+  assert.deepEqual(accessibleDestinations(refundManager), ["refunds"]);
+  assert.ok(refundManager.includes("refund.read"));
+  assert.deepEqual(change(refundManager, refunds.view, false), []);
 
   const collector = change([], requests.create);
   assert.deepEqual(accessibleDestinations(collector), ["payments"]);

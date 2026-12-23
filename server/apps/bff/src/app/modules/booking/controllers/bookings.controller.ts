@@ -54,17 +54,24 @@ import {
 import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
 
 function canReadPayments(actor: AuthenticatedActor) {
-  return [PERMISSION.UI_DASHBOARD_PAYMENTS, PERMISSION.PAYMENT_READ].every(
-    (permission) => actor.permissions.includes(permission),
-  );
+  return [
+    PERMISSION.UI_DASHBOARD_BOOKINGS,
+    PERMISSION.BOOKING_GET_ALL,
+    PERMISSION.UI_DASHBOARD_PAYMENTS,
+    PERMISSION.PAYMENT_READ,
+  ].every((permission) => actor.permissions.includes(permission));
 }
 
 function withoutPayments(booking: Booking) {
   return {
     ...booking,
     paidVnd: undefined,
+    refundedVnd: undefined,
+    retainedVnd: undefined,
     remainingVnd: undefined,
+    refundableVnd: undefined,
     paymentStatus: undefined,
+    refundStatus: undefined,
   };
 }
 
@@ -106,7 +113,9 @@ export class BookingsController implements OnModuleInit {
       this.requireInquiryRead(actor);
     }
     if (
-      (query.paymentStatus || query.sortBy === 'paymentStatus') &&
+      (query.paymentStatus ||
+        query.refundStatus ||
+        query.sortBy === 'paymentStatus') &&
       !canReadPayments(actor)
     ) {
       throw new ForbiddenException('Permission denied');

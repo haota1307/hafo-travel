@@ -21,6 +21,7 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { getPagePermissions } from "@/features/dashboard/page-permissions";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { Link } from "@/i18n/navigation";
+import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import {
   useCancelPayment,
@@ -337,8 +338,16 @@ function VoidCashReceipt({
                 : t("voidCashSuccess", { code }),
           });
           close();
-        } catch {
-          toast.add({ type: "error", title: t("voidCashFailed") });
+        } catch (error) {
+          toast.add({
+            type: "error",
+            title: t(
+              error instanceof HttpError &&
+                error.message === "CASH_VOID_REFUND_BALANCE"
+                ? "voidCashRefundBalance"
+                : "voidCashFailed",
+            ),
+          });
         }
       }}
     />

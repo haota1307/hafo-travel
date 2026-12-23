@@ -6,6 +6,7 @@
   "payment.event.succeeded.v1": ["booking"],
   "payment.event.cancelled.v1": [],
   "payment.event.cancelled.v2": ["booking"],
+  "payment.event.refund-changed.v1": ["booking"],
   "payment.event.expired.v1": [],
   "payment.event.reconciliation-required.v1": [],
   "payment.event.reconciled.v1": []

@@ -1,5 +1,6 @@
 import {
   Equals,
+  IsBoolean,
   IsIn,
   IsInt,
   IsISO8601,
@@ -10,6 +11,38 @@ import {
   Min,
   ValidateIf,
 } from 'class-validator';
+
+export class RefundChangedDto {
+  @IsUUID()
+  refundId: string;
+
+  @IsUUID()
+  bookingId: string;
+
+  @IsInt()
+  @Min(1)
+  amount: number;
+
+  @IsBoolean()
+  voided: boolean;
+
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  code?: string;
+
+  @IsOptional()
+  @IsIn(['cash', 'transfer'])
+  method?: string;
+
+  @IsOptional()
+  @IsISO8601({ strict: true, strictSeparator: true })
+  occurredAt?: string;
+
+  @IsOptional()
+  @Equals(true)
+  historyOnly?: true;
+}
 
 export class PaymentStatusDto {
   @IsUUID()

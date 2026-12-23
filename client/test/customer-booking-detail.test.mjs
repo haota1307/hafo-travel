@@ -27,6 +27,9 @@ const detail = {
   childPriceVnd: 2_000_000,
   totalVnd: 10_000_000,
   paidVnd: 3_000_000,
+  refundedVnd: 0,
+  refundStatus: "not_refunded",
+  refunds: [],
   remainingVnd: 7_000_000,
   passengers: [{ name: "Nguyễn Minh", ageGroup: "adult" }],
   itinerary: [{ title: "Mountain walk", description: "Meet your guide" }],
@@ -221,6 +224,52 @@ test("a directly opened detail page can load, report a missing order and retry a
     const failed = render(locale, new Error("Network unavailable"));
     assert.ok(failed.includes(error));
     assert.ok(failed.includes(retry));
+  }
+});
+
+test("the payment summary shows the refunded total, receipt and actual time in both languages", () => {
+  const refunded = {
+    ...detail,
+    status: "cancelled",
+    remainingVnd: 0,
+    refundedVnd: 1_000_000,
+    refundStatus: "partially_refunded",
+    refunds: [
+      {
+        code: "RF-17",
+        amountVnd: 1_000_000,
+        occurredAt: "2029-12-01T03:21:00.000Z",
+        method: "transfer",
+      },
+    ],
+  };
+
+  for (const [locale, heading, status, method, cleared] of [
+    [
+      "vi",
+      "Lịch sử hoàn tiền",
+      "Đã hoàn một phần",
+      "Chuyển khoản",
+      "Chưa hoàn tiền",
+    ],
+    [
+      "en",
+      "Refund history",
+      "Partially refunded",
+      "Bank transfer",
+      "Not refunded",
+    ],
+  ]) {
+    const html = render(locale, refunded);
+
+    assert.ok(html.includes(heading));
+    assert.ok(html.includes(status));
+    assert.ok(html.includes(method));
+    assert.match(html, /RF-17/);
+    assert.match(html, /1[,.]000[,.]000/);
+    assert.match(html, /10:21/);
+    assert.ok(render(locale, detail).includes(cleared));
+    assert.doesNotMatch(render(locale, detail), /RF-17/);
   }
 });
 

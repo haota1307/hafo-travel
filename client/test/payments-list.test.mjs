@@ -660,7 +660,11 @@ test("the booking payment tab keeps outstanding debt visible and limits creation
     id: "31301399-817a-4c9f-9661-b51621499c1b",
     totalVnd: 10000000,
     paidVnd: 3000000,
+    refundedVnd: 0,
+    retainedVnd: 3000000,
     remainingVnd: 7000000,
+    refundableVnd: 0,
+    refundStatus: "not_refunded",
     status: "confirmed",
     departureDate: "2030-01-12",
   };
@@ -708,7 +712,12 @@ test("the booking payment tab keeps outstanding debt visible and limits creation
   );
   assert.doesNotMatch(
     renderTab({
-      booking: { ...booking, remainingVnd: 0, paidVnd: 10_000_000 },
+      booking: {
+        ...booking,
+        remainingVnd: 0,
+        paidVnd: 10_000_000,
+        retainedVnd: 10_000_000,
+      },
     }),
     /Đã quá hạn thanh toán|Tạo QR chuyển khoản/,
   );

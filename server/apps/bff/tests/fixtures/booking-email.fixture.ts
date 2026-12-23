@@ -13,6 +13,7 @@ export function bookingEmailFixture(loseFirstResponse = false) {
   const attempts: SendEmailRequest[] = [];
   const origin = 'https://travel.example.test';
   const accountEmail = 'account-owner@example.test';
+  const otherAccountEmail = 'other-account@example.test';
   const configuration = new ConfigService({
     AUTH_PUBLIC_ORIGIN: origin,
     EMAIL_CONFIG: { API_KEY: 'test-key', FROM: 'sender@example.test' },
@@ -85,9 +86,7 @@ export function bookingEmailFixture(loseFirstResponse = false) {
               user: {
                 userId,
                 email:
-                  userId === 'customer-a'
-                    ? accountEmail
-                    : 'other-account@example.test',
+                  userId === 'customer-a' ? accountEmail : otherAccountEmail,
               },
             };
             const paused = ownerLookup;
@@ -131,6 +130,7 @@ export function bookingEmailFixture(loseFirstResponse = false) {
     providers,
     origin,
     accountEmail,
+    otherAccountEmail,
     pauseNextOwnerLookup,
     start,
     close,

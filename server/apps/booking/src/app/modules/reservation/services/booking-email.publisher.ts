@@ -26,6 +26,7 @@ import { normalizeError } from '@common/utils/error.util';
 import { OutboxWorker } from '@common/utils/outbox-worker.util';
 import { requestGrpcData } from '@common/utils/rpc.util';
 
+import { REFUND_RECORDED_EMAIL } from '@booking/reservation/domain/booking-email';
 import {
   BookingEmailOutboxRepository,
   type BookingEmailEntry,
@@ -127,6 +128,10 @@ export class BookingEmailPublisher
   }
 
   private async deliver(entry: BookingEmailEntry): Promise<DeliveryResult> {
+    if (entry.refundNoticeSent === false) {
+      return 'skipped';
+    }
+
     if (
       entry.deliveryExpiresAt &&
       entry.deliveryExpiresAt.getTime() <= Date.now()
@@ -171,6 +176,20 @@ export class BookingEmailPublisher
           context,
         )
       : undefined;
+
+    if (!entry.request && entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
+      const refundId = entry.eventKey.slice(REFUND_RECORDED_EMAIL.length);
+      const refund = await requestGrpcData(
+        this.payments.getRefund,
+        { refundId },
+        context,
+      );
+
+      if (refund.bookingId !== bookingId || refund.voidedAt) {
+        return 'skipped';
+      }
+    }
+
     const result = await this.repository.beginSend(
       entry,
       request,

@@ -9,6 +9,8 @@ import {
 } from '@nestjs/microservices';
 import { IsNotEmpty, IsObject } from 'class-validator';
 
+import { REFUND_ATTACHMENT_MAX_BYTES } from '@common/constants/refund-attachment.constants';
+
 import {
   AIAGENT_V1_PACKAGE_NAME,
   protobufFileName as aiAgentProtoFile,
@@ -115,6 +117,7 @@ export function grpcOptions(
       65535,
     );
   const isAudit = service === GRPC_SERVICES.AUDIT_SERVICE;
+  const mediaMessageLimit = REFUND_ATTACHMENT_MAX_BYTES + 64 * 1024;
 
   return {
     transport: Transport.GRPC,
@@ -122,6 +125,10 @@ export function grpcOptions(
       url: `${host}:${port}`,
       package: definition.package,
       protoPath: resolve(protoRoot, definition.file),
+      ...(service === GRPC_SERVICES.MEDIA_SERVICE && {
+        maxSendMessageLength: mediaMessageLimit,
+        maxReceiveMessageLength: mediaMessageLimit,
+      }),
       loader: {
         keepCase: false,
         longs: Number,

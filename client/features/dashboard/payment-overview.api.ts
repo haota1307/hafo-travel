@@ -4,10 +4,12 @@ import type { OverviewPeriods, OverviewRange } from "./overview-period";
 
 const paymentOverviewSchema = z.object({
   collectedAmount: z.int().nonnegative(),
+  refundedAmount: z.int().nonnegative(),
+  netAmount: z.int(),
   buckets: z.array(
     z.object({
       start: z.iso.datetime().transform(Date.parse),
-      amount: z.int().positive(),
+      amount: z.int(),
     }),
   ),
 });
@@ -21,7 +23,7 @@ const tourRevenueSchema = z.object({
         id: z.string(),
         title: z.string(),
         image: z.string(),
-        amount: z.int().positive(),
+        amount: z.int(),
       }),
     )
     .max(5),

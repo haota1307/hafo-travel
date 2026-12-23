@@ -55,6 +55,18 @@ const transactionSortColumns: Record<TransactionSort, string> = {
   collectedBy: "CASE WHEN payment.method = 'cash' THEN payment.createdBy END",
 };
 
+const paymentMovements = `WITH movements AS (
+  SELECT payment.reference_id AS booking_id, receipt.occurred_at, receipt.amount, false AS is_refund
+  FROM incoming_transfers receipt
+  JOIN payments payment ON payment.id = receipt.payment_id
+  WHERE payment.status = 'SUCCEEDED' AND payment.booking_code IS NOT NULL
+    AND receipt.occurred_at >= $1 AND receipt.occurred_at < $2
+  UNION ALL
+  SELECT booking_id::text, occurred_at, amount, true
+  FROM payment_refunds
+  WHERE voided_at IS NULL AND occurred_at >= $1 AND occurred_at < $2
+)`;
+
 @Injectable()
 export class TransactionReadRepository {
   constructor(
@@ -73,37 +85,30 @@ export class TransactionReadRepository {
     });
   }
 
-  private activeReceipts(from: string, to: string) {
-    return this.transfers
-      .createQueryBuilder('receipt')
-      .innerJoin(PaymentEntity, 'payment', 'payment.id = receipt.paymentId')
-      .where("payment.status = 'SUCCEEDED'")
-      .andWhere('payment.bookingCode IS NOT NULL')
-      .andWhere('receipt.occurredAt >= :from AND receipt.occurredAt < :to', {
-        from,
-        to,
-      });
-  }
-
   bookingReceiptTotals(from: string, to: string) {
-    return this.activeReceipts(from, to)
-      .select('payment.referenceId', 'bookingId')
-      .addSelect('SUM(receipt.amount)', 'amount')
-      .groupBy('payment.referenceId')
-      .getRawMany<{ bookingId: string; amount: string }>();
+    return this.payments.manager.query<{ bookingId: string; amount: string }[]>(
+      `${paymentMovements}
+       SELECT booking_id AS "bookingId",
+         SUM(CASE WHEN is_refund THEN -amount ELSE amount END) AS amount
+       FROM movements
+       GROUP BY booking_id`,
+      [from, to],
+    );
   }
 
   overview({ from, to, granularity }: PaymentOverviewQuery) {
-    return this.activeReceipts(from, to)
-      .select(
-        "GREATEST(CAST(:from AS timestamptz), date_trunc(:granularity, receipt.occurredAt, 'Asia/Ho_Chi_Minh'))",
-        'start',
-      )
-      .addSelect('SUM(receipt.amount)', 'amount')
-      .setParameter('granularity', granularity)
-      .groupBy('1')
-      .orderBy('1', 'ASC')
-      .getRawMany<{ start: Date; amount: string }>();
+    return this.payments.manager.query<
+      { start: Date; collected: string; refunded: string }[]
+    >(
+      `${paymentMovements}
+       SELECT GREATEST($1::timestamptz, date_trunc($3, occurred_at, 'Asia/Ho_Chi_Minh')) AS start,
+         COALESCE(SUM(amount) FILTER (WHERE NOT is_refund), 0) AS collected,
+         COALESCE(SUM(amount) FILTER (WHERE is_refund), 0) AS refunded
+       FROM movements
+       GROUP BY 1
+       ORDER BY 1`,
+      [from, to, granularity],
+    );
   }
 
   listPayments(

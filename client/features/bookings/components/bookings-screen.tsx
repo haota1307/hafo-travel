@@ -138,6 +138,7 @@ function BookingList({
   canChangeDeparture: boolean;
 }) {
   const t = useTranslations("dashboard.booking");
+  const refundLabels = useTranslations("dashboard.refund");
   const dashboard = useTranslations("dashboard");
   const common = useTranslations("template");
   const locale = useLocale();
@@ -161,7 +162,10 @@ function BookingList({
   for (const key of Object.keys(
     bookingFiltersSchema.shape,
   ) as (keyof typeof bookingFiltersSchema.shape)[]) {
-    if (key === "paymentStatus" && !canReadPayments) {
+    if (
+      (key === "paymentStatus" || key === "refundStatus") &&
+      !canReadPayments
+    ) {
       continue;
     }
 
@@ -272,6 +276,7 @@ function BookingList({
       const paid = format.number(original.paidVnd, vndFormatOptions);
       const due = format.number(original.remainingVnd, vndFormatOptions);
       const balance = `${t("paidVnd")} ${paid} · ${t("remainingVnd")} ${due}`;
+      const refundStatus = original.refundStatus;
 
       return (
         <div className="grid justify-items-start gap-1">
@@ -282,6 +287,13 @@ function BookingList({
               </StatusBadge>
             </span>
           </LabeledTooltip>
+          {refundStatus && refundStatus !== "not_refunded" && (
+            <StatusBadge
+              tone={refundStatus === "fully_refunded" ? "success" : "info"}
+            >
+              {refundLabels(refundStatus)}
+            </StatusBadge>
+          )}
           {isBookingPaymentOverdue(original, now) && (
             <span className="text-xs font-medium text-destructive">
               {t("paymentOverdue")}
@@ -341,7 +353,9 @@ function BookingList({
         />
       ),
     },
-    ...(canReadPayments ? [paymentColumn] : []),
+    ...(canReadPayments
+      ? [paymentColumn, { accessorKey: "refundStatus", enableHiding: false }]
+      : []),
     {
       id: "customerRequest",
       accessorFn: (booking) => booking.customerRequest?.status,
@@ -423,6 +437,9 @@ function BookingList({
   if (filters.paymentStatus) {
     columnFilters.push({ id: "paymentStatus", value: [filters.paymentStatus] });
   }
+  if (filters.refundStatus) {
+    columnFilters.push({ id: "refundStatus", value: [filters.refundStatus] });
+  }
   if (filters.customerRequest) {
     columnFilters.push({
       id: "customerRequest",
@@ -455,6 +472,7 @@ function BookingList({
     manualSorting: true,
     rowCount: searching ? undefined : list.data?.total,
     initialColumnVisibility: {
+      refundStatus: false,
       createdAt: false,
       holdExpiresAt: false,
       createdBy: false,
@@ -470,6 +488,8 @@ function BookingList({
           string[] | undefined;
         const paymentStatus = next.find(({ id }) => id === "paymentStatus")
           ?.value as string[] | undefined;
+        const refundStatus = next.find(({ id }) => id === "refundStatus")
+          ?.value as string[] | undefined;
         const customerRequest = next.find(({ id }) => id === "customerRequest")
           ?.value as string[] | undefined;
         const created = next.find(({ id }) => id === "createdAt")?.value as
@@ -481,6 +501,7 @@ function BookingList({
           tourId: tour?.[0],
           status: status?.[0],
           paymentStatus: paymentStatus?.[0],
+          refundStatus: refundStatus?.[0],
           customerRequest: customerRequest?.[0],
           departureId: undefined,
           createdFrom: created?.from,
@@ -612,6 +633,17 @@ function BookingList({
                       options: bookingFiltersSchema.shape.paymentStatus
                         .unwrap()
                         .options.map((value) => ({ value, label: t(value) })),
+                    },
+                    {
+                      columnId: "refundStatus",
+                      title: refundLabels("refundStatus"),
+                      maxSelections: 1,
+                      options: bookingFiltersSchema.shape.refundStatus
+                        .unwrap()
+                        .options.map((value) => ({
+                          value,
+                          label: refundLabels(value),
+                        })),
                     },
                   ]
                 : []),

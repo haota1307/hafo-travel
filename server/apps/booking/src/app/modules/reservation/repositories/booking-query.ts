@@ -15,12 +15,32 @@ export const joins = `JOIN tours tour ON tour.id = departure.tour_id
   LEFT JOIN tour_locales localized ON localized.tour_id = tour.id AND localized.locale = $1
   LEFT JOIN tour_locales vi ON vi.tour_id = tour.id AND vi.locale = 'vi'`;
 
+const bookingTotal = `(booking.data->>'totalVnd')::bigint`;
+
 export const paymentStatus = `CASE
-  WHEN receipts.paid > (booking.data->>'totalVnd')::bigint THEN 'overpaid'
-  WHEN (booking.data->>'totalVnd')::bigint = 0 THEN 'not_required'
-  WHEN receipts.paid = 0 THEN 'unpaid'
-  WHEN receipts.paid = (booking.data->>'totalVnd')::bigint THEN 'paid'
+  WHEN balance.payment_amount > ${bookingTotal} THEN 'overpaid'
+  WHEN ${bookingTotal} = 0 THEN 'not_required'
+  WHEN balance.payment_amount = 0 THEN 'unpaid'
+  WHEN balance.payment_amount = ${bookingTotal} THEN 'paid'
   ELSE 'partial' END`;
+
+export const remainingVnd = `CASE WHEN booking.status = 'cancelled' THEN 0
+  ELSE greatest(0, ${bookingTotal} - balance.retained) END`;
+
+export const refundStatus = `CASE
+  WHEN refunds.refunded = 0 THEN 'not_refunded'
+  WHEN refunds.refunded = receipts.paid THEN 'fully_refunded'
+  ELSE 'partially_refunded' END`;
+
+export const bookingRefundBalance = `CROSS JOIN LATERAL (
+    SELECT coalesce(sum(refund.amount), 0) AS refunded
+    FROM booking_refunds refund WHERE refund.booking_id = booking.id AND NOT refund.voided
+  ) refunds
+  CROSS JOIN LATERAL (
+    SELECT receipts.paid - refunds.refunded AS retained,
+      CASE WHEN booking.status = 'cancelled' THEN receipts.paid
+        ELSE receipts.paid - refunds.refunded END AS payment_amount
+  ) balance`;
 
 export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'id', booking.id, 'code', ${bookingCode},
@@ -28,7 +48,13 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'tourId', departure.tour_id, 'tourTitle', ${title}, 'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
   'adultCount', booking.adult_count, 'childCount', booking.child_count, 'infantCount', booking.infant_count,
   'paymentStatus', ${paymentStatus},
-  'paidVnd', receipts.paid, 'remainingVnd', greatest(0, (booking.data->>'totalVnd')::bigint - receipts.paid),
+  'paidVnd', receipts.paid, 'refundedVnd', refunds.refunded, 'retainedVnd', balance.retained,
+  'remainingVnd', ${remainingVnd},
+  'refundableVnd', CASE
+    WHEN booking.status = 'cancelled' THEN greatest(0, balance.retained)
+    WHEN booking.status IN ('pending', 'confirmed') THEN greatest(0, balance.retained - ${bookingTotal})
+    ELSE 0 END,
+  'refundStatus', ${refundStatus},
   'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
   ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}))
@@ -37,7 +63,8 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
     SELECT coalesce(sum(collection.amount), 0) AS paid
     FROM booking_collections collection JOIN booking_receipts receipt ON receipt.collection_id = collection.id
     WHERE collection.booking_id = booking.id AND NOT receipt.voided
-  ) receipts`;
+  ) receipts
+  ${bookingRefundBalance}`;
 
 export type DepartureRow = Omit<
   BookingDeparture,

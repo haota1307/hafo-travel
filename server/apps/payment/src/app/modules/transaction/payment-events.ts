@@ -5,6 +5,7 @@ import {
   PaymentReconciledDto,
   PaymentReconciliationRequiredDto,
   PaymentSucceededDto,
+  RefundChangedDto,
 } from '@common/interfaces/kafka/payment-events.dto';
 import { defineKafkaTopic } from '@common/kafka';
 
@@ -15,6 +16,7 @@ export class PaymentEvents {
   readonly expired;
   readonly reconciliationRequired;
   readonly reconciled;
+  readonly refundChanged;
 
   constructor(
     topic: (action: string, version?: number) => string = (
@@ -46,6 +48,11 @@ export class PaymentEvents {
       topic('reconciled'),
       'event',
       PaymentReconciledDto,
+    );
+    this.refundChanged = defineKafkaTopic(
+      topic('refund-changed'),
+      'event',
+      RefundChangedDto,
     );
     this.reconciliationRequired = defineKafkaTopic(
       topic('reconciliation-required'),

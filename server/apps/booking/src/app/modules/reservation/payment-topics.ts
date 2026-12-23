@@ -1,6 +1,7 @@
 import {
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
+  RefundChangedDto,
 } from '@common/interfaces/kafka/payment-events.dto';
 import { defineKafkaTopic } from '@common/kafka';
 
@@ -14,4 +15,10 @@ export const cancelledV2 = defineKafkaTopic(
   'payment.event.cancelled.v2',
   'event',
   PaymentCancelledV2Dto,
+);
+
+export const refundChanged = defineKafkaTopic(
+  'payment.event.refund-changed.v1',
+  'event',
+  RefundChangedDto,
 );

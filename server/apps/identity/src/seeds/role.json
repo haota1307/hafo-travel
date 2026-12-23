@@ -2,9 +2,7 @@
   "collection": "role",
   "data": [
     {
-      "_id": {
-        "$oid": "68a3f2f1b3e811435a8ad004"
-      },
+      "_id": { "$oid": "68a3f2f1b3e811435a8ad004" },
       "name": "administrator",
       "description": "admin role with all permissions",
       "permissions": [
@@ -71,7 +69,11 @@
         "role.get_by_id",
         "role.get_all",
         "role.update",
-        "role.delete"
+        "role.delete",
+        "UI:dashboard/refunds",
+        "refund.read",
+        "refund.create",
+        "refund.void"
       ]
     },
     {
