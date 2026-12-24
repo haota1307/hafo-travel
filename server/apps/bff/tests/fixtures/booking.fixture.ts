@@ -134,6 +134,7 @@ export function bookingFixture(
       if (!request.get('x-test-unauthenticated')) {
         Reflect.set(request, MetadataKeys.USER_DATA, {
           userId: request.get('x-test-actor') ?? 'booking-staff',
+          email: request.get('x-test-email'),
           permissions: permissions(request),
         });
       }

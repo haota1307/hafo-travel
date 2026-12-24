@@ -215,6 +215,7 @@ message ReviseBookingCollectionsRequest {
   optional bool cancelled = 4;
   optional bool unpaid_only = 5;
   optional bool close_requests = 6;
+ optional string cancelled_departure_id = 9;
   optional RejectedBookingTransfer rejected_transfer = 8;
 }
 

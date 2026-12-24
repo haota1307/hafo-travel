@@ -5,6 +5,8 @@ const DepartureNotificationKindSchema = z.enum([
   "automatic_reminder",
   "meeting_change",
   "missing_passengers",
+  "thank_you",
+  "departure_cancelled",
 ]);
 
 const DepartureNotificationPreviewItemSchema = z.object({
@@ -54,7 +56,7 @@ export type DepartureNotificationPreviewItem = z.infer<
 
 export type ManualDepartureNotificationKind = Exclude<
   z.infer<typeof DepartureNotificationKindSchema>,
-  "automatic_reminder"
+  "automatic_reminder" | "departure_cancelled" | "thank_you"
 >;
 
 export type PreviewDepartureNotifications = {

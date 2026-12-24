@@ -130,17 +130,19 @@ Thời điểm kết thúc việc giữ chỗ cho **Đơn đặt tour** đang **
 
 **Yêu cầu đổi chuyến**
 
-Đề nghị của **Người đặt tour** để nhân viên xem xét chuyển **Đơn đặt tour** sang lịch khởi hành khác. Lịch hiện tại vẫn được giữ khi gửi đề nghị.
+Đề nghị của **Người đặt tour** để nhân viên xem xét chuyển **Đơn đặt tour** sang lịch khởi hành khác. Khi chuyến hiện tại vẫn được tổ chức, khách giữ chỗ trên chuyến đó trong lúc chờ xử lý, chưa được giữ chỗ trên chuyến đề nghị.
 
 **Số chỗ còn lại**
 
 Sức chứa của chuyến trừ số chỗ đang giữ còn hạn và số chỗ đã xác nhận. Mỗi **Hành khách** chiếm một chỗ, kể cả em bé.
 
-## Điều hành khởi hành
+<a id="điều-hành-khởi-hành"></a>
+
+## Điều hành chuyến
 
 **Nhân viên phụ trách chuyến**
 
-Nhân viên nội bộ chịu trách nhiệm chính về việc chuẩn bị và tập trung đoàn. Mỗi chuyến có thể chưa được phân công hoặc có một nhân viên phụ trách chính.
+Nhân viên nội bộ chịu trách nhiệm chính về điều hành một chuyến. Mỗi chuyến có tối đa một người phụ trách chính, còn từng đơn bị ảnh hưởng hoặc **Công việc sau chuyến** có thể giao cho người khác.
 
 **Danh sách đoàn**
 
@@ -180,15 +182,17 @@ Thư báo cho **Người đặt tour** số **Hành khách thiếu thông tin** 
 
 **Trạng thái điều hành**
 
-Giai đoạn của chuyến trong quá trình chuẩn bị và tập trung đoàn. Một chuyến đã đóng bán vẫn có thể đang chuẩn bị hoặc tập trung đoàn.
+Giai đoạn của chuyến từ lúc chuẩn bị đến khi đoàn kết thúc hành trình hoặc chuyến bị hủy. Một chuyến đã đóng bán vẫn có thể đang chuẩn bị hoặc tập trung đoàn.
 
 - **Chuẩn bị** khi chuyến chưa bắt đầu tập trung đoàn.
 - **Đang tập trung** khi nhân viên đã bắt đầu tập trung đoàn và có thể **Điểm danh**.
 - **Đã khởi hành** khi nhân viên xác nhận đoàn đã lên đường, kết thúc **Điểm danh** và chốt **Danh sách đoàn**. Chuyến ở trạng thái này luôn đóng bán.
+- **Đã hoàn thành** khi nhân viên xác nhận **Kết thúc chuyến**, kể cả khi còn **Công việc sau chuyến**.
+- **Đã hủy** khi đơn vị tổ chức xác nhận **Hủy chuyến**. Từng **Đơn đặt tour** có thể vẫn đang chờ xử lý.
 
 **Mở lại chuyến để điểm danh**
 
-Việc đưa chuyến **Đã khởi hành** về **Đang tập trung** để điều chỉnh kết quả **Điểm danh** đã ghi nhận. Chuyến vẫn đóng bán sau khi mở lại để điểm danh.
+Việc đưa chuyến **Đã khởi hành** về **Đang tập trung** để điều chỉnh kết quả **Điểm danh** đã ghi nhận. Chuyến vẫn đóng bán và đã từng khởi hành nên không đủ điều kiện **Hủy chuyến**.
 
 **Điểm danh**
 
@@ -201,6 +205,50 @@ Việc nhân viên ghi nhận tình hình có mặt của từng **Hành khách*
 **Lịch sử điều hành**
 
 Các hoạt động liên quan đến một chuyến theo trình tự thời gian, gồm phân công, thay đổi **Thông tin tập trung**, gửi thông báo và kết quả gửi, **Điểm danh** và thay đổi **Trạng thái điều hành**. Mỗi hoạt động gắn với thời điểm và **Tác nhân** thực hiện.
+
+### Hủy chuyến
+
+**Hủy chuyến**
+
+Quyết định ngừng tổ chức một chuyến trước khi đoàn thực sự lên đường. Chuyến đóng bán vĩnh viễn, còn khách đã được xác nhận hoặc đã trả tiền có thể chọn đổi chuyến hoặc hủy đơn.
+
+**Đơn bị ảnh hưởng bởi hủy chuyến**
+
+**Đơn đặt tour** còn hiệu lực trên chuyến tại thời điểm **Hủy chuyến**. Đơn giữ chỗ chưa thu tiền được hủy ngay, còn các đơn khác được theo dõi đến khi giải quyết xong quyền lợi của khách.
+
+**Tiến độ xử lý hủy chuyến**
+
+Mức độ giải quyết các **Đơn bị ảnh hưởng bởi hủy chuyến** và giao dịch liên quan trong một lần **Hủy chuyến**. Chuyến **Đã xử lý xong** khi mọi đơn đã giải quyết xong và không còn khoản chờ hoàn hoặc giao dịch **Cần đối soát**.
+
+**Yêu cầu hoàn tiền**
+
+Đề nghị của **Người đặt tour** nhận lại tiền thay vì đổi chuyến sau khi đơn vị tổ chức **Hủy chuyến**. Khi được chấp thuận, khách được hoàn toàn bộ **Số tiền còn giữ**.
+
+**Chờ hoàn tiền**
+
+Tình trạng của khoản đã xác định phải trả lại cho khách nhưng chưa trả đủ. Một đơn đã đổi chuyến thành công vẫn có thể **Chờ hoàn tiền** nếu **Số tiền còn giữ** vượt giá trị đơn mới.
+
+### Kết thúc chuyến
+
+**Kết thúc chuyến**
+
+Việc nhân viên xác nhận đoàn đã kết thúc hành trình thực tế, ghi nhận kết quả tổ chức và bàn giao những việc còn mở. Thời điểm đoàn kết thúc hành trình có thể khác thời điểm nhân viên xác nhận.
+
+**Quyết toán chuyến**
+
+Việc đối chiếu và giải quyết các khoản thu, chi, tạm ứng và công nợ của chuyến. **Quyết toán chuyến** có thể tiếp tục sau khi chuyến **Đã hoàn thành**.
+
+**Công việc sau chuyến**
+
+Việc cần giải quyết sau khi đoàn về, gắn với một chuyến và với **Đơn đặt tour** liên quan nếu có. Mỗi việc có người phụ trách, hạn xử lý và tiến độ riêng.
+
+**Bàn giao công việc sau chuyến**
+
+Việc xác định nội dung cần xử lý, người chịu trách nhiệm và thời hạn cho từng **Công việc sau chuyến** còn mở khi kết thúc hành trình. Người được giao có thể tiếp nhận công việc sau khi nhân viên xác nhận **Kết thúc chuyến**.
+
+**Mở lại chuyến đã hoàn thành**
+
+Việc đưa chuyến **Đã hoàn thành** về **Đã khởi hành** để điều chỉnh kết quả điều hành. Chuyến vẫn đóng bán và giữ nguyên các giao dịch cùng **Công việc sau chuyến** đã bàn giao.
 
 ## Thanh toán
 

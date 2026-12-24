@@ -69,10 +69,14 @@ export function CustomerBookingCancellation({
   const request = useCustomerBookingRequest(userId, booking.id);
   const customerRequest = booking.customerRequest;
   const requestPending = customerRequest?.status === "pending";
+  const affected = !!booking.departureCancellation;
+  const action = requests(
+    affected && booking.paidVnd > booking.refundedVnd ? "fullRefund" : "action",
+  );
   const canRequest =
     booking.canRequestCancellation &&
     !requestPending &&
-    booking.departureDate > bookingDate.format(now);
+    (affected || booking.departureDate > bookingDate.format(now));
   const canCancel =
     !requestPending &&
     booking.status === "pending" &&
@@ -97,12 +101,25 @@ export function CustomerBookingCancellation({
     request.reset();
   }
 
-  if (!available && !customerRequest && !open) {
+  if (!affected && !available && !customerRequest && !open) {
     return null;
   }
 
   return (
     <>
+      {affected && (
+        <section className="grid gap-2 rounded-lg border p-4">
+          <h2 className="font-semibold">{requests("cancelledDeparture")}</h2>
+          <p>{booking.departureCancellation}</p>
+          {booking.rebookRequired ? (
+            <p>{requests("rebook")}</p>
+          ) : (
+            booking.status !== "cancelled" && (
+              <p>{requests("choiceDescription")}</p>
+            )
+          )}
+        </section>
+      )}
       {customerRequest && (
         <section className="grid gap-3 rounded-lg border p-4 text-sm">
           <div className="flex flex-wrap items-center justify-between gap-2">
@@ -131,11 +148,13 @@ export function CustomerBookingCancellation({
             booking.paidVnd > 0 && <p>{requests("refundSupport")}</p>}
           {requestPending && (
             <>
-              <p>
-                {requests("expires", {
-                  date: formatDateOnly(customerRequest.expiresOn),
-                })}
-              </p>
+              {!customerRequest.preserved && (
+                <p>
+                  {requests("expires", {
+                    date: formatDateOnly(customerRequest.expiresOn),
+                  })}
+                </p>
+              )}
               <p>{requests("locked")}</p>
               {request.isError && (
                 <p role="alert" className="text-destructive">
@@ -169,26 +188,29 @@ export function CustomerBookingCancellation({
               />
             }
           >
-            {canRequest ? requests("action") : t("action")}
+            {canRequest ? action : t("action")}
           </DialogTrigger>
           <DialogContent
             ref={dialogRef}
             portalContainer={portalContainer}
             showCloseButton={false}
           >
-            <DialogTitle>
-              {canRequest ? requests("action") : t("title")}
-            </DialogTitle>
+            <DialogTitle>{canRequest ? action : t("title")}</DialogTitle>
             <DialogDescription>
-              {canRequest ? requests("description") : t("description")}
+              {affected
+                ? requests("confirmChoice")
+                : canRequest
+                  ? requests("description")
+                  : t("description")}
             </DialogDescription>
             <form
               className="grid gap-4"
               onSubmit={(event) => {
                 event.preventDefault();
 
-                const input =
-                  CustomerBookingCancellationReasonSchema.safeParse(reason);
+                const input = CustomerBookingCancellationReasonSchema.safeParse(
+                  affected ? "customer_requested" : reason,
+                );
 
                 if (input.success && available && !conflict && !isPending) {
                   if (canRequest) {
@@ -207,47 +229,51 @@ export function CustomerBookingCancellation({
                 }
               }}
             >
-              <Field>
-                <FieldLabel htmlFor={reasonId}>{t("reason")}</FieldLabel>
-                <Combobox
-                  name="reason"
-                  items={reasons}
-                  value={reasons.find(({ value }) => value === reason) ?? null}
-                  onValueChange={(option) => setReason(option?.value ?? "")}
-                  isItemEqualToValue={(item, value) =>
-                    item?.value === value?.value
-                  }
-                  disabled={isPending}
-                  required
-                >
-                  <ComboboxTrigger
-                    id={reasonId}
-                    render={
-                      <Button
-                        type="button"
-                        variant="outline"
-                        className="w-full min-w-0 justify-between border-input bg-transparent font-normal"
-                      />
+              {!affected && (
+                <Field>
+                  <FieldLabel htmlFor={reasonId}>{t("reason")}</FieldLabel>
+                  <Combobox
+                    name="reason"
+                    items={reasons}
+                    value={
+                      reasons.find(({ value }) => value === reason) ?? null
                     }
+                    onValueChange={(option) => setReason(option?.value ?? "")}
+                    isItemEqualToValue={(item, value) =>
+                      item?.value === value?.value
+                    }
+                    disabled={isPending}
+                    required
                   >
-                    <span className="truncate">
-                      <ComboboxValue placeholder={t("selectReason")} />
-                    </span>
-                  </ComboboxTrigger>
-                  <ComboboxContent
-                    portalContainer={dialogRef}
-                    className="min-w-(--anchor-width)"
-                  >
-                    <ComboboxList>
-                      {(option: (typeof reasons)[number]) => (
-                        <ComboboxItem key={option.value} value={option}>
-                          {option.label}
-                        </ComboboxItem>
-                      )}
-                    </ComboboxList>
-                  </ComboboxContent>
-                </Combobox>
-              </Field>
+                    <ComboboxTrigger
+                      id={reasonId}
+                      render={
+                        <Button
+                          type="button"
+                          variant="outline"
+                          className="w-full min-w-0 justify-between border-input bg-transparent font-normal"
+                        />
+                      }
+                    >
+                      <span className="truncate">
+                        <ComboboxValue placeholder={t("selectReason")} />
+                      </span>
+                    </ComboboxTrigger>
+                    <ComboboxContent
+                      portalContainer={dialogRef}
+                      className="min-w-(--anchor-width)"
+                    >
+                      <ComboboxList>
+                        {(option: (typeof reasons)[number]) => (
+                          <ComboboxItem key={option.value} value={option}>
+                            {option.label}
+                          </ComboboxItem>
+                        )}
+                      </ComboboxList>
+                    </ComboboxContent>
+                  </Combobox>
+                </Field>
+              )}
               {(!available || error) && (
                 <p role="alert" className="text-destructive">
                   {canRequest
@@ -269,7 +295,12 @@ export function CustomerBookingCancellation({
                   type="submit"
                   variant="destructive"
                   withArrow={false}
-                  disabled={!reason || !available || conflict || isPending}
+                  disabled={
+                    (!affected && !reason) ||
+                    !available ||
+                    conflict ||
+                    isPending
+                  }
                 >
                   {canRequest
                     ? requests(isPending ? "sending" : "send")

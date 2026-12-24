@@ -88,7 +88,7 @@ export async function updateDepartureMeeting(
   if (!departure) {
     throw new NotFoundException('Departure not found');
   }
-  if (departure.operationStatus === 'departed') {
+  if (!['preparing', 'gathering'].includes(departure.operationStatus)) {
     throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
   }
   if (!isMeetingDateForDeparture(meeting.date, departure.departureDate)) {

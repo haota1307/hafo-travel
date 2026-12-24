@@ -49,8 +49,8 @@ export async function createBookingCustomerRequest(
   await manager.query(
     `INSERT INTO booking_customer_requests
        (id, booking_id, type, status, reason, created_at, expires_on,
-        proposed_departure_id, proposed_departure_date, proposed_total_vnd, price_difference_vnd)
-     VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9, $10)`,
+        proposed_departure_id, proposed_departure_date, proposed_total_vnd, price_difference_vnd,preserved)
+     VALUES ($1, $2, $3, 'pending', $4, $5, $6, $7, $8, $9, $10, $11)`,
     [
       id,
       booking.id,
@@ -62,8 +62,29 @@ export async function createBookingCustomerRequest(
       proposal?.departureDate,
       proposal?.totalVnd,
       proposal?.priceDifferenceVnd,
+      booking.departureOperationStatus === 'cancelled',
     ],
   );
+
+  if (booking.departureOperationStatus === 'cancelled') {
+    const [, count] = await manager.query<[unknown[], number]>(
+      `UPDATE departure_cancellation_bookings SET request_id=$1,progress=$2
+       WHERE departure_id=$3 AND booking_id=$4 AND request_id IS NULL
+         AND progress IN ('awaiting_contact','awaiting_response','change_requested','refund_requested')`,
+      [
+        id,
+        type === 'departure_change' ? 'change_requested' : 'refund_requested',
+        booking.departureId,
+        booking.id,
+      ],
+    );
+
+    if (count !== 1) {
+      throw new ConflictException('BOOKING_REQUEST_UNAVAILABLE');
+    }
+
+    return;
+  }
 
   await enqueuePaymentRevision(
     manager,
@@ -133,6 +154,10 @@ export function requestBookingDepartureChange(
         true,
       );
 
+      if (departureOperationStatus === 'cancelled') {
+        quote.priceDifferenceVnd = quote.totalVnd - (current.retainedVnd ?? 0);
+      }
+
       if (quote.departureDate !== request.expectedDepartureDate) {
         throw new ConflictException('BOOKING_DEPARTURE_UNAVAILABLE');
       }
@@ -162,7 +187,7 @@ export function requestBookingDepartureChange(
   );
 }
 
-async function rejectBookingCustomerRequest(
+export async function rejectBookingCustomerRequest(
   manager: EntityManager,
   booking: Booking,
   type: 'cancellation' | 'departure_change',
@@ -212,8 +237,9 @@ export function withdrawBookingCustomerRequest(
       if (
         customerRequest?.id !== request.requestId ||
         customerRequest.status !== 'pending' ||
-        customerRequest.expiresOn <= today ||
-        current.departureDate <= today
+        (!customerRequest.preserved &&
+          (customerRequest.expiresOn <= today ||
+            current.departureDate <= today))
       ) {
         return undefined;
       }
@@ -247,12 +273,14 @@ export function resolveBookingCancellationRequest(
 
       if (
         (request.decision === 'approved' &&
-          departureOperationStatus === 'departed') ||
+          (departureOperationStatus === 'completed' ||
+            departureOperationStatus === 'departed')) ||
         customerRequest?.id !== request.requestId ||
         customerRequest.type !== 'cancellation' ||
         customerRequest.status !== 'pending' ||
-        customerRequest.expiresOn <= today ||
-        current.departureDate <= today ||
+        (!customerRequest.preserved &&
+          (customerRequest.expiresOn <= today ||
+            current.departureDate <= today)) ||
         (request.decision === 'approved' &&
           (current.status === 'cancelled' ||
             (current.status !== 'confirmed' && current.paidVnd === 0)))
@@ -284,7 +312,7 @@ export function resolveBookingCancellationRequest(
         context.processId,
       );
 
-      return saveCancellation(
+      const updated = await saveCancellation(
         manager,
         current,
         { ...request, reason: 'customer_requested', note: request.reason },
@@ -292,6 +320,8 @@ export function resolveBookingCancellationRequest(
         now,
         context.processId,
       );
+
+      return updated;
     },
   );
 }
@@ -313,12 +343,14 @@ export function resolveBookingDepartureRequest(
 
       if (
         (request.decision === 'approved' &&
-          departureOperationStatus === 'departed') ||
+          (departureOperationStatus === 'completed' ||
+            departureOperationStatus === 'departed')) ||
         customerRequest?.id !== request.requestId ||
         customerRequest.type !== 'departure_change' ||
         customerRequest.status !== 'pending' ||
-        customerRequest.expiresOn <= today ||
-        current.departureDate <= today ||
+        (!customerRequest.preserved &&
+          (customerRequest.expiresOn <= today ||
+            current.departureDate <= today)) ||
         !customerRequest.proposedDepartureId
       ) {
         return undefined;
@@ -346,6 +378,14 @@ export function resolveBookingDepartureRequest(
         now,
         true,
       );
+
+      if (
+        customerRequest.preserved &&
+        customerRequest.priceDifferenceVnd ===
+          quote.totalVnd - (current.retainedVnd ?? 0)
+      ) {
+        quote.priceDifferenceVnd = customerRequest.priceDifferenceVnd;
+      }
 
       if (quote.departureDate !== customerRequest.proposedDepartureDate) {
         throw new ConflictException('BOOKING_DEPARTURE_UNAVAILABLE');

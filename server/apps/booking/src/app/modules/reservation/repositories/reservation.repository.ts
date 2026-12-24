@@ -381,8 +381,16 @@ export class ReservationRepository {
       request,
       context,
       'BOOKING_ADJUSTMENT_UNAVAILABLE',
-      async (manager, current, now) => {
-        if (!isBookingEditable(current, now)) {
+      async (manager, current, now, departureOperationStatus) => {
+        const hasDeparted =
+          departureOperationStatus === 'departed' ||
+          departureOperationStatus === 'completed';
+
+        if (
+          hasDeparted
+            ? current.status !== 'confirmed'
+            : !isBookingEditable(current, now)
+        ) {
           return undefined;
         }
 
@@ -459,6 +467,7 @@ export class ReservationRepository {
       'BOOKING_CONFIRM_UNAVAILABLE',
       async (manager, current, now, departureOperationStatus) => {
         if (
+          departureOperationStatus === 'completed' ||
           departureOperationStatus === 'departed' ||
           current.status !== 'pending' ||
           !isBookingEditable(current, now)
@@ -487,6 +496,7 @@ export class ReservationRepository {
       'BOOKING_HOLD_UNAVAILABLE',
       async (manager, current, now, departureOperationStatus) => {
         if (
+          departureOperationStatus === 'completed' ||
           departureOperationStatus === 'departed' ||
           current.status !== 'pending'
         ) {
@@ -622,6 +632,7 @@ export class ReservationRepository {
       'BOOKING_UPDATE_UNAVAILABLE',
       async (manager, current, now, departureOperationStatus) => {
         if (
+          departureOperationStatus === 'completed' ||
           departureOperationStatus === 'departed' ||
           !(customer
             ? canCustomerEditPassengers(

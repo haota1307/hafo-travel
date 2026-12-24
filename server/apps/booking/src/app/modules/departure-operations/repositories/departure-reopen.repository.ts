@@ -14,6 +14,7 @@ export async function reopenDeparture(
   id: string,
   actorUserId: string,
   reason: string,
+  completion: boolean,
   clock: BookingClock,
   processId?: string,
 ) {
@@ -28,23 +29,27 @@ export async function reopenDeparture(
   if (!departure) {
     throw new NotFoundException('Departure not found');
   }
-  if (departure.operationStatus !== 'departed') {
+
+  const previous = completion ? 'completed' : 'departed';
+  const next = completion ? 'departed' : 'gathering';
+
+  if (departure.operationStatus !== previous) {
     throw new ConflictException('DEPARTURE_REOPEN_UNAVAILABLE');
   }
 
   const occurredAt = clock.now();
 
   await manager.query(
-    `UPDATE departures SET operation_status = 'gathering',
+    `UPDATE departures SET operation_status = $2, status='closed',
        operation_revision = operation_revision + 1 WHERE id = $1`,
-    [id],
+    [id, next],
   );
   await appendDepartureOperationHistory(manager, {
     departureId: id,
     occurredAt,
     actorUserId,
     action: 'departure_reopened',
-    details: { previous: 'departed', next: 'gathering', reason },
+    details: { previous, next, reason },
   });
   await recordBookingAudit(
     manager,
@@ -52,7 +57,7 @@ export async function reopenDeparture(
     'departure.reopen',
     { id, code: departure.code },
     [
-      { name: 'operationStatus', before: 'departed', after: 'gathering' },
+      { name: 'operationStatus', before: previous, after: next },
       { name: 'reopenReason' },
     ],
   );

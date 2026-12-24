@@ -115,6 +115,28 @@ export class DepartureNotificationsController implements OnModuleInit {
     );
   }
 
+  @Post('retry-cancellations')
+  @Permissions([...readPermissions, PERMISSION.DEPARTURE_OPERATION_UPDATE])
+  @ApiOperation({ summary: 'Retry failed departure cancellation emails' })
+  retryCancellations(
+    @Param() { id }: CatalogIdDto,
+    @Body() { requestId }: RetryDepartureNotificationDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    return requestGrpcData(
+      this.notifications.retryDepartureNotification,
+      {
+        id,
+        requestId,
+        notificationId: '',
+        retryCancellations: true,
+        actorUserId: actor.userId,
+      },
+      context,
+    );
+  }
+
   @Post(':notificationId/retry')
   @Permissions(notifyPermissions)
   @ApiOperation({ summary: 'Retry one failed departure notification email' })

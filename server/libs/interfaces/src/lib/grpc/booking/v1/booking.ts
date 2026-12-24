@@ -12,6 +12,71 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface CancellationCaseQuery {
+  departureId?: string | undefined;
+}
+
+export interface CancellationCaseEvent {
+  actorUserId: string;
+  at: string;
+  note?: string | undefined;
+  appointment?: string | undefined;
+  choice?: string | undefined;
+  operatorName?: string | undefined;
+}
+
+export interface CancellationCase {
+  departureId: string;
+  bookingId: string;
+  departureCode: string;
+  bookingCode: string;
+  name: string;
+  status: string;
+  retainedVnd?: number | undefined;
+  operatorName?: string | undefined;
+  dueAt?: string | undefined;
+  overdue: boolean;
+  escalation: boolean;
+  directContact: boolean;
+  history: CancellationCaseEvent[];
+  bookingStatus: string;
+  outcome?: string | undefined;
+  reconciliationRequired: boolean;
+}
+
+export interface CancellationCases {
+  items: CancellationCase[];
+  completed: boolean;
+  total: number;
+  resolved: number;
+  awaitingRefund: number;
+  pending: number;
+  overdue: number;
+}
+
+export interface AssignCancellationCasesRequest {
+  cases: CancellationCaseKey[];
+  actorUserId: string;
+  operatorId?: string | undefined;
+  operatorName?: string | undefined;
+}
+
+export interface CancellationCaseKey {
+  departureId: string;
+  bookingId: string;
+}
+
+export interface RecordCancellationContactRequest {
+  departureId: string;
+  bookingId: string;
+  actorUserId: string;
+  note: string;
+  appointment?: string | undefined;
+  choice?: string | undefined;
+}
+
+export type CancellationCaseResponse = Record<string, never>;
+
 export interface PreviewDepartureNotificationsRequest {
   id: string;
   note?: string | undefined;
@@ -57,6 +122,7 @@ export interface RetryDepartureNotificationRequest {
   actorUserId: string;
   requestId: string;
   notificationId: string;
+  retryCancellations?: boolean | undefined;
 }
 
 export interface DepartureNotificationHistoryItem {
@@ -460,11 +526,15 @@ export interface DepartureOperation {
   operationRevision: number;
   operatorId?: string | undefined;
   operatorName?: string | undefined;
+  expectedReturnDate?: string | undefined;
+  returnOverdue?: boolean | undefined;
+  previouslyCompleted?: boolean | undefined;
   completePassengers: number;
   missingPassengers: number;
   meeting?: DepartureMeeting | undefined;
   meetingRevision: number;
   canStartGathering: boolean;
+  canCancel?: boolean | undefined;
   presentPassengers?: number | undefined;
   absentPassengers?: number | undefined;
   unmarkedPassengers?: number | undefined;
@@ -844,6 +914,7 @@ export interface BookingCustomerRequest {
   proposedDepartureDate?: string | undefined;
   proposedTotalVnd?: number | undefined;
   priceDifferenceVnd?: number | undefined;
+  preserved?: boolean | undefined;
 }
 
 export interface CustomerBookingDepartureChangeOption {
@@ -971,6 +1042,9 @@ export interface CustomerBookingDetail {
   refunds: CustomerBookingRefund[];
   meeting?: DepartureMeeting | undefined;
   canEditPassengers: boolean;
+  departureCancellation?: string | undefined;
+  rebookRequired?: boolean | undefined;
+  tripPhase?: string | undefined;
 }
 
 export interface PaymentBookingOption {
@@ -1373,6 +1447,154 @@ export interface ChangeBookingDepartureRequest {
   actorUserId: string;
   departureId: string;
   reason?: string | undefined;
+  expectedTotalVnd?: number | undefined;
+  expectedDepartureDate?: string | undefined;
+  supportDiscountVnd?: number | undefined;
+  sourceDepartureId?: string | undefined;
+}
+
+export interface AddDepartureTaskRequest {
+  id: string;
+  actorUserId: string;
+  task?: DepartureTaskInput | undefined;
+}
+
+export interface DepartureTaskScope {
+  canReadPayments: boolean;
+}
+
+export interface DepartureTaskSummary {
+  id: string;
+  departureId: string;
+  departureCode: string;
+  kind: string;
+  content: string;
+  operatorId: string;
+  operatorName: string;
+  dueDate: string;
+  status: string;
+  overdue: boolean;
+  dueToday: boolean;
+}
+
+export interface DepartureTaskProgress {
+  departureId: string;
+  open: number;
+  overdue: number;
+}
+
+export interface DepartureTaskSummaries {
+  items: DepartureTaskSummary[];
+  progress: DepartureTaskProgress[];
+}
+
+export interface DepartureTaskInput {
+  kind: string;
+  content: string;
+  operatorId: string;
+  operatorName: string;
+  dueDate: string;
+  bookingId?: string | undefined;
+  amountVnd?: number | undefined;
+  proof?: string | undefined;
+  transactionId?: string | undefined;
+  party?: string | undefined;
+}
+
+export interface UpdateDepartureTaskRequest {
+  id: string;
+  taskId: string;
+  actorUserId: string;
+  revision: number;
+  status: string;
+  operatorId?: string | undefined;
+  operatorName?: string | undefined;
+  dueDate?: string | undefined;
+  reason?: string | undefined;
+  result?: string | undefined;
+  proof?: string | undefined;
+  canReadPayments: boolean;
+  canConfirmCosts: boolean;
+  amountVnd?: number | undefined;
+}
+
+export interface DepartureTask {
+  id: string;
+  departureId: string;
+  kind: string;
+  content: string;
+  operatorId: string;
+  operatorName: string;
+  dueDate: string;
+  bookingId?: string | undefined;
+  amountVnd?: number | undefined;
+  revision: number;
+  status: string;
+  overdue: boolean;
+  historyJson: string;
+  result?: string | undefined;
+  proofIds: string[];
+  transactionId?: string | undefined;
+  party?: string | undefined;
+  holderId?: string | undefined;
+}
+
+export interface DepartureObligation {
+  bookingId: string;
+  bookingCode: string;
+  kind: string;
+  amountVnd: number;
+  transactionId?: string | undefined;
+  paymentId?: string | undefined;
+}
+
+export interface DepartureCashReceipt {
+  transactionId: string;
+  bookingId: string;
+  bookingCode: string;
+  holderId: string;
+  amountVnd: number;
+}
+
+export interface DepartureTasks {
+  items: DepartureTask[];
+  obligations: DepartureObligation[];
+  cashReceipts: DepartureCashReceipt[];
+  completionRevision?: string | undefined;
+  needsHandover: boolean;
+}
+
+export interface DepartureTaskProofRequest {
+  id: string;
+  proofId: string;
+  canReadPayments: boolean;
+}
+
+export interface DepartureTaskProof {
+  proof: string;
+}
+
+export interface CompleteDepartureRequest {
+  id: string;
+  actorUserId: string;
+  returned: boolean;
+  passengersAccountedFor: boolean;
+  safetyControlled: boolean;
+  emergenciesReceived: boolean;
+  actualReturnAt: string;
+  outcome: string;
+  dateReason?: string | undefined;
+  description?: string | undefined;
+  exceptions?: string | undefined;
+  notes?: string | undefined;
+  tasks: DepartureTaskInput[];
+  completionRevision: string;
+  collectionsRecorded: boolean;
+  cashReceipted: boolean;
+  hasShortage: boolean;
+  shortageExplanation?: string | undefined;
+  shortageResolution?: string | undefined;
+  shortageApproved: boolean;
 }
 
 export interface ConfirmDepartureRequest {
@@ -1384,7 +1606,27 @@ export interface ConfirmDepartureRequest {
 
 export type ConfirmDepartureResponse = Record<string, never>;
 
+export interface CancellationImpact {
+  pending: number;
+  confirmed: number;
+  passengers: number;
+  retainedVnd: number;
+  impactRevision: string;
+}
+
+export interface CancelDepartureRequest {
+  id: string;
+  actorUserId: string;
+  impactRevision: string;
+  reason: string;
+  explanation: string;
+  internalNote?: string | undefined;
+}
+
+export type CancelDepartureResponse = Record<string, never>;
+
 export interface ReopenDepartureRequest {
+  completion?: boolean | undefined;
   id: string;
   actorUserId: string;
   reason: string;
@@ -1610,10 +1852,42 @@ export interface DepartureReadinessServiceClient {
     request: DepartureReadinessRequest,
     metadata?: Metadata,
   ): Observable<DepartureReadiness>;
+  addDepartureTask(
+    request: AddDepartureTaskRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmDepartureResponse>;
+  listDepartureTaskSummaries(
+    request: DepartureTaskScope,
+    metadata?: Metadata,
+  ): Observable<DepartureTaskSummaries>;
+  listDepartureTasks(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureTasks>;
+  updateDepartureTask(
+    request: UpdateDepartureTaskRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmDepartureResponse>;
+  getDepartureTaskProof(
+    request: DepartureTaskProofRequest,
+    metadata?: Metadata,
+  ): Observable<DepartureTaskProof>;
+  completeDeparture(
+    request: CompleteDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<ConfirmDepartureResponse>;
   confirmDeparture(
     request: ConfirmDepartureRequest,
     metadata?: Metadata,
   ): Observable<ConfirmDepartureResponse>;
+  previewCancellation(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ): Observable<CancellationImpact>;
+  cancelDeparture(
+    request: CancelDepartureRequest,
+    metadata?: Metadata,
+  ): Observable<CancelDepartureResponse>;
   reopenDeparture(
     request: ReopenDepartureRequest,
     metadata?: Metadata,
@@ -1628,6 +1902,45 @@ export interface DepartureReadinessServiceController {
     | Promise<DepartureReadiness>
     | Observable<DepartureReadiness>
     | DepartureReadiness;
+  addDepartureTask(
+    request: AddDepartureTaskRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ConfirmDepartureResponse>
+    | Observable<ConfirmDepartureResponse>
+    | ConfirmDepartureResponse;
+  listDepartureTaskSummaries(
+    request: DepartureTaskScope,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureTaskSummaries>
+    | Observable<DepartureTaskSummaries>
+    | DepartureTaskSummaries;
+  listDepartureTasks(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ): Promise<DepartureTasks> | Observable<DepartureTasks> | DepartureTasks;
+  updateDepartureTask(
+    request: UpdateDepartureTaskRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ConfirmDepartureResponse>
+    | Observable<ConfirmDepartureResponse>
+    | ConfirmDepartureResponse;
+  getDepartureTaskProof(
+    request: DepartureTaskProofRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureTaskProof>
+    | Observable<DepartureTaskProof>
+    | DepartureTaskProof;
+  completeDeparture(
+    request: CompleteDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ConfirmDepartureResponse>
+    | Observable<ConfirmDepartureResponse>
+    | ConfirmDepartureResponse;
   confirmDeparture(
     request: ConfirmDepartureRequest,
     metadata?: Metadata,
@@ -1635,6 +1948,20 @@ export interface DepartureReadinessServiceController {
     | Promise<ConfirmDepartureResponse>
     | Observable<ConfirmDepartureResponse>
     | ConfirmDepartureResponse;
+  previewCancellation(
+    request: DepartureReadinessRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CancellationImpact>
+    | Observable<CancellationImpact>
+    | CancellationImpact;
+  cancelDeparture(
+    request: CancelDepartureRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CancelDepartureResponse>
+    | Observable<CancelDepartureResponse>
+    | CancelDepartureResponse;
   reopenDeparture(
     request: ReopenDepartureRequest,
     metadata?: Metadata,
@@ -1647,6 +1974,18 @@ export interface DepartureReadinessServiceController {
 export const DEPARTURE_READINESS_SERVICE_NAME = 'DepartureReadinessService';
 
 export interface DepartureOperationsServiceClient {
+  listCancellationCases(
+    request: CancellationCaseQuery,
+    metadata?: Metadata,
+  ): Observable<CancellationCases>;
+  assignCancellationCases(
+    request: AssignCancellationCasesRequest,
+    metadata?: Metadata,
+  ): Observable<CancellationCaseResponse>;
+  recordCancellationContact(
+    request: RecordCancellationContactRequest,
+    metadata?: Metadata,
+  ): Observable<CancellationCaseResponse>;
   listDepartureOperations(
     request: DepartureOperationListQuery,
     metadata?: Metadata,
@@ -1690,6 +2029,27 @@ export interface DepartureOperationsServiceClient {
 }
 
 export interface DepartureOperationsServiceController {
+  listCancellationCases(
+    request: CancellationCaseQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<CancellationCases>
+    | Observable<CancellationCases>
+    | CancellationCases;
+  assignCancellationCases(
+    request: AssignCancellationCasesRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CancellationCaseResponse>
+    | Observable<CancellationCaseResponse>
+    | CancellationCaseResponse;
+  recordCancellationContact(
+    request: RecordCancellationContactRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CancellationCaseResponse>
+    | Observable<CancellationCaseResponse>
+    | CancellationCaseResponse;
   listDepartureOperations(
     request: DepartureOperationListQuery,
     metadata?: Metadata,
@@ -2344,11 +2704,22 @@ export const CATALOG_SERVICE_METHODS = {
 
 export const DEPARTURE_READINESS_SERVICE_METHODS = {
   GET_DEPARTURE_READINESS: 'GetDepartureReadiness',
+  ADD_DEPARTURE_TASK: 'AddDepartureTask',
+  LIST_DEPARTURE_TASK_SUMMARIES: 'ListDepartureTaskSummaries',
+  LIST_DEPARTURE_TASKS: 'ListDepartureTasks',
+  UPDATE_DEPARTURE_TASK: 'UpdateDepartureTask',
+  GET_DEPARTURE_TASK_PROOF: 'GetDepartureTaskProof',
+  COMPLETE_DEPARTURE: 'CompleteDeparture',
   CONFIRM_DEPARTURE: 'ConfirmDeparture',
+  PREVIEW_CANCELLATION: 'PreviewCancellation',
+  CANCEL_DEPARTURE: 'CancelDeparture',
   REOPEN_DEPARTURE: 'ReopenDeparture',
 } as const;
 
 export const DEPARTURE_OPERATIONS_SERVICE_METHODS = {
+  LIST_CANCELLATION_CASES: 'ListCancellationCases',
+  ASSIGN_CANCELLATION_CASES: 'AssignCancellationCases',
+  RECORD_CANCELLATION_CONTACT: 'RecordCancellationContact',
   LIST_DEPARTURE_OPERATIONS: 'ListDepartureOperations',
   GET_DEPARTURE_OPERATION_OVERVIEW: 'GetDepartureOperationOverview',
   GET_DEPARTURE_OPERATION: 'GetDepartureOperation',

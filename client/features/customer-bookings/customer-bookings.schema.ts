@@ -21,6 +21,7 @@ export const CustomerBookingsTabSchema = z.enum([
   "all",
   "pending",
   "upcoming",
+  "gathering",
   "in_progress",
   "completed",
   "cancelled",
@@ -36,7 +37,9 @@ export const CustomerBookingCardSchema = z.object({
   totalVnd: z.int().nonnegative(),
   status: z.enum(["pending", "confirmed", "cancelled"]),
   image: TourImageSchema.nullish(),
-  tripPhase: z.enum(["upcoming", "in_progress", "completed"]).optional(),
+  tripPhase: z
+    .enum(["upcoming", "gathering", "in_progress", "completed"])
+    .optional(),
 });
 
 export const CustomerBookingsSchema = z.object({
@@ -56,6 +59,7 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   departureDate: true,
   totalVnd: true,
   status: true,
+  tripPhase: true,
 }).extend({
   endDate: z.iso.date().optional(),
   holdExpiresAt: z.iso.datetime().optional(),
@@ -96,6 +100,8 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   ]),
   canEditDetails: z.boolean(),
   canEditPassengers: z.boolean(),
+  departureCancellation: z.string().optional(),
+  rebookRequired: z.boolean().optional(),
   canRequestCancellation: z.boolean().optional(),
   canRequestDepartureChange: z.boolean().optional(),
   customerRequest: bookingCustomerRequestSchema.optional(),

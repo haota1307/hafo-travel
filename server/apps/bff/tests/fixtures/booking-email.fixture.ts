@@ -42,7 +42,7 @@ export function bookingEmailFixture(loseFirstResponse = false) {
   }
 
   function start() {
-    jest.spyOn(global, 'fetch').mockImplementation(async (url, options) => {
+    global.fetch = async (url, options) => {
       if (url !== 'https://api.resend.com/emails') {
         return fetchOriginal(url, options);
       }
@@ -66,11 +66,11 @@ export function bookingEmailFixture(loseFirstResponse = false) {
       }
 
       return Response.json({ id });
-    });
+    };
   }
 
   function close() {
-    jest.mocked(global.fetch).mockRestore();
+    global.fetch = fetchOriginal;
   }
 
   const providers = [
@@ -81,6 +81,10 @@ export function bookingEmailFixture(loseFirstResponse = false) {
       provide: GRPC_SERVICES.IDENTITY_SERVICE,
       useValue: {
         getService: () => ({
+          listDepartureOperators: () =>
+            of({
+              items: [{ userId: '123456781234567812345678', name: 'Lan' }],
+            }),
           getUserById: ({ userId }: { userId: string }) => {
             const response = {
               user: {

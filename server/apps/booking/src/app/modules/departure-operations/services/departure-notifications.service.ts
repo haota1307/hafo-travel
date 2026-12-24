@@ -156,12 +156,30 @@ export class DepartureNotificationsService {
   retry(request: RetryDepartureNotificationRequest, context: GrpcCallContext) {
     const id = requireBookingId(request.id);
     const requestId = requireBookingId(request.requestId);
-    const notificationId = requireBookingId(request.notificationId);
+
     const actorUserId = request.actorUserId?.trim();
 
     if (!actorUserId) {
       throw new BadRequestException('Missing departure notification actor');
     }
+
+    if (request.retryCancellations) {
+      return this.repository.command(
+        id,
+        actorUserId,
+        requestId,
+        departureNoticeFingerprint('retry_cancellations'),
+        (manager) =>
+          this.repository.retryCancellations(
+            manager,
+            id,
+            actorUserId,
+            context.processId ?? getProcessId(),
+          ),
+      );
+    }
+
+    const notificationId = requireBookingId(request.notificationId);
 
     return this.repository.command(
       id,
@@ -175,7 +193,11 @@ export class DepartureNotificationsService {
           notificationId,
         );
 
-        if (!notice) {
+        if (
+          !notice ||
+          notice.kind === 'departure_cancelled' ||
+          notice.kind === 'thank_you'
+        ) {
           throw new ConflictException('DEPARTURE_NOTIFICATION_CANNOT_RETRY');
         }
 
@@ -273,7 +295,7 @@ export class DepartureNotificationsService {
 
     if (
       (departureNoticeUsesMeeting(kind) && !departure.meeting) ||
-      departure.operationStatus === 'departed'
+      !['preparing', 'gathering'].includes(departure.operationStatus)
     ) {
       throw new ConflictException('DEPARTURE_NOTIFICATION_UNAVAILABLE');
     }

@@ -47,6 +47,9 @@ export class PaymentEntity {
   @Column({ name: 'open_request', type: 'boolean', default: false })
   openRequest?: boolean;
 
+  @Column({ name: 'cancelled_departure_id', type: 'uuid', nullable: true })
+  cancelledDepartureId?: string;
+
   @Column({ name: 'payment_code', type: 'text' })
   paymentCode: string;
 

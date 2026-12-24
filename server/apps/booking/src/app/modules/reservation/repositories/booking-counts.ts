@@ -28,6 +28,7 @@ export async function updateBookingCounts(
     'BOOKING_UPDATE_UNAVAILABLE',
     async (manager, current, now, departureOperationStatus) => {
       if (
+        departureOperationStatus === 'completed' ||
         departureOperationStatus === 'departed' ||
         !isBookingEditable(current, now)
       ) {

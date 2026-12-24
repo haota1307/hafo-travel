@@ -278,7 +278,7 @@ export class TransactionReadRepository {
         'receipt.payment',
         PaymentEntity,
         'payment',
-        'payment.id = receipt.paymentId',
+        "payment.id = receipt.paymentId OR (receipt.paymentId IS NULL AND payment.id=receipt.candidatePaymentId AND payment.cancelledDepartureId IS NOT NULL AND payment.amount=receipt.amount AND payment.status IN ('CANCELLED','EXPIRED'))",
       )
       .select([
         'receipt',

@@ -23,7 +23,9 @@ import { useReopenDeparture } from "../departure-operations.queries";
 export function DepartureReopen({
   reader,
   id,
+  completion = false,
 }: {
+  completion?: boolean;
   reader: DepartureReader;
   id: string;
 }) {
@@ -32,7 +34,8 @@ export function DepartureReopen({
   const reasonId = useId();
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
-  const mutation = useReopenDeparture(reader, id);
+  const mutation = useReopenDeparture(reader, id, completion);
+  const title = completion ? t("openCompletion") : t("open");
 
   return (
     <div>
@@ -50,12 +53,14 @@ export function DepartureReopen({
         }}
       >
         <DialogTrigger render={<Button variant="outline" />}>
-          {t("open")}
+          {title}
         </DialogTrigger>
         <DialogContent portalContainer={container} showCloseButton={false}>
           <DialogHeader>
-            <DialogTitle>{t("open")}</DialogTitle>
-            <DialogDescription>{t("description")}</DialogDescription>
+            <DialogTitle>{title}</DialogTitle>
+            <DialogDescription>
+              {completion ? t("completionDescription") : t("description")}
+            </DialogDescription>
           </DialogHeader>
           <form
             className="space-y-4"
@@ -98,7 +103,7 @@ export function DepartureReopen({
                 type="submit"
                 disabled={!reason.trim() || mutation.isPending}
               >
-                {t("open")}
+                {title}
               </Button>
             </DialogFooter>
           </form>

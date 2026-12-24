@@ -7,7 +7,9 @@ import type { DepartureOperationStatus } from "../departure-operations.schema";
 const variants = {
   preparing: "secondary",
   gathering: "outline",
+  completed: "default",
   departed: "default",
+  cancelled: "destructive",
 } as const;
 
 export function DepartureOperationStatusBadge({

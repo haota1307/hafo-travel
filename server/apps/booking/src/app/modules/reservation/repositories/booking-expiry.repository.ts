@@ -85,7 +85,7 @@ export class BookingExpiryRepository {
            JOIN bookings booking ON booking.id = request.booking_id
            JOIN departures departure ON departure.id = booking.departure_id
            LEFT JOIN departures proposed ON proposed.id = request.proposed_departure_id
-           WHERE request.status = 'pending'
+           WHERE request.status = 'pending' AND NOT request.preserved
              AND ${customerRequestExpiresOn} <= $1::date
              AND ($2::uuid IS NULL OR booking.id = $2)
              AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)
@@ -93,7 +93,7 @@ export class BookingExpiryRepository {
          ), expired AS (
            UPDATE booking_customer_requests request
            SET status = 'expired', resolved_at = $4
-           FROM due WHERE request.booking_id = due.id AND request.status = 'pending'
+           FROM due WHERE request.booking_id = due.id AND request.status = 'pending' AND NOT request.preserved
              AND least(request.expires_on,
                (SELECT departure.departure_date FROM bookings booking
                 JOIN departures departure ON departure.id = booking.departure_id WHERE booking.id = due.id),

@@ -102,12 +102,16 @@ export const transactionsActions = {
     module: 'payments',
     target: 'payment',
     fields: {
-      status: { before: ['PENDING', 'EXPIRED'], after: ['SUCCEEDED'] },
+      status: {
+        before: ['PENDING', 'EXPIRED', 'CANCELLED'],
+        after: ['SUCCEEDED'],
+      },
     },
     labels: {
       payment: { vi: 'Yêu cầu thanh toán', en: 'Payment request' },
       status: { vi: 'Trạng thái', en: 'Status' },
       PENDING: { vi: 'Chờ thanh toán', en: 'Pending' },
+      CANCELLED: { vi: 'Đã hủy', en: 'Cancelled' },
       EXPIRED: { vi: 'Đã hết hạn', en: 'Expired' },
       SUCCEEDED: { vi: 'Thành công', en: 'Succeeded' },
     },

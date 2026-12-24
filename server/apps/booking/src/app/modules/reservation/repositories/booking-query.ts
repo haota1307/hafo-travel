@@ -25,7 +25,7 @@ export const paymentStatus = `CASE
   WHEN balance.payment_amount = ${bookingTotal} THEN 'paid'
   ELSE 'partial' END`;
 
-export const remainingVnd = `CASE WHEN booking.status = 'cancelled' THEN 0
+export const remainingVnd = `CASE WHEN booking.status = 'cancelled' OR departure.operation_status='cancelled' THEN 0
   ELSE greatest(0, ${bookingTotal} - balance.retained) END`;
 
 export const refundStatus = `CASE

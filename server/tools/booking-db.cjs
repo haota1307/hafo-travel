@@ -90,6 +90,40 @@ const {
 const {
   DepartureAttendance1796256000051,
 } = require('../apps/booking/migrations/1796256000051-departure-attendance.cjs');
+const {
+  DepartureCancellation1796256000052,
+} = require('../apps/booking/migrations/1796256000052-departure-cancellation.cjs');
+const {
+  DepartureCancellationBookings1796256000053,
+} = require('../apps/booking/migrations/1796256000053-departure-cancellation-bookings.cjs');
+const {
+  DepartureCancellationNotices1796256000054,
+} = require('../apps/booking/migrations/1796256000054-departure-cancellation-notices.cjs');
+const {
+  CancellationCases1796256000055,
+} = require('../apps/booking/migrations/1796256000055-cancellation-cases.cjs');
+const {
+  CancellationRefunds1796256000056,
+} = require('../apps/booking/migrations/1796256000056-cancellation-refunds.cjs');
+const {
+  CancellationReconciliation1796256000057,
+} = require('../apps/booking/migrations/1796256000057-cancellation-reconciliation.cjs');
+const {
+  DepartureCompletion1796256000058,
+} = require('../apps/booking/migrations/1796256000058-departure-completion.cjs');
+const {
+  DepartureTasks1796256000059,
+} = require('../apps/booking/migrations/1796256000059-departure-tasks.cjs');
+
+const {
+  DepartureObligations1796256000060,
+} = require('../apps/booking/migrations/1796256000060-departure-obligations.cjs');
+const {
+  InternalCosts1796256000061,
+} = require('../apps/booking/migrations/1796256000061-internal-costs.cjs');
+const {
+  CompletionNotices1796256000062,
+} = require('../apps/booking/migrations/1796256000062-completion-notices.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -120,4 +154,15 @@ migratePostgres('Booking', [
   DepartureMeeting1796256000049,
   DepartureNotifications1796256000050,
   DepartureAttendance1796256000051,
+  DepartureCancellation1796256000052,
+  DepartureCancellationBookings1796256000053,
+  DepartureCancellationNotices1796256000054,
+  CancellationCases1796256000055,
+  CancellationRefunds1796256000056,
+  CancellationReconciliation1796256000057,
+  DepartureCompletion1796256000058,
+  DepartureTasks1796256000059,
+  DepartureObligations1796256000060,
+  InternalCosts1796256000061,
+  CompletionNotices1796256000062,
 ]);

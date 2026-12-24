@@ -24,6 +24,7 @@ const departure = {
     operationStatus: { vi: 'Trạng thái điều hành', en: 'Operation status' },
     preparing: { vi: 'Chuẩn bị', en: 'Preparing' },
     gathering: { vi: 'Đang tập trung', en: 'Gathering' },
+    completed: { vi: 'Đã hoàn thành', en: 'Completed' },
     departed: { vi: 'Đã khởi hành', en: 'Departed' },
     notificationId: { vi: 'Mã thông báo', en: 'Notification ID' },
     notificationKind: { vi: 'Loại thư', en: 'Email type' },
@@ -36,6 +37,11 @@ const departure = {
     meeting_change: {
       vi: 'Báo thay đổi thông tin tập trung',
       en: 'Meeting change notice',
+    },
+    thank_you: { vi: 'Thư cảm ơn', en: 'Thank-you email' },
+    departure_cancelled: {
+      vi: 'Thông báo hủy chuyến',
+      en: 'Departure cancellation',
     },
     missing_passengers: {
       vi: 'Nhắc bổ sung hành khách',
@@ -108,6 +114,12 @@ export const departuresActions = {
       operationStatus: { before: ['preparing'], after: ['gathering'] },
     },
   },
+  'departure.complete': {
+    ...departure,
+    vi: 'Xác nhận kết thúc chuyến',
+    en: 'Complete trip',
+    fields: { operationStatus: { before: ['departed'], after: ['completed'] } },
+  },
   'departure.confirm': {
     ...departure,
     vi: 'Xác nhận khởi hành',
@@ -118,12 +130,27 @@ export const departuresActions = {
       confirmedAbsentCount: 'integer',
     },
   },
+  'departure.cancel': {
+    ...departure,
+    vi: 'Hủy chuyến',
+    en: 'Cancel departure',
+    fields: {
+      operationStatus: {
+        before: ['preparing', 'gathering'],
+        after: ['cancelled'],
+      },
+      status: DEPARTURE_STATUSES,
+    },
+  },
   'departure.reopen': {
     ...departure,
     vi: 'Mở lại chuyến',
     en: 'Reopen departure',
     fields: {
-      operationStatus: { before: ['departed'], after: ['gathering'] },
+      operationStatus: {
+        before: ['departed', 'completed'],
+        after: ['gathering', 'departed'],
+      },
       reopenReason: 'changed',
     },
   },
@@ -138,6 +165,8 @@ export const departuresActions = {
           'manual_reminder',
           'automatic_reminder',
           'meeting_change',
+          'thank_you',
+          'departure_cancelled',
           'missing_passengers',
         ],
       },

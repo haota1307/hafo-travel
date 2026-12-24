@@ -163,6 +163,7 @@ export const transactionSchema = z.object({
   customerName: z.string().optional(),
   transactionId: z.uuid(),
   providerTransactionId: z.string(),
+  candidatePaymentId: z.uuid().optional(),
   paymentId: z.uuid().optional(),
   paymentCode: z.string().optional(),
   referenceId: z.string().optional(),

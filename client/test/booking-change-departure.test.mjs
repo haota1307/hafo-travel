@@ -66,6 +66,27 @@ test("the edit form previews the selected trip price and preserved adjustments i
   }
 });
 
+test("replacement preview uses retained funds and restricts the additional discount", () => {
+  const render = (canAdjustPrice) =>
+    renderOverview(
+      BookingForm,
+      {
+        ...props,
+        canAdjustPrice,
+        booking: {
+          ...booking,
+          departureOperationStatus: "cancelled",
+          retainedVnd: 5000000,
+        },
+      },
+      { locale: "vi" },
+    );
+
+  assert.match(render(true), /Giảm giá hỗ trợ/);
+  assert.match(render(true), /18.700.000/);
+  assert.doesNotMatch(render(false), /Giảm giá hỗ trợ/);
+});
+
 test("changing tours checks the destination age rules while rescheduling keeps the saved rules", () => {
   const source = {
     ...booking,
@@ -124,12 +145,12 @@ test("staff can review the agreed quote and need departure-change permission to 
     proposedTotalVnd: 11_000_000,
     priceDifferenceVnd: 1_000_000,
   };
-  const render = (canChangeDeparture, canCancel) =>
+  const render = (canChangeDeparture, canCancel, preserved = false) =>
     renderOverview(
       BookingCustomerRequestPanel,
       {
         bookingId: booking.id,
-        request,
+        request: { ...request, preserved },
         reader: { actorId: "staff", roleId: "role" },
         locale: "en",
         canChangeDeparture,
@@ -143,6 +164,8 @@ test("staff can review the agreed quote and need departure-change permission to 
   assert.match(view, /Estimated price difference/);
   assert.match(view, /11,000,000/);
   assert.doesNotMatch(view, /Approve departure change|Decline request/);
+  assert.match(review, /Expires on/);
+  assert.doesNotMatch(render(true, false, true), /Expires on/);
   assert.match(review, /Approve departure change/);
   assert.match(review, /Decline request/);
   assert.match(review, /<textarea[^>]*required/);

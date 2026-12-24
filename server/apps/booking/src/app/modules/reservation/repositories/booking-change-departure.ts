@@ -22,6 +22,7 @@ import {
   recordHistory,
   recordEdit,
 } from '@booking/reservation/repositories/booking-history.repository';
+import { capCancellationRefunds } from '@booking/reservation/repositories/booking-payment.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
 import type { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 
@@ -106,7 +107,9 @@ export async function quoteDepartureChange(
    jsonb_build_object('childMinAge', COALESCE(tour.child_min_age, 2),
      'adultMinAge', COALESCE(tour.adult_min_age, 12)) AS "guestAgeRules",
    departure.price_vnd AS "priceVnd", departure.child_price_vnd AS "childPriceVnd", departure.infant_price_vnd AS "infantPriceVnd",
-   departure.deleted_at IS NOT NULL OR tour.deleted_at IS NOT NULL AS deleted FROM departures departure JOIN tours tour ON tour.id = departure.tour_id WHERE departure.id = $1 FOR SHARE OF tour`,
+   departure.deleted_at IS NOT NULL OR tour.deleted_at IS NOT NULL OR EXISTS (
+      SELECT 1 FROM departure_operation_history WHERE departure_id=departure.id AND action='departure_confirmed'
+    ) AS deleted FROM departures departure JOIN tours tour ON tour.id = departure.tour_id WHERE departure.id = $1 FOR SHARE OF tour`,
     [departureId],
   );
 
@@ -114,7 +117,7 @@ export async function quoteDepartureChange(
     !target ||
     target.deleted ||
     target.status !== 'open' ||
-    target.operationStatus === 'departed' ||
+    !['preparing', 'gathering'].includes(target.operationStatus) ||
     target.departureDate < today ||
     (customer &&
       (target.tourId !== current.tourId ||
@@ -186,6 +189,15 @@ export async function saveDepartureChange(
         childPriceVnd,
         infantPriceVnd,
         totalVnd,
+        ...(request.supportDiscountVnd
+          ? {
+              discountVnd:
+                (current.discountVnd ?? 0) + request.supportDiscountVnd,
+              discountReason: [current.discountReason, request.reason]
+                .filter(Boolean)
+                .join(' · '),
+            }
+          : {}),
       }),
     ],
   );
@@ -203,6 +215,47 @@ export async function saveDepartureChange(
   }
 
   const updated = await getBooking(manager, request.id, request.locale);
+
+  if (current.departureOperationStatus === 'cancelled') {
+    const event = {
+      actorUserId: request.actorUserId,
+      at: now.toISOString(),
+      choice: 'departure_changed',
+      note: [
+        updated.departureCode,
+        updated.tourTitle,
+        updated.departureDate,
+        request.reason,
+      ]
+        .filter(Boolean)
+        .join(' · '),
+    };
+
+    const target = await capCancellationRefunds(manager, updated);
+
+    const [, count] = await manager.query(
+      `UPDATE departure_cancellation_bookings SET progress=$3,refund_target_vnd=$6,refund_confirmed_at=$7, history=history||$4::jsonb
+       WHERE departure_id=$1 AND booking_id=$2 AND progress IN ('awaiting_contact','awaiting_response','change_requested')
+       AND request_id IS NOT DISTINCT FROM $5::uuid`,
+      [
+        current.departureId,
+        current.id,
+        (updated.refundableVnd ?? 0) > 0 ? 'awaiting_refund' : 'resolved',
+        JSON.stringify([event]),
+        current.customerRequest?.status === 'pending'
+          ? current.customerRequest.id
+          : null,
+        target,
+        now,
+      ],
+    );
+
+    if (count !== 1) {
+      throw new ConflictException('BOOKING_UPDATE_UNAVAILABLE');
+    }
+
+    quote.priceDifferenceVnd = totalVnd - (current.retainedVnd ?? 0);
+  }
 
   const historyId = await recordHistory(
     manager,
@@ -245,9 +298,19 @@ export function changeBookingDeparture(
     context,
     'BOOKING_UPDATE_UNAVAILABLE',
     async (manager, current, now, departureOperationStatus) => {
+      const replacement = departureOperationStatus === 'cancelled';
+      const support = request.supportDiscountVnd ?? 0;
+
       if (
-        departureOperationStatus === 'departed' ||
-        !isBookingEditable(current, now)
+        replacement
+          ? current.status !== 'confirmed' ||
+            current.customerRequest?.status === 'pending' ||
+            current.departureId !== request.sourceDepartureId
+          : departureOperationStatus === 'completed' ||
+            departureOperationStatus === 'departed' ||
+            !isBookingEditable(current, now) ||
+            request.sourceDepartureId ||
+            support
       ) {
         return undefined;
       }
@@ -261,6 +324,28 @@ export function changeBookingDeparture(
         request.departureId,
         now,
       );
+
+      if (replacement) {
+        if (
+          !Number.isSafeInteger(support) ||
+          support < 0 ||
+          support > quote.totalVnd
+        ) {
+          throw new BadRequestException('BOOKING_ADJUSTMENT_INVALID');
+        }
+        if (support && !request.reason) {
+          throw new BadRequestException('BOOKING_REASON_REQUIRED');
+        }
+
+        quote.totalVnd -= support;
+
+        if (
+          quote.totalVnd !== request.expectedTotalVnd ||
+          quote.departureDate !== request.expectedDepartureDate
+        ) {
+          throw new ConflictException('BOOKING_DEPARTURE_PRICE_CHANGED');
+        }
+      }
 
       return saveDepartureChange(
         bookings,

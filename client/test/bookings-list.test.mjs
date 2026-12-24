@@ -385,6 +385,24 @@ test("edit mode requires a permitted operation on an active booking", () => {
   assert.deepEqual(ids(pending, edit, new Date(pending.holdExpiresAt)), []);
   assert.deepEqual(ids({ ...booking, status: "cancelled" }, edit), []);
   assert.deepEqual(ids(booking, edit, new Date("2030-01-02T17:00:00Z")), []);
+  const after = new Date("2030-01-03T17:00:00Z");
+  const permissions = {
+    ...edit,
+    canCancel: true,
+    canAdjustPrice: true,
+    canChangeDeparture: true,
+  };
+
+  for (const departureOperationStatus of ["departed", "completed"]) {
+    const trip = { ...booking, departureOperationStatus };
+
+    assert.deepEqual(ids(trip, permissions, after), ["adjust-price"]);
+    assert.deepEqual(ids(trip, edit, after), []);
+    assert.deepEqual(
+      ids({ ...pending, departureOperationStatus }, permissions, after),
+      [],
+    );
+  }
 });
 
 test("the dashboard distinguishes loading, empty and denied booking access", () => {

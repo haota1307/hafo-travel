@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { of } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
@@ -5,6 +6,8 @@ import { DepartureEntity } from '@common/entities/departure.entity';
 import { TourEntity } from '@common/entities/tour.entity';
 import type {
   Booking,
+  CancellationImpact,
+  CancellationCases,
   DepartureReadiness,
   DepartureManifestResponse,
   DepartureOperationHistoryResponse,
@@ -63,14 +66,20 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
             provide: GRPC_SERVICES.IDENTITY_SERVICE,
             useValue: {
               getService: () => ({
-                listDepartureOperators: () => of({ items: [] }),
+                listDepartureOperators: () =>
+                  of({
+                    items: [
+                      { userId: '123456781234567812345678', name: 'Lan' },
+                    ],
+                  }),
               }),
             },
           },
         ],
       },
       permissions: (request) =>
-        request.get('x-test-actor')
+        request.get('x-test-actor') &&
+        request.get('x-test-actor') !== '123456781234567812345678'
           ? []
           : [
               'UI:dashboard/departure-operations',
@@ -78,14 +87,21 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
               'departure_operation.get_detail',
               ...(request.get('x-test-view-only')
                 ? []
-                : ['departure_operation.confirm']),
+                : [
+                    'departure_operation.confirm',
+                    'departure_operation.update',
+                  ]),
               ...(request.get('x-test-no-reopen')
                 ? []
                 : ['departure_operation.reopen']),
               ...(request.get('x-test-operations-only')
                 ? []
                 : [
-                    'departure_operation.update',
+                    'UI:dashboard/payments',
+                    'payment.read',
+                    ...(request.get('x-test-no-finance')
+                      ? []
+                      : ['payment.reconcile', 'UI:dashboard/transactions']),
                     'departure_operation.attendance',
                     'UI:dashboard/bookings',
                     'booking.get_all',
@@ -98,6 +114,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
                     'booking.confirm',
                     'booking.cancel',
                     'booking.change_departure',
+                    'booking.adjust_price',
                   ]),
             ],
     });
@@ -158,6 +175,1388 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     return (await response.json()) as Booking;
   }
 
+  it('cancels once after checking impact and protects financial data', async () => {
+    const id = await fixture.departure();
+    const path = '/departure-operations/' + id;
+    const preview = () => fetch(base + path + '/cancellation');
+    const initial = await preview();
+
+    expect(initial.status).toBe(200);
+
+    const input = {
+      impactRevision: ((await initial.json()) as CancellationImpact)
+        .impactRevision,
+      reason: 'weather',
+      explanation: 'Storm',
+    };
+
+    const held = await create(id);
+
+    expect(
+      (await post(path + '/cancel', input, { 'x-test-view-only': '1' })).status,
+    ).toBe(403);
+    expect((await post(path + '/cancel', input)).status).toBe(409);
+
+    const impact = (await (await preview()).json()) as CancellationImpact;
+
+    expect(impact).toMatchObject({
+      pending: 1,
+      confirmed: 0,
+      passengers: 4,
+      retainedVnd: 0,
+    });
+
+    input.impactRevision = impact.impactRevision;
+
+    expect(
+      (await post(path + '/cancel', { ...input, explanation: ' ' })).status,
+    ).toBe(400);
+    expect((await post(path + '/cancel', input)).status).toBe(204);
+    expect((await post(path + '/cancel', input)).status).toBe(409);
+    expect(
+      await (await fetch(base + '/departures/' + id)).json(),
+    ).toMatchObject({ operationStatus: 'cancelled', status: 'closed' });
+
+    expect(
+      await (await fetch(base + '/bookings/' + held.id)).json(),
+    ).toMatchObject({ status: 'cancelled' });
+    const history = (await (
+      await fetch(base + path + '/history', {
+        headers: { 'x-test-operations-only': '1' },
+      })
+    ).json()) as DepartureOperationHistoryResponse;
+
+    const cancellations = history.items.filter(
+      (item) => item.action === 'departure_cancelled',
+    );
+
+    expect(cancellations).toHaveLength(1);
+    expect(history.items).toContainEqual(
+      expect.objectContaining({
+        action: 'notification_pending',
+        detailsJson: expect.stringContaining(held.code),
+      }),
+    );
+    expect(JSON.parse(cancellations[0].detailsJson)).toEqual({
+      pending: 1,
+      confirmed: 0,
+      passengers: 4,
+      reason: 'weather',
+      explanation: 'Storm',
+    });
+    expect(
+      (
+        await write('PATCH', '/departures/bulk-status', {
+          ids: [id],
+          status: 'open',
+        })
+      ).status,
+    ).toBe(409);
+    expect((await post(path + '/reopen', { reason: 'Restore' })).status).toBe(
+      409,
+    );
+    expect(
+      (await fixture.create({ ...fixture.body, departureId: id })).status,
+    ).toBeGreaterThanOrEqual(400);
+
+    const other = await create(await fixture.departure());
+
+    expect(
+      (
+        await post('/bookings/' + other.id + '/change-departure', {
+          departureId: id,
+        })
+      ).status,
+    ).toBe(409);
+  });
+
+  it('keeps free, paid and unpaid confirmations, and refreshes impact when a payment arrives', async () => {
+    const id = await fixture.departure(16);
+    const path = '/departure-operations/' + id;
+    const confirmed: Booking[] = [];
+
+    for (let i = 0; i < 3; i++) {
+      const booking = await create(id);
+
+      expect(
+        (await post('/bookings/' + booking.id + '/confirm', {})).status,
+      ).toBe(201);
+      confirmed.push(booking);
+    }
+
+    await fixture.postgres.query(
+      'UPDATE departures SET price_vnd=0 WHERE id=$1',
+      [id],
+    );
+    confirmed.push(await create(id));
+
+    const preview = async () =>
+      (await (
+        await fetch(base + path + '/cancellation')
+      ).json()) as CancellationImpact;
+    const cancel = (impact: CancellationImpact) =>
+      post(path + '/cancel', {
+        impactRevision: impact.impactRevision,
+        reason: 'weather',
+        explanation: 'Storm',
+      });
+    const initial = await preview();
+
+    for (const [index, amount] of [3000000, 15800000].entries()) {
+      const collectionId = randomUUID();
+
+      await fixture.postgres.query(
+        `INSERT INTO booking_collections
+          (id, booking_id, amount, payment_type, created_by, created_at, idempotency_key, fingerprint)
+          VALUES ($1, $2, $3, $4, 'staff', $5, $6, '')`,
+        [
+          collectionId,
+          confirmed[index].id,
+          amount,
+          index === 0 ? 'deposit' : 'full',
+          now,
+          randomUUID(),
+        ],
+      );
+      await fixture.postgres.query(
+        `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version, voided)
+          VALUES ($1, $2, $3, 1, false)`,
+        [collectionId, randomUUID(), randomUUID()],
+      );
+    }
+
+    expect((await cancel(initial)).status).toBe(409);
+    const current = await preview();
+
+    expect(current).toMatchObject({ confirmed: 4, retainedVnd: 18800000 });
+    expect((await cancel(current)).status).toBe(204);
+
+    const list = async (headers = {}) =>
+      (
+        (await (
+          await fetch(
+            base + '/departure-operations/cases/list?departureId=' + id,
+            { headers },
+          )
+        ).json()) as CancellationCases
+      ).items;
+    const allCases = (await (
+      await fetch(base + '/departure-operations/cases/list')
+    ).json()) as CancellationCases;
+
+    expect(allCases.items).toEqual(expect.arrayContaining(await list()));
+    expect(await list()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          bookingId: confirmed[0].id,
+          status: 'awaiting_contact',
+          retainedVnd: 3000000,
+          overdue: false,
+          escalation: false,
+        }),
+      ]),
+    );
+    expect(
+      (await list({ 'x-test-operations-only': '1' }))[0],
+    ).not.toHaveProperty('retainedVnd');
+    const cases = confirmed.map((booking) => ({
+      bookingId: booking.id,
+      departureId: id,
+    }));
+    const assign = { cases, operatorId: '123456781234567812345678' };
+    const root = '/departure-operations/cases/';
+    expect(
+      (await post(root + 'assign', assign, { 'x-test-view-only': '1' })).status,
+    ).toBe(403);
+    expect((await post(root + 'assign', assign)).status).toBe(204);
+    expect((await list()).map((item) => item.operatorName)).toEqual([
+      'Lan',
+      'Lan',
+      'Lan',
+      'Lan',
+    ]);
+    const contact = {
+      ...cases[0],
+      note: 'Called',
+      appointment: '2030-01-12T10:00:00Z',
+    };
+    expect((await post(root + 'contact', contact)).status).toBe(204);
+    expect(
+      (await post(root + 'contact', { ...contact, choice: 'resolved' })).status,
+    ).toBe(400);
+    expect(await list()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'awaiting_response',
+          history: [
+            expect.objectContaining({ operatorName: 'Lan' }),
+            expect.objectContaining({
+              note: 'Called',
+              appointment: contact.appointment,
+            }),
+          ],
+        }),
+      ]),
+    );
+    now = new Date(now.getTime() + 48 * 3600000);
+    expect((await list())[0]).toMatchObject({
+      overdue: true,
+      escalation: false,
+    });
+    now = new Date(now.getTime() + 5 * 86400000);
+    expect((await list())[0]).toMatchObject({
+      overdue: true,
+      escalation: true,
+    });
+    expect(
+      (await post(root + 'contact', { ...contact, choice: 'refund_requested' }))
+        .status,
+    ).toBe(204);
+    expect(await list()).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          status: 'refund_requested',
+          overdue: false,
+          escalation: false,
+        }),
+      ]),
+    );
+
+    for (const [index, booking] of confirmed.entries()) {
+      expect(
+        await (await fetch(base + '/bookings/' + booking.id)).json(),
+      ).toMatchObject({
+        code: booking.code,
+        status: 'confirmed',
+        remainingVnd: 0,
+        retainedVnd: [3000000, 15800000, 0, 0][index],
+      });
+    }
+  });
+
+  it('moves a paid booking after cancellation only at the agreed price and tracks each replacement', async () => {
+    const source = await fixture.departure();
+    const target = await fixture.departure(4, '2031-03-18');
+    const cheaper = await fixture.departure(4, '2031-05-18');
+    const booking = await create(source);
+    const path = '/bookings/' + booking.id;
+
+    expect((await post(path + '/confirm', {})).status).toBe(201);
+
+    const collection = randomUUID();
+
+    await fixture.postgres.query(
+      `INSERT INTO booking_collections (id,booking_id,amount,payment_type,created_by,created_at,idempotency_key,fingerprint)
+      VALUES ($1,$2,5000000,'deposit','staff',$3,$4,'')`,
+      [collection, booking.id, now, randomUUID()],
+    );
+    await fixture.postgres.query(
+      'INSERT INTO booking_receipts (collection_id,payment_id,transaction_id,status_version,voided) VALUES ($1,$2,$3,1,false)',
+      [collection, randomUUID(), randomUUID()],
+    );
+    await fixture.postgres.query(
+      'UPDATE departures SET price_vnd=CASE WHEN id=$1 THEN 2750000 ELSE 2150000 END WHERE id IN ($1,$2)',
+      [target, cheaper],
+    );
+
+    async function cancel(id: string) {
+      const url = '/departure-operations/' + id;
+      const { impactRevision } = (await (
+        await fetch(base + url + '/cancellation')
+      ).json()) as CancellationImpact;
+
+      expect(
+        (
+          await post(url + '/cancel', {
+            impactRevision,
+            reason: 'weather',
+            explanation: 'Storm',
+          })
+        ).status,
+      ).toBe(204);
+    }
+
+    const cases = async (id: string) =>
+      (
+        await fetch(base + '/departure-operations/cases/list?departureId=' + id)
+      ).json();
+
+    await cancel(source);
+    now = new Date('2030-01-15T09:00:00Z');
+
+    const move = path + '/change-departure';
+    const input = {
+      sourceDepartureId: source,
+      departureId: target,
+      expectedTotalVnd: 5200000,
+      expectedDepartureDate: '2031-03-18',
+      supportDiscountVnd: 300000,
+      reason: 'Support',
+    };
+
+    expect(
+      (await post(move, input, { 'x-test-operations-only': '1' })).status,
+    ).toBe(403);
+    expect(
+      (await post(move, { ...input, expectedTotalVnd: 5100000 })).status,
+    ).toBe(409);
+    const result = await post(move, input);
+
+    expect(result.status).toBe(201);
+    expect(await result.json()).toMatchObject({
+      code: booking.code,
+      departureId: target,
+      remainingVnd: 200000,
+      discountVnd: 300000,
+    });
+
+    await cancel(target);
+
+    now = new Date('2030-01-17T09:00:00Z');
+    const second = await post(move, {
+      sourceDepartureId: target,
+      departureId: cheaper,
+      expectedTotalVnd: 4000000,
+      expectedDepartureDate: '2031-05-18',
+      reason: 'New trip',
+    });
+
+    expect(await second.json()).toMatchObject({
+      code: booking.code,
+      status: 'confirmed',
+      refundableVnd: 1000000,
+    });
+    expect(await cases(source)).toMatchObject({
+      completed: true,
+      total: 1,
+      resolved: 1,
+      pending: 0,
+      awaitingRefund: 0,
+      overdue: 0,
+      items: [
+        { status: 'resolved', history: [{ choice: 'departure_changed' }] },
+      ],
+    });
+    expect(await cases(target)).toMatchObject({
+      completed: false,
+      total: 1,
+      resolved: 0,
+      pending: 0,
+      awaitingRefund: 1,
+      overdue: 0,
+      items: [
+        {
+          status: 'awaiting_refund',
+          dueAt: '2030-01-22T16:59:59.999Z',
+          overdue: false,
+        },
+      ],
+    });
+  });
+
+  it('lets only the owner choose again after cancellation and serializes competing choices', async () => {
+    const source = await fixture.departure(10);
+    const target = await fixture.departure(10, '2030-01-18');
+    const owner = { 'x-test-actor': 'customer-owner' };
+    const booking = await create(source, {
+      customerUserId: 'customer-owner',
+      email: 'other@example.com',
+    });
+    expect(
+      (await post('/bookings/' + booking.id + '/confirm', {})).status,
+    ).toBe(201);
+    const path = '/departure-operations/' + source;
+    const { impactRevision } = (await (
+      await fetch(base + path + '/cancellation')
+    ).json()) as CancellationImpact;
+    expect(
+      (
+        await post(path + '/cancel', {
+          impactRevision,
+          reason: 'weather',
+          explanation: 'Storm',
+          internalNote: 'secret',
+        })
+      ).status,
+    ).toBe(204);
+    now = new Date('2030-01-13T09:00:00Z');
+    const account = '/account/bookings/' + booking.id;
+    const cancel = (headers: Record<string, string>) =>
+      post(
+        account + '/cancellation-request',
+        { reason: 'customer_requested' },
+        headers,
+      );
+
+    for (const actor of ['other', 'other@example.com']) {
+      const headers = {
+        'x-test-actor': actor,
+        'x-test-email':
+          actor === 'other' ? 'unrelated@example.com' : 'other@example.com',
+      };
+      expect((await fetch(base + account, { headers })).status).toBe(404);
+      expect((await cancel(headers)).status).toBe(404);
+    }
+
+    const detail = await (
+      await fetch(base + account, { headers: owner })
+    ).json();
+    expect(detail).toMatchObject({
+      departureCancellation: 'Storm',
+      canRequestCancellation: true,
+      canRequestDepartureChange: true,
+    });
+    expect(JSON.stringify(detail)).not.toContain('secret');
+    const options = await (
+      await fetch(base + account + '/departure-change-options', {
+        headers: owner,
+      })
+    ).json();
+    expect(options).toMatchObject({
+      items: [{ departureId: target, priceDifferenceVnd: 15800000 }],
+    });
+    expect(
+      (
+        await post('/departure-operations/cases/contact', {
+          departureId: source,
+          bookingId: booking.id,
+          note: 'Customer asked for a replacement by phone',
+          choice: 'change_requested',
+        })
+      ).status,
+    ).toBe(204);
+
+    const results = await Promise.all([cancel(owner), cancel(owner)]);
+    expect(results.map((item) => item.status).sort()).toEqual([201, 409]);
+    const staff = async () =>
+      (await (await fetch(base + '/bookings/' + booking.id)).json()) as Booking;
+    const cases = async () =>
+      await (
+        await fetch(
+          base + '/departure-operations/cases/list?departureId=' + source,
+        )
+      ).json();
+    expect(await cases()).toMatchObject({
+      items: [{ status: 'refund_requested' }],
+    });
+    expect(
+      (
+        await post('/departure-operations/cases/contact', {
+          departureId: source,
+          bookingId: booking.id,
+          note: 'Conflicting',
+          choice: 'change_requested',
+        })
+      ).status,
+    ).toBe(409);
+
+    const request = (await staff()).customerRequest;
+    expect(request).toMatchObject({ status: 'pending', preserved: true });
+    expect(
+      (
+        await post(
+          account + '/requests/' + request?.id + '/withdraw',
+          {},
+          owner,
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (
+        await post(
+          account + '/departure-change-request',
+          {
+            departureId: target,
+            expectedDepartureDate: '2030-01-18',
+            expectedTotalVnd: 15800000,
+            expectedPriceDifferenceVnd: 15800000,
+          },
+          owner,
+        )
+      ).status,
+    ).toBe(201);
+    const latest = await staff();
+    expect(latest).toMatchObject({
+      departureId: source,
+      customerRequest: {
+        status: 'pending',
+        proposedDepartureId: target,
+        priceDifferenceVnd: 15800000,
+      },
+    });
+    expect(await cases()).toMatchObject({
+      items: [{ status: 'change_requested' }],
+    });
+    const requestId = latest.customerRequest?.id;
+    expect(
+      (
+        await post(
+          '/bookings/' +
+            booking.id +
+            '/departure-change-requests/' +
+            requestId +
+            '/resolve',
+          { decision: 'approved', reason: 'Accepted' },
+        )
+      ).status,
+    ).toBe(201);
+    expect(
+      (await post(account + '/requests/' + requestId + '/withdraw', {}, owner))
+        .status,
+    ).toBe(409);
+    expect(await cases()).toMatchObject({ items: [{ status: 'resolved' }] });
+  });
+
+  it('resolves requests on cancellation and keeps the outbound choice after the original date', async () => {
+    const source = await fixture.departure(16);
+    const target = await fixture.departure(10, '2030-01-18');
+    const owner = { 'x-test-actor': 'customer-owner' };
+    const confirmed = async (id: string) => {
+      const booking = await create(id, {
+        customerUserId: owner['x-test-actor'],
+      });
+
+      expect(
+        (await post('/bookings/' + booking.id + '/confirm', {})).status,
+      ).toBe(201);
+
+      return booking;
+    };
+    const first = await confirmed(source);
+    const second = await confirmed(source);
+    const third = await confirmed(target);
+    const detail = async (booking: Booking) =>
+      (await (await fetch(base + '/bookings/' + booking.id)).json()) as Booking;
+    const path = '/departure-operations/' + source;
+
+    expect(
+      (
+        await post(
+          '/account/bookings/' + first.id + '/cancellation-request',
+          { reason: 'customer_requested' },
+          owner,
+        )
+      ).status,
+    ).toBe(201);
+
+    for (const booking of [second, third]) {
+      expect(
+        (
+          await post(
+            '/account/bookings/' + booking.id + '/departure-change-request',
+            {
+              departureId: booking === second ? target : source,
+              expectedDepartureDate:
+                booking === second ? '2030-01-18' : '2030-01-12',
+              expectedTotalVnd: 15800000,
+              expectedPriceDifferenceVnd: 0,
+            },
+            owner,
+          )
+        ).status,
+      ).toBe(201);
+    }
+
+    const { impactRevision } = (await (
+      await fetch(base + path + '/cancellation')
+    ).json()) as CancellationImpact;
+
+    expect(
+      (
+        await post(path + '/cancel', {
+          impactRevision,
+          reason: 'weather',
+          explanation: 'Storm',
+        })
+      ).status,
+    ).toBe(204);
+    expect(await detail(first)).toMatchObject({
+      status: 'cancelled',
+      customerRequest: { status: 'approved' },
+    });
+    expect(await detail(third)).toMatchObject({
+      departureId: target,
+      status: 'confirmed',
+      customerRequest: { status: 'rejected' },
+    });
+
+    now = new Date('2030-01-13T09:00:00Z');
+    const retained = await detail(second);
+
+    expect(retained).toMatchObject({
+      code: second.code,
+      status: 'confirmed',
+      remainingVnd: 0,
+      departureId: source,
+      customerRequest: {
+        status: 'pending',
+        preserved: true,
+        proposedDepartureId: target,
+      },
+    });
+    expect(
+      (
+        await post(
+          '/bookings/' +
+            second.id +
+            '/departure-change-requests/' +
+            retained.customerRequest?.id +
+            '/resolve',
+          { decision: 'approved', reason: 'Accepted' },
+        )
+      ).status,
+    ).toBe(201);
+    expect(await detail(second)).toMatchObject({
+      code: second.code,
+      status: 'confirmed',
+      remainingVnd: 15800000,
+      departureId: target,
+    });
+  });
+
+  it('serializes cancellation with confirmation even after meeting time', async () => {
+    const id = await fixture.departure();
+    const booking = await create(id);
+    const path = '/departure-operations/' + id;
+    expect(
+      (await post('/bookings/' + booking.id + '/confirm', {})).status,
+    ).toBe(201);
+    await startGathering(id);
+    now = new Date('2030-01-11T15:10:00Z');
+
+    const reviewed = (await (await readiness(id)).json()) as DepartureReadiness;
+    const preview = (await (
+      await fetch(base + path + '/cancellation')
+    ).json()) as CancellationImpact;
+
+    expect(preview).toMatchObject({ confirmed: 1, pending: 0, passengers: 4 });
+
+    const responses = await Promise.all([
+      post(path + '/cancel', {
+        impactRevision: preview.impactRevision,
+        reason: 'weather',
+        explanation: 'Storm',
+      }),
+      post(path + '/confirm', {
+        manifestRevision: reviewed.manifestRevision,
+        confirmedAbsentCount: reviewed.unmarkedPassengers,
+      }),
+    ]);
+
+    expect(responses.map((response) => response.status).sort()).toEqual([
+      204, 409,
+    ]);
+    expect((await fetch(base + path + '/cancellation')).status).toBe(409);
+  });
+
+  it('settles internal costs separately from customer funds and forbids cash self-confirmation', async () => {
+    const departureId = await fixture.departure();
+    const booking = await create(departureId);
+    const path = '/departure-operations/' + departureId;
+    const body = {
+      completionRevision: '0'.repeat(64),
+      collectionsRecorded: true,
+      cashReceipted: true,
+      hasShortage: false,
+      returned: true,
+      passengersAccountedFor: true,
+      safetyControlled: true,
+      emergenciesReceived: true,
+      actualReturnAt: '2030-01-12T13:00:00Z',
+      outcome: 'changed',
+      description: 'Skipped museum',
+      dateReason: 'Route changed',
+      exceptions: 'Left with family',
+    };
+
+    expect(
+      (await post('/bookings/' + booking.id + '/confirm', {})).status,
+    ).toBe(201);
+    expect((await post(path + '/complete', body)).status).toBe(409);
+    await startGathering(departureId);
+
+    const reviewed = (await (
+      await readiness(departureId)
+    ).json()) as DepartureReadiness;
+    expect(
+      (
+        await post(path + '/confirm', {
+          manifestRevision: reviewed.manifestRevision,
+          confirmedAbsentCount: reviewed.unmarkedPassengers,
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (await post(path + '/complete', body, { 'x-test-view-only': '1' }))
+        .status,
+    ).toBe(403);
+    now = new Date('2030-01-13T00:00:00Z');
+
+    const task = {
+      kind: 'supplier',
+      party: 'Hotel',
+      operatorId: '123456781234567812345678',
+      content: 'Unbilled',
+      dueDate: '2030-01-15',
+    };
+    const tasks = async () =>
+      (await (await fetch(base + path + '/tasks')).json()) as {
+        completionRevision: string;
+        items: { id: string; proofIds: string[] }[];
+      };
+    body.completionRevision = (await tasks()).completionRevision;
+    const collection = randomUUID();
+    const transactionId = randomUUID();
+    const cash = {
+      ...task,
+      kind: 'remittance',
+      bookingId: booking.id,
+      transactionId,
+      amountVnd: 100000000,
+    };
+    expect(
+      (await post(path + '/complete', { ...body, tasks: [cash] })).status,
+    ).toBe(409);
+    await fixture.postgres.query(
+      `INSERT INTO booking_collections(id,booking_id,amount,payment_type,created_by,created_at,idempotency_key,fingerprint) VALUES ($1,$2,100000000,'full','staff',$3,$4,'')`,
+      [collection, booking.id, now, randomUUID()],
+    );
+    await fixture.postgres.query(
+      'INSERT INTO booking_receipts(collection_id,payment_id,transaction_id,status_version,cash_holder_id) VALUES($1,$2,$3,1,$4)',
+      [collection, randomUUID(), transactionId, task.operatorId],
+    );
+    await fixture.postgres.query(
+      'INSERT INTO booking_refunds(refund_id,booking_id,amount) VALUES($1,$2,5000000)',
+      [randomUUID(), booking.id],
+    );
+    expect(await tasks()).toMatchObject({
+      cashReceipts: [
+        { transactionId, holderId: task.operatorId, amountVnd: 100000000 },
+      ],
+      obligations: [{ kind: 'refund', amountVnd: 95000000 - booking.totalVnd }],
+    });
+    expect(
+      (
+        await post(path + '/complete', {
+          ...body,
+          completionRevision: (await tasks()).completionRevision,
+          tasks: [
+            task,
+            { ...task, kind: 'advance', amountVnd: 70000 },
+            { ...task, kind: 'reimbursement', amountVnd: 90000 },
+            cash,
+            {
+              kind: 'refund',
+              amountVnd: 95000000 - booking.totalVnd,
+              bookingId: booking.id,
+              content: 'Return excess',
+              operatorId: task.operatorId,
+              dueDate: task.dueDate,
+            },
+          ],
+        })
+      ).status,
+    ).toBe(204);
+    const { items } = await tasks();
+    expect(items).toMatchObject([
+      { party: 'Hotel' },
+      { kind: 'advance' },
+      { kind: 'reimbursement' },
+      { holderId: task.operatorId },
+      { kind: 'refund' },
+    ]);
+    const proof =
+      'data:application/pdf;base64,' +
+      Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
+
+    for (const [index, item] of items.slice(0, 4).entries()) {
+      const input = {
+        taskId: item.id,
+        revision: 1,
+        status: 'completed',
+        result: 'Paid',
+        amountVnd: index === 0 ? 40000 : undefined,
+      };
+
+      expect((await post(path + '/tasks', input)).status).toBe(400);
+      expect(
+        (await post(path + '/tasks', { ...input, result: ' ', proof })).status,
+      ).toBe(400);
+      expect(
+        (
+          await post(
+            path + '/tasks',
+            { ...input, proof },
+            { 'x-test-no-finance': '1' },
+          )
+        ).status,
+      ).toBe(403);
+
+      if (index === 3) {
+        expect(
+          (
+            await post(
+              path + '/tasks',
+              { ...input, proof },
+              { 'x-test-actor': task.operatorId },
+            )
+          ).status,
+        ).toBe(403);
+      }
+
+      expect((await post(path + '/tasks', { ...input, proof })).status).toBe(
+        204,
+      );
+    }
+
+    const saved = await tasks();
+    expect(saved).toMatchObject({
+      items: [
+        {
+          amountVnd: 40000,
+          result: 'Paid',
+          historyJson: expect.stringContaining('booking-staff'),
+        },
+        { status: 'completed' },
+        { status: 'completed' },
+        { status: 'completed' },
+        { status: 'pending' },
+      ],
+      obligations: [{ kind: 'refund', amountVnd: 95000000 - booking.totalVnd }],
+    });
+
+    const url = base + path + '/tasks/proofs/' + saved.items[0].proofIds[0];
+    expect(await (await fetch(url)).json()).toEqual({ proof });
+    const headers = { 'x-test-operations-only': '1' };
+    expect((await fetch(url, { headers })).status).toBe(404);
+    expect(
+      await (await fetch(base + path + '/tasks', { headers })).json(),
+    ).toEqual({ items: [] });
+  });
+
+  it('completes only returned trips with all passengers safe', async () => {
+    const departureId = await fixture.departure();
+    const booking = await create(departureId);
+    const path = '/departure-operations/' + departureId;
+    const body = {
+      completionRevision: '0'.repeat(64),
+      collectionsRecorded: true,
+      cashReceipted: true,
+      hasShortage: false,
+      returned: true,
+      passengersAccountedFor: true,
+      safetyControlled: true,
+      emergenciesReceived: true,
+      actualReturnAt: '2030-01-12T13:00:00Z',
+      outcome: 'changed',
+      description: 'Skipped museum',
+      dateReason: 'Route changed',
+      exceptions: 'Left with family',
+    };
+
+    expect(
+      (await post('/bookings/' + booking.id + '/confirm', {})).status,
+    ).toBe(201);
+    expect((await post(path + '/complete', body)).status).toBe(409);
+    await startGathering(departureId);
+
+    const reviewed = (await (
+      await readiness(departureId)
+    ).json()) as DepartureReadiness;
+    expect(
+      (
+        await post(path + '/confirm', {
+          manifestRevision: reviewed.manifestRevision,
+          confirmedAbsentCount: reviewed.unmarkedPassengers,
+        })
+      ).status,
+    ).toBe(204);
+    expect(
+      (await post(path + '/complete', body, { 'x-test-view-only': '1' }))
+        .status,
+    ).toBe(403);
+    now = new Date('2030-01-13T00:00:00Z');
+    await fixture.postgres.query(
+      `INSERT INTO tour_locales (tour_id,locale,version,draft_page,published_page,published_at)
+    VALUES ($1,'vi',1,'{}','{"durationDays":1}',now())`,
+      [fixture.tourId],
+    );
+    expect(
+      await (await fetch(base + path + '?locale=vi')).json(),
+    ).toMatchObject({
+      operationStatus: 'departed',
+      returnOverdue: true,
+      expectedReturnDate: '2030-01-12',
+      absentPassengers: reviewed.unmarkedPassengers,
+    });
+    expect(
+      (
+        await post(path + '/complete', {
+          ...body,
+          actualReturnAt: '2030-01-12T17:00:00Z',
+          dateReason: '',
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await post(path + '/complete', {
+          ...body,
+          actualReturnAt: '2030-01-14T17:00:00Z',
+        })
+      ).status,
+    ).toBe(409);
+
+    for (const field of [
+      'returned',
+      'passengersAccountedFor',
+      'safetyControlled',
+      'emergenciesReceived',
+    ]) {
+      expect(
+        (await post(path + '/complete', { ...body, [field]: false })).status,
+      ).toBe(409);
+    }
+
+    expect(
+      (await post(path + '/complete', { ...body, description: ' ' })).status,
+    ).toBe(400);
+
+    const task = {
+      kind: 'complaint',
+      content: 'Meals',
+      operatorId: '123456781234567812345678',
+      dueDate: '2030-01-12',
+      bookingId: booking.id,
+      amountVnd: 50000,
+    };
+    const proof =
+      'data:application/pdf;base64,' +
+      Buffer.from('%PDF-1.4\n%%EOF').toString('base64');
+    const incident = {
+      ...task,
+      proof,
+      kind: 'incident',
+      content: 'Lost bag',
+      dueDate: '2030-01-13',
+    };
+    const tasks = async () =>
+      (await (await fetch(base + path + '/tasks')).json()) as {
+        completionRevision: string;
+        items: { id: string; revision: number }[];
+      };
+
+    expect(await tasks()).toMatchObject({
+      obligations: [
+        { kind: 'debt', bookingId: booking.id, amountVnd: booking.totalVnd },
+      ],
+    });
+
+    body.completionRevision = (await tasks()).completionRevision;
+
+    for (const field of ['operatorId', 'dueDate']) {
+      expect(
+        (
+          await post(path + '/complete', {
+            ...body,
+            tasks: [task, { ...incident, [field]: '' }],
+          })
+        ).status,
+      ).toBe(400);
+      expect((await tasks()).items).toEqual([]);
+    }
+
+    expect(
+      (
+        await post(path + '/complete', {
+          ...body,
+          tasks: [
+            task,
+            { ...incident, proof: 'data:image/png;base64,ZmFrZQ==' },
+          ],
+        })
+      ).status,
+    ).toBe(400);
+    expect((await tasks()).items).toEqual([]);
+    body.completionRevision = (await tasks()).completionRevision;
+    const reviewCollection = randomUUID();
+    const transactionId = randomUUID();
+    await fixture.postgres.query(
+      `INSERT INTO booking_collections (id,booking_id,amount,payment_type,created_by,created_at,idempotency_key,fingerprint)
+ VALUES ($1,$2,800000,'deposit','staff',$3,$4,'')`,
+      [reviewCollection, booking.id, now, randomUUID()],
+    );
+    await fixture.postgres.query(
+      'INSERT INTO booking_reconciliation(transaction_id,collection_id,amount_vnd) VALUES($1,$2,700000)',
+      [transactionId, reviewCollection],
+    );
+    const review = {
+      ...task,
+      kind: 'reconciliation',
+      transactionId,
+      amountVnd: 700000,
+    };
+    const debt = { ...task, kind: 'debt', amountVnd: booking.totalVnd };
+    const finishTrip = () =>
+      post(path + '/complete', {
+        ...body,
+        tasks: [task, incident, debt, review],
+      });
+    expect((await finishTrip()).status).toBe(409);
+    expect((await tasks()).items).toEqual([]);
+    body.completionRevision = (await tasks()).completionRevision;
+
+    for (const invalid of [
+      { cashReceipted: false },
+      { collectionsRecorded: false },
+      { hasShortage: true, shortageExplanation: 'Missing cash' },
+      {
+        hasShortage: true,
+        shortageApproved: true,
+        shortageResolution: 'Recover cash',
+      },
+    ]) {
+      expect(
+        (
+          await post(path + '/complete', {
+            ...body,
+            ...invalid,
+            tasks: [debt, review],
+          })
+        ).status,
+      ).toBe(409);
+    }
+
+    expect(
+      (await post(path + '/complete', { ...body, tasks: [debt] })).status,
+    ).toBe(409);
+    Object.assign(body, {
+      hasShortage: true,
+      shortageExplanation: 'Missing cash',
+      shortageResolution: 'Recover cash',
+      shortageApproved: true,
+    });
+    expect(
+      (
+        await post(
+          path + '/complete',
+          { ...body, tasks: [debt, review] },
+          { 'x-test-no-finance': '1' },
+        )
+      ).status,
+    ).toBe(403);
+    expect((await tasks()).items).toEqual([]);
+    expect(
+      (await write('PUT', path + '/operator', { operatorId: task.operatorId }))
+        .status,
+    ).toBe(204);
+    expect((await finishTrip()).status).toBe(409);
+    body.completionRevision = (await tasks()).completionRevision;
+    const results = await Promise.all([finishTrip(), finishTrip()]);
+    expect(results.map((r) => r.status).sort()).toEqual([204, 409]);
+    expect((await tasks()).items).toMatchObject([
+      {
+        ...task,
+        operatorName: 'Lan',
+        status: 'pending',
+        overdue: true,
+        revision: 1,
+      },
+      { kind: 'incident', overdue: false },
+      { kind: 'debt', amountVnd: 15800000, status: 'pending' },
+      {
+        kind: 'reconciliation',
+        transactionId,
+        amountVnd: 700000,
+        status: 'pending',
+      },
+    ]);
+    const restricted = await fetch(base + path + '/tasks', {
+      headers: { 'x-test-operations-only': '1' },
+    });
+    expect(await restricted.json()).toEqual({
+      items: [
+        expect.objectContaining({ kind: 'complaint' }),
+        expect.objectContaining({ kind: 'incident' }),
+      ],
+    });
+    await fixture.postgres.query(
+      'UPDATE booking_reconciliation SET resolved=true WHERE transaction_id=$1',
+      [transactionId],
+    );
+    expect((await tasks()).items[3]).toMatchObject({
+      status: 'completed',
+      revision: 2,
+    });
+    const debtId = (await tasks()).items[2].id;
+    expect(
+      (
+        await post(path + '/tasks', {
+          taskId: debtId,
+          revision: 1,
+          status: 'completed',
+          result: 'Customer claims payment',
+        })
+      ).status,
+    ).toBe(400);
+    const adjust = (discountVnd: number) =>
+      post('/bookings/' + booking.id + '/adjust-price', {
+        discountVnd,
+        discountReason: 'Reduced services',
+      });
+    expect((await adjust(800000)).status).toBe(201);
+    expect((await tasks()).items[2]).toMatchObject({
+      amountVnd: 15000000,
+      status: 'pending',
+    });
+    const collection = randomUUID();
+    await fixture.postgres.query(
+      `INSERT INTO booking_collections (id,booking_id,amount,payment_type,created_by,created_at,idempotency_key,fingerprint)
+    VALUES ($1,$2,15000000,'deposit','staff',$3,$4,'')`,
+      [collection, booking.id, now, randomUUID()],
+    );
+    await fixture.postgres.query(
+      'INSERT INTO booking_receipts(collection_id,payment_id,transaction_id,status_version,voided) VALUES($1,$2,$3,1,false)',
+      [collection, randomUUID(), randomUUID()],
+    );
+    expect((await tasks()).items[2]).toMatchObject({
+      id: debtId,
+      amountVnd: 0,
+      status: 'completed',
+      revision: 3,
+    });
+    await fixture.postgres.query(
+      'UPDATE booking_receipts SET voided=true WHERE collection_id=$1',
+      [collection],
+    );
+    expect((await tasks()).items[2]).toMatchObject({
+      id: debtId,
+      amountVnd: 15000000,
+      status: 'pending',
+      revision: 4,
+    });
+    const saved = (await tasks()).items[1] as { proofIds?: string[] };
+    expect(saved).not.toHaveProperty('proof');
+    expect(saved.proofIds).toHaveLength(1);
+    const proofUrl = '/tasks/proofs/' + saved.proofIds?.[0];
+    expect(
+      (
+        await fetch(
+          base +
+            '/departure-operations/' +
+            (await fixture.departure()) +
+            proofUrl,
+        )
+      ).status,
+    ).toBe(404);
+    const download = await fetch(base + path + proofUrl);
+    expect(download.headers.get('cache-control')).toContain('no-store');
+    expect(await download.json()).toEqual({ proof });
+
+    const other = (await tasks()).items[1];
+    expect(
+      (
+        await post(path + '/tasks', {
+          taskId: other.id,
+          revision: 1,
+          status: 'completed',
+          result: 'Luggage recovered',
+        })
+      ).status,
+    ).toBe(204);
+    const taskId = (await tasks()).items[0].id;
+    const change = {
+      taskId,
+      revision: 1,
+      status: 'processing',
+      dueDate: '2030-01-15',
+    };
+    const update = path + '/tasks';
+    expect(
+      (await post(update, change, { 'x-test-view-only': '1' })).status,
+    ).toBe(403);
+    expect((await post(update, change)).status).toBe(400);
+    expect(
+      (await post(update, { ...change, reason: 'Waiting for partner' })).status,
+    ).toBe(204);
+    expect((await post(update, { ...change, reason: 'Stale' })).status).toBe(
+      409,
+    );
+    const finish = { taskId, revision: 2, status: 'completed' };
+    expect((await post(update, finish)).status).toBe(400);
+    expect(
+      (await post(update, { ...finish, result: 'Replaced meal' })).status,
+    ).toBe(204);
+    const done = (await tasks()).items[0] as { historyJson?: string };
+    expect(done).toMatchObject({
+      status: 'completed',
+      result: 'Replaced meal',
+      overdue: false,
+    });
+    expect(JSON.parse(done.historyJson ?? '[]')).toMatchObject([
+      { status: 'pending' },
+      { reason: 'Waiting for partner', operatorName: 'Lan' },
+      { actorUserId: 'booking-staff', result: 'Replaced meal' },
+    ]);
+
+    expect(
+      await (await fetch(base + path + '?locale=vi')).json(),
+    ).toMatchObject({ operationStatus: 'completed', returnOverdue: false });
+    const aggregateUrl = base + '/departure-operations/tasks/all';
+    expect(
+      (
+        await fetch(aggregateUrl, {
+          headers: { 'x-test-actor': 'customer-owner' },
+        })
+      ).status,
+    ).toBe(403);
+
+    const late = { ...task, content: 'Late complaint', dueDate: '2030-01-13' };
+    expect(
+      (await post(path + '/tasks/new', late, { 'x-test-view-only': '1' }))
+        .status,
+    ).toBe(403);
+    expect(
+      (
+        await post(
+          path + '/tasks/new',
+          { ...late, kind: 'supplier', party: 'Hotel' },
+          { 'x-test-operations-only': '1' },
+        )
+      ).status,
+    ).toBe(403);
+
+    expect((await post(path + '/tasks/new', late)).status).toBe(204);
+    const aggregate = await fetch(aggregateUrl, {
+      headers: { 'x-test-actor': task.operatorId },
+    });
+    expect(aggregate.status).toBe(200);
+    const added = (await tasks()).items.at(-1);
+    expect(added).toMatchObject({ content: late.content, overdue: false });
+    const summary = (await aggregate.json()) as {
+      progress: Record<string, { open: number }>;
+    };
+    expect(summary.progress[departureId].open).toBeGreaterThan(0);
+    expect(summary).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          id: added?.id,
+          content: late.content,
+          mine: true,
+          departureId,
+          dueToday: true,
+          overdue: false,
+        }),
+      ]),
+    });
+    expect(
+      (
+        await post(update, {
+          taskId: added?.id,
+          revision: added?.revision,
+          status: 'completed',
+          result: 'Resolved',
+        })
+      ).status,
+    ).toBe(204);
+    const refreshed = await (
+      await fetch(aggregateUrl, { headers: { 'x-test-operations-only': '1' } })
+    ).json();
+    expect(refreshed).toMatchObject({
+      items: expect.arrayContaining([
+        expect.objectContaining({
+          id: added?.id,
+          status: 'completed',
+          overdue: false,
+          dueToday: false,
+        }),
+      ]),
+    });
+    expect((refreshed as typeof summary).progress[departureId]?.open ?? 0).toBe(
+      summary.progress[departureId].open - 1,
+    );
+    expect((await post(path + '/complete', body)).status).toBe(409);
+    expect(
+      await (await fetch(base + '/departures/' + departureId)).json(),
+    ).toMatchObject({ operationStatus: 'completed', status: 'closed' });
+    const history = (await (
+      await fetch(base + path + '/history')
+    ).json()) as DepartureOperationHistoryResponse;
+    const entries = history.items.filter(
+      (item) => item.action === 'departure_completed',
+    );
+    expect(entries).toHaveLength(1);
+    expect(entries[0]).toMatchObject({
+      actorUserId: 'booking-staff',
+      occurredAt: now.toISOString(),
+    });
+    await fixture.postgres.query(
+      "DELETE FROM tour_locales WHERE tour_id=$1 AND locale='vi'",
+      [fixture.tourId],
+    );
+    expect(JSON.parse(entries[0].detailsJson)).toMatchObject({
+      shortageExplanation: 'Missing cash',
+      shortageResolution: 'Recover cash',
+      actualReturnAt: '2030-01-12T13:00:00.000Z',
+      outcome: 'changed',
+      exceptions: 'Left with family',
+    });
+    const reopen = path + '/reopen-completion';
+    const restrictedHistory = await fetch(base + path + '/history', {
+      headers: { 'x-test-operations-only': '1' },
+    });
+    expect(restrictedHistory.status).toBe(200);
+    expect(await restrictedHistory.text()).not.toMatch(
+      /Missing cash|Recover cash/,
+    );
+    const reason = 'Correct return time';
+    const handedOver = await tasks();
+
+    expect(
+      (await post(reopen, { reason }, { 'x-test-view-only': '1' })).status,
+    ).toBe(403);
+    expect((await post(reopen, { reason: '  ' })).status).toBe(400);
+    expect(
+      (await post(reopen, { reason }, { 'x-test-no-reopen': '1' })).status,
+    ).toBe(204);
+    expect((await post(reopen, { reason })).status).toBe(409);
+    expect(
+      await (await fetch(base + '/departures/' + departureId)).json(),
+    ).toMatchObject({ operationStatus: 'departed', status: 'closed' });
+    expect(await (await fetch(base + path)).json()).toMatchObject({
+      previouslyCompleted: true,
+    });
+    expect(
+      (
+        await post(path + '/complete', {
+          ...body,
+          actualReturnAt: '2030-01-12T12:00:00Z',
+          tasks: [task],
+          completionRevision: (await tasks()).completionRevision,
+        })
+      ).status,
+    ).toBe(204);
+    expect(await tasks()).toEqual(handedOver);
+
+    const corrected = (await (
+      await fetch(base + path + '/history')
+    ).json()) as DepartureOperationHistoryResponse;
+    expect(corrected.items).toEqual(
+      expect.arrayContaining([
+        entries[0],
+        expect.objectContaining({
+          action: 'departure_reopened',
+          actorUserId: 'booking-staff',
+          detailsJson: expect.stringContaining(reason),
+        }),
+        expect.objectContaining({
+          action: 'departure_completed',
+          detailsJson: expect.stringContaining('2030-01-12T12:00:00.000Z'),
+        }),
+      ]),
+    );
+  });
+
   it('reopens a departed trip for attendance with a reason and keeps sales closed', async () => {
     const departureId = await fixture.departure();
     const booking = await create(departureId);
@@ -196,6 +1595,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     const updated = (await (
       await readiness(departureId)
     ).json()) as DepartureReadiness;
+    expect((await fetch(base + path + '/cancellation')).status).toBe(409);
     expect(updated.unmarkedPassengers).toBe(0);
     expect(updated.manifestRevision).not.toBe(reviewed.manifestRevision);
     const history = (await (

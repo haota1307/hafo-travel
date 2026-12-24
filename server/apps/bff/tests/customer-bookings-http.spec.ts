@@ -408,5 +408,27 @@ describePostgres('customer bookings over BFF HTTP and Booking gRPC', () => {
     const [, missingDuration] = await items();
     expect(missingDuration.status).toBe('confirmed');
     expect(missingDuration.tripPhase).toBeUndefined();
+
+    await postgres.query(
+      'UPDATE tour_locales SET published_page=$2 WHERE tour_id=$1',
+      [tourId, page],
+    );
+
+    for (const [status, tripPhase] of [
+      ['preparing', 'upcoming'],
+      ['gathering', 'gathering'],
+      ['departed', 'in_progress'],
+      ['completed', 'completed'],
+    ]) {
+      await postgres.query(
+        "UPDATE departures SET status='closed', operation_revision=operation_revision+1, operation_status=$2 WHERE id=$1",
+        [departureId, status],
+      );
+      expect((await items())[1]).toMatchObject({ id, tripPhase });
+      const detail = await fetch(`${base}/account/bookings/${id}?locale=en`, {
+        headers: { 'x-test-actor': 'customer-trip' },
+      });
+      expect(await detail.json()).toMatchObject({ id, tripPhase });
+    }
   });
 });

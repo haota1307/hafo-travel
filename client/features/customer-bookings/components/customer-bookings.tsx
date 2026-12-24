@@ -55,6 +55,11 @@ function BookingCard({ booking }: { booking: CustomerBookingCard }) {
           >
             {t(`status.${booking.status}`)}
           </StatusBadge>
+          {booking.tripPhase && (
+            <StatusBadge tone="info">
+              {t(`tabs.${booking.tripPhase}`)}
+            </StatusBadge>
+          )}
         </div>
         <h3 className="text-lg font-semibold break-words">
           {booking.tourTitle}

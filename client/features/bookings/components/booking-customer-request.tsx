@@ -93,7 +93,7 @@ export function BookingCustomerRequestPanel({
           {request.resolutionReason}
         </p>
       )}
-      {request.status === "pending" && (
+      {request.status === "pending" && !request.preserved && (
         <p className="text-muted-foreground">
           {t("expires", { date: formatDateOnly(request.expiresOn) })}
         </p>

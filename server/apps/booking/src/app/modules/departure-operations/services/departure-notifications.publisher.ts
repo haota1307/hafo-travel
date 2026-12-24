@@ -91,12 +91,22 @@ export class DepartureNotificationsPublisher
         manager,
         entry.departureId,
       );
-      const [booking] = await this.repository.bookings(
-        manager,
-        entry.departureId,
-        [entry.bookingId],
-        entry.kind === 'missing_passengers',
-      );
+      const cancellation = entry.kind === 'departure_cancelled';
+      const resolveAtDelivery = cancellation || entry.kind === 'thank_you';
+      const booking = cancellation
+        ? await this.repository.cancellationBooking(
+            manager,
+            entry.departureId,
+            entry.bookingId,
+          )
+        : (
+            await this.repository.bookings(
+              manager,
+              entry.departureId,
+              [entry.bookingId],
+              entry.kind === 'missing_passengers',
+            )
+          )[0];
 
       if (
         !departure ||
@@ -136,7 +146,13 @@ export class DepartureNotificationsPublisher
         context,
       );
 
-      if (!prepared?.recipient || prepared.fingerprint !== entry.fingerprint) {
+      if (resolveAtDelivery && !prepared?.recipient) {
+        return 'failed';
+      }
+      if (
+        !prepared?.recipient ||
+        (!resolveAtDelivery && prepared.fingerprint !== entry.fingerprint)
+      ) {
         return 'cancelled';
       }
 
@@ -152,12 +168,16 @@ export class DepartureNotificationsPublisher
         return 'cancelled';
       }
 
+      if (resolveAtDelivery) {
+        entry.recipient = prepared.recipient;
+      }
+
       const { emailId } = await requestGrpcData(
         this.notification.sendEmail,
         {
-          to: entry.recipient,
-          subject: entry.subject,
-          text: entry.text,
+          to: prepared.recipient,
+          subject: prepared.subject,
+          text: prepared.text,
           idempotencyKey: 'departure-notification/' + entry.id,
         },
         context,

@@ -35,7 +35,26 @@ import {
 } from '@booking/reservation/repositories/booking-query';
 import { hasPendingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
 
-export function applyBookingRefund(
+export async function capCancellationRefunds(
+  manager: EntityManager,
+  booking: Booking,
+) {
+  const target = Math.max(
+    0,
+    booking.paidVnd - (booking.status === 'cancelled' ? 0 : booking.totalVnd),
+  );
+
+  await manager.query(
+    `UPDATE departure_cancellation_bookings SET refund_target_vnd=$2,
+      progress=CASE WHEN $2::bigint > $3 THEN 'awaiting_refund' ELSE 'resolved' END
+     WHERE booking_id=$1 AND refund_target_vnd>$2`,
+    [booking.id, target, booking.refundedVnd ?? 0],
+  );
+
+  return target;
+}
+
+export async function applyBookingRefund(
   transaction: EntityManager,
   {
     refundId,
@@ -47,7 +66,7 @@ export function applyBookingRefund(
     occurredAt,
   }: RefundChangedDto,
 ) {
-  return transaction.query(
+  await transaction.query(
     `INSERT INTO booking_refunds (refund_id, booking_id, amount, voided, code, method, occurred_at)
      VALUES ($1, $2, $3, $4, $5, $6, $7)
      ON CONFLICT (refund_id) DO UPDATE SET
@@ -59,6 +78,14 @@ export function applyBookingRefund(
        booking_refunds.code IS NULL AND EXCLUDED.code IS NOT NULL
      ))`,
     [refundId, bookingId, amount, voided, code, method, occurredAt],
+  );
+
+  await transaction.query(
+    `UPDATE departure_cancellation_bookings SET progress=CASE
+      WHEN refund_target_vnd > (SELECT coalesce(sum(amount),0) FROM booking_refunds WHERE booking_id=$1 AND NOT voided)
+      THEN 'awaiting_refund' ELSE 'resolved' END
+     WHERE booking_id=$1 AND refund_target_vnd IS NOT NULL`,
+    [bookingId],
   );
 }
 
@@ -204,6 +231,7 @@ export class BookingPaymentRepository {
         FROM bookings booking
         WHERE (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $1))
           AND (data->>'totalVnd')::bigint > 0
+          AND NOT EXISTS (SELECT 1 FROM departures WHERE id=booking.departure_id AND operation_status='cancelled')
       ) choices
       WHERE $2 = '' OR strpos(lower(code), lower($2)) > 0 OR strpos(lower(name), lower($2)) > 0
         OR strpos(lower(email), lower($2)) > 0 OR strpos(phone, $2) > 0
@@ -228,6 +256,7 @@ export class BookingPaymentRepository {
       {
         booking: CustomerBookingPaymentSummary;
         received: boolean;
+        cancelledDeparture: boolean;
         pendingCustomerRequest: boolean;
       }[]
     >(
@@ -240,7 +269,7 @@ export class BookingPaymentRepository {
         'totalVnd', (booking.data->>'totalVnd')::bigint,
         'remainingVnd', ${remainingVnd},
         'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      ) AS booking, receipts.received, ${hasPendingCustomerRequest} AS "pendingCustomerRequest"
+      ) AS booking, departure.operation_status='cancelled' AS "cancelledDeparture", receipts.received, ${hasPendingCustomerRequest} AS "pendingCustomerRequest"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
       CROSS JOIN LATERAL (
         SELECT COALESCE(sum(collection.amount), 0) AS paid,
@@ -334,8 +363,9 @@ export class BookingPaymentRepository {
       const booking = await getBooking(manager, id, 'vi');
 
       if (
-        customerUserId !== undefined &&
-        booking.customerRequest?.status === 'pending'
+        booking.departureOperationStatus === 'cancelled' ||
+        (customerUserId !== undefined &&
+          booking.customerRequest?.status === 'pending')
       ) {
         throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
       }

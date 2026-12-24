@@ -3,6 +3,8 @@ import { DataSource } from 'typeorm';
 
 import type { KafkaMessageMetadata } from '@common/interfaces/kafka/kafka-envelope.dto';
 import type {
+  PaymentReconciledDto,
+  PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
 } from '@common/interfaces/kafka/payment-events.dto';
@@ -14,7 +16,10 @@ import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
 import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
 import { wasCustomerRequestPending } from '@booking/reservation/repositories/booking-customer-request-query';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
-import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
+import {
+  capCancellationRefunds,
+  enqueuePaymentRevision,
+} from '@booking/reservation/repositories/booking-payment.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
 
 @Injectable()
@@ -23,6 +28,24 @@ export class BookingReceiptRepository {
     private readonly database: DataSource,
     private readonly clock: BookingClock,
   ) {}
+
+  async review(event: PaymentReconciliationRequiredDto | PaymentReconciledDto) {
+    if ('action' in event) {
+      await this.database.query(
+        `INSERT INTO booking_reconciliation(transaction_id,resolved,confirmed_payment_id)
+      VALUES($1,$2,$3) ON CONFLICT(transaction_id) DO UPDATE SET resolved=excluded.resolved,confirmed_payment_id=excluded.confirmed_payment_id`,
+        [event.transactionId, event.action === 'RESOLVED', event.paymentId],
+      );
+
+      return;
+    }
+
+    await this.database.query(
+      `INSERT INTO booking_reconciliation(transaction_id,collection_id,payment_id,amount_vnd)
+      VALUES($1,$2,$3,$4) ON CONFLICT(transaction_id) DO UPDATE SET collection_id=excluded.collection_id,payment_id=excluded.payment_id,amount_vnd=excluded.amount_vnd`,
+      [event.transactionId, event.collectionId, event.paymentId, event.amount],
+    );
+  }
 
   async record(
     event:
@@ -80,14 +103,38 @@ export class BookingReceiptRepository {
 
       if (event.status === 'CANCELLED') {
         await manager.query(
-          `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version, voided)
+          `WITH cancelled AS (
+           INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version, voided)
            VALUES ($1, $2, $3, $4, true)
            ON CONFLICT (collection_id) DO UPDATE SET voided = true, status_version = excluded.status_version
            WHERE booking_receipts.payment_id = excluded.payment_id
              AND booking_receipts.transaction_id = excluded.transaction_id
-             AND booking_receipts.status_version < excluded.status_version`,
-          [collectionId, paymentId, transactionId, statusVersion],
+             AND booking_receipts.status_version < excluded.status_version
+           RETURNING transaction_id
+          )
+          UPDATE departure_tasks task
+          SET status='completed', result='receipt_voided', amount_vnd=0, revision=task.revision+1,
+              history=task.history || jsonb_build_object(
+                'actorUserId','system','occurredAt',$5::text,'status','completed',
+                'operatorName',task.operator_name,'operatorId',task.operator_id,'dueDate',task.due_date,
+                'amountVnd',0,'result','receipt_voided'
+              )
+          FROM cancelled
+          WHERE task.transaction_id=cancelled.transaction_id AND task.kind='remittance'
+            AND task.booking_id=$6 AND task.status <> 'completed'`,
+          [
+            collectionId,
+            paymentId,
+            transactionId,
+            statusVersion,
+            this.clock.now().toISOString(),
+            referenceId,
+          ],
         );
+
+        const updated = await getBooking(manager, referenceId, 'vi');
+
+        await capCancellationRefunds(manager, updated);
 
         return;
       }
@@ -102,7 +149,9 @@ export class BookingReceiptRepository {
       }
 
       const inactive =
-        current.status === 'cancelled' || isBookingExpired(current, now);
+        current.departureOperationStatus === 'cancelled' ||
+        current.status === 'cancelled' ||
+        isBookingExpired(current, now);
       const duringCustomerRequest =
         event.bookingTransfer &&
         !inactive &&
@@ -140,10 +189,44 @@ export class BookingReceiptRepository {
       }
 
       const [receipt] = await manager.query<{ collection_id: string }[]>(
-        `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version)
-         VALUES ($1, $2, $3, $4) ON CONFLICT DO NOTHING RETURNING collection_id`,
-        [collectionId, paymentId, transactionId, statusVersion],
+        `INSERT INTO booking_receipts (collection_id, payment_id, transaction_id, status_version,cash_holder_id)
+         VALUES ($1, $2, $3, $4,$5) ON CONFLICT DO NOTHING RETURNING collection_id`,
+        [
+          collectionId,
+          paymentId,
+          transactionId,
+          statusVersion,
+          event.cashHolderId,
+        ],
       );
+
+      if (receipt && event.cancelledDepartureId) {
+        const target = Math.max(
+          0,
+          current.paidVnd +
+            amount -
+            (current.status === 'cancelled' ? 0 : current.totalVnd),
+        );
+
+        await manager.query(
+          `UPDATE departure_cancellation_bookings SET refund_target_vnd=$3,
+          refund_confirmed_at=CASE WHEN progress='awaiting_refund' THEN refund_confirmed_at ELSE $4 END,
+          progress=CASE WHEN $3::bigint>$5 THEN 'awaiting_refund' ELSE 'resolved' END
+          WHERE booking_id=$1 AND departure_id=(
+            SELECT departure_id FROM departure_cancellation_bookings
+            WHERE booking_id=$1 ORDER BY occurred_at DESC, (departure_id=$2) DESC LIMIT 1
+          ) AND progress IN ('resolved','awaiting_refund')`,
+          [
+            referenceId,
+            current.departureId,
+            target,
+            now,
+            current.refundedVnd ?? 0,
+          ],
+        );
+
+        return;
+      }
 
       if (!receipt || inactive) {
         return;

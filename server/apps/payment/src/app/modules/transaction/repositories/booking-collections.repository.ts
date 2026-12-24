@@ -24,6 +24,7 @@ export function reviseBookingCollections(
     cancelled,
     unpaidOnly,
     closeRequests,
+    cancelledDepartureId,
   }: ReviseBookingCollectionsRequest,
   processId: string,
 ) {
@@ -44,6 +45,14 @@ export function reviseBookingCollections(
 
   return database.transaction(async (transaction) => {
     const open = await lockBookingCollections(transaction, referenceId);
+
+    if (cancelled && cancelledDepartureId) {
+      await transaction.update(
+        PaymentEntity,
+        { referenceId, method: 'transfer', cancelledDepartureId: IsNull() },
+        { cancelledDepartureId },
+      );
+    }
 
     if (
       unpaidOnly &&

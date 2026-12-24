@@ -69,6 +69,8 @@ export class PaymentStatusDto {
 }
 
 export class PaymentSucceededDto extends PaymentStatusDto {
+  @IsOptional() @IsString() @IsNotEmpty() cashHolderId?: string;
+
   @Equals('SUCCEEDED')
   status: 'SUCCEEDED';
 
@@ -78,6 +80,10 @@ export class PaymentSucceededDto extends PaymentStatusDto {
   @IsOptional()
   @Equals(true)
   bookingTransfer?: true;
+
+  @IsOptional()
+  @IsUUID()
+  cancelledDepartureId?: string;
 
   @IsOptional()
   @IsISO8601({ strict: true, strictSeparator: true })
@@ -152,6 +158,10 @@ export class PaymentReconciledDto {
 }
 
 export class PaymentReconciliationRequiredDto {
+  @IsOptional()
+  @IsUUID()
+  collectionId?: string;
+
   @IsUUID()
   transactionId: string;
 

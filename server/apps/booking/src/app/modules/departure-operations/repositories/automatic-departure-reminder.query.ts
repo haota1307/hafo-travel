@@ -12,7 +12,7 @@ const automaticReminderCandidates = `
 const automaticReminderDue = `
   booking.status = 'confirmed'
   AND departure.deleted_at IS NULL
-  AND departure.operation_status <> 'departed'
+  AND departure.operation_status IN ('preparing','gathering')
   AND NULLIF(btrim(departure.meeting_details->>'locationName'), '') IS NOT NULL
   AND NULLIF(btrim(departure.meeting_details->>'address'), '') IS NOT NULL
   AND schedule.meeting_at - interval '24 hours' <= $1

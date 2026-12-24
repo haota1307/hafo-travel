@@ -91,4 +91,6 @@ module.exports = [
   RefundAttachments1797292800054,
   ProjectCustomerRefundHistory1797292800057,
   RemoveRefundAttachments1797292800058,
+  require('./1797292800059-cancelled-departure.cjs')
+    .CancelledDeparture1797292800059,
 ];

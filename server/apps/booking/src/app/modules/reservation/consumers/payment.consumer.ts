@@ -1,6 +1,8 @@
 import { Controller } from '@nestjs/common';
 
 import type {
+  PaymentReconciledDto,
+  PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
   RefundChangedDto,
@@ -8,6 +10,8 @@ import type {
 import { KafkaEvent, type KafkaMessageContext } from '@common/kafka';
 
 import {
+  reconciled,
+  reconciliationRequired,
   cancelledV2,
   refundChanged,
   succeeded,
@@ -21,6 +25,19 @@ export class PaymentConsumer {
     private readonly receipts: BookingReceiptService,
     private readonly refunds: BookingRefundService,
   ) {}
+
+  @KafkaEvent(reconciliationRequired)
+  review(
+    event: PaymentReconciliationRequiredDto,
+    context: KafkaMessageContext,
+  ) {
+    return this.receipts.review(event, context);
+  }
+
+  @KafkaEvent(reconciled)
+  reviewed(event: PaymentReconciledDto, context: KafkaMessageContext) {
+    return this.receipts.review(event, context);
+  }
 
   @KafkaEvent(succeeded)
   receive(event: PaymentSucceededDto, context: KafkaMessageContext) {

@@ -23,6 +23,10 @@ export const departureOperationQueryKeys = {
     ["departure-operations", reader, "notifications", id] as const,
   readiness: (reader: DepartureReader, id: string) =>
     ["departure-operations", reader, "readiness", id] as const,
+  summaries: (reader: DepartureReader) =>
+    ["departure-operations", reader, "task-summaries"] as const,
+  tasks: (reader: DepartureReader, id: string) =>
+    ["departure-operations", reader, "tasks", id] as const,
   operators: (reader: DepartureReader) =>
     ["departure-operations", reader, "operators"] as const,
 };
@@ -141,8 +145,25 @@ export function useUpdateDeparturePassenger(
   });
 }
 
-export function useDepartureOperators(reader: DepartureReader) {
+export function useCancellationCases(reader: DepartureReader, id?: string) {
+  const client = useQueryClient();
+  const queryKey = ["departure-operations", reader, "cases"];
+  const list = useQuery({
+    queryKey: [...queryKey, id],
+    queryFn: ({ signal }) => departureOperationsApi.cases(signal, id),
+    refetchInterval: 60000,
+  });
+  const update = useMutation({
+    mutationFn: departureOperationsApi.updateCase,
+    onSuccess: () => client.invalidateQueries({ queryKey }),
+  });
+
+  return { list, update };
+}
+
+export function useDepartureOperators(reader: DepartureReader, enabled = true) {
   return useQuery({
+    enabled,
     queryKey: departureOperationQueryKeys.operators(reader),
     queryFn: ({ signal }) => departureOperationsApi.operators(signal),
   });
@@ -176,8 +197,81 @@ export function useConfirmDeparture(reader: DepartureReader, id: string) {
   return useDepartureStatusChange(reader, id, departureOperationsApi.confirm);
 }
 
-export function useReopenDeparture(reader: DepartureReader, id: string) {
-  return useDepartureStatusChange(reader, id, departureOperationsApi.reopen);
+export function useCancelDeparture(reader: DepartureReader, id: string) {
+  return useDepartureStatusChange(reader, id, departureOperationsApi.cancel);
+}
+
+export function useCancellationPreview(
+  reader: DepartureReader,
+  id: string,
+  enabled: boolean,
+) {
+  return useQuery({
+    queryKey: [
+      ...departureOperationQueryKeys.detail(reader, id),
+      "cancellation",
+    ],
+    queryFn: ({ signal }) => departureOperationsApi.cancellation(id, signal),
+    enabled,
+    retry: false,
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    gcTime: 0,
+  });
+}
+
+export function useDepartureTasks(reader: DepartureReader, id: string) {
+  return useQuery({
+    queryKey: departureOperationQueryKeys.tasks(reader, id),
+    queryFn: ({ signal }) => departureOperationsApi.tasks(id, signal),
+    refetchInterval: 30000,
+  });
+}
+
+export function useTaskSummaries(reader: DepartureReader, enabled: boolean) {
+  return useQuery({
+    queryKey: departureOperationQueryKeys.summaries(reader),
+    queryFn: ({ signal }) => departureOperationsApi.taskSummaries(signal),
+    refetchInterval: 30000,
+    enabled,
+  });
+}
+
+export function useAddTask(reader: DepartureReader, id: string) {
+  return useDepartureStatusChange(reader, id, departureOperationsApi.addTask);
+}
+
+export function useUpdateTask(reader: DepartureReader, id: string) {
+  return useDepartureStatusChange(
+    reader,
+    id,
+    departureOperationsApi.updateTask,
+  );
+}
+
+export function useDownloadProof(id: string) {
+  return useMutation({
+    mutationFn: (proofId: string) =>
+      departureOperationsApi.downloadProof(id, proofId),
+  });
+}
+
+export function useCompleteDeparture(reader: DepartureReader, id: string) {
+  return useDepartureStatusChange(reader, id, departureOperationsApi.complete);
+}
+
+export function useReopenDeparture(
+  reader: DepartureReader,
+  id: string,
+  completion: boolean,
+) {
+  return useDepartureStatusChange(
+    reader,
+    id,
+    completion
+      ? departureOperationsApi.reopenCompletion
+      : departureOperationsApi.reopen,
+  );
 }
 
 function useDepartureStatusChange<T>(
@@ -197,6 +291,8 @@ function useDepartureStatusChange<T>(
           departureOperationQueryKeys.manifest(reader, id),
           departureOperationQueryKeys.history(reader, id),
           departureOperationQueryKeys.notifications(reader, id),
+          departureOperationQueryKeys.summaries(reader),
+          departureOperationQueryKeys.tasks(reader, id),
           departureOperationQueryKeys.readiness(reader, id),
           ["departures"],
           ["booking"],

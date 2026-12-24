@@ -190,6 +190,7 @@ export interface ReviseBookingCollectionsRequest {
   cancelled?: boolean | undefined;
   unpaidOnly?: boolean | undefined;
   closeRequests?: boolean | undefined;
+  cancelledDepartureId?: string | undefined;
   rejectedTransfer?: RejectedBookingTransfer | undefined;
 }
 

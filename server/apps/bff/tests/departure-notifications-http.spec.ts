@@ -9,12 +9,15 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 import type {
   Booking,
+  CancellationImpact,
   DepartureNotificationHistory,
   DepartureNotificationHistoryItem,
   DepartureNotificationPreview,
   DepartureOperationHistoryResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
+import { DepartureReadinessRpcController } from '@booking/departure-operations/controllers/departure-readiness.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { DepartureNotificationsController } from '@bff/booking/controllers/departure-notifications.controller';
 import { DepartureOperationsController } from '@bff/booking/controllers/departure-operations.controller';
@@ -78,6 +81,7 @@ describePostgres(
         now: () => new Date('2029-12-01T17:30:00Z'),
         rpc: {
           controllers: [
+            DepartureReadinessRpcController,
             DepartureNotificationsRpcController,
             DepartureOperationsRpcController,
           ],
@@ -95,6 +99,7 @@ describePostgres(
         http: {
           controllers: [
             CustomerBookingsController,
+            DepartureReadinessController,
             DepartureNotificationsController,
             DepartureOperationsController,
           ],
@@ -203,11 +208,299 @@ describePostgres(
       return items;
     }
 
+    it('thanks participating bookings once after completion and correction', async () => {
+      const departureId = await fixture.departure(24);
+      const path = departuresPath(departureId);
+
+      const linked = await confirmed({
+        departureId,
+        customerUserId: 'customer-a',
+      });
+      const manual = await confirmed({
+        departureId,
+        email: 'guest@example.com',
+      });
+      const absent = await confirmed({
+        departureId,
+        email: 'absent@example.com',
+      });
+
+      await fixture.postgres.query(
+        `UPDATE bookings SET data=jsonb_set(data,'{totalVnd}','0') WHERE departure_id=$1`,
+        [departureId],
+      );
+      await fixture.postgres.query(
+        "UPDATE departures SET operation_status='departed',status='closed',departure_date='2029-12-01' WHERE id=$1",
+        [departureId],
+      );
+      await fixture.postgres.query(
+        `INSERT INTO departure_attendance(id,departure_id,booking_id,row_key,status,actor_user_id,occurred_at)
+      VALUES(gen_random_uuid(),$1,$2,'a','present','staff',now()),(gen_random_uuid(),$1,$2,'b','present','staff',now()),(gen_random_uuid(),$1,$3,'a','present','staff',now()),(gen_random_uuid(),$1,$4,'a','absent','staff',now())`,
+        [departureId, linked.id, manual.id, absent.id],
+      );
+
+      const revision = async () =>
+        (
+          (await (await fetch(base + path + '/tasks')).json()) as {
+            completionRevision: string;
+          }
+        ).completionRevision;
+      const body = {
+        completionRevision: await revision(),
+        collectionsRecorded: true,
+        cashReceipted: true,
+        hasShortage: false,
+        returned: true,
+        passengersAccountedFor: true,
+        safetyControlled: true,
+        emergenciesReceived: true,
+        actualReturnAt: '2029-12-01T12:00:00Z',
+        outcome: 'planned',
+      };
+      const notices = async () =>
+        (
+          (await (
+            await fetch(base + path + '/notifications')
+          ).json()) as DepartureNotificationHistory
+        ).items;
+      expect(
+        (await post(path + '/complete', { ...body, returned: false })).status,
+      ).toBe(409);
+      expect(await notices()).toHaveLength(0);
+      body.completionRevision = await revision();
+      expect((await post(path + '/complete', body)).status).toBe(204);
+      expect(await notices()).toHaveLength(2);
+      await historyUntil(path + '/notifications', (rows) =>
+        rows.every((row) => row.status === 'sent'),
+      );
+      expect(
+        (await post(path + '/reopen-completion', { reason: 'Correct time' }))
+          .status,
+      ).toBe(204);
+      body.completionRevision = await revision();
+      expect((await post(path + '/complete', body)).status).toBe(204);
+      expect(await notices()).toHaveLength(2);
+
+      const emails = reminderEmails().filter((mail) =>
+        mail.subject.includes('Cảm ơn'),
+      );
+      expect(emails).toHaveLength(2);
+      const linkedText = emails.find((mail) =>
+        mail.subject.includes(linked.code),
+      )?.text;
+      expect(linkedText).toContain('/account/bookings/' + linked.id);
+      expect(linkedText).toContain('/contacts');
+      expect(linkedText).toContain('2029');
+      expect(linkedText).toContain('mountain-tour');
+      expect(
+        emails.find((mail) => mail.subject.includes(manual.code))?.to,
+      ).toEqual('guest@example.com');
+      expect(
+        emails.find((mail) => mail.subject.includes(manual.code))?.text,
+      ).not.toContain('/account/');
+    });
+
     function reminderEmails() {
       return [...delivery.emails.values()].filter(({ idempotencyKey }) =>
         idempotencyKey.startsWith('departure-notification/'),
       );
     }
+
+    it('sends one cancellation per affected booking and flags missing addresses', async () => {
+      const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);
+      const path = departuresPath(departureId);
+      const linked = await confirmed({
+        departureId,
+        customerUserId: 'customer-a',
+      });
+      const collectionId = randomUUID();
+
+      await fixture.postgres.query(
+        `INSERT INTO booking_collections (id,booking_id,amount,payment_type,created_by,created_at,idempotency_key,fingerprint)
+VALUES ($1,$2,3000000,'deposit','staff',now(),$3,'')`,
+        [collectionId, linked.id, randomUUID()],
+      );
+      await fixture.postgres.query(
+        `INSERT INTO booking_receipts (collection_id,payment_id,transaction_id,status_version,voided)
+VALUES ($1,$2,$3,1,false)`,
+        [collectionId, randomUUID(), randomUUID()],
+      );
+
+      const missing = await confirmed({
+        departureId,
+        email: undefined,
+        phoneNumber: phone,
+      });
+      const held = (await (
+        await fixture.create({ ...fixture.body, departureId })
+      ).json()) as Booking;
+      const { impactRevision } = (await (
+        await fetch(base + path + '/cancellation')
+      ).json()) as CancellationImpact;
+      expect(
+        (
+          await post(path + '/cancel', {
+            impactRevision,
+            reason: 'weather',
+            explanation: 'Storm',
+            internalNote: 'Private note',
+          })
+        ).status,
+      ).toBe(204);
+      const items = await historyUntil(
+        path + '/notifications',
+        (rows) =>
+          rows.length === 3 && rows.every((row) => row.status !== 'pending'),
+      );
+      expect(items).toContainEqual(
+        expect.objectContaining({
+          bookingCode: missing.code,
+          status: 'failed',
+          kind: 'departure_cancelled',
+        }),
+      );
+      const emails = reminderEmails().filter((mail) =>
+        mail.text?.includes('Storm'),
+      );
+      expect(emails).toHaveLength(2);
+      expect(
+        emails.find((mail) => mail.subject.endsWith(linked.code))?.text,
+      ).toContain('/account/bookings/' + linked.id);
+      expect(
+        emails.find((mail) => mail.subject.endsWith(held.code))?.text,
+      ).toContain('đặt lại');
+      expect(
+        emails.find((mail) => mail.subject.endsWith(linked.code))?.text,
+      ).toContain('nhận lại toàn bộ');
+      expect(JSON.stringify(emails)).not.toContain('VND');
+      expect(JSON.stringify(emails)).not.toContain('Private note');
+    }, 20000);
+
+    it('retries failed cancellation emails in bulk with edit permission only', async () => {
+      const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);
+      const path = departuresPath(departureId);
+      await confirmed({ departureId });
+      const failed = await confirmed({
+        departureId,
+        email: undefined,
+        phoneNumber: phone,
+        customerUserId: 'customer-a',
+      });
+      outages.set(failed.code, () => new BadRequestException());
+      const { impactRevision } = (await (
+        await fetch(base + path + '/cancellation')
+      ).json()) as CancellationImpact;
+      expect(
+        (
+          await post(path + '/cancel', {
+            impactRevision,
+            reason: 'weather',
+            explanation: 'Heavy rain',
+          })
+        ).status,
+      ).toBe(204);
+      const history = path + '/notifications';
+      await historyUntil(
+        history,
+        (rows) =>
+          rows.length === 2 &&
+          rows.some((row) => row.status === 'failed') &&
+          rows.some((row) => row.status === 'sent'),
+      );
+      outages.delete(failed.code);
+      const retry = history + '/retry-cancellations';
+      const input = { requestId: randomUUID() };
+      expect((await post(retry, input, { 'x-view-only': '1' })).status).toBe(
+        403,
+      );
+      expect(
+        await (await post(retry, input, { 'x-edit-only': '1' })).json(),
+      ).toMatchObject({ queued: 1 });
+      await historyUntil(
+        history,
+        (rows) =>
+          rows.length === 2 && rows.every((row) => row.status === 'sent'),
+      );
+      expect(
+        await (await post(retry, { requestId: randomUUID() })).json(),
+      ).toMatchObject({ queued: 0 });
+      expect(
+        reminderEmails().filter((mail) => mail.text?.includes('Heavy rain')),
+      ).toHaveLength(2);
+    }, 20000);
+
+    it('combines an approved cancellation and separately confirms the original departure for an incoming change', async () => {
+      const departureId = await fixture.departure(24, '2029-12-08');
+      const path = departuresPath(departureId);
+      const owner = { 'x-test-actor': 'customer-a' };
+      const linked = await confirmed({
+        departureId,
+        customerUserId: 'customer-a',
+      });
+      const incoming = await confirmed({
+        departureId: await fixture.departure(10, '2029-12-10'),
+        customerUserId: 'customer-a',
+      });
+
+      expect(
+        (
+          await post(
+            '/account/bookings/' + linked.id + '/cancellation-request',
+            { reason: 'customer_requested' },
+            owner,
+          )
+        ).status,
+      ).toBe(201);
+      expect(
+        (
+          await post(
+            '/account/bookings/' + incoming.id + '/departure-change-request',
+            {
+              departureId,
+              expectedDepartureDate: '2029-12-08',
+              expectedTotalVnd: 15800000,
+              expectedPriceDifferenceVnd: 0,
+            },
+            owner,
+          )
+        ).status,
+      ).toBe(201);
+
+      const { impactRevision } = (await (
+        await fetch(base + path + '/cancellation')
+      ).json()) as CancellationImpact;
+
+      expect(
+        (
+          await post(path + '/cancel', {
+            impactRevision,
+            reason: 'weather',
+            explanation: 'Snowfall',
+          })
+        ).status,
+      ).toBe(204);
+      await historyUntil(
+        path + '/notifications',
+        (rows) => rows.length === 1 && rows[0].status === 'sent',
+      );
+      const emails = () =>
+        [...delivery.emails.values()].filter((mail) =>
+          mail.text?.includes('Snowfall'),
+        );
+      const deadline = Date.now() + 6000;
+
+      while (emails().length < 2 && Date.now() < deadline) {
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+
+      expect(emails()).toHaveLength(2);
+      expect(
+        emails().find((mail) => mail.subject.includes(linked.code))?.text,
+      ).toContain('đã được chấp thuận');
+      expect(
+        emails().find((mail) => mail.subject.includes(incoming.code))?.text,
+      ).toContain('được giữ nguyên');
+    }, 20000);
 
     it('sends missing passenger details for each selected booking without meeting details', async () => {
       const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);

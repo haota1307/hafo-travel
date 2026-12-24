@@ -57,6 +57,7 @@ function useRefreshRefunds(reader: BookingReader, bookingId: string) {
 
   return () =>
     Promise.all([
+      client.invalidateQueries({ queryKey: ["departure-operations"] }),
       client.invalidateQueries({ queryKey: ["booking", reader] }),
       client.invalidateQueries({ queryKey: ["bookings", reader] }),
       client.invalidateQueries({

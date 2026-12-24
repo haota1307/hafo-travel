@@ -13,6 +13,7 @@ import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 
 import { BookingClock } from '@booking/common/booking-clock';
 import {
+  composeDepartureOutcomeNotice,
   composeDepartureMeetingNotice,
   departureNoticeFingerprint,
   departureNoticeUsesMeeting,
@@ -53,10 +54,51 @@ export class DepartureNotificationPolicy implements OnModuleInit {
     note: string,
     context: GrpcCallContext,
   ) {
+    if (kind === 'departure_cancelled' || kind === 'thank_you') {
+      if (
+        kind === 'departure_cancelled' &&
+        (departure.operationStatus !== 'cancelled' || !booking.outcome)
+      ) {
+        return;
+      }
+
+      const contact = booking.contactEmail?.trim();
+      const direct = contact && isEmail(contact) ? contact : undefined;
+      const owner =
+        booking.customerUserId && (!direct || booking.retainedVnd)
+          ? await this.owner(booking.customerUserId, context)
+          : undefined;
+      const recipient = direct ?? owner?.address;
+      const content = composeDepartureOutcomeNotice(
+        kind,
+        departure,
+        booking,
+        note,
+        this.publicOrigin,
+        Boolean(
+          recipient &&
+          recipient.toLowerCase() === owner?.address?.toLowerCase(),
+        ),
+      );
+
+      const fingerprint = departureNoticeFingerprint(recipient, content);
+
+      return {
+        ...content,
+        recipient,
+        fingerprint,
+        bookingId: booking.bookingId,
+        bookingCode: booking.bookingCode,
+        contactName: booking.contactName,
+        contactPhone: booking.contactPhone ?? undefined,
+        previewKey: fingerprint,
+      };
+    }
+
     const missing = booking.missingPassengers ?? 0;
 
     if (
-      departure.operationStatus === 'departed' ||
+      !['preparing', 'gathering'].includes(departure.operationStatus) ||
       (kind === 'missing_passengers' ? missing <= 0 : !departure.meeting)
     ) {
       return;

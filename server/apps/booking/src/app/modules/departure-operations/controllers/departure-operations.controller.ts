@@ -1,3 +1,7 @@
+import type {
+  AssignCancellationCasesRequest,
+  RecordCancellationContactRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
 import { BadRequestException, Controller } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 
@@ -6,6 +10,7 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   DEPARTURE_OPERATIONS_SERVICE_METHODS,
   DEPARTURE_OPERATIONS_SERVICE_NAME,
+  type CancellationCaseQuery,
   type DepartureIdRequest,
   type DepartureManifestRequest,
   type DepartureOperationActorRequest,
@@ -26,6 +31,34 @@ export class DepartureOperationsRpcController {
     private readonly operations: DepartureOperationsService,
     private readonly operators: DepartureOperatorRepository,
   ) {}
+
+  @GrpcMethod(
+    DEPARTURE_OPERATIONS_SERVICE_NAME,
+    DEPARTURE_OPERATIONS_SERVICE_METHODS.LIST_CANCELLATION_CASES,
+  )
+  cases(@Payload() query: CancellationCaseQuery) {
+    return this.operations.cases(query.departureId);
+  }
+
+  @GrpcMethod(
+    DEPARTURE_OPERATIONS_SERVICE_NAME,
+    DEPARTURE_OPERATIONS_SERVICE_METHODS.RECORD_CANCELLATION_CONTACT,
+  )
+  async contact(@Payload() input: RecordCancellationContactRequest) {
+    await this.operations.updateCases(input);
+
+    return {};
+  }
+
+  @GrpcMethod(
+    DEPARTURE_OPERATIONS_SERVICE_NAME,
+    DEPARTURE_OPERATIONS_SERVICE_METHODS.ASSIGN_CANCELLATION_CASES,
+  )
+  async assignCases(@Payload() input: AssignCancellationCasesRequest) {
+    await this.operations.updateCases(input);
+
+    return {};
+  }
 
   @GrpcMethod(
     DEPARTURE_OPERATIONS_SERVICE_NAME,

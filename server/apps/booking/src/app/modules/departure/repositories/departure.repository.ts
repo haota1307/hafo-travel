@@ -245,7 +245,9 @@ export class DepartureRepository {
 
       if (
         status === 'open' &&
-        locked.some((row) => row.operationStatus === 'departed')
+        locked.some(
+          (row) => !['preparing', 'gathering'].includes(row.operationStatus),
+        )
       ) {
         throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
       }
@@ -313,7 +315,8 @@ export class DepartureRepository {
         }
 
         if (
-          current.operationStatus === 'departed' &&
+          current.operationStatus !== 'preparing' &&
+          current.operationStatus !== 'gathering' &&
           values.status === 'open'
         ) {
           throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');

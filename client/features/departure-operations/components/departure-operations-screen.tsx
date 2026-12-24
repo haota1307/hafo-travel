@@ -26,7 +26,11 @@ import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 
-import { useDepartureOperations } from "../departure-operations.queries";
+import { TaskOverview } from "./task-overview";
+import {
+  useTaskSummaries,
+  useDepartureOperations,
+} from "../departure-operations.queries";
 import {
   DepartureOperationSchema,
   DepartureOperationStatusSchema,
@@ -87,7 +91,12 @@ export function DepartureOperationsScreen({
     params?.get("record"),
   ).data;
 
-  function openRecord(id?: string) {
+  const [initialTab, setInitialTab] = useState<"overview" | "tasks">(
+    "overview",
+  );
+
+  function openRecord(id?: string, tab: "overview" | "tasks" = "overview") {
+    setInitialTab(tab);
     const url = new URL(window.location.href);
 
     if (id) {
@@ -116,6 +125,7 @@ export function DepartureOperationsScreen({
       )}
       {access.canView && record && (
         <DepartureOperationSheet
+          initialTab={initialTab}
           key={record}
           id={record}
           reader={reader}
@@ -133,7 +143,7 @@ function DepartureOperationList({
   initialFilters = {},
 }: {
   reader: DepartureReader;
-  onView?: (id: string) => void;
+  onView?: (id: string, tab?: "tasks") => void;
   initialFilters?: DepartureOperationLinkFilters;
 }) {
   const t = useTranslations("dashboard.departureOperations");
@@ -153,7 +163,11 @@ function DepartureOperationList({
   const [status] =
     (filters.find(({ id }) => id === "operationStatus")?.value as
       string[] | undefined) ?? [];
-  const includePast = status === "departed" || undefined;
+  const includePast =
+    status === "completed" ||
+    status === "departed" ||
+    status === "cancelled" ||
+    undefined;
   const mine = (
     filters.find(({ id }) => id === "mine")?.value as string[] | undefined
   )?.includes("mine");
@@ -194,6 +208,9 @@ function DepartureOperationList({
     presentPassengers: t("attendance.tab"),
     meeting: t("meetingTime"),
   };
+  const summaries = useTaskSummaries(reader, Boolean(onView));
+  const progress = summaries.data?.progress ?? {};
+
   const columns: ColumnDef<DepartureOperation>[] = [
     {
       accessorKey: "tourTitle",
@@ -273,7 +290,28 @@ function DepartureOperationList({
       accessorKey: "operationStatus",
       header: columnLabels.operationStatus,
       cell: ({ row: { original } }) => (
-        <DepartureOperationStatusBadge status={original.operationStatus} />
+        <div className="space-y-1">
+          <DepartureOperationStatusBadge status={original.operationStatus} />
+          {onView &&
+            summaries.data &&
+            original.operationStatus === "completed" && (
+              <button
+                className={
+                  progress[original.id]?.overdue
+                    ? "block text-destructive"
+                    : "block text-muted-foreground"
+                }
+                onClick={() => onView(original.id, "tasks")}
+              >
+                {progress[original.id]
+                  ? t("tasks.progress", progress[original.id])
+                  : t("tasks.resolved")}
+              </button>
+            )}
+          {original.returnOverdue && (
+            <p className="text-destructive">{t("completion.overdue")}</p>
+          )}
+        </div>
       ),
     },
     {
@@ -330,6 +368,13 @@ function DepartureOperationList({
 
   return (
     <div className="space-y-3">
+      {onView && summaries.isError && <p role="alert">{t("tasks.error")}</p>}
+      {onView && summaries.data && (
+        <TaskOverview
+          items={summaries.data.items}
+          onView={(id) => onView(id, "tasks")}
+        />
+      )}
       <DataTableToolbar
         table={table}
         container={container}

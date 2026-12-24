@@ -36,7 +36,10 @@ import type { Booking, WriteBooking } from "../bookings.schema";
 import { BookingCreator, type CreatorAccess } from "./booking-creator";
 import { BookingEditForm } from "./booking-edit-form";
 import { BookingBalanceNotice } from "./booking-balance-notice";
-import { BookingPriceAdjustment } from "./booking-price-adjustment";
+import {
+  BookingPriceAdjustment,
+  canAdjustBookingPrice,
+} from "./booking-price-adjustment";
 import { BookingConfirmation } from "./booking-confirmation";
 import { BookingCancellation } from "./booking-cancellation";
 import { BookingCustomerRequestPanel } from "./booking-customer-request";
@@ -130,17 +133,33 @@ export function bookingActions(
 ) {
   const actions: { id: string; label: string }[] = [];
 
-  if (
-    booking.status === "cancelled" ||
-    (booking.status === "pending" &&
-      Date.parse(booking.holdExpiresAt) <= now.getTime()) ||
-    now.getTime() >=
-      Date.parse(`${booking.departureDate}T00:00:00+07:00`) + 86_400_000
-  ) {
+  if (booking.departureOperationStatus === "cancelled") {
+    if (
+      booking.status === "confirmed" &&
+      permissions.canChangeDeparture &&
+      booking.customerRequest?.status !== "pending"
+    ) {
+      actions.push({ id: "edit", label: "replaceDeparture" });
+    }
+
+    if (
+      booking.status !== "cancelled" &&
+      permissions.canCancel &&
+      booking.customerRequest?.status !== "pending"
+    ) {
+      actions.push({ id: "cancel", label: "cancelBooking" });
+    }
+
     return actions;
   }
 
-  const hasDeparted = booking.departureOperationStatus === "departed";
+  if (!canAdjustBookingPrice(booking, now.getTime())) {
+    return actions;
+  }
+
+  const hasDeparted =
+    booking.departureOperationStatus === "completed" ||
+    booking.departureOperationStatus === "departed";
 
   if (
     !hasDeparted &&
@@ -382,7 +401,11 @@ export function BookingSheet({
               <>
                 {action.id === "edit" && (
                   <BookingEditForm
-                    canUpdate={canUpdate}
+                    canUpdate={
+                      canUpdate &&
+                      record.departureOperationStatus !== "cancelled"
+                    }
+                    canAdjustPrice={canAdjustPrice}
                     canChangeDeparture={canChangeDeparture}
                     booking={record}
                     reader={reader}
@@ -610,12 +633,14 @@ export function BookingSheet({
                       request={record.customerRequest}
                       canChangeDeparture={
                         canChangeDeparture &&
+                        record.departureOperationStatus !== "completed" &&
                         record.departureOperationStatus !== "departed"
                       }
                       reader={reader}
                       locale={locale}
                       canCancel={
                         canCancel &&
+                        record.departureOperationStatus !== "completed" &&
                         record.departureOperationStatus !== "departed"
                       }
                       paidVnd={record.paidVnd}

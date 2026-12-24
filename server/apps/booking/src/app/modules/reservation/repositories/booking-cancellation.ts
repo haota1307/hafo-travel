@@ -40,8 +40,15 @@ export async function cancelBooking(
     'BOOKING_CANCEL_UNAVAILABLE',
     async (manager, current, now, departureOperationStatus) => {
       if (
+        departureOperationStatus === 'completed' ||
         departureOperationStatus === 'departed' ||
-        !isBookingEditable(current, now)
+        (departureOperationStatus === 'cancelled'
+          ? current.status === 'cancelled' ||
+            current.customerRequest?.status === 'pending' ||
+            !['customer_requested', 'departure_cancelled'].includes(
+              request.reason,
+            )
+          : !isBookingEditable(current, now))
       ) {
         return undefined;
       }
@@ -53,7 +60,9 @@ export async function cancelBooking(
       const { customerRequest } = current;
 
       if (customerRequest?.status === 'pending') {
-        const expired = customerRequest.expiresOn <= bookingDate(now);
+        const expired =
+          !customerRequest.preserved &&
+          customerRequest.expiresOn <= bookingDate(now);
         const resolution =
           customerRequest.type === 'cancellation' ? 'approved' : 'rejected';
 
@@ -98,6 +107,7 @@ export function cancelCustomerBooking(
     'BOOKING_CANCEL_UNAVAILABLE',
     async (manager, current, now, departureOperationStatus) => {
       if (
+        departureOperationStatus === 'completed' ||
         departureOperationStatus === 'departed' ||
         current.status !== 'pending' ||
         current.departureDate <= bookingDate(now) ||
@@ -139,6 +149,7 @@ export async function saveCancellation(
   actor: Extract<BookingAuditContext['actor'], { userId: string }>,
   occurredAt: Date,
   processId = getProcessId(),
+  notify = true,
 ) {
   await manager.query(
     `UPDATE bookings SET status = 'cancelled', data = data || $2::jsonb WHERE id = $1`,
@@ -164,6 +175,20 @@ export async function saveCancellation(
 
   const updated = await getBooking(manager, request.id, request.locale);
 
+  if (current.departureOperationStatus === 'cancelled') {
+    await manager.query(
+      `UPDATE departure_cancellation_bookings SET progress=$3,refund_target_vnd=$4,refund_confirmed_at=$5
+      WHERE departure_id=$1 AND booking_id=$2`,
+      [
+        current.departureId,
+        current.id,
+        (updated.refundableVnd ?? 0) > 0 ? 'awaiting_refund' : 'resolved',
+        updated.paidVnd,
+        occurredAt,
+      ],
+    );
+  }
+
   await recordHistory(
     manager,
     'cancelled',
@@ -180,6 +205,10 @@ export async function saveCancellation(
     { id: updated.id, code: updated.code },
     [{ name: 'status', before: current.status, after: updated.status }],
   );
+
+  if (!notify) {
+    return updated;
+  }
 
   const { customerRequest } = updated;
   const resolutionReason =

@@ -1,5 +1,10 @@
+import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import {
+  IsBoolean,
+  IsArray,
+  ArrayMinSize,
+  ValidateNested,
   IsDateString,
   IsInt,
   Max,
@@ -14,8 +19,10 @@ import {
 } from 'class-validator';
 
 import {
+  DEPARTURE_CANCELLATION_REASONS,
   DEPARTURE_ATTENDANCE_STATUSES,
   DEPARTURE_OPERATION_STATUSES,
+  RESTRICTED_DEPARTURE_TASK_KINDS,
   type DepartureOperationStatus,
 } from '@common/constants/departure-operation.constants';
 
@@ -33,6 +40,28 @@ export class ConfirmDepartureDto {
   @Min(0)
   @Max(2147483647)
   confirmedAbsentCount: number;
+}
+
+export class CancelDepartureDto {
+  @ApiProperty()
+  @Matches(/^[a-f0-9]{64}$/)
+  impactRevision: string;
+
+  @ApiProperty({ enum: DEPARTURE_CANCELLATION_REASONS })
+  @IsIn(DEPARTURE_CANCELLATION_REASONS)
+  reason: string;
+
+  @ApiProperty()
+  @IsString()
+  @MaxLength(1000)
+  @Matches(/\S/)
+  explanation: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  internalNote?: string;
 }
 
 export class ReopenDepartureDto {
@@ -121,6 +150,31 @@ export class UpdateDepartureOperatorDto {
   operatorId: string | null;
 }
 
+export class CancellationCaseQueryDto {
+  @IsOptional() @IsUUID() departureId?: string;
+}
+
+export class CancellationCaseKeyDto {
+  @IsUUID() departureId: string;
+  @IsUUID() bookingId: string;
+}
+
+export class AssignCancellationCasesDto extends UpdateDepartureOperatorDto {
+  @IsArray()
+  @ArrayMinSize(1)
+  @ValidateNested({ each: true })
+  @Type(() => CancellationCaseKeyDto)
+  cases: CancellationCaseKeyDto[];
+}
+
+export class CancellationContactDto extends CancellationCaseKeyDto {
+  @IsString() @Matches(/\S/) @MaxLength(1000) note: string;
+  @IsOptional() @IsDateString({ strict: true }) appointment?: string;
+  @IsOptional()
+  @IsIn(['change_requested', 'refund_requested', 'awaiting_response'])
+  choice?: string;
+}
+
 export class UpdateDepartureMeetingDto {
   @ApiProperty({ format: 'date' })
   @Matches(dateOnly)
@@ -152,6 +206,176 @@ export class UpdateDepartureMeetingDto {
   @IsString()
   @MaxLength(40)
   contactPhone?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  notes?: string;
+}
+
+export class DepartureTaskDto {
+  @IsIn([
+    'complaint',
+    'incident',
+    'invoice',
+    'compensation',
+    'dispute',
+    ...RESTRICTED_DEPARTURE_TASK_KINDS,
+  ])
+  kind: string;
+
+  @IsOptional() @IsString() @MaxLength(200) party?: string;
+
+  @IsOptional()
+  @IsUUID()
+  transactionId?: string;
+
+  @IsString()
+  @Matches(/\S/)
+  @MaxLength(1000)
+  content: string;
+
+  @Matches(ACCOUNT_ID_PATTERN)
+  operatorId: string;
+
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  dueDate: string;
+
+  @IsOptional()
+  @IsUUID()
+  bookingId?: string;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  amountVnd?: number;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3500000)
+  proof?: string;
+}
+
+export class UpdateDepartureTaskDto {
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(Number.MAX_SAFE_INTEGER)
+  amountVnd?: number;
+
+  @IsUUID()
+  taskId: string;
+
+  @IsInt()
+  @Min(1)
+  revision: number;
+
+  @IsIn(['pending', 'processing', 'completed'])
+  status: string;
+
+  @IsOptional()
+  @Matches(ACCOUNT_ID_PATTERN)
+  operatorId?: string;
+
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  dueDate?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  reason?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  result?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(3500000)
+  proof?: string;
+}
+
+export class CompleteDepartureDto {
+  @Matches(/^[a-f0-9]{64}$/)
+  completionRevision: string;
+
+  @IsBoolean()
+  collectionsRecorded: boolean;
+
+  @IsBoolean()
+  cashReceipted: boolean;
+
+  @IsBoolean()
+  hasShortage: boolean;
+
+  @IsOptional()
+  @IsBoolean()
+  shortageApproved?: boolean;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  shortageExplanation?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  shortageResolution?: string;
+
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => DepartureTaskDto)
+  tasks?: DepartureTaskDto[];
+
+  @ApiProperty()
+  @IsBoolean()
+  returned: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  passengersAccountedFor: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  safetyControlled: boolean;
+
+  @ApiProperty()
+  @IsBoolean()
+  emergenciesReceived: boolean;
+
+  @ApiProperty()
+  @IsDateString({ strict: true })
+  @Matches(/T.*(Z|[+-]\d{2}:\d{2})$/)
+  actualReturnAt: string;
+
+  @ApiProperty()
+  @IsIn(['planned', 'changed', 'incident'])
+  outcome: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  dateReason?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  description?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  exceptions?: string;
 
   @ApiPropertyOptional()
   @IsOptional()

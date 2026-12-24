@@ -229,3 +229,314 @@ test("departure operations keep four primary filters and open accessible records
     `/dashboard/departure-operations?record=${id}`,
   );
 });
+
+test("cancellation history shows customer explanation and only the financial figures provided", async () => {
+  const { CancellationHistory } =
+    await import("../features/departure-operations/components/departure-cancellation.tsx");
+  const details = {
+    reason: "weather",
+    explanation: "Storm warning",
+    pending: 1,
+    confirmed: 2,
+    passengers: 9,
+  };
+  const render = (data) =>
+    renderOverview(
+      CancellationHistory,
+      { detailsJson: JSON.stringify(data) },
+      {
+        locale: "en",
+        queryClient: new QueryClient(),
+        destinations: ["departure-operations"],
+      },
+    );
+
+  const html = render(details);
+
+  assert.match(html, /3 bookings .*1 held, 2 confirmed.*9 passengers/);
+  assert.match(html, /Weather or natural disaster.*Storm warning/);
+  assert.doesNotMatch(html, /Funds held/);
+  assert.match(
+    render({ ...details, retainedVnd: 200000 }),
+    /Funds held.*200,000/,
+  );
+});
+
+test("both cancellation views show overdue contact independently of booking status and restrict retained funds", async () => {
+  const { CancellationCases } =
+    await import("../features/departure-operations/components/cancellation-cases.tsx");
+
+  for (const departureId of ["trip", undefined]) {
+    const queryClient = new QueryClient();
+    queryClient.setQueryData(
+      ["departure-operations", reader, "cases", departureId],
+      {
+        completed: false,
+        total: 1,
+        resolved: 0,
+        pending: 1,
+        awaitingRefund: 0,
+        overdue: 1,
+        items: [
+          {
+            departureId: "trip",
+            reconciliationRequired: false,
+            bookingId: "id",
+            bookingCode: "DT-025",
+            departureCode: "KH-300",
+            name: "Lan",
+            bookingStatus: "confirmed",
+            status: "awaiting_response",
+            overdue: true,
+            escalation: true,
+            history: [],
+            directContact: true,
+            retainedVnd: departureId ? undefined : 250000,
+          },
+        ],
+      },
+    );
+
+    const html = renderOverview(
+      CancellationCases,
+      { reader, departureId, canEdit: false },
+      {
+        locale: "en",
+        queryClient,
+        destinations: ["departure-operations", "bookings"],
+      },
+    );
+    assert.match(html, /Overdue <strong>1/);
+    assert.match(html, /Pending <strong>1/);
+    assert.match(html, /DT-025/);
+    assert.match(html, /Confirmed/);
+    assert.match(html, /Awaiting response/);
+    assert.match(html, /Manager intervention needed/);
+    assert.match(html, /Direct contact required/);
+    assert.equal(html.includes("250,000"), !departureId);
+  }
+});
+
+test("returned trips show attendance, safety checks for editors and overdue warnings", async () => {
+  const { DepartureCompletion } =
+    await import("../features/departure-operations/components/departure-completion.tsx");
+
+  for (const canEdit of [true, false]) {
+    const html = renderOverview(
+      DepartureCompletion,
+      {
+        reader,
+        canEdit,
+        operation: {
+          id: "trip",
+          confirmedSeats: 6,
+          presentPassengers: 5,
+          absentPassengers: 1,
+          returnOverdue: true,
+          expectedReturnDate: "2030-01-12",
+        },
+      },
+      {
+        locale: "vi",
+        queryClient: new QueryClient(),
+        destinations: ["departure-operations"],
+      },
+    );
+    assert.equal(html.includes("Thêm công việc"), canEdit);
+    assert.equal(html.includes("Đã lập đủ phiếu thu tiền mặt"), canEdit);
+    assert.equal(html.includes("Bao gồm phụ thu"), canEdit);
+
+    for (const operationStatus of ["completed", "departed"]) {
+      const corrected = renderOverview(
+        DepartureCompletion,
+        {
+          reader,
+          canEdit,
+          operation: {
+            id: "trip",
+            operationStatus,
+            previouslyCompleted: true,
+            confirmedSeats: 6,
+          },
+        },
+        {
+          locale: "vi",
+          queryClient: new QueryClient(),
+          destinations: ["departure-operations"],
+        },
+      );
+
+      assert.equal(
+        corrected.includes("Mở lại chuyến đã hoàn thành"),
+        canEdit && operationStatus === "completed",
+      );
+      assert.doesNotMatch(corrected, /Thêm công việc/);
+    }
+
+    assert.match(html, /Quá ngày về dự kiến/);
+    assert.match(html, /Đăng ký 6 · Tham gia 5 · Vắng 1/);
+    assert.equal(html.includes("Đã xác minh tình trạng tất cả khách"), canEdit);
+  }
+});
+
+test("completion history shows the actual Vietnam return time and exceptions", async () => {
+  const { CompletionHistory } =
+    await import("../features/departure-operations/components/departure-completion.tsx");
+  const detailsJson = JSON.stringify({
+    actualReturnAt: "2030-01-12T13:00:00.000Z",
+    outcome: "changed",
+    description: "Bỏ điểm tham quan",
+    exceptions: "Khách tự về",
+    returned: true,
+    passengersAccountedFor: true,
+    safetyControlled: true,
+    emergenciesReceived: true,
+  });
+
+  const html = renderOverview(
+    CompletionHistory,
+    { detailsJson },
+    {
+      locale: "vi",
+      queryClient: new QueryClient(),
+      destinations: ["departure-operations"],
+    },
+  );
+
+  assert.match(html, /20:00/);
+  assert.match(html, /Hoàn thành có thay đổi chương trình/);
+  assert.match(html, /Khách tự về/);
+});
+
+test("task tab separates overdue warnings, shows amounts by kind and restricts edits", async () => {
+  const { DepartureTasks } =
+    await import("../features/departure-operations/components/departure-tasks.tsx");
+  const queryClient = new QueryClient();
+  const item = {
+    kind: "complaint",
+    status: "processing",
+    operatorName: "Lan",
+    operatorId: "1",
+    dueDate: "2030-01-12",
+    amountVnd: 30000,
+    overdue: true,
+    content: "Meal",
+    history: [
+      {
+        status: "pending",
+        operatorName: "Lan",
+        dueDate: "2030-01-12",
+        occurredAt: "2030-01-10T00:00:00Z",
+        actorUserId: "manager",
+      },
+    ],
+  };
+  queryClient.setQueryData(["departure-operations", reader, "tasks", "trip"], {
+    obligations: [
+      {
+        kind: "debt",
+        bookingId: "one",
+        bookingCode: "DT-001",
+        amountVnd: 3000000,
+      },
+      {
+        kind: "debt",
+        bookingId: "two",
+        bookingCode: "DT-002",
+        amountVnd: 5000000,
+      },
+      {
+        kind: "refund",
+        bookingId: "three",
+        bookingCode: "DT-003",
+        amountVnd: 500000,
+      },
+    ],
+    items: [
+      { ...item, id: "a" },
+      { ...item, id: "b", overdue: false },
+      {
+        ...item,
+        id: "voided",
+        kind: "remittance",
+        amountVnd: 0,
+        status: "completed",
+        result: "receipt_voided",
+        overdue: false,
+      },
+      {
+        ...item,
+        id: "cost",
+        kind: "supplier",
+        party: "Green Hotel",
+        amountVnd: 650000,
+        overdue: false,
+      },
+    ],
+  });
+
+  for (const canEdit of [false, true]) {
+    const html = renderOverview(
+      DepartureTasks,
+      { reader, id: "trip", canEdit, completed: true },
+      { locale: "en", queryClient, destinations: ["departure-operations"] },
+    );
+    assert.match(html, /8,000,000/);
+    assert.match(html, /500,000/);
+    assert.match(html, /60,000/);
+    assert.match(html, /Green Hotel/);
+    assert.match(html, /Cash receipt voided/);
+    assert.match(html, /650,000/);
+    assert.match(html, /In progress/);
+    assert.match(html, /manager/);
+    assert.equal(html.split("Overdue").length, 2);
+    assert.equal(html.includes("Add task"), canEdit);
+    assert.equal(html.split(">Assign<").length - 1, canEdit ? 3 : 0);
+    assert.equal(html.includes("Save task"), canEdit);
+  }
+});
+
+test("staff can identify overdue work across trips and open the corresponding tasks", async () => {
+  const { TaskOverview } =
+    await import("../features/departure-operations/components/task-overview.tsx");
+  const items = ["KH-010", "KH-021"].map((departureCode, i) => ({
+    id: String(i),
+    departureId: String(i),
+    departureCode,
+    operatorId: "1",
+    operatorName: "Lan",
+    dueDate: "2030-01-12",
+    status: "processing",
+    kind: "invoice",
+    content: "Check receipt",
+    mine: true,
+    overdue: i === 0,
+    dueToday: i === 1,
+  }));
+  items.push({
+    ...items[0],
+    id: "missing",
+    operatorName: "",
+    operatorId: "",
+    dueDate: "",
+    mine: false,
+    overdue: false,
+    kind: "debt",
+    content: "DT-123",
+  });
+  const html = renderOverview(
+    TaskOverview,
+    { items, onView: () => {} },
+    {
+      locale: "en",
+      queryClient: new QueryClient(),
+      destinations: ["departure-operations"],
+    },
+  );
+  assert.match(html, /role="group" aria-label="Tasks across departures"/);
+  assert.match(html, /My tasks/);
+  assert.match(html, /Awaiting assignment/);
+  assert.match(html, /KH-010/);
+  assert.match(html, /KH-021/);
+  assert.equal(html.split("Check receipt").length, 3);
+});

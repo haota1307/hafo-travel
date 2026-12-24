@@ -1,3 +1,4 @@
+import { json, type RequestHandler } from 'express';
 import { Logger, ValidationPipe } from '@nestjs/common';
 import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
@@ -16,6 +17,20 @@ async function bootstrap() {
     app.setGlobalPrefix(globalPrefix);
     registerPaymentWebhookParser(app, globalPrefix);
     app.use(tourPageBodyParser(globalPrefix));
+    const taskParser = json({ limit: '3500kb' });
+    const parseTask: RequestHandler = (request, response, next) => {
+      if (
+        request.method === 'POST' &&
+        /\/departure-operations\/[^/]+\/(complete|tasks)\/?$/i.test(
+          request.path,
+        )
+      ) {
+        return taskParser(request, response, next);
+      }
+
+      next();
+    };
+    app.use(parseTask);
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
     app.enableCors({
       origin: '*',

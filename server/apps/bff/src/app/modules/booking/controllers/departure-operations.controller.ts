@@ -21,6 +21,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Response } from 'express';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { canReadPayments } from '@bff/booking/controllers/booking-payment-access';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
@@ -32,6 +33,9 @@ import {
   CatalogLocaleQueryDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
+  AssignCancellationCasesDto,
+  CancellationContactDto,
+  CancellationCaseQueryDto,
   DepartureOperationListDto,
   UpdateDepartureOperatorDto,
   UpdateDepartureMeetingDto,
@@ -178,23 +182,31 @@ export class DepartureOperationsController implements OnModuleInit {
     );
   }
 
-  @Get('operators')
-  @Permissions(updatePermissions)
+  @Get('cases/list')
+  @Permissions(detailPermissions)
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'List eligible departure operators' })
-  listOperators(@ReadGrpcContext() context: GrpcReadContext) {
-    return requestGrpcRead(this.identity.listDepartureOperators, {}, context);
-  }
-
-  @Put(':id/operator')
-  @Permissions(updatePermissions)
-  @HttpCode(HttpStatus.NO_CONTENT)
-  @ApiOperation({ summary: 'Assign or clear the departure operator' })
-  async updateOperator(
-    @Param() { id }: CatalogIdDto,
-    @Body() { operatorId }: UpdateDepartureOperatorDto,
+  async cases(
+    @Query() query: CancellationCaseQueryDto,
     @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    const { items, ...progress } = await requestGrpcReadData(
+      this.operations.listCancellationCases,
+      query,
+      context,
+    );
+
+    return {
+      ...progress,
+      items: canReadPayments(actor)
+        ? items
+        : items.map((item) => ({ ...item, retainedVnd: undefined })),
+    };
+  }
+
+  private async operatorName(
+    operatorId: string | null,
+    context: GrpcReadContext,
   ) {
     let operatorName: string | undefined;
 
@@ -214,6 +226,66 @@ export class DepartureOperationsController implements OnModuleInit {
 
       operatorName = operator.name;
     }
+
+    return operatorName;
+  }
+
+  @Post('cases/assign')
+  @Permissions(updatePermissions)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async assignCases(
+    @Body() { cases, operatorId }: AssignCancellationCasesDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    const operatorName = await this.operatorName(operatorId, context);
+
+    await requestGrpcData(
+      this.operations.assignCancellationCases,
+      {
+        cases,
+        actorUserId: actor.userId,
+        operatorId: operatorId ?? undefined,
+        operatorName,
+      },
+      context,
+    );
+  }
+
+  @Post('cases/contact')
+  @Permissions(updatePermissions)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  async contact(
+    @Body() body: CancellationContactDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    await requestGrpcData(
+      this.operations.recordCancellationContact,
+      { ...body, actorUserId: actor.userId },
+      context,
+    );
+  }
+
+  @Get('operators')
+  @Permissions(updatePermissions)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List eligible departure operators' })
+  listOperators(@ReadGrpcContext() context: GrpcReadContext) {
+    return requestGrpcRead(this.identity.listDepartureOperators, {}, context);
+  }
+
+  @Put(':id/operator')
+  @Permissions(updatePermissions)
+  @HttpCode(HttpStatus.NO_CONTENT)
+  @ApiOperation({ summary: 'Assign or clear the departure operator' })
+  async updateOperator(
+    @Param() { id }: CatalogIdDto,
+    @Body() { operatorId }: UpdateDepartureOperatorDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    const operatorName = await this.operatorName(operatorId, context);
 
     await requestGrpcData(
       this.operations.updateDepartureOperator,
@@ -356,16 +428,36 @@ export class DepartureOperationsController implements OnModuleInit {
   @Permissions(detailPermissions)
   @Header('Cache-Control', 'no-store')
   @ApiOperation({ summary: 'Read a departure operation history' })
-  listHistory(
+  async listHistory(
+    @UserData() actor: AuthenticatedActor,
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
-    return requestGrpcRead(
+    const history = await requestGrpcData(
       this.operations.listDepartureOperationHistory,
       { id, locale },
       context,
     );
+
+    if (!canReadPayments(actor)) {
+      for (const entry of history.items) {
+        if (
+          entry.action === 'departure_cancelled' ||
+          entry.action === 'departure_completed'
+        ) {
+          const details = JSON.parse(entry.detailsJson);
+          delete details.retainedVnd;
+          delete details.hasShortage;
+          delete details.shortageExplanation;
+          delete details.shortageResolution;
+          delete details.shortageApproved;
+          entry.detailsJson = JSON.stringify(details);
+        }
+      }
+    }
+
+    return history;
   }
 
   @Patch(':id/manifest/:bookingId/passengers')

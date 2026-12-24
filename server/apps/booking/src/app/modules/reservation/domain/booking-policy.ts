@@ -39,6 +39,7 @@ export function isBookingExpired(
 
 export function isBookingEditable(booking: Booking, now: Date) {
   return (
+    booking.departureOperationStatus !== 'cancelled' &&
     booking.status !== 'cancelled' &&
     !isBookingExpired(booking, now) &&
     booking.departureDate >= bookingDate(now)
@@ -46,12 +47,16 @@ export function isBookingEditable(booking: Booking, now: Date) {
 }
 
 export function canCustomerEditDetails(
-  booking: Pick<Booking, 'status' | 'departureDate' | 'customerRequest'> & {
+  booking: Pick<
+    Booking,
+    'status' | 'departureDate' | 'customerRequest' | 'departureOperationStatus'
+  > & {
     holdExpiresAt?: string;
   },
   now: Date,
 ) {
   return (
+    booking.departureOperationStatus !== 'cancelled' &&
     booking.customerRequest?.status !== 'pending' &&
     (booking.status === 'confirmed' ||
       (booking.status === 'pending' &&
@@ -73,14 +78,25 @@ export function canCustomerEditPassengers(
   );
 }
 
+function canChooseAfterCancellation(
+  booking: Parameters<typeof canCustomerEditPassengers>[0],
+) {
+  return (
+    booking.departureOperationStatus === 'cancelled' &&
+    booking.status !== 'cancelled' &&
+    booking.customerRequest?.status !== 'pending'
+  );
+}
+
 export function canCustomerRequestCancellation(
   booking: Parameters<typeof canCustomerEditPassengers>[0] &
     Pick<Booking, 'paidVnd'>,
   now: Date,
 ) {
   return (
-    canCustomerEditPassengers(booking, now) &&
-    (booking.status === 'confirmed' || booking.paidVnd > 0)
+    canChooseAfterCancellation(booking) ||
+    (canCustomerEditPassengers(booking, now) &&
+      (booking.status === 'confirmed' || booking.paidVnd > 0))
   );
 }
 
@@ -89,7 +105,8 @@ export function canCustomerRequestDepartureChange(
   now: Date,
 ) {
   return (
-    booking.status === 'confirmed' && canCustomerEditPassengers(booking, now)
+    canChooseAfterCancellation(booking) ||
+    (booking.status === 'confirmed' && canCustomerEditPassengers(booking, now))
   );
 }
 

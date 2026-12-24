@@ -517,7 +517,7 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
         headers: { 'Content-Type': 'application/json', ...headers },
         body: JSON.stringify({ attachmentIds: ids }),
       });
-    const remove = (id: string, headers = editor) =>
+    const remove = (id: string, headers: Record<string, string> = editor) =>
       fetch(`${path}/attachments/${id}`, { method: 'DELETE', headers });
 
     const firstId = randomUUID();

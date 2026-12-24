@@ -9,6 +9,22 @@ const { customerBookingsQueryKeys } =
   await import("../features/customer-bookings/customer-bookings.queries.ts");
 const { HttpError } = await import("../lib/http.ts");
 
+test("a completed trip shows the outstanding amount after a refund and an agreed surcharge", () => {
+  const html = render("en", {
+    ...detail,
+    tripPhase: "completed",
+    totalVnd: 4_800_000,
+    paidVnd: 5_000_000,
+    refundedVnd: 500_000,
+    refundStatus: "partially_refunded",
+    remainingVnd: 300_000,
+  });
+
+  assert.match(html, /Completed/);
+  assert.match(html, /4,800,000/);
+  assert.match(html, /300,000/);
+});
+
 const detail = {
   id: "7ad83039-e010-48dd-bda5-317eb9d17f4c",
   code: "DT-010",
@@ -70,6 +86,37 @@ function render(locale, result, payment, now) {
     { locale, queryClient, now },
   );
 }
+
+test("cancelled departures keep the owner's options available after the original date", () => {
+  const cancelled = {
+    ...detail,
+    remainingVnd: 0,
+    departureCancellation: "Storm",
+    canRequestCancellation: true,
+    canRequestDepartureChange: true,
+  };
+  const now = new Date("2030-01-15T09:00:00Z");
+  const paid = render("en", cancelled, undefined, now);
+  assert.match(paid, /Storm/);
+  assert.match(paid, /Request a full refund/);
+  assert.match(paid, /Request a departure change/);
+  const free = render("en", { ...cancelled, paidVnd: 0 }, undefined, now);
+  assert.match(free, /Request cancellation/);
+  const hold = render(
+    "en",
+    {
+      ...cancelled,
+      status: "cancelled",
+      rebookRequired: true,
+      canRequestCancellation: false,
+      canRequestDepartureChange: false,
+    },
+    undefined,
+    now,
+  );
+  assert.match(hold, /Please book another departure/);
+  assert.doesNotMatch(hold, /Request a full refund/);
+});
 
 test("the balance is payable on either side of the deadline and the warning clears when paid", () => {
   const before = new Date("2030-01-11T16:58:59.999Z");
@@ -492,6 +539,15 @@ test("the departure change action follows eligibility and a pending request show
       }).includes(guidance),
     );
     assert.ok(!pending.includes(`>${action}</button>`));
+    const preserved = render(locale, {
+      ...confirmed,
+      customerRequest: { ...reference, preserved: true },
+    });
+    const deadline =
+      locale === "vi" ? "Yêu cầu hết hạn" : "This request expires";
+
+    assert.ok(pending.includes(deadline));
+    assert.ok(!preserved.includes(deadline));
     assert.ok(pending.includes(difference));
     assert.match(pending, /9[,.]000[,.]000/);
 

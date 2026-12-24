@@ -71,6 +71,21 @@ type BookingListOptions = Omit<BookingListQuery, 'sortBy' | 'sortOrder'> & {
   descending: boolean;
 };
 
+const customerTripPhase = `CASE WHEN booking.status = 'confirmed' THEN
+  CASE WHEN departure.operation_status = 'gathering' THEN 'gathering'
+    WHEN departure.operation_status = 'departed' THEN 'in_progress'
+    WHEN departure.operation_status = 'completed' THEN 'completed'
+    WHEN departure.operation_status = 'cancelled' THEN NULL
+    WHEN departure.operation_revision > 0 OR EXISTS (
+      SELECT 1 FROM departure_operation_history WHERE departure_id=departure.id
+    ) THEN 'upcoming'
+    WHEN trip.today < departure.departure_date THEN 'upcoming'
+    WHEN trip.today = departure.departure_date THEN 'in_progress'
+    WHEN trip.days ~ '^[1-9][0-9]{0,3}$' THEN
+      CASE WHEN trip.today < departure.departure_date + trip.days::integer THEN 'in_progress' ELSE 'completed' END
+  END
+END`;
+
 @Injectable()
 export class ReservationReadRepository {
   constructor(
@@ -120,13 +135,7 @@ export class ReservationReadRepository {
         booking.status,
         COALESCE(NULLIF(localized.published_page->'coverImage', 'null'::jsonb), localized.published_page->'images'->0,
           NULLIF(vi.published_page->'coverImage', 'null'::jsonb), vi.published_page->'images'->0) AS image,
-        CASE WHEN booking.status = 'confirmed' THEN
-          CASE WHEN trip.today < departure.departure_date THEN 'upcoming'
-            WHEN trip.today = departure.departure_date THEN 'in_progress'
-            WHEN trip.days ~ '^[1-9][0-9]{0,3}$' THEN
-              CASE WHEN trip.today < departure.departure_date + trip.days::integer THEN 'in_progress' ELSE 'completed' END
-          END
-        END AS "tripPhase"
+        ${customerTripPhase} AS "tripPhase"
        FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
        CROSS JOIN LATERAL (
          SELECT ($3::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today,
@@ -163,7 +172,13 @@ export class ReservationReadRepository {
         'code', ${bookingCode},
         'tourTitle', COALESCE(NULLIF(trip.page->>'title', ''), tour.slug),
         'departureDate', to_char(departure.departure_date, 'YYYY-MM-DD'),
-        'meeting', departure.meeting_details,
+        'meeting', CASE WHEN departure.operation_status<>'cancelled' THEN departure.meeting_details END,
+        'departureCancellation', (SELECT h.details->>'explanation' FROM departure_operation_history h
+          JOIN departure_cancellation_bookings c ON c.departure_id=h.departure_id
+          WHERE c.booking_id=booking.id AND h.departure_id=departure.id AND h.action='departure_cancelled'),
+        'rebookRequired', (SELECT true FROM departure_cancellation_bookings c
+          WHERE c.departure_id=departure.id AND c.booking_id=booking.id AND c.outcome='hold_cancelled'),
+        'tripPhase', ${customerTripPhase},
         'endDate', CASE WHEN trip.page->>'durationDays' ~ '^[1-9][0-9]{0,3}$'
           THEN to_char(departure.departure_date + (trip.page->>'durationDays')::integer - 1, 'YYYY-MM-DD') END,
         'status', booking.status, 'customerRequest', ${customerRequestProjection},
@@ -207,7 +222,9 @@ export class ReservationReadRepository {
       )) AS item, trip.page, departure.operation_status AS "departureOperationStatus"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
       CROSS JOIN LATERAL (
-        SELECT COALESCE(NULLIF(localized.published_page, 'null'::jsonb), vi.published_page) AS page
+        SELECT COALESCE(NULLIF(localized.published_page, 'null'::jsonb), vi.published_page) AS page,
+          ($4::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today,
+          COALESCE(localized.published_page->>'durationDays', vi.published_page->>'durationDays') AS days
       ) trip
       CROSS JOIN LATERAL (
         SELECT coalesce(sum(collection.amount), 0) AS paid,
@@ -218,7 +235,7 @@ export class ReservationReadRepository {
       ) receipts
       ${bookingRefundBalance}
       WHERE booking.id = $2 AND booking.data->>'customerUserId' = $3`,
-      [locale, id, customerUserId],
+      [locale, id, customerUserId, this.clock.now().toISOString()],
     );
 
     if (!row) {
@@ -256,7 +273,7 @@ export class ReservationReadRepository {
       ...row.item,
       history,
       itinerary,
-      canEditDetails: canCustomerEditDetails(row.item, now),
+      canEditDetails: canCustomerEditDetails(booking, now),
       canEditPassengers: canCustomerEditPassengers(booking, now),
       canRequestCancellation: canCustomerRequestCancellation(booking, now),
       canRequestDepartureChange: canCustomerRequestDepartureChange(
@@ -470,7 +487,7 @@ export class ReservationReadRepository {
 
     const rows = await this.dataSource.query<DepartureRow[]>(
       `${departureSelect()} WHERE departure.deleted_at IS NULL AND tour.deleted_at IS NULL
-       AND departure.status = 'open' AND departure.tour_id = $3 AND departure.id <> $4
+       AND departure.status = 'open' AND departure.operation_status <> 'departed' AND departure.tour_id = $3 AND departure.id <> $4
        AND departure.departure_date > ($2::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date
        AND departure.capacity - seats."heldSeats" - seats."confirmedSeats" >= $5
        ORDER BY departure.departure_date, departure.code_number`,
@@ -495,7 +512,10 @@ export class ReservationReadRepository {
             departureId: row.id,
             departureDate: row.departureDate,
             totalVnd,
-            priceDifferenceVnd,
+            priceDifferenceVnd:
+              departureOperationStatus === 'cancelled'
+                ? totalVnd - (current.retainedVnd ?? 0)
+                : priceDifferenceVnd,
           },
         ];
       } catch (error) {

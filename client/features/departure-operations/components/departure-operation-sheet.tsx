@@ -11,6 +11,7 @@ import {
   SheetHeader,
   SheetTitle,
 } from "@/components/ui/sheet";
+import { CancellationCases } from "./cancellation-cases";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
@@ -27,8 +28,11 @@ import { DepartureAttendance } from "./departure-attendance";
 import { DepartureManifest } from "./departure-manifest";
 import { DepartureMeetingSection } from "./departure-meeting-section";
 import { DepartureNotifications } from "./departure-notifications";
+import { DepartureTasks } from "./departure-tasks";
+import { DepartureCompletion } from "./departure-completion";
 import { DepartureOperationHistory } from "./departure-operation-history";
 import { DepartureReadiness } from "./departure-readiness";
+import { DepartureCancellation } from "./departure-cancellation";
 import { DepartureReopen } from "./departure-reopen";
 import { DepartureOperatorForm } from "./departure-operator-form";
 import { DepartureOperationStatusBadge } from "./departure-operation-status-badge";
@@ -37,11 +41,13 @@ export function DepartureOperationSheet({
   reader,
   permissions,
   id,
+  initialTab,
   onClose,
 }: {
   reader: DepartureReader;
   permissions: string[];
   id: string;
+  initialTab?: "tasks" | "overview";
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard.departureOperations");
@@ -71,7 +77,9 @@ export function DepartureOperationSheet({
   const canUpdatePassengers =
     permissions.includes("booking.update") &&
     operation !== undefined &&
+    operation.operationStatus !== "completed" &&
     operation.operationStatus !== "departed" &&
+    operation.operationStatus !== "cancelled" &&
     operation.departureDate >= today;
 
   return (
@@ -120,7 +128,7 @@ export function DepartureOperationSheet({
                   {t("exportManifestFailed")}
                 </p>
               )}
-            <Tabs defaultValue="overview">
+            <Tabs defaultValue={initialTab ?? "overview"}>
               <TabsList className="h-auto max-w-full flex-wrap">
                 <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
                 <TabsTrigger value="manifest">{t("manifest.tab")}</TabsTrigger>
@@ -130,6 +138,10 @@ export function DepartureOperationSheet({
                 <TabsTrigger value="notifications">
                   {t("notifications.tab")}
                 </TabsTrigger>
+                {operation.operationStatus === "cancelled" && (
+                  <TabsTrigger value="cases">{t("cases.title")}</TabsTrigger>
+                )}
+                <TabsTrigger value="tasks">{t("tasks.title")}</TabsTrigger>
                 <TabsTrigger value="history">{t("history")}</TabsTrigger>
               </TabsList>
               <TabsContent value="overview" className="grid gap-4">
@@ -226,21 +238,39 @@ export function DepartureOperationSheet({
                       permissions={permissions}
                     />
                   )}
+                {operation.canCancel &&
+                  access.can("departure_operation.update") && (
+                    <DepartureCancellation reader={reader} id={id} />
+                  )}
                 {operation.operationStatus === "departed" &&
                   access.can("departure_operation.reopen") && (
                     <DepartureReopen reader={reader} id={id} />
                   )}
+                {(operation.operationStatus === "departed" ||
+                  operation.operationStatus === "completed") && (
+                  <DepartureCompletion
+                    permissions={permissions}
+                    key={id + operation.operationStatus}
+                    operation={operation}
+                    reader={reader}
+                    canEdit={access.can("departure_operation.update")}
+                  />
+                )}
                 <DepartureMeetingSection
                   reader={reader}
                   locale={locale}
                   operation={operation}
                   canNotify={
                     access.can("departure_operation.notify") &&
-                    operation.operationStatus !== "departed"
+                    operation.operationStatus !== "completed" &&
+                    operation.operationStatus !== "departed" &&
+                    operation.operationStatus !== "cancelled"
                   }
                   canEdit={
                     access.can("departure_operation.update") &&
-                    operation.operationStatus !== "departed"
+                    operation.operationStatus !== "completed" &&
+                    operation.operationStatus !== "departed" &&
+                    operation.operationStatus !== "cancelled"
                   }
                 />
                 {access.can("departure_operation.update") && (
@@ -276,6 +306,24 @@ export function DepartureOperationSheet({
                   }
                 />
               </TabsContent>
+              {operation.operationStatus === "cancelled" && (
+                <TabsContent value="cases">
+                  <CancellationCases
+                    reader={reader}
+                    departureId={id}
+                    canEdit={access.can("departure_operation.update")}
+                  />
+                </TabsContent>
+              )}
+              <TabsContent value="tasks">
+                <DepartureTasks
+                  completed={operation.operationStatus === "completed"}
+                  permissions={permissions}
+                  reader={reader}
+                  id={id}
+                  canEdit={access.can("departure_operation.update")}
+                />
+              </TabsContent>
               <TabsContent value="history">
                 <DepartureOperationHistory
                   reader={reader}
@@ -287,12 +335,22 @@ export function DepartureOperationSheet({
                 <DepartureNotifications
                   reader={reader}
                   id={id}
+                  canRetryCancellations={
+                    operation.operationStatus === "cancelled" &&
+                    access.can("departure_operation.update")
+                  }
                   canNotify={access.can("departure_operation.notify")}
                   canCompose={
                     Boolean(operation.meeting) &&
-                    operation.operationStatus !== "departed"
+                    operation.operationStatus !== "completed" &&
+                    operation.operationStatus !== "departed" &&
+                    operation.operationStatus !== "cancelled"
                   }
-                  canComposeMissing={operation.operationStatus !== "departed"}
+                  canComposeMissing={
+                    operation.operationStatus !== "completed" &&
+                    operation.operationStatus !== "departed" &&
+                    operation.operationStatus !== "cancelled"
+                  }
                 />
               </TabsContent>
             </Tabs>

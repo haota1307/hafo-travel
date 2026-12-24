@@ -215,6 +215,7 @@ function BookingDetails({
   backLink: ReactNode;
 }) {
   const t = useTranslations("customerBookings.detail");
+  const phases = useTranslations("customerBookings.tabs");
   const statuses = useTranslations("customerBookings.status");
   const format = useFormatter();
   const [editSection, setEditSection] = useState<"contact" | "passengers">();
@@ -262,6 +263,9 @@ function BookingDetails({
           >
             {statuses(booking.status)}
           </StatusBadge>
+          {booking.tripPhase && (
+            <StatusBadge tone="info">{phases(booking.tripPhase)}</StatusBadge>
+          )}
           {booking.holdExpiresAt && (
             <p className="text-sm text-muted-foreground">
               {t("holdExpiresAt")}{" "}

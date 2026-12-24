@@ -1,3 +1,8 @@
+import type {
+  AssignCancellationCasesRequest,
+  CancellationCases,
+  RecordCancellationContactRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
 import {
   BadRequestException,
   Injectable,
@@ -38,6 +43,48 @@ function validDate(value: string | undefined) {
 @Injectable()
 export class DepartureOperationsService {
   constructor(private readonly operations: DepartureOperationsRepository) {}
+
+  updateCases(
+    input: AssignCancellationCasesRequest | RecordCancellationContactRequest,
+  ) {
+    if (
+      !input.actorUserId?.trim() ||
+      ('cases' in input
+        ? !input.cases.length
+        : !input.note?.trim() ||
+          input.note.length > 1000 ||
+          (input.choice !== undefined &&
+            ![
+              'change_requested',
+              'refund_requested',
+              'awaiting_response',
+            ].includes(input.choice)))
+    ) {
+      throw new BadRequestException('Invalid cancellation case');
+    }
+
+    return this.operations.updateCases(input);
+  }
+
+  async cases(id?: string): Promise<CancellationCases> {
+    const items = await this.operations.cases(
+      id ? requireBookingId(id) : undefined,
+    );
+    const resolved = items.filter((item) => item.status === 'resolved').length;
+    const awaitingRefund = items.filter(
+      (item) => item.status === 'awaiting_refund',
+    ).length;
+
+    return {
+      items,
+      completed: resolved === items.length,
+      total: items.length,
+      resolved,
+      awaitingRefund,
+      pending: items.length - resolved - awaitingRefund,
+      overdue: items.filter((item) => item.overdue).length,
+    };
+  }
 
   list({
     locale,

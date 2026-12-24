@@ -71,17 +71,22 @@ export class ReconciliationService {
           }
 
           const { payment, paid } = target;
+          const late =
+            payment.cancelledDepartureId &&
+            transfer.candidatePaymentId === paymentId &&
+            (payment.status === 'CANCELLED' || payment.status === 'EXPIRED');
           const { mode } =
             this.config.getOrThrow<ProviderConfiguration>('PROVIDER_CONFIG');
 
           if (
             paid ||
             payment.method !== 'transfer' ||
-            (payment.bookingCode && !payment.openRequest) ||
-            payment.status !== 'PENDING' ||
             !payment.bankTransfer ||
-            !payment.expiresAt ||
-            payment.expiresAt.getTime() <= Date.now() ||
+            (!late &&
+              ((payment.bookingCode && !payment.openRequest) ||
+                payment.status !== 'PENDING' ||
+                !payment.expiresAt ||
+                payment.expiresAt.getTime() <= Date.now())) ||
             payment.amount !== transfer.amount ||
             transfer.bankCode !== payment.bankTransfer.bankCode ||
             transfer.accountNumber !== payment.bankTransfer.accountNumber ||

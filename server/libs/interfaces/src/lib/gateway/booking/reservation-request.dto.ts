@@ -507,6 +507,30 @@ export class UpdateBookingCountsDto {
 }
 
 export class ChangeBookingDepartureDto {
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  sourceDepartureId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  expectedDepartureDate?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  expectedTotalVnd?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  supportDiscountVnd?: number;
+
   @ApiProperty()
   @IsUUID()
   departureId: string;

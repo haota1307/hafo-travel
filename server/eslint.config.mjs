@@ -277,6 +277,13 @@ export default [
     [
       '@bff/audit/controllers/audit.controller',
       '@bff/booking/controllers/customer-bookings.controller',
+      '@bff/booking/controllers/departure-operations.controller',
+      '@bff/booking/controllers/departure-readiness.controller',
+      '@booking/departure-operations/controllers/departure-operations.controller',
+      '@booking/departure-operations/controllers/departure-readiness.controller',
+      '@booking/departure-operations/repositories/departure-operations.repository',
+      '@booking/departure-operations/repositories/departure-operator.repository',
+      '@booking/departure-operations/services/departure-operations.service',
       '@bff/payment/controllers/payment-cancellation.controller',
       '@bff/payment/controllers/payment-create.controller',
       '@bff/payment/controllers/payment-read.controller',

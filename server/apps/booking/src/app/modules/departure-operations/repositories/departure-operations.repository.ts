@@ -1,4 +1,14 @@
-import { Injectable } from '@nestjs/common';
+import type { CancellationCase } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  AssignCancellationCasesRequest,
+  RecordCancellationContactRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
+import {
+  bookingCode,
+  bookingReceiptBalance,
+  bookingRefundBalance,
+} from '@booking/reservation/repositories/booking-query';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import type { DepartureAttendanceStatus } from '@common/constants/departure-operation.constants';
@@ -18,6 +28,10 @@ import {
   departureManifestCounts,
   readDepartureManifest,
 } from '@booking/departure-operations/repositories/departure-manifest.repository';
+import {
+  expectedReturnDate,
+  previouslyCompleted,
+} from '@booking/departure-operations/repositories/departure-completion.repository';
 import { updateDepartureAttendance } from './departure-attendance.repository';
 
 import { startDepartureGathering } from '@booking/departure-operations/repositories/departure-gathering.repository';
@@ -31,11 +45,27 @@ import {
   tourTitle,
 } from '@booking/departure/repositories/departure.expression';
 
+function refundDeadline(confirmedAt: Date) {
+  const local = new Date(confirmedAt.getTime() + 7 * 3600000);
+  local.setUTCHours(16, 59, 59, 999);
+
+  for (let remaining = 3; remaining > 0;) {
+    local.setUTCDate(local.getUTCDate() + 1);
+
+    if (local.getUTCDay() !== 0 && local.getUTCDay() !== 6) {
+      remaining--;
+    }
+  }
+
+  return local;
+}
+
 const missingPassengersCount = `(seats."confirmedSeats" - manifest."completePassengers")`;
 const hasMissingPassengers = `${missingPassengersCount} > 0`;
 const hasConfirmedPassengers = `seats."confirmedSeats" > 0`;
 const hasMissingMeeting = 'departure.meeting_details IS NULL';
-const hasNotDeparted = "departure.operation_status <> 'departed'";
+const hasNotDeparted =
+  "departure.operation_status IN ('preparing','gathering')";
 const vietnamDay = (now: string) =>
   `(${now}::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date`;
 const today = vietnamDay('$2');
@@ -46,6 +76,9 @@ const fields = `
   departure.tour_id AS "tourId",
   ${tourTitle} AS "tourTitle",
   ${departureDateText} AS "departureDate",
+  to_char(${expectedReturnDate},'YYYY-MM-DD') AS "expectedReturnDate",
+  ${previouslyCompleted} AS "previouslyCompleted",
+  COALESCE(departure.operation_status='departed' AND ${today} > ${expectedReturnDate},false) AS "returnOverdue",
   departure.capacity,
   seats."confirmedSeats",
   manifest."completePassengers",
@@ -54,6 +87,7 @@ const fields = `
   (seats."confirmedSeats" - attendance."presentPassengers" - attendance."absentPassengers") AS "unmarkedPassengers",
   ${missingPassengersCount} AS "missingPassengers",
   departure.operation_status AS "operationStatus",
+  (${hasNotDeparted} AND NOT EXISTS(SELECT 1 FROM departure_operation_history WHERE departure_id=departure.id AND action='departure_confirmed')) AS "canCancel",
   departure.operation_revision AS "operationRevision",
   departure.operator_id AS "operatorId",
   departure.operator_name AS "operatorName",
@@ -93,6 +127,136 @@ export class DepartureOperationsRepository {
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
   ) {}
+
+  updateCases(
+    input: AssignCancellationCasesRequest | RecordCancellationContactRequest,
+  ) {
+    return this.dataSource.transaction(async (manager) => {
+      const event = {
+        actorUserId: input.actorUserId,
+        at: this.clock.now().toISOString(),
+        ...('cases' in input
+          ? { operatorName: input.operatorName }
+          : {
+              note: input.note.trim(),
+              appointment: input.appointment,
+              choice: input.choice,
+            }),
+      };
+      const history = JSON.stringify([event]);
+
+      if ('cases' in input) {
+        const [, count] = await manager.query<[unknown[], number]>(
+          `WITH selected AS (
+            SELECT c.departure_id,c.booking_id
+            FROM departure_cancellation_bookings c
+            JOIN jsonb_to_recordset($1::jsonb) AS item("bookingId" uuid,"departureId" uuid)
+              ON c.departure_id=item."departureId" AND c.booking_id=item."bookingId"
+            ORDER BY c.departure_id,c.booking_id FOR UPDATE OF c
+          )
+          UPDATE departure_cancellation_bookings c
+          SET history=c.history||$2::jsonb,operator_id=$3,operator_name=$4
+          FROM selected WHERE c.departure_id=selected.departure_id AND c.booking_id=selected.booking_id`,
+          [
+            JSON.stringify(input.cases),
+            history,
+            input.operatorId,
+            input.operatorName,
+          ],
+        );
+
+        if (count !== input.cases.length) {
+          throw new ConflictException('Cancellation case unavailable');
+        }
+
+        return;
+      }
+
+      const [, count] = await manager.query<[unknown[], number]>(
+        `UPDATE departure_cancellation_bookings SET history=history||$3::jsonb,
+          progress=coalesce($4,CASE WHEN progress='awaiting_contact' THEN 'awaiting_response' ELSE progress END)
+          WHERE departure_id=$1 AND booking_id=$2 AND progress<>'resolved'
+            AND ($4::text IS NULL OR (progress<>'awaiting_refund' AND (request_id IS NULL OR progress=$4)))`,
+        [input.departureId, input.bookingId, history, input.choice],
+      );
+
+      if (count !== 1) {
+        throw new ConflictException('Cancellation case unavailable');
+      }
+    });
+  }
+
+  async cases(id?: string) {
+    const now = this.clock.now();
+    const rows = await this.dataSource.query<
+      (CancellationCase & {
+        occurredAt: Date;
+        confirmedAt: Date | null;
+        target: number;
+      })[]
+    >(
+      `
+ SELECT c.departure_id AS "departureId",c.booking_id AS "bookingId",${departureCode} AS "departureCode",
+ ${bookingCode} AS "bookingCode",booking.data->>'name' AS name,booking.status AS "bookingStatus",
+ balance.retained::float8 AS "retainedVnd", c.operator_name AS "operatorName",
+ EXISTS (SELECT 1 FROM booking_collections col JOIN booking_reconciliation rec ON rec.collection_id=col.id
+ WHERE col.booking_id=c.booking_id AND col.cancelled_departure_id=c.departure_id
+ AND NOT rec.resolved AND (rec.confirmed_payment_id IS NULL OR rec.confirmed_payment_id=rec.payment_id)
+ AND NOT EXISTS(SELECT 1 FROM booking_receipts br WHERE br.collection_id=col.id AND br.transaction_id=rec.transaction_id)) AS "reconciliationRequired",
+ c.progress AS status,c.occurred_at AS "occurredAt",c.history,
+ c.refund_target_vnd AS target, c.refund_confirmed_at AS "confirmedAt",
+ coalesce(n.status='failed',true) AS "directContact"
+ FROM departure_cancellation_bookings c JOIN departures departure ON departure.id=c.departure_id
+ JOIN bookings booking ON booking.id=c.booking_id
+ LEFT JOIN departure_notifications n ON n.departure_id=c.departure_id AND n.booking_id=c.booking_id AND n.kind='departure_cancelled'
+ ${bookingReceiptBalance} ${bookingRefundBalance}
+ WHERE ($1::uuid IS NULL OR c.departure_id=$1)
+ ORDER BY c.occurred_at,c.booking_id`,
+      [id],
+    );
+
+    return rows.map(({ occurredAt, confirmedAt, target, ...row }) => {
+      const waiting = ['awaiting_contact', 'awaiting_response'].includes(
+        row.status,
+      );
+      const elapsed = now.getTime() - occurredAt.getTime();
+
+      const refundDue =
+        row.status === 'awaiting_refund'
+          ? refundDeadline(confirmedAt ?? occurredAt)
+          : undefined;
+
+      const changed = row.history.some(
+        (event) => event.choice === 'departure_changed',
+      );
+      const outcome = changed
+        ? target > 0
+          ? 'changed_refunded'
+          : 'changed'
+        : target > 0
+          ? 'fully_refunded'
+          : 'cancelled_without_refund';
+
+      return {
+        ...row,
+        status:
+          row.status === 'resolved' && row.reconciliationRequired
+            ? 'review'
+            : row.status,
+        outcome:
+          row.status === 'resolved' && !row.reconciliationRequired
+            ? outcome
+            : undefined,
+        dueAt: waiting
+          ? new Date(occurredAt.getTime() + 48 * 3600000).toISOString()
+          : refundDue?.toISOString(),
+        overdue: refundDue
+          ? now > refundDue
+          : waiting && elapsed >= 48 * 3600000,
+        escalation: waiting && elapsed >= 7 * 86400000,
+      };
+    });
+  }
 
   list({
     locale,

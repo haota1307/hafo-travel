@@ -23,6 +23,7 @@ import {
   validPassengers,
   type Booking,
   type BookingDeparture,
+  type ChangeBookingDepartureInput,
   type WriteBooking,
 } from "../bookings.schema";
 
@@ -44,6 +45,7 @@ type FormDeparture = Pick<
 export function BookingForm({
   booking,
   canUpdate = true,
+  canAdjustPrice = false,
   canChangeDeparture = false,
   departureError = false,
   reader,
@@ -59,6 +61,7 @@ export function BookingForm({
   onClose,
 }: {
   booking?: Booking;
+  canAdjustPrice?: boolean;
   canUpdate?: boolean;
   canChangeDeparture?: boolean;
   departureError?: boolean;
@@ -71,7 +74,11 @@ export function BookingForm({
   pending: boolean;
   blocked?: boolean;
   holdRejected?: boolean;
-  onSave: (input: WriteBooking, reason?: string) => void;
+  onSave: (
+    input: WriteBooking,
+    reason?: string,
+    replacement?: ChangeBookingDepartureInput,
+  ) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard.booking");
@@ -160,7 +167,11 @@ export function BookingForm({
   const previousGuests = booking
     ? booking.adultCount + booking.childCount + booking.infantCount
     : 0;
-  const adjustment = (booking?.surchargeVnd ?? 0) - (booking?.discountVnd ?? 0);
+  const replacement = booking?.departureOperationStatus === "cancelled";
+  const [support, setSupport] = useState<number>();
+  const discount = replacement && moving && canAdjustPrice ? (support ?? 0) : 0;
+  const adjustment =
+    -discount + (booking?.surchargeVnd ?? 0) - (booking?.discountVnd ?? 0);
   const totalAmount =
     departure &&
     !counts.some(({ name, price }) => values[name] && price == null)
@@ -185,7 +196,8 @@ export function BookingForm({
     (countsChanged || moving) &&
     booking &&
     booking.status === "confirmed" &&
-    (totalGuests !== previousGuests ||
+    (discount > 0 ||
+      totalGuests !== previousGuests ||
       totalAmount !== booking.totalVnd ||
       movedTotal !== booking.totalVnd);
   const outputClassName =
@@ -282,6 +294,15 @@ export function BookingForm({
             : undefined,
       },
       reason.trim(),
+      replacement && moving
+        ? {
+            departureId: departure.id,
+            sourceDepartureId: booking.departureId,
+            expectedDepartureDate: departure.departureDate,
+            expectedTotalVnd: totalAmount,
+            supportDiscountVnd: discount || undefined,
+          }
+        : undefined,
     );
   }
 
@@ -544,16 +565,42 @@ export function BookingForm({
           </Field>
         </div>
       </fieldset>
-      {moving && totalAmount != null && (
-        <div className="grid grid-cols-2 gap-4 text-sm" aria-live="polite">
-          <span>{t("departureOldTotal")}</span>
-          <span>{format.number(booking.totalVnd, vndFormatOptions)}</span>
-          <span>{t("departureDifference")}</span>
-          <span>
-            {format.number(totalAmount - booking.totalVnd, vndFormatOptions)}
-          </span>
-        </div>
+      {replacement && moving && canAdjustPrice && (
+        <Field>
+          <FieldLabel htmlFor="support-discount">
+            {t("supportDiscount")}
+          </FieldLabel>
+          <IntegerInput
+            id="support-discount"
+            disabled={pending || blocked}
+            value={support}
+            onValueChange={setSupport}
+          />
+        </Field>
       )}
+      {moving &&
+        totalAmount != null &&
+        (!replacement || booking.retainedVnd != null) && (
+          <div className="grid grid-cols-2 gap-4 text-sm" aria-live="polite">
+            <span>
+              {t(replacement ? "replacementRetained" : "departureOldTotal")}
+            </span>
+            <span>
+              {format.number(
+                replacement ? (booking.retainedVnd ?? 0) : booking.totalVnd,
+                vndFormatOptions,
+              )}
+            </span>
+            <span>{t("departureDifference")}</span>
+            <span>
+              {format.number(
+                totalAmount -
+                  (replacement ? (booking.retainedVnd ?? 0) : booking.totalVnd),
+                vndFormatOptions,
+              )}
+            </span>
+          </div>
+        )}
       {booking && (countsChanged || moving) && totalAmount != null && (
         <BookingBalanceNotice booking={booking} newTotal={totalAmount} />
       )}
@@ -675,7 +722,9 @@ export function BookingForm({
         </Button>
         <Button
           type="submit"
-          disabled={pending || blocked || !departures.length}
+          disabled={
+            pending || blocked || !departures.length || (replacement && !moving)
+          }
         >
           {pending ? t("saving") : t("save")}
         </Button>

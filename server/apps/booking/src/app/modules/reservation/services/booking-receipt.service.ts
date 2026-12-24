@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import type {
+  PaymentReconciledDto,
+  PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
 } from '@common/interfaces/kafka/payment-events.dto';
@@ -12,6 +14,21 @@ import { BookingReceiptRepository } from '@booking/reservation/repositories/book
 @Injectable()
 export class BookingReceiptService {
   constructor(private readonly receipts: BookingReceiptRepository) {}
+
+  async review(
+    event: PaymentReconciliationRequiredDto | PaymentReconciledDto,
+    { key, metadata }: KafkaMessageContext,
+  ) {
+    if (
+      metadata.source !== 'payment' ||
+      key !== event.transactionId ||
+      ('amount' in event && !event.collectionId)
+    ) {
+      return;
+    }
+
+    await this.receipts.review(event);
+  }
 
   async apply(
     event: PaymentSucceededDto | PaymentCancelledV2Dto,

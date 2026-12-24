@@ -68,9 +68,15 @@ test("the account renders localized tour cards and detail links", () => {
   }
 });
 
-test("the six account filters select matching orders in both languages", () => {
+test("the account filters select matching orders in both languages", () => {
   const items = [
     item,
+    {
+      ...item,
+      id: "7ad83039-e010-48dd-bda5-317eb9d17f52",
+      code: "DT-016",
+      tripPhase: "gathering",
+    },
     {
       ...item,
       id: "7ad83039-e010-48dd-bda5-317eb9d17f4d",
@@ -108,6 +114,7 @@ test("the six account filters select matching orders in both languages", () => {
     ["all", "Tất cả", "All", items.map(({ code }) => code)],
     ["pending", "Chờ thanh toán", "Awaiting payment", ["DT-011"]],
     ["upcoming", "Sắp khởi hành", "Upcoming", ["DT-010"]],
+    ["gathering", "Đang tập trung", "Gathering", ["DT-016"]],
     ["in_progress", "Đang diễn ra", "In progress", ["DT-012"]],
     ["completed", "Đã hoàn thành", "Completed", ["DT-013"]],
     ["cancelled", "Đã hủy", "Cancelled", ["DT-014"]],

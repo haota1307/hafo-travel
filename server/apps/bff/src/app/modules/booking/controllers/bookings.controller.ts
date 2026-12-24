@@ -16,6 +16,7 @@ import { ApiTags } from '@nestjs/swagger';
 import { map } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { canReadPayments } from '@bff/booking/controllers/booking-payment-access';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
@@ -52,15 +53,6 @@ import {
 } from '@common/utils/rpc.util';
 
 import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator';
-
-function canReadPayments(actor: AuthenticatedActor) {
-  return [
-    PERMISSION.UI_DASHBOARD_BOOKINGS,
-    PERMISSION.BOOKING_GET_ALL,
-    PERMISSION.UI_DASHBOARD_PAYMENTS,
-    PERMISSION.PAYMENT_READ,
-  ].every((permission) => actor.permissions.includes(permission));
-}
 
 function withoutPayments(booking: Booking) {
   return {
@@ -210,6 +202,13 @@ export class BookingsController implements OnModuleInit {
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
+    if (
+      body.supportDiscountVnd &&
+      !actor.permissions.includes(PERMISSION.BOOKING_ADJUST_PRICE)
+    ) {
+      throw new ForbiddenException('Permission denied');
+    }
+
     return requestGrpc(
       this.bookings.changeBookingDeparture,
       { ...body, id, locale, actorUserId: actor.userId },

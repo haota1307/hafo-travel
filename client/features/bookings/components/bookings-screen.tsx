@@ -38,6 +38,7 @@ import {
   PopoverTrigger,
 } from "@/components/ui/popover";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { CancellationCases } from "@/features/departure-operations/components/cancellation-cases";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
@@ -146,6 +147,9 @@ function BookingList({
   canChangeDeparture: boolean;
 }) {
   const t = useTranslations("dashboard.booking");
+  const [cases, setCases] = useState(false);
+  const operations = usePagePermissions("departure-operations", permissions);
+  const caseLabels = useTranslations("dashboard.departureOperations.cases");
   const refundLabels = useTranslations("dashboard.refund");
   const dashboard = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -624,7 +628,31 @@ function BookingList({
           )
         }
       />
-      {list.isError && !searching ? (
+      {operations.canViewDetails && (
+        <div className="flex gap-2">
+          <Button
+            size="sm"
+            variant={!cases ? "default" : "outline"}
+            onClick={() => setCases(false)}
+          >
+            {t("title")}
+          </Button>
+          <Button
+            size="sm"
+            variant={cases ? "default" : "outline"}
+            onClick={() => setCases(true)}
+          >
+            {caseLabels("title")}
+          </Button>
+        </div>
+      )}
+      {operations.canViewDetails && cases ? (
+        <CancellationCases
+          reader={reader}
+          canEdit={operations.can("departure_operation.update")}
+          openBooking={openRecord}
+        />
+      ) : list.isError && !searching ? (
         <PageError
           status={
             list.error instanceof HttpError ? list.error.status : undefined

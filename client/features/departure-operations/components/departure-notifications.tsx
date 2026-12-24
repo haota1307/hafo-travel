@@ -30,12 +30,14 @@ import type { ManualDepartureNotificationKind } from "../departure-notifications
 export function DepartureNotifications({
   reader,
   id,
+  canRetryCancellations,
   canNotify,
   canCompose,
   canComposeMissing,
 }: {
   reader: DepartureReader;
   id: string;
+  canRetryCancellations: boolean;
   canNotify: boolean;
   canCompose: boolean;
   canComposeMissing: boolean;
@@ -62,6 +64,7 @@ export function DepartureNotifications({
       <DepartureNotificationHistory
         reader={reader}
         id={id}
+        canRetryCancellations={canRetryCancellations}
         canRetry={canNotify && (canCompose || canComposeMissing)}
       />
     </div>
@@ -278,10 +281,12 @@ export function DepartureNotificationForm({
 function DepartureNotificationHistory({
   reader,
   id,
+  canRetryCancellations,
   canRetry,
 }: {
   reader: DepartureReader;
   id: string;
+  canRetryCancellations: boolean;
   canRetry: boolean;
 }) {
   const t = useTranslations("dashboard.departureOperations");
@@ -295,6 +300,29 @@ function DepartureNotificationHistory({
   return (
     <section className="grid gap-4 rounded-lg border p-4">
       <h2 className="font-semibold">{t("notifications.history")}</h2>
+      {canRetryCancellations &&
+        history.data?.some(
+          (item) => item.kind === "departure_cancelled" && item.canRetry,
+        ) && (
+          <Button
+            variant="outline"
+            disabled={retry.isPending}
+            onClick={() => {
+              const requestId =
+                requestIds.current.get("cancellations") ?? crypto.randomUUID();
+              requestIds.current.set("cancellations", requestId);
+              retry.mutate(
+                { requestId },
+                {
+                  onSuccess: () => requestIds.current.delete("cancellations"),
+                  onError: () => void history.refetch(),
+                },
+              );
+            }}
+          >
+            {t("notifications.retryCancellations")}
+          </Button>
+        )}
       {history.isPending && <p role="status">{t("loading")}</p>}
       {history.isError && (
         <div className="flex flex-wrap items-center gap-2">
@@ -338,7 +366,12 @@ function DepartureNotificationHistory({
               <TableRow key={item.id}>
                 <TableCell>{item.bookingCode}</TableCell>
                 <TableCell>{t(`notifications.kind.${item.kind}`)}</TableCell>
-                <TableCell>{item.recipient}</TableCell>
+                <TableCell>
+                  {item.recipient ||
+                    (item.status === "failed"
+                      ? t("notifications.noAddress")
+                      : "—")}
+                </TableCell>
                 <TableCell>
                   {item.actorUserId
                     ? t("historyStaff", { id: item.actorUserId })
@@ -366,6 +399,9 @@ function DepartureNotificationHistory({
                     }
                   >
                     {t(`notifications.status.${item.status}`)}
+                    {item.kind === "departure_cancelled" &&
+                      item.status === "failed" &&
+                      " · " + t("notifications.directContact")}
                   </Badge>
                 </TableCell>
                 {canRetry && (

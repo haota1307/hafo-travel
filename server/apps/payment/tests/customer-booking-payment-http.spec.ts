@@ -594,12 +594,12 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       code: order.code,
       status: 'cancelled',
       paidVnd: 0,
-      remainingVnd: 10_000_000,
+      remainingVnd: 0,
       payments: [],
       transferNeedsReview: true,
     });
     expect(await (await readQr(order.id, qr.payment.id)).json()).toMatchObject({
-      booking: { status: 'cancelled', remainingVnd: 10_000_000 },
+      booking: { status: 'cancelled', remainingVnd: 0 },
       payment: { status: 'CANCELLED' },
       transferNeedsReview: true,
     });

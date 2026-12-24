@@ -35,6 +35,15 @@ import {
 import { customerRequestProjection } from '@booking/reservation/repositories/booking-customer-request-query';
 import { bookingCode } from '@booking/reservation/repositories/booking-query';
 
+const retryableCancellation = `notice.kind='departure_cancelled' AND notice.status='failed'
+  AND EXISTS (
+    SELECT 1 FROM departure_cancellation_bookings affected
+    JOIN bookings booking ON affected.booking_id=booking.id AND booking.departure_id=affected.departure_id
+    WHERE affected.departure_id=notice.departure_id AND notice.booking_id=affected.booking_id
+      AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.status IN ('confirmed','pending'))
+      AND (NULLIF(trim(booking.data->>'email'),'') IS NOT NULL OR NULLIF(booking.data->>'customerUserId','') IS NOT NULL)
+  )`;
+
 const deliveryWindowMs = 23 * 60 * 60_000;
 const missingPassengerSeats = `booking.adult_count + booking.child_count + booking.infant_count - counts."completePassengers"`;
 
@@ -71,6 +80,44 @@ const noticeColumns = `id, departure_id AS "departureId", departure_code AS "dep
   recipient, subject, body AS text, actor_user_id AS "actorUserId",
   process_id AS "processId", status, delivery_expires_at AS "deliveryExpiresAt"`;
 
+export async function enqueueDepartureNotice(
+  manager: EntityManager,
+  notice: NoticeInsert,
+  occurredAt: Date,
+) {
+  const id = randomUUID();
+
+  await manager.query(
+    `INSERT INTO departure_notifications (id, departure_id, departure_code, booking_id, booking_code,
+         kind, meeting_revision, fingerprint, note, recipient, subject, body, actor_user_id,
+         process_id, status, requested_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15)`,
+    [
+      id,
+      notice.departureId,
+      notice.departureCode,
+      notice.bookingId,
+      notice.bookingCode,
+      notice.kind,
+      notice.meetingRevision,
+      notice.fingerprint,
+      notice.note,
+      notice.recipient,
+      notice.subject,
+      notice.text,
+      notice.actorUserId,
+      notice.processId,
+      occurredAt,
+    ],
+  );
+  await recordNotificationStatus(
+    manager,
+    { ...notice, id },
+    'pending',
+    occurredAt,
+  );
+}
+
 @Injectable()
 export class DepartureNotificationsRepository {
   constructor(
@@ -100,6 +147,23 @@ export class DepartureNotificationsRepository {
     await manager.query('SELECT id FROM departures WHERE id = $1 FOR UPDATE', [
       id,
     ]);
+  }
+
+  async cancellationBooking(
+    manager: EntityManager,
+    departureId: string,
+    bookingId: string,
+  ) {
+    const [booking] = await manager.query<DepartureNoticeBooking[]>(
+      `SELECT booking.id AS "bookingId", ${bookingCode} AS "bookingCode",booking.data->>'name' AS "contactName",booking.data->>'email' AS "contactEmail",
+booking.data->>'customerUserId' AS "customerUserId",booking.data->>'customerLocale' AS locale, affected.outcome,affected.retained_vnd::float8 AS "retainedVnd"
+FROM departure_cancellation_bookings affected JOIN bookings booking ON booking.id=affected.booking_id
+WHERE affected.departure_id=$1 AND affected.booking_id=$2 AND booking.departure_id=$1
+AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.status IN ('confirmed','pending')) FOR UPDATE OF booking`,
+      [departureId, bookingId],
+    );
+
+    return booking;
   }
 
   bookings(
@@ -209,39 +273,8 @@ export class DepartureNotificationsRepository {
     });
   }
 
-  async enqueue(manager: EntityManager, notice: NoticeInsert) {
-    const id = randomUUID();
-    const occurredAt = this.clock.now();
-
-    await manager.query(
-      `INSERT INTO departure_notifications (id, departure_id, departure_code, booking_id, booking_code,
-         kind, meeting_revision, fingerprint, note, recipient, subject, body, actor_user_id,
-         process_id, status, requested_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15)`,
-      [
-        id,
-        notice.departureId,
-        notice.departureCode,
-        notice.bookingId,
-        notice.bookingCode,
-        notice.kind,
-        notice.meetingRevision,
-        notice.fingerprint,
-        notice.note,
-        notice.recipient,
-        notice.subject,
-        notice.text,
-        notice.actorUserId,
-        notice.processId,
-        occurredAt,
-      ],
-    );
-    await recordNotificationStatus(
-      manager,
-      { ...notice, id },
-      'pending',
-      occurredAt,
-    );
+  enqueue(manager: EntityManager, notice: NoticeInsert) {
+    return enqueueDepartureNotice(manager, notice, this.clock.now());
   }
 
   async list(id: string) {
@@ -265,7 +298,8 @@ export class DepartureNotificationsRepository {
       `SELECT notice.id, notice.booking_code AS "bookingCode", notice.kind, notice.recipient,
          notice.actor_user_id AS "actorUserId", notice.requested_at AS "requestedAt",
          notice.completed_at AS "completedAt", notice.status,
-         (notice.status = 'failed' AND departure.operation_status <> 'departed'
+         (${retryableCancellation}) OR
+         (notice.status = 'failed' AND departure.operation_status IN ('preparing','gathering')
            AND CASE WHEN notice.kind = 'missing_passengers' THEN EXISTS (
              SELECT 1 FROM bookings booking
              CROSS JOIN LATERAL (${departureManifestBookingCounts}) AS counts
@@ -298,6 +332,36 @@ export class DepartureNotificationsRepository {
     );
 
     return notice;
+  }
+
+  async retryCancellations(
+    manager: EntityManager,
+    id: string,
+    actorUserId: string,
+    processId: string,
+  ) {
+    const departure = await this.getDeparture(manager, id);
+
+    if (departure?.operationStatus !== 'cancelled') {
+      throw new ConflictException('DEPARTURE_NOTIFICATION_CANNOT_RETRY');
+    }
+
+    const occurredAt = this.clock.now();
+    const notices = await manager.query<NoticeRecord[]>(
+      `WITH changed AS (
+  UPDATE departure_notifications notice SET attempts=0,status='pending',requested_at=$2,
+          completed_at=NULL,available_at=statement_timestamp(),actor_user_id=$3,process_id=$4,
+          delivery_expires_at=NULL,recipient=''
+        WHERE notice.departure_id=$1 AND ${retryableCancellation}
+        RETURNING notice.*) SELECT ${noticeColumns} FROM changed`,
+      [id, occurredAt, actorUserId, processId],
+    );
+
+    for (const notice of notices) {
+      await recordNotificationStatus(manager, notice, 'pending', occurredAt);
+    }
+
+    return notices.length;
   }
 
   async retryFailed(
@@ -404,13 +468,21 @@ export class DepartureNotificationsRepository {
     const [released] = await manager.query<{ id: string }[]>(
       `WITH changed AS (
          UPDATE departure_notifications SET status = coalesce($3, status),
-           available_at = coalesce($4, available_at), attempts = $5,
+           recipient=$7, available_at = coalesce($4, available_at), attempts = $5,
            completed_at = CASE WHEN $3 IS NULL THEN NULL ELSE $6::timestamptz END,
            lease_token = NULL, lease_expires_at = NULL
          WHERE id = $1 AND lease_token = $2 AND status = 'pending'
          RETURNING id
        ) SELECT id FROM changed`,
-      [entry.id, entry.leaseToken, status, retryAt, attempt, occurredAt],
+      [
+        entry.id,
+        entry.leaseToken,
+        status,
+        retryAt,
+        attempt,
+        occurredAt,
+        entry.recipient,
+      ],
     );
 
     if (released && status) {
@@ -424,7 +496,7 @@ export class DepartureNotificationsRepository {
 export async function cancelObsoleteMeetingNotices(
   manager: EntityManager,
   departureId: string,
-  revision: number,
+  revision: number | null,
   actorUserId: string,
   occurredAt: Date,
   processId: string,
@@ -433,8 +505,8 @@ export async function cancelObsoleteMeetingNotices(
     `WITH cancelled AS (
        UPDATE departure_notifications SET status = 'cancelled', completed_at = $3,
          lease_token = NULL, lease_expires_at = NULL
-       WHERE departure_id = $1 AND meeting_revision < $2
-         AND status = 'pending' AND kind <> 'missing_passengers'
+       WHERE departure_id = $1 AND kind <> 'departure_cancelled' AND ($2::int IS NULL OR (meeting_revision < $2 AND kind <> 'missing_passengers'))
+         AND status = 'pending'
        RETURNING *
      ) SELECT ${noticeColumns} FROM cancelled`,
     [departureId, revision, occurredAt],

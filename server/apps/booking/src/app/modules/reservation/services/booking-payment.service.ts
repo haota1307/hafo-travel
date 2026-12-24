@@ -99,8 +99,15 @@ export class BookingPaymentService implements OnModuleInit {
     context: GrpcCallContext,
   ): Promise<BookingBalance> {
     const id = requireBookingId(bookingId);
-    const { code, name, status, holdExpiresAt, totalVnd, createdAt } =
-      await this.bookings.get(id);
+    const {
+      code,
+      name,
+      status,
+      departureOperationStatus,
+      holdExpiresAt,
+      totalVnd,
+      createdAt,
+    } = await this.bookings.get(id);
     const {
       paidVnd,
       retainedVnd = paidVnd,
@@ -124,7 +131,9 @@ export class BookingPaymentService implements OnModuleInit {
       pendingVnd,
       depositPaid,
       remainingVnd:
-        status === 'cancelled' ? 0 : Math.max(0, totalVnd - retainedVnd),
+        status === 'cancelled' || departureOperationStatus === 'cancelled'
+          ? 0
+          : Math.max(0, totalVnd - retainedVnd),
     };
   }
 
@@ -511,7 +520,7 @@ export class BookingPaymentService implements OnModuleInit {
     }
 
     const payment = requestedPayment.collectionSettlement ?? requestedPayment;
-    const { booking, received, pendingCustomerRequest } =
+    const { booking, received, pendingCustomerRequest, cancelledDeparture } =
       requestedPayment.collectionSettlement
         ? await this.bookings.getCustomer(
             bookingId,
@@ -524,7 +533,7 @@ export class BookingPaymentService implements OnModuleInit {
 
     if (
       booking.status === 'cancelled' ||
-      (pendingCustomerRequest && status === 'PENDING')
+      ((pendingCustomerRequest || cancelledDeparture) && status === 'PENDING')
     ) {
       status = 'CANCELLED';
     } else if (
@@ -567,7 +576,8 @@ export class BookingPaymentService implements OnModuleInit {
       },
       qrImageUrl: transfer?.qrCodeUrl,
       transferNeedsReview: transferNeedsReview || undefined,
-      canReissue: pendingCustomerRequest ? false : undefined,
+      canReissue:
+        pendingCustomerRequest || cancelledDeparture ? false : undefined,
     };
   }
 

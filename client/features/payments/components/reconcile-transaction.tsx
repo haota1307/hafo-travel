@@ -99,6 +99,25 @@ export function ReconcileTransaction({
       },
     ];
   });
+
+  if (
+    transaction.candidatePaymentId &&
+    transaction.paymentCode &&
+    transaction.bookingCode &&
+    !options.some((option) => option.value === transaction.candidatePaymentId)
+  ) {
+    options.unshift({
+      value: transaction.candidatePaymentId,
+      label: [
+        transaction.paymentCode,
+        transaction.bookingCode,
+        transaction.customerName,
+      ]
+        .filter(Boolean)
+        .join(" · "),
+    });
+  }
+
   const [selected, setSelected] = useState<(typeof options)[number]>();
 
   async function submit(input: ReconciliationInput) {

@@ -240,7 +240,10 @@ function DepartureForm({
             options={DepartureStatusSchema.options
               .filter(
                 (value) =>
-                  value !== "open" || record?.operationStatus !== "departed",
+                  value !== "open" ||
+                  (record?.operationStatus !== "completed" &&
+                    record?.operationStatus !== "departed" &&
+                    record?.operationStatus !== "cancelled"),
               )
               .map((value) => ({
                 value,

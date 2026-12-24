@@ -487,6 +487,7 @@ export class TransactionRepository {
         statusVersion: payment.statusVersion,
         status: 'SUCCEEDED',
         transactionId,
+        cashHolderId: payment.createdBy,
       },
       processId,
     );

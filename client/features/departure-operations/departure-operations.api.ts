@@ -4,6 +4,20 @@ import {
   type DeparturePassengerInput,
 } from "./departure-manifest.schema";
 import {
+  taskList,
+  taskInput,
+  type TaskInput,
+  taskSummaries,
+  taskUpdate,
+  taskProof,
+  type TaskUpdate,
+  DepartureCompletionSchema,
+  type DepartureCompletionInput,
+  caseList,
+  caseUpdate,
+  type CaseUpdate,
+  CancellationPreviewSchema,
+  CancellationInputSchema,
   DepartureOperationHistorySchema,
   DepartureOperationListSchema,
   DepartureOperationOverviewSchema,
@@ -28,6 +42,26 @@ function localized(url: string, locale: string) {
 }
 
 export const departureOperationsApi = {
+  async cases(signal: AbortSignal, departureId?: string) {
+    const { payload } = await http.getAuthenticated(
+      path +
+        "/cases/list" +
+        (departureId ? "?departureId=" + encodeURIComponent(departureId) : ""),
+      { signal },
+    );
+
+    return caseList.parse(payload);
+  },
+
+  async updateCase(data: CaseUpdate) {
+    const input = caseUpdate.parse(data);
+
+    await http.post(
+      path + ("/cases/" + ("cases" in input ? "assign" : "contact")),
+      input,
+    );
+  },
+
   async list(input: DepartureOperationListInput, signal: AbortSignal) {
     const query = new URLSearchParams({
       locale: input.locale,
@@ -164,6 +198,84 @@ export const departureOperationsApi = {
     },
   ) {
     await http.post(`${path}/${encodeURIComponent(id)}/confirm`, input);
+  },
+
+  async cancellation(id: string, signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(
+      `${path}/${encodeURIComponent(id)}/cancellation`,
+      { signal },
+    );
+
+    return CancellationPreviewSchema.parse(payload);
+  },
+
+  async cancel(
+    id: string,
+    input: ReturnType<typeof CancellationInputSchema.parse>,
+  ) {
+    await http.post(
+      `${path}/${encodeURIComponent(id)}/cancel`,
+      CancellationInputSchema.parse(input),
+    );
+  },
+
+  async tasks(id: string, signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(
+      path + "/" + encodeURIComponent(id) + "/tasks",
+      { signal },
+    );
+
+    return taskList.parse(payload);
+  },
+
+  async taskSummaries(signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(path + "/tasks/all", {
+      signal,
+    });
+
+    return taskSummaries.parse(payload);
+  },
+
+  async addTask(id: string, input: TaskInput) {
+    await http.post(
+      path + "/" + encodeURIComponent(id) + "/tasks/new",
+      taskInput.parse(input),
+    );
+  },
+
+  async updateTask(id: string, input: TaskUpdate) {
+    await http.post(
+      path + "/" + encodeURIComponent(id) + "/tasks",
+      taskUpdate.parse(input),
+    );
+  },
+
+  async downloadProof(id: string, proofId: string) {
+    const { payload } = await http.getAuthenticated(
+      path +
+        "/" +
+        encodeURIComponent(id) +
+        "/tasks/proofs/" +
+        encodeURIComponent(proofId),
+    );
+    const { proof } = taskProof.parse(payload);
+    const link = document.createElement("a");
+    link.download = proofId + "." + proof.split(";")[0].split("/")[1];
+    link.href = proof;
+    link.click();
+  },
+
+  async complete(id: string, body: DepartureCompletionInput) {
+    await http.post(
+      `${path}/${encodeURIComponent(id)}/complete`,
+      DepartureCompletionSchema.parse(body),
+    );
+  },
+
+  async reopenCompletion(id: string, reason: string) {
+    await http.post(`${path}/${encodeURIComponent(id)}/reopen-completion`, {
+      reason,
+    });
   },
 
   async reopen(id: string, reason: string) {

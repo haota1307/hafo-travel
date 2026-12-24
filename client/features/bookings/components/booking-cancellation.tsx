@@ -26,7 +26,8 @@ export function BookingCancellation({
   const t = useTranslations("dashboard.booking");
   const format = useFormatter();
   const currentTime = useNow({ updateInterval: 1000 });
-  const [reason, setReason] = useState("");
+  const affected = booking.departureOperationStatus === "cancelled";
+  const [reason, setReason] = useState(affected ? "departure_cancelled" : "");
   const [note, setNote] = useState("");
   const cancel = useCancelBooking(reader, locale);
   const timestamp = now ?? currentTime.getTime();
@@ -66,9 +67,10 @@ export function BookingCancellation({
   }
   if (
     !canCancel ||
-    booking.departureDate < today ||
-    (booking.status === "pending" &&
-      Date.parse(booking.holdExpiresAt) <= timestamp)
+    (!affected &&
+      (booking.departureDate < today ||
+        (booking.status === "pending" &&
+          Date.parse(booking.holdExpiresAt) <= timestamp)))
   ) {
     return null;
   }
@@ -95,7 +97,11 @@ export function BookingCancellation({
         label={t("cancellationReason")}
         required
         options={reasons
-          .filter((value) => value !== "hold_expired")
+          .filter((value) =>
+            affected
+              ? value === "departure_cancelled"
+              : value !== "hold_expired",
+          )
           .map((value) => ({
             value,
             label: t(`cancellationReasons.${value}`),

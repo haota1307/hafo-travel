@@ -11,6 +11,8 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 import type {
   Booking,
+  CancellationImpact,
+  CancellationCases,
   BookingDepartureList,
   BookingHistoryList,
   CustomerBookingDetail,
@@ -31,6 +33,13 @@ import { bookingEmailFixture } from '@bff/test/fixtures/booking-email.fixture';
 import { PaymentCancellationController } from '@bff/payment/controllers/payment-cancellation.controller';
 import { PaymentCreateController } from '@bff/payment/controllers/payment-create.controller';
 import { PaymentReadController } from '@bff/payment/controllers/payment-read.controller';
+import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
+import { DepartureReadinessRpcController } from '@booking/departure-operations/controllers/departure-readiness.controller';
+import { DepartureOperationsController } from '@bff/booking/controllers/departure-operations.controller';
+import { DepartureOperationsRpcController } from '@booking/departure-operations/controllers/departure-operations.controller';
+import { DepartureOperatorRepository } from '@booking/departure-operations/repositories/departure-operator.repository';
+import { DepartureOperationsRepository } from '@booking/departure-operations/repositories/departure-operations.repository';
+import { DepartureOperationsService } from '@booking/departure-operations/services/departure-operations.service';
 import { RefundController } from '@bff/payment/controllers/refund.controller';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
@@ -126,6 +135,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         now: () => now,
         permissions: (request) =>
           [
+            'UI:dashboard/departure-operations',
+            'departure_operation.get_all',
+            'departure_operation.get_detail',
+            'departure_operation.update',
+            'departure_operation.confirm',
             'UI:dashboard/bookings',
             'booking.get_all',
             'booking.create',
@@ -161,9 +175,16 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
             );
           }),
         rpc: {
-          controllers: [BookingPaymentController],
+          controllers: [
+            BookingPaymentController,
+            DepartureReadinessRpcController,
+            DepartureOperationsRpcController,
+          ],
           providers: [
             ...mailer.providers,
+            DepartureOperationsRepository,
+            DepartureOperatorRepository,
+            DepartureOperationsService,
             payments,
             BookingPaymentRepository,
             BookingPaymentService,
@@ -174,12 +195,19 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
             ...(auditClient ? [AuditController] : []),
             CustomerBookingsController,
             RefundController,
+            DepartureReadinessController,
+            DepartureOperationsController,
             PaymentReadController,
             PaymentCreateController,
             PaymentCancellationController,
           ],
           providers: [
             payments,
+            ...mailer.providers.filter(
+              (provider) =>
+                'provide' in provider &&
+                provider.provide === GRPC_SERVICES.IDENTITY_SERVICE,
+            ),
             ...(auditClient
               ? [
                   {
@@ -452,6 +480,267 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     }
   });
 
+  it('reprices agreed services after departure and completion against retained money', async () => {
+    const departureId = await booking.departure(10, '2030-01-12', 5_900_000);
+    const response = await booking.create({
+      ...booking.body,
+      departureId,
+      customerUserId: 'customer-a',
+      discountVnd: 16_700_000,
+      discountReason: 'Group rate',
+    });
+    expect(response.status).toBe(201);
+    const saved = (await response.json()) as Booking;
+    const path = 'bookings/' + saved.id;
+    const adjustment = {
+      discountVnd: 17_200_000,
+      discountReason: 'Museum closed',
+    };
+    const adjust = (body: object, headers = {}) =>
+      fetch(base + '/' + path + '/adjust-price', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', ...headers },
+        body: JSON.stringify(body),
+      });
+
+    const receipt = await collectCashForRefund(saved.id, 5_000_000, 'full');
+    await waitForKafka(
+      async () => (await read<Booking>(path)).paidVnd === 5_000_000,
+    );
+    now = new Date('2030-01-14T03:00:00Z');
+    await booking.postgres.query(
+      "UPDATE departures SET status='closed', operation_status='departed' WHERE id=$1",
+      [departureId],
+    );
+    expect(
+      (
+        await adjust(adjustment, {
+          'x-test-only':
+            'UI:dashboard/departure-operations,departure_operation.update',
+        })
+      ).status,
+    ).toBe(403);
+    expect((await adjust({ ...adjustment, discountReason: ' ' })).status).toBe(
+      400,
+    );
+    expect(
+      (await adjust({ ...adjustment, discountVnd: 21_700_001 })).status,
+    ).toBe(400);
+    expect(await read(path)).toMatchObject({ totalVnd: 5_000_000 });
+    const beforeAdjustment = await read<{ completionRevision: string }>(
+      'departure-operations/' + departureId + '/tasks',
+    );
+    expect((await adjust(adjustment)).status).toBe(201);
+    expect(await read(path)).toMatchObject({
+      totalVnd: 4_500_000,
+      refundableVnd: 500_000,
+    });
+    expect((await recordCashRefund(saved.id, 500_001)).status).toBe(409);
+    const trip = 'departure-operations/' + departureId;
+    const tasks = () =>
+      read<{
+        items: {
+          id: string;
+          status: string;
+          amountVnd: number;
+          revision: number;
+        }[];
+        completionRevision: string;
+        cashReceipts: { transactionId: string; amountVnd: number }[];
+      }>(trip + '/tasks');
+    const review = await tasks();
+    const complete = (completionRevision: string) =>
+      fetch(base + '/' + trip + '/complete', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          returned: true,
+          passengersAccountedFor: true,
+          completionRevision,
+          collectionsRecorded: true,
+          cashReceipted: true,
+          hasShortage: false,
+          safetyControlled: true,
+          emergenciesReceived: true,
+          actualReturnAt: now.toISOString(),
+          outcome: 'planned',
+          dateReason: 'Later return',
+          tasks: [
+            {
+              kind: 'refund',
+              bookingId: saved.id,
+              amountVnd: 500000,
+              operatorId: '123456781234567812345678',
+              dueDate: '2030-01-15',
+              content: 'Museum',
+            },
+            ...review.cashReceipts.map(({ transactionId, amountVnd }) => ({
+              kind: 'remittance',
+              bookingId: saved.id,
+              amountVnd,
+              transactionId,
+              operatorId: '123456781234567812345678',
+              dueDate: '2030-01-15',
+              content: 'Deposit',
+              party: 'Cashier',
+            })),
+          ],
+        }),
+      });
+    expect((await complete(beforeAdjustment.completionRevision)).status).toBe(
+      409,
+    );
+    expect((await tasks()).items).toEqual([]);
+    expect((await complete(review.completionRevision)).status).toBe(204);
+    const taskId = (await tasks()).items[0].id;
+    expect((await recordCashRefund(saved.id, 200000)).status).toBe(201);
+    await waitForKafka(
+      async () => (await tasks()).items[0].amountVnd === 300000,
+    );
+    const refund = await recordCashRefund(saved.id, 300000);
+    expect(refund.status).toBe(201);
+    const { refundId } = (await refund.json()) as Refund;
+    await waitForKafka(
+      async () => (await tasks()).items[0].status === 'completed',
+    );
+    await replayPayment(receipt.paymentId);
+    const voided = await fetch(
+      base + '/payments/refunds/' + refundId + '/void',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ reason: 'Incorrect refund' }),
+      },
+    );
+    expect(voided.status).toBe(200);
+    await waitForKafka(
+      async () => (await tasks()).items[0].status === 'pending',
+    );
+    expect((await tasks()).items[0]).toMatchObject({
+      id: taskId,
+      amountVnd: 300000,
+      revision: 4,
+    });
+    expect((await recordCashRefund(saved.id, 300000)).status).toBe(201);
+    await waitForKafka(
+      async () => (await tasks()).items[0].status === 'completed',
+    );
+    expect((await tasks()).items[0]).toMatchObject({ id: taskId, revision: 5 });
+    expect(
+      (
+        await adjust({
+          ...adjustment,
+          surchargeVnd: 300_000,
+          surchargeReason: 'Agreed transfer',
+        })
+      ).status,
+    ).toBe(201);
+    const balance = {
+      totalVnd: 4_800_000,
+      remainingVnd: 300_000,
+      refundedVnd: 500_000,
+    };
+    expect(await read(path)).toMatchObject({
+      ...balance,
+      departureId,
+      adultPriceVnd: saved.adultPriceVnd,
+      childPriceVnd: saved.childPriceVnd,
+      adultCount: saved.adultCount,
+      childCount: saved.childCount,
+      passengers: saved.passengers,
+    });
+    const owner = await fetch(base + '/account/' + path + '?locale=vi', {
+      headers: { 'x-test-actor': 'customer-a', 'x-test-only': 'none' },
+    });
+    expect(await owner.json()).toMatchObject(balance);
+    const queue = () =>
+      read<{
+        items: { departureId: string; kind: string; operatorId: string }[];
+        progress: Record<string, { open: number; overdue: number }>;
+      }>('departure-operations/tasks/all');
+    const outstanding = await queue();
+    expect(outstanding.progress[departureId]).toEqual({ open: 2, overdue: 0 });
+    expect(outstanding.items).toContainEqual(
+      expect.objectContaining({
+        departureId,
+        kind: 'debt',
+        operatorId: '',
+        dueDate: '',
+      }),
+    );
+    const assignDebt = () =>
+      fetch(base + '/' + trip + '/tasks/new', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          kind: 'debt',
+          bookingId: saved.id,
+          amountVnd: 300_000,
+          operatorId: '123456781234567812345678',
+          dueDate: '2030-01-15',
+          content: 'Agreed transfer',
+        }),
+      });
+    expect((await assignDebt()).status).toBe(204);
+    expect((await assignDebt()).status).toBe(409);
+    const assigned = await queue();
+    expect(assigned.progress[departureId]).toEqual({ open: 2, overdue: 0 });
+    expect(
+      assigned.items.filter(
+        (item) => item.departureId === departureId && item.kind === 'debt',
+      ),
+    ).toMatchObject([{ operatorId: '123456781234567812345678' }]);
+    const supplement = await collectCashForRefund(saved.id, 300_000, 'full');
+    await waitForKafka(async () => (await tasks()).cashReceipts.length === 2);
+    const extra = (await tasks()).cashReceipts.find(
+      (item) => item.amountVnd === 300_000,
+    );
+    expect((await queue()).progress[departureId]).toEqual({
+      open: 2,
+      overdue: 0,
+    });
+    const remit = await fetch(base + '/' + trip + '/tasks/new', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        transactionId: extra?.transactionId,
+        kind: 'remittance',
+        bookingId: saved.id,
+        amountVnd: 300_000,
+        operatorId: '123456781234567812345678',
+        dueDate: '2030-01-15',
+        content: 'Supplement',
+        party: 'Cashier',
+      }),
+    });
+    expect(remit.status).toBe(204);
+    expect((await voidCashForRefund(supplement.paymentId)).status).toBe(200);
+    await waitForKafka(async () => (await tasks()).cashReceipts.length === 1);
+    expect((await queue()).progress[departureId]).toEqual({
+      open: 2,
+      overdue: 0,
+    });
+    expect((await tasks()).items).toMatchObject([
+      { status: 'completed' },
+      { status: 'pending', amountVnd: 5_000_000 },
+      { status: 'pending', amountVnd: 300_000 },
+      { status: 'completed', amountVnd: 0, result: 'receipt_voided' },
+    ]);
+    const history = await read<BookingHistoryList>(path + '/history');
+    const changes = history.items.filter(
+      (item) => item.action === 'price_adjusted',
+    );
+    expect(changes).toHaveLength(2);
+    expect(changes).toContainEqual(
+      expect.objectContaining({
+        actorUserId: 'booking-staff',
+        createdAt: now.toISOString(),
+        beforeJson: expect.stringContaining('4500000'),
+        afterJson: expect.stringContaining('Agreed transfer'),
+      }),
+    );
+  }, 30000);
+
   it('derives the active booking refund limit from confirmed receipts and effective refunds', async () => {
     const created = await booking.create({
       ...booking.body,
@@ -597,14 +886,16 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     const list = 'payments/refunds/list';
     const get = (path: string, grants = 'UI:dashboard/refunds,refund.read') =>
       fetch(`${base}/${path}`, { headers: { 'x-test-only': grants } });
-    const empty = await get(list);
+    const scopedList = list + '?createdBy=refund-list-staff';
+    const empty = await get(scopedList);
 
     expect(empty.status).toBe(200);
-    expect(await empty.json()).toEqual({
+    const initial = (await empty.json()) as { createdByOptions: string[] };
+    expect(initial).toMatchObject({
       items: [],
       total: 0,
-      createdByOptions: [],
     });
+    expect(initial.createdByOptions).not.toContain('refund-list-staff');
 
     async function record(occurredAt: string) {
       const order = await makeOrder();
@@ -623,7 +914,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         headers: {
           'Content-Type': 'application/json',
           'Idempotency-Key': randomUUID(),
-          'x-test-actor': 'refund-staff',
+          'x-test-actor': 'refund-list-staff',
         },
         body: JSON.stringify({
           bookingId: order.id,
@@ -647,8 +938,12 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
     const recent = await record('2029-12-01T03:20:02.000Z');
     const earlier = await record('2029-12-01T03:20:01.000Z');
-    const firstPage = await get(`${list}?page=1&limit=1`);
-    const secondPage = await get(`${list}?page=2&limit=1`);
+    const firstPage = await get(`${scopedList}&page=1&limit=1`);
+    const secondPage = await get(`${scopedList}&page=2&limit=1`);
+    const createdByOptions = [
+      ...initial.createdByOptions,
+      'refund-list-staff',
+    ].sort();
     const detailPath = `payments/refunds/${recent.refundId}`;
     const detail = await get(detailPath);
 
@@ -656,13 +951,13 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     expect(await firstPage.json()).toEqual({
       items: [recent],
       total: 2,
-      createdByOptions: ['refund-staff'],
+      createdByOptions,
     });
     expect(secondPage.status).toBe(200);
     expect(await secondPage.json()).toEqual({
       items: [earlier],
       total: 2,
-      createdByOptions: ['refund-staff'],
+      createdByOptions,
     });
     expect(detail.status).toBe(200);
     expect(await detail.json()).toEqual(recent);
@@ -864,6 +1159,339 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         .status,
     ).toBe(400);
   });
+
+  async function cancelDeparture(departureId: string) {
+    const root = 'departure-operations/' + departureId;
+    const { impactRevision } = await read<CancellationImpact>(
+      root + '/cancellation',
+    );
+    const result = await fetch(base + '/' + root + '/cancel', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        impactRevision,
+        reason: 'weather',
+        explanation: 'Storm',
+      }),
+    });
+
+    expect(result.status).toBe(204);
+  }
+
+  it.each([0, 1000000])(
+    'caps refunds across a second cancelled departure after returning %i',
+    async (returned) => {
+      const { id, departureId } = await makeOrder();
+      await collectCashForRefund(id, 5000000, 'deposit');
+      await waitForKafka(
+        async () => (await read<Booking>('bookings/' + id)).paidVnd === 5000000,
+      );
+
+      await cancelDeparture(departureId);
+
+      const target = await booking.departure(10, '2030-02-12');
+      await booking.postgres.query(
+        'UPDATE departures SET price_vnd=2000000 WHERE id=$1',
+        [target],
+      );
+      const move = await fetch(base + '/bookings/' + id + '/change-departure', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceDepartureId: departureId,
+          departureId: target,
+          expectedTotalVnd: 4000000,
+          expectedDepartureDate: '2030-02-12',
+          reason: 'Replacement',
+        }),
+      });
+
+      expect(await move.json()).toMatchObject({
+        refundableVnd: 1000000,
+        status: 'confirmed',
+      });
+
+      if (returned) {
+        expect((await recordRefundForEmail(id, returned)).status).toBe(201);
+      }
+
+      await cancelDeparture(target);
+      expect((await cancelOrder(id, 5000000)).status).toBe(201);
+      expect((await recordCashRefund(id, 5000001 - returned)).status).toBe(409);
+      expect((await recordCashRefund(id, 5000000 - returned)).status).toBe(201);
+
+      for (const trip of [departureId, target]) {
+        expect(
+          await read('departure-operations/cases/list?departureId=' + trip),
+        ).toMatchObject({
+          completed: true,
+          items: [
+            {
+              status: 'resolved',
+              outcome:
+                trip === departureId ? 'changed_refunded' : 'fully_refunded',
+              retainedVnd: 0,
+            },
+          ],
+        });
+      }
+    },
+  );
+
+  it.each(['original', 'moved', 'cancelled replacement'])(
+    'reopens a case for a late transfer and applies the receipt once (%s)',
+    async (scenario) => {
+      const moved = scenario !== 'original';
+      const { id, departureId } = await makeOrder();
+      const qr = (await (await create(id)).json()) as Payment;
+      let refundDeparture = departureId;
+      const cases = (trip = departureId) =>
+        read<CancellationCases>(
+          'departure-operations/cases/list?departureId=' + trip,
+        );
+
+      if (moved) {
+        const confirmation = await fetch(
+          base + '/bookings/' + id + '/confirm',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: '{}',
+          },
+        );
+        expect(confirmation.status).toBe(201);
+      }
+
+      await cancelDeparture(departureId);
+
+      if (moved) {
+        const target = await booking.departure(10, '2030-02-12', 5900000);
+        const move = await fetch(
+          base + '/bookings/' + id + '/change-departure',
+          {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              sourceDepartureId: departureId,
+              departureId: target,
+              expectedTotalVnd: 21700000,
+              expectedDepartureDate: '2030-02-12',
+              reason: 'Replacement',
+            }),
+          },
+        );
+        expect(move.status).toBe(201);
+
+        if (scenario === 'cancelled replacement') {
+          await cancelDeparture(target);
+          expect((await cancelOrder(id, 0)).status).toBe(201);
+          refundDeparture = target;
+        }
+      }
+
+      expect(await cases()).toMatchObject({
+        completed: true,
+        items: [{ outcome: moved ? 'changed' : 'cancelled_without_refund' }],
+      });
+      await read('bookings/' + id);
+      await waitForKafka(
+        async () =>
+          (await read<Payment>('payments/' + qr.paymentId)).status ===
+          'CANCELLED',
+      );
+
+      const transferId =
+        scenario === 'cancelled replacement' ? 19082 : moved ? 19081 : 19080;
+      await transfer(bank.base, secret, transferId, qr.paymentCode, qr.amount);
+      await transfer(bank.base, secret, transferId, qr.paymentCode, qr.amount);
+      await waitForKafka(
+        async () => (await cases()).items[0].reconciliationRequired === true,
+      );
+      expect(await cases()).toMatchObject({
+        completed: false,
+        pending: 1,
+        resolved: 0,
+      });
+      const { transactions } = await read<ListTransactionsResponse>(
+        'payments/transactions?status=RECONCILIATION_REQUIRED&search=SB' +
+          transferId,
+      );
+      expect(transactions).toHaveLength(1);
+      expect(transactions[0]).toMatchObject({
+        candidatePaymentId: qr.paymentId,
+        paymentCode: qr.paymentCode,
+      });
+
+      const response = await fetch(
+        bank.base +
+          '/payments/transactions/' +
+          transactions[0].transactionId +
+          '/confirm',
+        {
+          method: 'POST',
+          headers: {
+            Authorization:
+              'Bearer ' +
+              bank.transactionToken(
+                'payment.reconcile',
+                randomBytes(12).toString('hex'),
+              ),
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify({
+            paymentId: qr.paymentId,
+            reason: 'Verified statement',
+          }),
+        },
+      );
+
+      expect(response.status).toBe(200);
+
+      if (scenario === 'moved') {
+        await waitForKafka(
+          async () => (await cases()).items[0].status === 'resolved',
+        );
+        expect(await read('bookings/' + id)).toMatchObject({
+          status: 'confirmed',
+          remainingVnd: 0,
+          refundableVnd: 0,
+          paidVnd: qr.amount,
+        });
+
+        return;
+      }
+
+      await waitForKafka(
+        async () =>
+          (await read<Booking>('bookings/' + id)).paidVnd === qr.amount,
+      );
+      expect(await cases(refundDeparture)).toMatchObject({
+        completed: false,
+        items: [{ status: 'awaiting_refund' }],
+      });
+
+      if (moved) {
+        expect(await cases()).toMatchObject({
+          completed: true,
+          items: [{ outcome: 'changed' }],
+        });
+      }
+
+      expect(await read('bookings/' + id)).toMatchObject({
+        status: 'cancelled',
+        refundableVnd: qr.amount,
+      });
+      expect((await recordCashRefund(id, qr.amount)).status).toBe(201);
+      expect(await cases(refundDeparture)).toMatchObject({
+        completed: true,
+        items: [{ outcome: 'fully_refunded' }],
+      });
+    },
+  );
+
+  it('clears the cancellation refund when the only cash receipt is voided', async () => {
+    const { id, departureId } = await makeOrder();
+    const receipt = await collectCashForRefund(id, 5000000, 'deposit');
+    await waitForKafka(
+      async () => (await read<Booking>('bookings/' + id)).paidVnd === 5000000,
+    );
+
+    expect(
+      await read('departure-operations/' + departureId + '/tasks'),
+    ).toMatchObject({
+      cashReceipts: [
+        { bookingId: id, amountVnd: 5000000, holderId: 'booking-staff' },
+      ],
+    });
+
+    await cancelDeparture(departureId);
+    expect((await cancelOrder(id, 5000000)).status).toBe(201);
+    expect((await voidCashForRefund(receipt.paymentId)).status).toBe(200);
+    await waitForKafka(
+      async () => (await read<Booking>('bookings/' + id)).paidVnd === 0,
+    );
+
+    expect(
+      await read('departure-operations/cases/list?departureId=' + departureId),
+    ).toMatchObject({
+      completed: true,
+      awaitingRefund: 0,
+      items: [{ outcome: 'cancelled_without_refund', retainedVnd: 0 }],
+    });
+  });
+
+  it('tracks partial and overdue refunds on a cancelled departure', async () => {
+    const { id, departureId } = await makeOrder();
+    await collectCashForRefund(id, 10000000, 'deposit');
+    await waitForKafka(
+      async () => (await read<Booking>('bookings/' + id)).paidVnd === 10000000,
+    );
+
+    await cancelDeparture(departureId);
+    expect((await cancelOrder(id, 10000000)).status).toBe(201);
+
+    const cases = () =>
+      read<CancellationCases>(
+        'departure-operations/cases/list?departureId=' + departureId,
+      );
+    const { dueAt } = (await cases()).items[0];
+
+    if (!dueAt) {
+      throw new Error('Missing refund deadline');
+    }
+
+    expect((await recordCashRefund(id, 2000000)).status).toBe(201);
+    expect((await recordCashRefund(id, 8000001)).status).toBe(409);
+
+    now = new Date(Date.parse(dueAt) + 1);
+
+    expect(await cases()).toMatchObject({
+      items: [
+        {
+          status: 'awaiting_refund',
+          dueAt,
+          overdue: true,
+          retainedVnd: 8000000,
+        },
+      ],
+    });
+
+    const final = await recordCashRefund(id, 8000000);
+    expect(final.status).toBe(201);
+    expect(await cases()).toMatchObject({
+      completed: true,
+      total: 1,
+      resolved: 1,
+      awaitingRefund: 0,
+      pending: 0,
+      overdue: 0,
+      items: [
+        {
+          status: 'resolved',
+          outcome: 'fully_refunded',
+          overdue: false,
+          retainedVnd: 0,
+        },
+      ],
+    });
+    const { refundId } = (await final.json()) as { refundId: string };
+
+    expect((await voidRefundForEmail(refundId)).status).toBe(200);
+    await waitForKafka(
+      async () => (await cases()).items[0].status === 'awaiting_refund',
+    );
+    expect(await cases()).toMatchObject({
+      completed: false,
+      awaitingRefund: 1,
+      overdue: 1,
+      pending: 0,
+      resolved: 0,
+    });
+    expect((await recordCashRefund(id, 8000000)).status).toBe(201);
+    expect(await cases()).toMatchObject({ completed: true });
+    expect((await recordCashRefund(id, 1)).status).toBe(409);
+  });
+
   it('records manual cash refunds against all payments on a cancelled booking', async () => {
     const { id, code, departureId } = await makeOrder();
     const order = `bookings/${id}`;
@@ -1940,7 +2568,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       remainingVnd: 0,
     });
     expect(
-      await (await fetch(`${base}/payments/transactions`)).json(),
+      await (await fetch(`${base}/payments/transactions?search=SB1234`)).json(),
     ).toMatchObject({
       transactions: [
         {
@@ -5319,15 +5947,12 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         remainingSeats: 6,
       });
 
-      for (const [order, paidVnd] of [
-        [cancelled, first.amount],
-        [expired, second.amount],
-        [unmatched, 0],
-      ] as const) {
+      for (const order of [cancelled, expired, unmatched]) {
         expect(await read<Booking>(`bookings/${order.id}`)).toMatchObject({
           status: 'cancelled',
-          paidVnd,
-          paymentStatus: paidVnd ? 'paid' : 'unpaid',
+          paidVnd: 0,
+          paymentStatus: 'unpaid',
+          remainingVnd: 0,
           cancellationReason:
             order === expired ? 'hold_expired' : 'customer_requested',
         });
@@ -5335,6 +5960,14 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           heldSeats: 0,
           confirmedSeats: 0,
           remainingSeats: 10,
+        });
+      }
+
+      for (const qr of [first, second]) {
+        expect(await read(`payments/${qr.paymentId}/activity`)).toMatchObject({
+          transactions: [
+            { status: 'RECONCILIATION_REQUIRED', reason: 'CANCELLED' },
+          ],
         });
       }
     } finally {

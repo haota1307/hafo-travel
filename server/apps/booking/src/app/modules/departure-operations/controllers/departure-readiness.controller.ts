@@ -6,6 +6,12 @@ import { ProcessId } from '@common/decorators/process-id.decorator';
 import {
   DEPARTURE_READINESS_SERVICE_METHODS,
   DEPARTURE_READINESS_SERVICE_NAME,
+  type CancelDepartureRequest,
+  type DepartureTaskProofRequest,
+  type DepartureTaskScope,
+  type AddDepartureTaskRequest,
+  type UpdateDepartureTaskRequest,
+  type CompleteDepartureRequest,
   type ConfirmDepartureRequest,
   type DepartureReadinessRequest,
   type DepartureReadiness,
@@ -14,8 +20,20 @@ import {
 
 import { BookingClock } from '@booking/common/booking-clock';
 import { requireBookingId } from '@booking/common/booking.validation';
+import {
+  readTaskProof,
+  addDepartureTask,
+  listDepartureTaskSummaries,
+  updateDepartureTask,
+  listDepartureTasks,
+} from '@booking/departure-operations/repositories/departure-task.repository';
+import { completeDeparture } from '@booking/departure-operations/repositories/departure-completion.repository';
 import { confirmDeparture } from '@booking/departure-operations/repositories/departure-confirmation.repository';
 import { readDepartureReadiness } from '@booking/departure-operations/repositories/departure-readiness.repository';
+import {
+  cancelDeparture,
+  previewCancellation,
+} from '@booking/departure-operations/repositories/departure-cancellation.repository';
 import { reopenDeparture } from '@booking/departure-operations/repositories/departure-reopen.repository';
 
 @Controller()
@@ -24,6 +42,69 @@ export class DepartureReadinessRpcController {
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
   ) {}
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.ADD_DEPARTURE_TASK,
+  )
+  async addTask(@Payload() request: AddDepartureTaskRequest) {
+    requireBookingId(request.id);
+
+    await this.dataSource.transaction((manager) =>
+      addDepartureTask(manager, request, this.clock.now()),
+    );
+
+    return {};
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.LIST_DEPARTURE_TASK_SUMMARIES,
+  )
+  summaries(@Payload() scope: DepartureTaskScope) {
+    return listDepartureTaskSummaries(
+      this.dataSource.manager,
+      scope.canReadPayments,
+      this.clock.now(),
+    );
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.GET_DEPARTURE_TASK_PROOF,
+  )
+  proof({ id, proofId, canReadPayments }: DepartureTaskProofRequest) {
+    return readTaskProof(
+      this.dataSource.manager,
+      requireBookingId(id),
+      requireBookingId(proofId),
+      canReadPayments,
+    );
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.UPDATE_DEPARTURE_TASK,
+  )
+  async updateTask(@Payload() request: UpdateDepartureTaskRequest) {
+    await this.dataSource.transaction((manager) =>
+      updateDepartureTask(manager, request, this.clock.now()),
+    );
+
+    return {};
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.LIST_DEPARTURE_TASKS,
+  )
+  tasks({ id }: DepartureReadinessRequest) {
+    return listDepartureTasks(
+      this.dataSource.manager,
+      requireBookingId(id),
+      this.clock.now(),
+    );
+  }
 
   @GrpcMethod(
     DEPARTURE_READINESS_SERVICE_NAME,
@@ -89,10 +170,60 @@ export class DepartureReadinessRpcController {
 
   @GrpcMethod(
     DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.PREVIEW_CANCELLATION,
+  )
+  preview({ id }: DepartureReadinessRequest) {
+    return this.dataSource.transaction('REPEATABLE READ', (manager) =>
+      previewCancellation(manager, requireBookingId(id), this.clock.now()),
+    );
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.CANCEL_DEPARTURE,
+  )
+  async cancel(
+    @Payload() request: CancelDepartureRequest,
+    @ProcessId() processId?: string,
+  ) {
+    await this.dataSource.transaction((manager) =>
+      cancelDeparture(
+        manager,
+        { ...request, id: requireBookingId(request.id) },
+        this.clock,
+        processId,
+      ),
+    );
+
+    return {};
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
+    DEPARTURE_READINESS_SERVICE_METHODS.COMPLETE_DEPARTURE,
+  )
+  async complete(
+    @Payload() request: CompleteDepartureRequest,
+    @ProcessId() processId?: string,
+  ) {
+    await this.dataSource.transaction((manager) =>
+      completeDeparture(
+        manager,
+        { ...request, id: requireBookingId(request.id) },
+        this.clock,
+        processId,
+      ),
+    );
+
+    return {};
+  }
+
+  @GrpcMethod(
+    DEPARTURE_READINESS_SERVICE_NAME,
     DEPARTURE_READINESS_SERVICE_METHODS.REOPEN_DEPARTURE,
   )
   async reopen(
-    @Payload() { id, actorUserId, reason }: ReopenDepartureRequest,
+    @Payload() { id, actorUserId, reason, completion }: ReopenDepartureRequest,
     @ProcessId() processId?: string,
   ) {
     const departureId = requireBookingId(id);
@@ -114,6 +245,7 @@ export class DepartureReadinessRpcController {
         departureId,
         actorUserId,
         explanation,
+        completion ?? false,
         this.clock,
         processId,
       ),

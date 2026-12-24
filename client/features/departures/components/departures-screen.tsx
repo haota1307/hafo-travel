@@ -373,7 +373,9 @@ function DepartureList({
                   : []),
                 ...(canEdit &&
                 !original.tourDeleted &&
-                original.operationStatus !== "departed"
+                original.operationStatus !== "completed" &&
+                original.operationStatus !== "departed" &&
+                original.operationStatus !== "cancelled"
                   ? [
                       {
                         id: nextStatus,
@@ -636,7 +638,9 @@ function DepartureList({
                 const targets = selected.filter(
                   (row) =>
                     !row.tourDeleted &&
+                    row.operationStatus !== "completed" &&
                     row.operationStatus !== "departed" &&
+                    row.operationStatus !== "cancelled" &&
                     row.status !== status,
                 );
 

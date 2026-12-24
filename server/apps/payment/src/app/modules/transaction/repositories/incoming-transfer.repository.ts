@@ -206,6 +206,10 @@ export class IncomingTransferRepository {
     candidatePaymentId?: string,
     actorUserId?: string,
   ) {
+    const candidate = candidatePaymentId
+      ? await transaction.findOneBy(PaymentEntity, { id: candidatePaymentId })
+      : null;
+
     await transaction.update(IncomingTransferEntity, transfer.id, {
       code: transfer.code,
       reconciliationReason: reason,
@@ -219,6 +223,9 @@ export class IncomingTransferRepository {
         transactionId: transfer.id,
         providerTransactionId: transfer.providerTransactionId ?? '',
         paymentId: candidatePaymentId,
+        collectionId: candidate?.bookingCode
+          ? candidate.collectionId
+          : undefined,
         amount: transfer.amount,
         currency: 'VND',
         reason,
@@ -340,10 +347,12 @@ export class IncomingTransferRepository {
         ...event,
         transactionId,
         status: 'SUCCEEDED',
-        ...(payment.bookingCode && {
-          bookingTransfer: true,
-          bookingTransferMatchedAt: this.clock.now().toISOString(),
-        }),
+        ...(payment.cancelledDepartureId
+          ? { cancelledDepartureId: payment.cancelledDepartureId }
+          : payment.bookingCode && {
+              bookingTransfer: true,
+              bookingTransferMatchedAt: this.clock.now().toISOString(),
+            }),
       },
       processId,
     );

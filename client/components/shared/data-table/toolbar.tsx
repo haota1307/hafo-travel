@@ -11,6 +11,26 @@ import { cn } from "@/lib/utils";
 import { DataTableFacetedFilter } from "./faceted-filter";
 import { DataTableViewOptions } from "./view-options";
 
+export function FilterToolbar({
+  children,
+  className,
+  label,
+}: {
+  children: React.ReactNode;
+  className?: string;
+  label?: string;
+}) {
+  return (
+    <div
+      role={label ? "group" : undefined}
+      aria-label={label}
+      className={cn("flex flex-1 flex-wrap items-center gap-2", className)}
+    >
+      {children}
+    </div>
+  );
+}
+
 export type DataTableToolbarProps<TData extends object> = {
   table: Table<TData>;
   container: HTMLElement | null;
@@ -61,11 +81,8 @@ export function DataTableToolbar<TData extends object>({
         fullWidthSearchOnMobile && "max-sm:justify-start",
       )}
     >
-      <div
-        className={cn(
-          "flex flex-1 flex-wrap items-center gap-2",
-          fullWidthSearchOnMobile && "max-sm:contents",
-        )}
+      <FilterToolbar
+        className={fullWidthSearchOnMobile ? "max-sm:contents" : undefined}
       >
         <Input
           aria-label={searchHint ?? searchPlaceholder}
@@ -128,7 +145,7 @@ export function DataTableToolbar<TData extends object>({
             {t("reset")} <Cross2Icon className="ms-2 h-4 w-4" />
           </Button>
         )}
-      </div>
+      </FilterToolbar>
       {(showViewOptions || actions) && (
         <div className="ms-auto flex items-center gap-2">
           {showViewOptions && (

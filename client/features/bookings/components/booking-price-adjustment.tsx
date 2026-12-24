@@ -11,6 +11,24 @@ import { useAdjustBookingPrice, type BookingReader } from "../bookings.queries";
 import type { Booking } from "../bookings.schema";
 import { BookingBalanceNotice } from "./booking-balance-notice";
 
+export function canAdjustBookingPrice(booking: Booking, timestamp: number) {
+  if (
+    booking.departureOperationStatus === "departed" ||
+    booking.departureOperationStatus === "completed"
+  ) {
+    return booking.status === "confirmed";
+  }
+
+  return (
+    booking.departureOperationStatus !== "cancelled" &&
+    booking.status !== "cancelled" &&
+    (booking.status !== "pending" ||
+      Date.parse(booking.holdExpiresAt) > timestamp) &&
+    timestamp <
+      Date.parse(`${booking.departureDate}T00:00:00+07:00`) + 86_400_000
+  );
+}
+
 export function BookingPriceAdjustment({
   booking,
   reader,
@@ -43,12 +61,6 @@ export function BookingPriceAdjustment({
   );
   const [invalid, setInvalid] = useState(false);
   const save = useAdjustBookingPrice(reader, locale);
-  const today = new Intl.DateTimeFormat("en-CA", {
-    timeZone: "Asia/Ho_Chi_Minh",
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-  }).format(timestamp);
   const subtotal =
     booking.adultCount * booking.adultPriceVnd +
     booking.childCount * (booking.childPriceVnd ?? 0) +
@@ -59,13 +71,7 @@ export function BookingPriceAdjustment({
   const surchargeRequired =
     surchargeVnd > 0 || surchargeVnd !== (booking.surchargeVnd ?? 0);
 
-  if (
-    !canAdjustPrice ||
-    booking.status === "cancelled" ||
-    booking.departureDate < today ||
-    (booking.status === "pending" &&
-      Date.parse(booking.holdExpiresAt) <= timestamp)
-  ) {
+  if (!canAdjustPrice || !canAdjustBookingPrice(booking, timestamp)) {
     return null;
   }
 

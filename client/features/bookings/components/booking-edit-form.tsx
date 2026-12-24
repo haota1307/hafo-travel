@@ -17,11 +17,13 @@ import {
 import {
   contactSchema,
   type Booking,
+  type ChangeBookingDepartureInput,
   type WriteBooking,
 } from "../bookings.schema";
 import { BookingForm } from "./booking-form";
 
 const errors: Record<string, string> = {
+  BOOKING_DEPARTURE_PRICE_CHANGED: "replacementPriceChanged",
   BOOKING_CAPACITY_EXCEEDED: "capacityExceeded",
   BOOKING_PRICE_UNAVAILABLE: "priceUnavailable",
   BOOKING_DEPARTURE_UNAVAILABLE: "departureUnavailable",
@@ -35,6 +37,7 @@ const errors: Record<string, string> = {
 export function BookingEditForm({
   booking,
   canUpdate,
+  canAdjustPrice = false,
   canChangeDeparture,
   reader,
   locale,
@@ -43,6 +46,7 @@ export function BookingEditForm({
   onClose,
 }: {
   booking: Booking;
+  canAdjustPrice?: boolean;
   canUpdate: boolean;
   canChangeDeparture: boolean;
   reader: BookingReader;
@@ -66,7 +70,11 @@ export function BookingEditForm({
   const [holdRejected, setHoldRejected] = useState(false);
   const [original, setOriginal] = useState(booking);
 
-  async function save(input: WriteBooking, reason?: string) {
+  async function save(
+    input: WriteBooking,
+    reason?: string,
+    replacement?: ChangeBookingDepartureInput,
+  ) {
     const details = contactSchema.safeParse(input);
     const { id } = booking;
     const { adultCount, childCount, infantCount, holdExpiresAt } = input;
@@ -89,6 +97,7 @@ export function BookingEditForm({
         const updated = await move.mutateAsync({
           id,
           departureId: input.departureId,
+          ...replacement,
           reason,
         });
         saved = {
@@ -149,6 +158,10 @@ export function BookingEditForm({
           ? (errors[cause.message] ?? fallback)
           : fallback;
 
+      if (message === "replacementPriceChanged") {
+        void trips.refetch();
+      }
+
       if (partial) {
         setOriginal(saved);
       }
@@ -205,6 +218,7 @@ export function BookingEditForm({
     <BookingForm
       booking={booking}
       canUpdate={canUpdate}
+      canAdjustPrice={canAdjustPrice}
       canChangeDeparture={canChangeDeparture}
       departureError={canChangeDeparture && trips.isError}
       departures={[departure, ...targets]}

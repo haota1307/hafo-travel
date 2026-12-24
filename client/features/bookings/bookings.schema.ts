@@ -46,6 +46,7 @@ export const bookingCustomerRequestSchema = z.object({
   reason: z.string(),
   createdAt: z.iso.datetime(),
   expiresOn: z.iso.date(),
+  preserved: z.boolean().optional(),
   resolvedAt: z.iso.datetime().optional(),
   resolutionReason: z.string().optional(),
 });
@@ -323,6 +324,10 @@ export type BookingCountsInput = Pick<
 > & { reason?: string };
 
 export const changeBookingDepartureSchema = z.object({
+  sourceDepartureId: z.string().uuid().optional(),
+  expectedTotalVnd: z.number().int().nonnegative().optional(),
+  expectedDepartureDate: z.string().optional(),
+  supportDiscountVnd: z.number().int().nonnegative().optional(),
   departureId: z.string().uuid(),
   reason: z.string().trim().max(5000).optional(),
 });

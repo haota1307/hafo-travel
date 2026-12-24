@@ -58,7 +58,7 @@ export function useRetryDepartureNotification(
       notificationId,
       requestId,
     }: {
-      notificationId: string;
+      notificationId?: string;
       requestId: string;
     }) => departureNotificationsApi.retry(id, notificationId, requestId),
     onSuccess: () =>

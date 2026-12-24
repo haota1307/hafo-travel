@@ -1,4 +1,6 @@
 import {
+  PaymentReconciledDto,
+  PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
   RefundChangedDto,
@@ -21,4 +23,16 @@ export const refundChanged = defineKafkaTopic(
   'payment.event.refund-changed.v1',
   'event',
   RefundChangedDto,
+);
+
+export const reconciliationRequired = defineKafkaTopic(
+  'payment.event.reconciliation-required.v1',
+  'event',
+  PaymentReconciliationRequiredDto,
+);
+
+export const reconciled = defineKafkaTopic(
+  'payment.event.reconciled.v1',
+  'event',
+  PaymentReconciledDto,
 );

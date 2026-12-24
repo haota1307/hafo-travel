@@ -54,7 +54,8 @@ export function CustomerBookingDepartureChange({
   const canRequest =
     booking.canRequestDepartureChange === true &&
     booking.customerRequest?.status !== "pending" &&
-    booking.departureDate > bookingDate.format(now);
+    (!!booking.departureCancellation ||
+      booking.departureDate > bookingDate.format(now));
   const options = useCustomerDepartureChangeOptions(
     userId,
     booking.id,
@@ -93,7 +94,13 @@ export function CustomerBookingDepartureChange({
       )}
       <DialogContent portalContainer={portalContainer}>
         <DialogTitle>{t("changeAction")}</DialogTitle>
-        <DialogDescription>{t("changeDescription")}</DialogDescription>
+        <DialogDescription>
+          {t(
+            booking.departureCancellation
+              ? "choiceDescription"
+              : "changeDescription",
+          )}
+        </DialogDescription>
         {!canRequest ? (
           <p role="alert" className="text-destructive">
             {t("error")}

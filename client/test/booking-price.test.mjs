@@ -104,6 +104,28 @@ test("price editing is visible only for permitted active bookings through the de
     assert.match(html, /type="submit"/);
     assert.ok(html.includes(total));
 
+    for (const departureOperationStatus of ["departed", "completed"]) {
+      const after = {
+        ...props,
+        locale,
+        booking: { ...booking, departureOperationStatus },
+        now: Date.parse("2030-12-22T17:00:00Z"),
+      };
+      assert.ok(
+        renderOverview(BookingPriceAdjustment, after, { locale }).includes(
+          label,
+        ),
+      );
+      assert.equal(
+        renderOverview(
+          BookingPriceAdjustment,
+          { ...after, canAdjustPrice: false },
+          { locale },
+        ),
+        "",
+      );
+    }
+
     for (const overrides of [
       { canAdjustPrice: false },
       { now: Date.parse("2030-12-20T17:00:00Z") },

@@ -9,6 +9,8 @@ import { HttpError } from "@/lib/http";
 
 import { DepartureNotificationHistoryDetailsSchema } from "../departure-notifications.schema";
 import { useDepartureOperationHistory } from "../departure-operations.queries";
+import { CompletionHistory } from "./departure-completion";
+import { CancellationHistory } from "./departure-cancellation";
 import { DepartureAttendanceHistory } from "./departure-attendance-history";
 import { DepartureMeetingHistory } from "./departure-meeting-history";
 import { DepartureOperatorHistory } from "./departure-operator-history";
@@ -92,6 +94,12 @@ export function DepartureOperationHistory({
             )}
             {action.startsWith("notification_") && (
               <DepartureNotificationHistoryDetails detailsJson={detailsJson} />
+            )}
+            {action === "departure_completed" && (
+              <CompletionHistory detailsJson={detailsJson} />
+            )}
+            {action === "departure_cancelled" && (
+              <CancellationHistory detailsJson={detailsJson} />
             )}
             {action === "departure_reopened" && (
               <DepartureReopenHistory detailsJson={detailsJson} />

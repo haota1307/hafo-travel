@@ -31,11 +31,78 @@ service CatalogService {
 
 service DepartureReadinessService {
   rpc GetDepartureReadiness(DepartureReadinessRequest) returns (DepartureReadiness);
+  rpc AddDepartureTask(AddDepartureTaskRequest) returns (ConfirmDepartureResponse);
+  rpc ListDepartureTaskSummaries(DepartureTaskScope) returns (DepartureTaskSummaries);
+  rpc ListDepartureTasks(DepartureReadinessRequest) returns (DepartureTasks);
+  rpc UpdateDepartureTask(UpdateDepartureTaskRequest) returns (ConfirmDepartureResponse);
+  rpc GetDepartureTaskProof(DepartureTaskProofRequest) returns (DepartureTaskProof);
+  rpc CompleteDeparture(CompleteDepartureRequest) returns (ConfirmDepartureResponse);
   rpc ConfirmDeparture(ConfirmDepartureRequest) returns (ConfirmDepartureResponse);
+  rpc PreviewCancellation(DepartureReadinessRequest) returns (CancellationImpact);
+  rpc CancelDeparture(CancelDepartureRequest) returns (CancelDepartureResponse);
   rpc ReopenDeparture(ReopenDepartureRequest) returns (ReopenDepartureResponse);
 }
 
+message CancellationCaseQuery { optional string departure_id = 1; }
+message CancellationCaseEvent {
+  string actor_user_id = 1;
+  string at = 2;
+  optional string note = 3;
+  optional string appointment = 4;
+  optional string choice = 5;
+  optional string operator_name = 6;
+}
+message CancellationCase {
+  string departure_id = 1;
+  string booking_id = 2;
+  string departure_code = 3;
+  string booking_code = 4;
+  string name = 5;
+  string status = 6;
+  optional double retained_vnd = 7;
+  optional string operator_name = 8;
+  optional string due_at = 9;
+  bool overdue = 10;
+  bool escalation = 11;
+  bool direct_contact = 12;
+  repeated CancellationCaseEvent history = 13;
+  string booking_status = 14;
+  optional string outcome = 15;
+  bool reconciliation_required = 16;
+}
+message CancellationCases {
+  repeated CancellationCase items = 1;
+  bool completed = 2;
+  int32 total = 3;
+  int32 resolved = 4;
+  int32 awaiting_refund = 5;
+  int32 pending = 6;
+  int32 overdue = 7;
+}
+message AssignCancellationCasesRequest {
+  repeated CancellationCaseKey cases = 1;
+  string actor_user_id = 2;
+  optional string operator_id = 3;
+  optional string operator_name = 4;
+}
+message CancellationCaseKey {
+  string departure_id = 1;
+  string booking_id = 2;
+}
+message RecordCancellationContactRequest {
+  string departure_id = 1;
+  string booking_id = 2;
+  string actor_user_id = 3;
+  string note = 4;
+  optional string appointment = 5;
+  optional string choice = 6;
+}
+message CancellationCaseResponse {}
+
 service DepartureOperationsService {
+  rpc ListCancellationCases(CancellationCaseQuery) returns (CancellationCases);
+  rpc AssignCancellationCases(AssignCancellationCasesRequest) returns (CancellationCaseResponse);
+  rpc RecordCancellationContact(RecordCancellationContactRequest) returns (CancellationCaseResponse);
   rpc ListDepartureOperations(DepartureOperationListQuery) returns (DepartureOperationListResponse);
   rpc GetDepartureOperationOverview(GetDepartureOperationOverviewRequest) returns (DepartureOperationOverview);
   rpc GetDepartureOperation(DepartureIdRequest) returns (DepartureOperation);
@@ -100,6 +167,7 @@ message RetryDepartureNotificationRequest {
   string actor_user_id = 2;
   string request_id = 3;
   string notification_id = 4;
+  optional bool retry_cancellations = 5;
 }
 
 message DepartureNotificationHistoryItem {
@@ -506,11 +574,15 @@ message DepartureOperation {
   uint32 operation_revision = 9;
   optional string operator_id = 30;
   optional string operator_name = 31;
+  optional string expected_return_date = 32;
+  optional bool return_overdue = 33;
+  optional bool previously_completed = 34;
   uint32 complete_passengers = 15;
   uint32 missing_passengers = 16;
   DepartureMeeting meeting = 20;
   uint32 meeting_revision = 21;
   bool can_start_gathering = 22;
+  optional bool can_cancel = 27;
   optional uint32 present_passengers = 23;
   optional uint32 absent_passengers = 24;
   optional uint32 unmarked_passengers = 25;
@@ -938,6 +1010,7 @@ message BookingCustomerRequest {
   optional string proposed_departure_date = 10;
   optional int64 proposed_total_vnd = 11;
   optional int64 price_difference_vnd = 12;
+  optional bool preserved = 13;
 }
 
 message CustomerBookingDepartureChangeOption {
@@ -1065,6 +1138,9 @@ message CustomerBookingDetail {
   repeated CustomerBookingRefund refunds = 43;
   DepartureMeeting meeting = 60;
   bool can_edit_passengers = 61;
+  optional string departure_cancellation = 62;
+  optional bool rebook_required = 63;
+  optional string trip_phase = 64;
 }
 
 message PaymentBookingOption {
@@ -1469,6 +1545,154 @@ message ChangeBookingDepartureRequest {
   string actor_user_id = 3;
   string departure_id = 4;
   optional string reason = 5;
+  optional int64 expected_total_vnd = 6;
+  optional string expected_departure_date = 7;
+  optional int64 support_discount_vnd = 8;
+  optional string source_departure_id = 9;
+}
+
+message AddDepartureTaskRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  DepartureTaskInput task = 3;
+}
+
+message DepartureTaskScope {
+  bool can_read_payments = 1;
+}
+
+message DepartureTaskSummary {
+  string id = 1;
+  string departure_id = 2;
+  string departure_code = 3;
+  string kind = 4;
+  string content = 5;
+  string operator_id = 6;
+  string operator_name = 7;
+  string due_date = 8;
+  string status = 9;
+  bool overdue = 10;
+  bool due_today = 11;
+}
+
+message DepartureTaskProgress {
+  string departure_id = 1;
+  int32 open = 2;
+  int32 overdue = 3;
+}
+
+message DepartureTaskSummaries {
+  repeated DepartureTaskSummary items = 1;
+  repeated DepartureTaskProgress progress = 2;
+}
+
+message DepartureTaskInput {
+  string kind = 1;
+  string content = 2;
+  string operator_id = 3;
+  string operator_name = 4;
+  string due_date = 5;
+  optional string booking_id = 6;
+  optional double amount_vnd = 7;
+  optional string proof = 8;
+  optional string transaction_id = 9;
+  optional string party = 10;
+}
+
+message UpdateDepartureTaskRequest {
+  string id = 1;
+  string task_id = 2;
+  string actor_user_id = 3;
+  int32 revision = 4;
+  string status = 5;
+  optional string operator_id = 6;
+  optional string operator_name = 7;
+  optional string due_date = 8;
+  optional string reason = 9;
+  optional string result = 10;
+  optional string proof = 11;
+  bool can_read_payments = 12;
+  bool can_confirm_costs = 13;
+  optional double amount_vnd = 14;
+}
+
+message DepartureTask {
+  string id = 1;
+  string departure_id = 2;
+  string kind = 3;
+  string content = 4;
+  string operator_id = 5;
+  string operator_name = 6;
+  string due_date = 7;
+  optional string booking_id = 8;
+  optional double amount_vnd = 9;
+  int32 revision = 10;
+  string status = 11;
+  bool overdue = 12;
+  string history_json = 13;
+  optional string result = 14;
+  repeated string proof_ids = 15;
+  optional string transaction_id = 16;
+  optional string party = 17;
+  optional string holder_id = 18;
+}
+
+message DepartureObligation {
+  string booking_id = 1;
+  string booking_code = 2;
+  string kind = 3;
+  double amount_vnd = 4;
+  optional string transaction_id = 5;
+  optional string payment_id = 6;
+}
+
+message DepartureCashReceipt {
+  string transaction_id = 1;
+  string booking_id = 2;
+  string booking_code = 3;
+  string holder_id = 4;
+  double amount_vnd = 5;
+}
+
+message DepartureTasks {
+  repeated DepartureTask items = 1;
+  repeated DepartureObligation obligations = 2;
+  repeated DepartureCashReceipt cash_receipts = 3;
+  optional string completion_revision = 4;
+  bool needs_handover = 5;
+}
+
+message DepartureTaskProofRequest {
+  string id = 1;
+  string proof_id = 2;
+  bool can_read_payments = 3;
+}
+
+message DepartureTaskProof {
+  string proof = 1;
+}
+
+message CompleteDepartureRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  bool returned = 3;
+  bool passengers_accounted_for = 4;
+  bool safety_controlled = 5;
+  bool emergencies_received = 6;
+  string actual_return_at = 7;
+  string outcome = 8;
+  optional string date_reason = 9;
+  optional string description = 10;
+  optional string exceptions = 11;
+  optional string notes = 12;
+  repeated DepartureTaskInput tasks = 13;
+  string completion_revision = 14;
+  bool collections_recorded = 15;
+  bool cash_receipted = 16;
+  bool has_shortage = 17;
+  optional string shortage_explanation = 18;
+  optional string shortage_resolution = 19;
+  bool shortage_approved = 20;
 }
 
 message ConfirmDepartureRequest {
@@ -1480,7 +1704,27 @@ message ConfirmDepartureRequest {
 
 message ConfirmDepartureResponse {}
 
+message CancellationImpact {
+  int32 pending = 1;
+  int32 confirmed = 2;
+  int32 passengers = 3;
+  int64 retained_vnd = 4;
+  string impact_revision = 5;
+}
+
+message CancelDepartureRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  string impact_revision = 3;
+  string reason = 4;
+  string explanation = 5;
+  optional string internal_note = 6;
+}
+
+message CancelDepartureResponse {}
+
 message ReopenDepartureRequest {
+  optional bool completion = 4;
   string id = 1;
   string actor_user_id = 2;
   string reason = 3;

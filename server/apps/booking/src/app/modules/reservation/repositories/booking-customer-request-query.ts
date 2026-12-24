@@ -7,6 +7,7 @@ export const customerRequestProjection = `(
   SELECT jsonb_strip_nulls(jsonb_build_object(
     'id', request.id, 'type', request.type, 'status', request.status, 'reason', request.reason,
     'createdAt', to_char(request.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
+    'preserved', nullif(request.preserved,false),
     'expiresOn', to_char(${customerRequestExpiresOn}, 'YYYY-MM-DD'),
     'resolvedAt', to_char(request.resolved_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
     'resolutionReason', request.resolution_reason,
@@ -52,4 +53,12 @@ export async function finishBookingCustomerRequest(
      WHERE id = $1 AND status = 'pending'`,
     [id, status, now, reason],
   );
+
+  if (status === 'withdrawn' || status === 'rejected') {
+    await manager.query(
+      `UPDATE departure_cancellation_bookings SET request_id=null,progress='awaiting_response'
+    WHERE request_id=$1 AND progress IN ('change_requested','refund_requested')`,
+      [id],
+    );
+  }
 }
