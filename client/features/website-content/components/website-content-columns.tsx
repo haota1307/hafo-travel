@@ -49,6 +49,7 @@ export function useContentColumns({
     ),
     {
       accessorKey: "title",
+      enableSorting: true,
       enableHiding: false,
       header: ({ column }) => (
         <DataTableColumnHeader

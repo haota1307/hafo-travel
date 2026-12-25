@@ -121,6 +121,7 @@ export function useAuditLogsColumns(
       {
         id: "time",
         accessorKey: "occurredAt",
+        enableSorting: true,
         enableHiding: false,
         header: ({ column }) => (
           <DataTableColumnHeader

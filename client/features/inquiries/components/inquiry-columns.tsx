@@ -96,7 +96,7 @@ export function useInquiryColumns({
       columns.push({
         id,
         accessorFn: value,
-        enableSorting: id !== "email" && id !== "phoneNumber",
+        enableSorting: id === "createdAt",
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

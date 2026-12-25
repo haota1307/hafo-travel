@@ -110,6 +110,7 @@ Mỗi chuyến trong [Lịch khởi hành](tours-and-departures.md) có một m�
 
 - Đặt **Điều hành chuyến** ngay dưới **Lịch khởi hành** trên Dashboard. Lịch khởi hành hiển thị trạng thái điều hành và có thao tác **Điều hành** để mở đúng chuyến.
 - Mặc định liệt kê từ hôm nay theo giờ Việt Nam, ngày gần nhất trước. Tìm theo mã chuyến hoặc hành trình. Thanh công cụ có bốn bộ lọc chính gồm ngày khởi hành, trạng thái điều hành, người phụ trách và **Cần xử lý**. Bộ lọc **Cần xử lý** nhóm chuyến thiếu thông tin tập trung và chuyến có hành khách thiếu thông tin. Chọn ngày trong quá khứ hoặc trạng thái **Đã khởi hành** để tra cứu các chuyến cũ.
+- Tiêu đề **Ngày khởi hành** cho sắp xếp tăng hoặc giảm trên toàn bộ kết quả đã lọc trước khi phân trang. Đổi thứ tự đưa danh sách về trang đầu.
 - Mỗi dòng hiển thị mã chuyến, hành trình, ngày khởi hành, số khách đã xác nhận trên sức chứa, số người đủ thông tin và số người có mặt trên tổng số khách đã xác nhận, giờ tập trung, người phụ trách và trạng thái điều hành.
 - Mỗi chuyến có tối đa một nhân viên phụ trách chính. Cho phép để trống, thay đổi hoặc bỏ phân công. Chỉ chọn nhân viên nội bộ đang hoạt động có quyền xem Điều hành chuyến. Phân công không cấp quyền và không hạn chế nhân viên khác đã có quyền.
 - Chi tiết chuyến mở trong sheet bên phải và hiển thị số khách, số người thiếu thông tin, có mặt, chưa điểm danh và vắng mặt. Nhân viên có thể mở **Hành khách**, **Điểm danh**, **Lịch sử thông báo** và **Lịch sử** ngay tại chuyến. Khi đóng sheet, danh sách giữ bộ lọc và trang đang xem.

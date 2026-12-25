@@ -328,11 +328,13 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
     },
     {
       accessorKey: "amount",
+      enableSorting: true,
       header,
       cell: ({ row }) => format.number(row.original.amount, vndFormatOptions),
     },
     {
       accessorKey: receipts ? "occurredAt" : "createdAt",
+      enableSorting: true,
       header,
       cell: dataCell,
     },
@@ -395,6 +397,7 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
       0,
       {
         accessorKey: "expiresAt",
+        enableSorting: true,
         header,
         cell: dataCell,
       },

@@ -93,6 +93,7 @@ export class DepartureOperationsService {
     search = '',
     dateFrom,
     dateTo,
+    sortOrder,
     operationStatus,
     tourId,
     includePast,
@@ -119,6 +120,14 @@ export class DepartureOperationsService {
       throw new BadRequestException('Invalid departure operation status');
     }
 
+    if (
+      sortOrder !== undefined &&
+      sortOrder !== 'asc' &&
+      sortOrder !== 'desc'
+    ) {
+      throw new BadRequestException('Invalid list sorting');
+    }
+
     return this.operations.list({
       locale: requireTourLocale(locale),
       page,
@@ -127,6 +136,7 @@ export class DepartureOperationsService {
       operationStatus,
       dateFrom,
       dateTo,
+      sortOrder,
       tourId: tourId === undefined ? undefined : requireBookingId(tourId),
       includePast,
       operatorId,

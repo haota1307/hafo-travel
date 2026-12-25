@@ -179,6 +179,7 @@ export type DepartureOperationListInput = {
   search?: string;
   dateFrom?: string;
   dateTo?: string;
+  sortOrder?: "asc" | "desc";
   operationStatus?: DepartureOperationStatus;
   includePast?: boolean;
   mine?: boolean;

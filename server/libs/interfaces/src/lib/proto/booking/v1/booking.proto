@@ -551,6 +551,7 @@ message DepartureOperationListQuery {
   optional bool missing_meeting = 20;
   optional bool exclude_departed = 40;
   optional bool has_confirmed_bookings = 41;
+  optional string sort_order = 42;
 }
 
 message GetDepartureOperationOverviewRequest {}

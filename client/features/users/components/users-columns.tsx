@@ -44,6 +44,7 @@ export function useUsersColumns({
       {
         id: "name",
         accessorFn: getUserName,
+        enableSorting: true,
         enableHiding: false,
         header: ({ column }) => (
           <DataTableColumnHeader

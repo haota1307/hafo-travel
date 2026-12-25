@@ -5,10 +5,12 @@ import { ListChecks } from "lucide-react";
 import type {
   ColumnFiltersState,
   PaginationState,
+  SortingState,
 } from "@tanstack/react-table";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
+import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import {
   DataTableDateRangeFilter,
   type DateRangeFilterValue,
@@ -224,6 +226,8 @@ function DepartureOperationList({
     pageIndex: 0,
     pageSize: 10,
   });
+  const [sorting, setSorting] = useState<SortingState>([]);
+  const [columnSort] = sorting;
   const dateRange = filters.find(({ id }) => id === "departureDate")?.value as
     DateRangeFilterValue | undefined;
   const [status] =
@@ -253,6 +257,7 @@ function DepartureOperationList({
       search: debouncedSearch,
       dateFrom: dateRange?.from,
       dateTo: dateRange?.to,
+      sortOrder: columnSort && (columnSort.desc ? "desc" : "asc"),
       operationStatus: DepartureOperationStatusSchema.safeParse(status).data,
       includePast,
       mine,
@@ -307,7 +312,14 @@ function DepartureOperationList({
     },
     {
       accessorKey: "departureDate",
-      header: columnLabels.departureDate,
+      enableSorting: true,
+      header: ({ column }) => (
+        <DataTableColumnHeader
+          column={column}
+          container={container}
+          title={columnLabels.departureDate}
+        />
+      ),
       cell: ({ row: { original } }) => (
         <time dateTime={original.departureDate}>
           {formatDateOnly(original.departureDate)}
@@ -442,6 +454,13 @@ function DepartureOperationList({
     initialColumnVisibility: { attention: false, mine: false },
     columnFilters: { state: filters, onChange: setFilters },
     globalFilter: { state: search, onChange: setSearch },
+    sorting: {
+      state: sorting,
+      onChange: (update) => {
+        setSorting(update);
+        setPagination((current) => ({ ...current, pageIndex: 0 }));
+      },
+    },
     pagination: { state: pagination, onChange: setPagination },
   });
 

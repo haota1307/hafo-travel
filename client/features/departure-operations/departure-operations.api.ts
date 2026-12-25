@@ -73,6 +73,7 @@ export const departureOperationsApi = {
       "search",
       "dateFrom",
       "dateTo",
+      "sortOrder",
       "operationStatus",
       "includePast",
       "mine",

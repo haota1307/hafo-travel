@@ -250,6 +250,7 @@ function DepartureList({
       },
       {
         accessorKey: "departureDate",
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             container={container}
@@ -265,6 +266,7 @@ function DepartureList({
       },
       {
         accessorKey: "capacity",
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             container={container}
@@ -291,6 +293,7 @@ function DepartureList({
       },
       {
         accessorKey: "priceVnd",
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             container={container}

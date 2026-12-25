@@ -212,6 +212,7 @@ describePostgres('departure operations over BFF HTTP and Booking gRPC', () => {
     );
     expect((await get('?dateTo=2029-02-30')).status).toBe(400);
     expect((await get('?operationStatus=closed')).status).toBe(400);
+    expect((await get('?sortOrder=invalid')).status).toBe(400);
 
     expect(await (await get('/tours?locale=en')).json()).toEqual({
       items: [{ id: fixture.tourId, title: 'mountain-tour' }],
@@ -229,6 +230,23 @@ describePostgres('departure operations over BFF HTTP and Booking gRPC', () => {
         { departureDate: '2029-12-01' },
       ],
     });
+
+    for (const [order, dates] of [
+      ['asc', ['2029-12-01', '2029-12-02']],
+      ['desc', ['2030-01-13', '2030-01-12']],
+    ] as const) {
+      for (const [index, departureDate] of dates.entries()) {
+        const response = await get(
+          `?search=MOUNTAIN&includePast=true&sortOrder=${order}&limit=1&page=${index + 1}`,
+        );
+
+        expect(response.status).toBe(200);
+        expect(await response.json()).toMatchObject({
+          total: 5,
+          items: [{ departureDate }],
+        });
+      }
+    }
   });
   it('assigns, transfers and clears one eligible operator with a record in both histories', async () => {
     const id = await fixture.departure(10, '2030-01-14');

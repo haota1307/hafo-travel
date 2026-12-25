@@ -127,7 +127,7 @@ Nhân viên lập **Phiếu hoàn tiền** theo đơn sau khi thực trả cho k
 
 - Hiện mặc định mã phiếu hoàn, mã đơn, người đặt tour, tên tour, số tiền hoàn, hình thức, lý do, trạng thái phiếu, thời điểm hoàn và người ghi nhận. Cho phép bật thêm cột mã giao dịch ngân hàng và thời điểm ghi nhận.
 - Tìm theo mã phiếu, mã đơn, tên hoặc số điện thoại người đặt và mã giao dịch ngân hàng. Lọc theo khoảng ngày thực trả, hình thức, lý do, trạng thái phiếu và người ghi nhận.
-- Có menu sắp xếp tăng hoặc giảm ở tiêu đề mã phiếu, mã đơn, số tiền, hình thức, lý do, trạng thái, thời điểm thực trả, người ghi nhận, mã giao dịch ngân hàng và thời điểm ghi nhận. Mặc định ưu tiên thời điểm thực trả gần nhất. Đổi thứ tự sẽ sắp xếp toàn bộ kết quả đã lọc trước khi phân trang, quay về trang đầu và giữ các phiếu đã chọn.
+- Có menu sắp xếp tăng hoặc giảm ở tiêu đề số tiền hoàn và thời điểm thực trả. Mặc định ưu tiên thời điểm thực trả gần nhất. Đổi thứ tự sẽ sắp xếp toàn bộ kết quả đã lọc trước khi phân trang, quay về trang đầu và giữ các phiếu đã chọn.
 - Trạng thái từng phiếu gồm **Còn hiệu lực** và **Đã hủy**. Chỉ hủy từng phiếu, không hỗ trợ hủy hàng loạt.
 - Dùng cột chọn dòng và thanh thao tác hàng loạt như Giao dịch nhận tiền. Xuất CSV theo các cột đang hiển thị và các dòng được chọn qua nhiều trang.
 
