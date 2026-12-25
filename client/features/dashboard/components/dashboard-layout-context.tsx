@@ -1,6 +1,7 @@
 "use client";
 
 import { createContext, useContext, type ReactNode } from "react";
+import { PortalContainerContext } from "@/components/shared/portal-container";
 import { visibleNavigation, type Destination } from "../sections";
 
 type DashboardLayoutContextValue = {
@@ -14,10 +15,12 @@ const DashboardLayoutContext =
 
 export function DashboardLayoutProvider({
   destinations,
+  showCancellations,
   container,
   children,
 }: {
   destinations: Destination[];
+  showCancellations?: boolean;
   container: HTMLDivElement | null;
   children: ReactNode;
 }) {
@@ -25,11 +28,13 @@ export function DashboardLayoutProvider({
     <DashboardLayoutContext.Provider
       value={{
         destinations,
-        navigation: visibleNavigation(destinations),
+        navigation: visibleNavigation(destinations, showCancellations),
         container,
       }}
     >
-      {children}
+      <PortalContainerContext.Provider value={container}>
+        {children}
+      </PortalContainerContext.Provider>
     </DashboardLayoutContext.Provider>
   );
 }

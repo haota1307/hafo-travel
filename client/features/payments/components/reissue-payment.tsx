@@ -6,17 +6,14 @@ import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { toast } from "@/components/ui/toast";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
 import {
@@ -45,7 +42,6 @@ export function ReissuePayment({
   const dashboard = useTranslations("dashboard");
   const format = useFormatter();
   const id = useId();
-  const { container } = useDashboardLayout();
   const balance = useBookingBalance(reader, payment.referenceId);
   const reissue = useReissuePayment(reader, payment);
   const {
@@ -58,26 +54,14 @@ export function ReissuePayment({
   });
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !reissue.isPending) {
-          close();
-        }
-      }}
-    >
-      <DialogContent portalContainer={container} showCloseButton={false}>
-        <DialogHeader>
-          <DialogTitle>{t("reissue")}</DialogTitle>
-          <DialogDescription>
-            {t("reissueDescription", {
-              amount: format.number(payment.amount, vndFormatOptions),
-              code: payment.paymentCode,
-            })}
-          </DialogDescription>
-        </DialogHeader>
+    <DashboardSheet onClose={close} pending={isSubmitting || reissue.isPending}>
+      <DashboardSheetHeader
+        title={t("reissue")}
+        description={dashboard("nav.payments")}
+      />
+      <DashboardSheetBody>
         <form
-          className="grid gap-4"
+          className="flex grow shrink-0 flex-col gap-4"
           onSubmit={handleSubmit(async (input) => {
             try {
               const qr = await reissue.mutateAsync(input);
@@ -89,6 +73,12 @@ export function ReissuePayment({
             }
           })}
         >
+          <p className="text-muted-foreground wrap-anywhere">
+            {t("reissueDescription", {
+              amount: format.number(payment.amount, vndFormatOptions),
+              code: payment.paymentCode,
+            })}
+          </p>{" "}
           <Field>
             <FieldLabel htmlFor={id}>
               {t("duration")} <span className="text-destructive">*</span>
@@ -113,7 +103,7 @@ export function ReissuePayment({
               </p>
             )}
           </Field>
-          <DialogFooter>
+          <DashboardSheetFooter>
             <Button
               type="button"
               variant="outline"
@@ -132,9 +122,9 @@ export function ReissuePayment({
             >
               {t("reissue")}
             </Button>
-          </DialogFooter>
+          </DashboardSheetFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </DashboardSheetBody>
+    </DashboardSheet>
   );
 }

@@ -11,7 +11,10 @@ import "@fontsource/inter/vietnamese-600.css";
 import "@fontsource/inter/vietnamese-700.css";
 import { readPageSession } from "@/features/auth/auth.server";
 import { DashboardShell } from "@/features/dashboard/components/dashboard-shell";
-import { accessibleDestinations } from "@/features/dashboard/sections";
+import {
+  accessibleDestinations,
+  canViewBookingCancellations,
+} from "@/features/dashboard/sections";
 import { createSiteIcons } from "@/features/public-site/metadata";
 import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 
@@ -56,6 +59,7 @@ export default async function DashboardLayout({
   return (
     <DashboardShell
       destinations={destinations}
+      showCancellations={canViewBookingCancellations(session.permissions)}
       siteName={values.name}
       logo={logo}
       user={session.user}

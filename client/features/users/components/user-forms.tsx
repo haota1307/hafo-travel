@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  DashboardEditFooter,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import type { ComponentType } from "react";
@@ -90,7 +94,11 @@ export function InviteUserForm({
   });
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submit}>
+    <form
+      noValidate
+      className="flex grow shrink-0 flex-col gap-4"
+      onSubmit={submit}
+    >
       <UserTextField
         name="fullName"
         field={{
@@ -119,22 +127,14 @@ export function InviteUserForm({
           />
         )}
       />
-      <div className="flex justify-end gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={mutation.isPending}
-        >
-          {t("cancel")}
-        </Button>
+      <DashboardSheetFooter onClose={onCancel} pending={mutation.isPending}>
         <Button
           type="submit"
           disabled={mutation.isPending || roles.options.length === 0}
         >
           {t("sendInvitation")}
         </Button>
-      </div>
+      </DashboardSheetFooter>
     </form>
   );
 }
@@ -153,6 +153,7 @@ export type SupportStaffFieldProps = {
 
 export function UserProfileForm({
   actorId,
+  footerStart,
   hasAvatarChange = false,
   user,
   mutation,
@@ -161,6 +162,7 @@ export function UserProfileForm({
 }: {
   actorId: string;
   user: InternalUser;
+  footerStart?: React.ReactNode;
   hasAvatarChange?: boolean;
   mutation: ReturnType<typeof useUpdateAccountProfile>;
   onDone: () => void;
@@ -205,7 +207,11 @@ export function UserProfileForm({
   });
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submit}>
+    <form
+      noValidate
+      className="flex grow shrink-0 flex-col gap-4"
+      onSubmit={submit}
+    >
       <UserTextField
         name="fullName"
         field={{
@@ -260,22 +266,12 @@ export function UserProfileForm({
           )}
         />
       )}
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onDone}
-          disabled={mutation.isPending}
-        >
-          {t("cancel")}
-        </Button>
-        <Button
-          type="submit"
-          disabled={mutation.isPending || (!isDirty && !hasAvatarChange)}
-        >
-          {t("save")}
-        </Button>
-      </div>
+      <DashboardEditFooter
+        start={footerStart}
+        onCancel={onDone}
+        pending={mutation.isPending}
+        disabled={!isDirty && !hasAvatarChange}
+      />
     </form>
   );
 }
@@ -293,7 +289,6 @@ export function UserRoleForm({
   onSubmit: (roleId: string) => void;
   onCancel: () => void;
 }) {
-  const t = useTranslations("users");
   const roles = useInternalRoleOptions(actorId);
   const form = useForm({
     resolver: zodResolver(UserRoleFormSchema),
@@ -303,7 +298,7 @@ export function UserRoleForm({
   return (
     <form
       noValidate
-      className="grid gap-4"
+      className="flex grow shrink-0 flex-col gap-4"
       onSubmit={form.handleSubmit(({ roleId }) => {
         if (
           roles.options.some(({ value }) => value === roleId) &&
@@ -325,26 +320,14 @@ export function UserRoleForm({
           />
         )}
       />
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={pending}
-        >
-          {t("cancel")}
-        </Button>
-        <Button
-          type="submit"
-          disabled={
-            pending ||
-            roles.options.length === 0 ||
-            (!!currentRole && !form.formState.isDirty)
-          }
-        >
-          {t("changeRole")}
-        </Button>
-      </div>
+      <DashboardEditFooter
+        onCancel={onCancel}
+        pending={pending}
+        disabled={
+          roles.options.length === 0 ||
+          (!!currentRole && !form.formState.isDirty)
+        }
+      />
     </form>
   );
 }

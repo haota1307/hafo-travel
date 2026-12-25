@@ -2,7 +2,9 @@ import { isBookingPath } from "@/features/customer-bookings/booking-selection";
 import { CustomerBookingDetailSchema } from "@/features/customer-bookings/customer-bookings.schema";
 import {
   accessibleDestinations,
+  canViewBookingCancellations,
   dashboardPath,
+  navigationPath,
 } from "@/features/dashboard/sections";
 
 export function signedInPath(
@@ -13,6 +15,10 @@ export function signedInPath(
   const paths = accessibleDestinations(permissions).map((page) =>
     dashboardPath(page),
   );
+
+  if (canViewBookingCancellations(permissions)) {
+    paths.push(navigationPath("booking-cancellations"));
+  }
 
   if (next?.startsWith(`/${locale}/`)) {
     const target = new URL(next, "https://local.invalid");

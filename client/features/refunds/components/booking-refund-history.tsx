@@ -1,21 +1,20 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
 import { PageError } from "@/components/shared/page-error";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import { useBookingRefunds } from "../refunds.queries";
 import { RefundActions } from "./refund-actions";
-import { RefundDetails } from "./refund-details";
+import { RefundDetails, RefundStatusBadge } from "./refund-details";
 
 export function BookingRefundHistory({
   actorName,
@@ -83,13 +82,12 @@ export function BookingRefundHistory({
       ))}
       {refund && (
         <DashboardSheet onClose={() => setRefundId(undefined)}>
-          <SheetHeader className="gap-1 border-b p-5 pe-12">
-            <SheetTitle className="text-xl font-semibold">
-              {refund.code}
-            </SheetTitle>
-            <SheetDescription>{t("details")}</SheetDescription>
-          </SheetHeader>
-          <div className="grid gap-4 px-5 pb-6">
+          <DashboardSheetHeader
+            title={refund.code}
+            description={t("title")}
+            badge={<RefundStatusBadge refund={refund} />}
+          />
+          <DashboardSheetBody>
             <RefundDetails
               actorName={actorName}
               refund={refund}
@@ -97,7 +95,15 @@ export function BookingRefundHistory({
               permissions={permissions}
               bookingContext={bookingId}
             />
-          </div>
+          </DashboardSheetBody>
+          <RefundActions
+            actorName={actorName}
+            bookingContext={bookingId}
+            permissions={permissions}
+            refund={refund}
+            reader={reader}
+            onClose={() => setRefundId(undefined)}
+          />
         </DashboardSheet>
       )}
     </section>

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { ListChecks } from "lucide-react";
 import type {
   ColumnFiltersState,
   PaginationState,
@@ -14,11 +15,19 @@ import {
 } from "@/components/shared/data-table/date-range-filter";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
+import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
+import { Button } from "@/components/ui/button";
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
@@ -86,16 +95,23 @@ export function DepartureOperationsScreen({
 }) {
   const t = useTranslations("dashboard");
   const access = usePagePermissions("departure-operations", permissions);
+  const canViewTasks = access.canView && access.canViewDetails;
+  const summaries = useTaskSummaries(reader, canViewTasks);
+  const [tasksOpen, setTasksOpen] = useState(false);
+  const taskTitle = t("departureOperations.tasks.overview");
   const params = useSearchParams();
   const record = DepartureOperationSchema.shape.id.safeParse(
     params?.get("record"),
   ).data;
 
-  const [initialTab, setInitialTab] = useState<"overview" | "tasks">(
+  const [initialTab, setInitialTab] = useState<"overview" | "tasks" | "edit">(
     "overview",
   );
 
-  function openRecord(id?: string, tab: "overview" | "tasks" = "overview") {
+  function openRecord(
+    id?: string,
+    tab: "overview" | "tasks" | "edit" = "overview",
+  ) {
     setInitialTab(tab);
     const url = new URL(window.location.href);
 
@@ -113,15 +129,58 @@ export function DepartureOperationsScreen({
       <PageHeading
         title={t("nav.departure-operations")}
         description={t("descriptions.departure-operations")}
+        action={
+          canViewTasks && (
+            <Button aria-haspopup="dialog" onClick={() => setTasksOpen(true)}>
+              <ListChecks />
+              {taskTitle}
+              {summaries.data && ` (${summaries.data.items.length})`}
+            </Button>
+          )
+        }
       />
       {access.canView ? (
         <DepartureOperationList
           reader={reader}
+          progress={summaries.data?.progress}
+          canEdit={access.can("departure_operation.update")}
           onView={access.canViewDetails ? openRecord : undefined}
           initialFilters={initialFilters}
         />
       ) : (
         <PageError status={403} />
+      )}
+      {canViewTasks && tasksOpen && (
+        <DashboardSheet onClose={() => setTasksOpen(false)}>
+          <DashboardSheetHeader
+            description={t("nav.departure-operations")}
+            title={taskTitle}
+          />
+          <DashboardSheetBody>
+            {summaries.isError && (
+              <div className="flex items-center justify-between gap-3">
+                <p role="alert">{t("departureOperations.tasks.error")}</p>
+                <Button
+                  variant="outline"
+                  disabled={summaries.isFetching}
+                  onClick={() => void summaries.refetch()}
+                >
+                  {t("departureOperations.retryOperators")}
+                </Button>
+              </div>
+            )}
+            {summaries.isPending && (
+              <p role="status">{t("departureOperations.tasks.loading")}</p>
+            )}
+            {summaries.data && (
+              <TaskOverview
+                items={summaries.data.items}
+                onView={(id) => openRecord(id, "tasks")}
+              />
+            )}
+          </DashboardSheetBody>
+          <DashboardSheetFooter onClose={() => setTasksOpen(false)} />
+        </DashboardSheet>
       )}
       {access.canView && record && (
         <DepartureOperationSheet
@@ -139,13 +198,20 @@ export function DepartureOperationsScreen({
 
 function DepartureOperationList({
   reader,
+  progress,
   onView,
+  canEdit,
   initialFilters = {},
 }: {
   reader: DepartureReader;
-  onView?: (id: string, tab?: "tasks") => void;
+  canEdit: boolean;
+  progress?: NonNullable<
+    ReturnType<typeof useTaskSummaries>["data"]
+  >["progress"];
+  onView?: (id: string, tab?: "tasks" | "edit") => void;
   initialFilters?: DepartureOperationLinkFilters;
 }) {
+  const dashboard = useTranslations("dashboard");
   const t = useTranslations("dashboard.departureOperations");
   const formatter = useFormatter();
   const locale = useLocale();
@@ -208,8 +274,6 @@ function DepartureOperationList({
     presentPassengers: t("attendance.tab"),
     meeting: t("meetingTime"),
   };
-  const summaries = useTaskSummaries(reader, Boolean(onView));
-  const progress = summaries.data?.progress ?? {};
 
   const columns: ColumnDef<DepartureOperation>[] = [
     {
@@ -292,22 +356,20 @@ function DepartureOperationList({
       cell: ({ row: { original } }) => (
         <div className="space-y-1">
           <DepartureOperationStatusBadge status={original.operationStatus} />
-          {onView &&
-            summaries.data &&
-            original.operationStatus === "completed" && (
-              <button
-                className={
-                  progress[original.id]?.overdue
-                    ? "block text-destructive"
-                    : "block text-muted-foreground"
-                }
-                onClick={() => onView(original.id, "tasks")}
-              >
-                {progress[original.id]
-                  ? t("tasks.progress", progress[original.id])
-                  : t("tasks.resolved")}
-              </button>
-            )}
+          {onView && progress && original.operationStatus === "completed" && (
+            <button
+              className={
+                progress[original.id]?.overdue
+                  ? "block text-destructive"
+                  : "block text-muted-foreground"
+              }
+              onClick={() => onView(original.id, "tasks")}
+            >
+              {progress[original.id]
+                ? t("tasks.progress", progress[original.id])
+                : t("tasks.resolved")}
+            </button>
+          )}
           {original.returnOverdue && (
             <p className="text-destructive">{t("completion.overdue")}</p>
           )}
@@ -340,6 +402,35 @@ function DepartureOperationList({
     { id: "attention", accessorFn: () => null, enableHiding: false },
     { id: "mine", accessorFn: () => null, enableHiding: false },
   ];
+
+  if (onView) {
+    columns.push({
+      id: "actions",
+      enableHiding: false,
+      enableSorting: false,
+      header: () => <span className="sr-only">{dashboard("detail")}</span>,
+      cell: ({ row: { original } }) => (
+        <DataTableRowActionsMenu
+          container={container}
+          label={dashboard("viewRecord", { name: original.code })}
+          actions={[
+            { id: "view", label: dashboard("detail") },
+            ...(canEdit ? [{ id: "edit", label: t("edit") }] : []),
+            ...(progress && original.operationStatus === "completed"
+              ? [{ id: "tasks", label: t("tasks.title") }]
+              : []),
+          ]}
+          onAction={(action) =>
+            onView(
+              original.id,
+              action === "tasks" || action === "edit" ? action : undefined,
+            )
+          }
+        />
+      ),
+    });
+  }
+
   const table = useDataTable({
     columns,
     data: loading ? emptyRows : (query.data?.items ?? emptyRows),
@@ -368,13 +459,6 @@ function DepartureOperationList({
 
   return (
     <div className="space-y-3">
-      {onView && summaries.isError && <p role="alert">{t("tasks.error")}</p>}
-      {onView && summaries.data && (
-        <TaskOverview
-          items={summaries.data.items}
-          onView={(id) => onView(id, "tasks")}
-        />
-      )}
       <DataTableToolbar
         table={table}
         container={container}

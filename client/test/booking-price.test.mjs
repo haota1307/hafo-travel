@@ -86,6 +86,8 @@ test("price editing is visible only for permitted active bookings through the de
     reader: { actorId: "staff", roleId: "role" },
     locale: "vi",
     canAdjustPrice: true,
+    onClose() {},
+    onPendingChange() {},
     now: Date.parse("2030-12-20T16:59:59Z"),
   };
 

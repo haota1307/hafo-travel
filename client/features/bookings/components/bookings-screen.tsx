@@ -39,6 +39,7 @@ import {
 } from "@/components/ui/popover";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { CancellationCases } from "@/features/departure-operations/components/cancellation-cases";
+import { canViewBookingCancellations } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
@@ -75,13 +76,36 @@ function guestCount(booking: Booking) {
   return booking.adultCount + booking.childCount + booking.infantCount;
 }
 
+function updateParams(changes: Record<string, string | undefined>) {
+  const url = new URL(window.location.href);
+
+  for (const [key, value] of Object.entries(changes)) {
+    if (value) {
+      url.searchParams.set(key, value);
+    } else {
+      url.searchParams.delete(key);
+    }
+  }
+
+  window.history.replaceState(null, "", url);
+}
+
+function openRecord(id?: string, mode?: string) {
+  updateParams({
+    record: id,
+    mode: id && mode !== "view" ? mode : undefined,
+  });
+}
+
 export function BookingsScreen({
   reader,
   actorName,
+  cancellations = false,
   permissions,
 }: {
   reader: BookingReader;
   actorName?: string;
+  cancellations?: boolean;
   permissions: string[];
 }) {
   const t = useTranslations("dashboard.booking");
@@ -90,66 +114,147 @@ export function BookingsScreen({
   const accounts = usePagePermissions("users", permissions);
   const inquiries = usePagePermissions("inquiries", permissions);
 
-  if (!access.canView) {
-    return (
-      <>
-        <PageHeading title={t("title")} description={t("description")} />
-        <PageError status={403} />
-      </>
-    );
+  const dashboard = useTranslations("dashboard");
+  const operations = usePagePermissions("departure-operations", permissions);
+  const locale = useLocale();
+  const [creating, setCreating] = useState(false);
+  const [source, setSource] = useState<Booking>();
+  const params = useSearchParams();
+
+  const recordId = z.uuid().safeParse(params.get("record")).data;
+  const creatorAccess = {
+    actorId: reader.actorId,
+    actorName,
+    canRead: permissions.includes("user.get_by_id"),
+    canOpen: accounts.canView,
+  };
+  const editPermissions = {
+    canConfirm: access.can("booking.confirm"),
+    canUpdate: access.can("booking.update"),
+    canAdjustPrice: access.can("booking.adjust_price"),
+    canCancel: access.can("booking.cancel"),
+    canChangeDeparture: access.can("booking.change_departure"),
+  };
+
+  if (
+    !access.canView ||
+    (cancellations && !canViewBookingCancellations(permissions))
+  ) {
+    return <PageError status={403} />;
+  }
+
+  function create(booking?: Booking) {
+    setSource(booking);
+
+    if (booking) {
+      openRecord();
+    }
+
+    setCreating(true);
+  }
+
+  function close() {
+    setCreating(false);
+    setSource(undefined);
+    openRecord();
   }
 
   return (
-    <BookingList
-      permissions={permissions}
-      reader={reader}
-      creatorAccess={{
-        actorId: reader.actorId,
-        actorName,
-        canRead: permissions.includes("user.get_by_id"),
-        canOpen: accounts.canView,
-      }}
-      canReadInquiry={inquiries.canView}
-      canReadCustomers={permissions.includes("customer.get_all")}
-      canCreate={access.canCreate}
-      canConfirm={access.can("booking.confirm")}
-      canUpdate={access.can("booking.update")}
-      canAdjustPrice={access.can("booking.adjust_price")}
-      canCancel={access.can("booking.cancel")}
-      canChangeDeparture={access.can("booking.change_departure")}
-    />
+    <>
+      {cancellations ? (
+        <>
+          <PageHeading
+            title={dashboard("nav.booking-cancellations")}
+            description={dashboard("descriptions.booking-cancellations")}
+          />
+          <CancellationCases
+            reader={reader}
+            canEdit={operations.can("departure_operation.update")}
+            openBooking={openRecord}
+          />
+        </>
+      ) : (
+        <>
+          <PageHeading
+            title={t("title")}
+            description={t("description")}
+            action={
+              access.canCreate && (
+                <Button onClick={() => create()}>
+                  <Plus />
+                  {t("add")}
+                </Button>
+              )
+            }
+          />
+
+          <BookingList
+            reader={reader}
+            permissions={permissions}
+            creatorAccess={creatorAccess}
+            canCreate={access.canCreate}
+            onCreate={create}
+            editPermissions={editPermissions}
+          />
+        </>
+      )}
+      {(creating || recordId) && (
+        <BookingSheet
+          onAction={(mode) => openRecord(recordId, mode)}
+          permissions={permissions}
+          key={recordId ?? "create"}
+          id={recordId}
+          creatorAccess={creatorAccess}
+          canReadInquiry={inquiries.canView}
+          canReadCustomers={permissions.includes("customer.get_all")}
+          reader={reader}
+          {...editPermissions}
+          mode={params.get("mode")}
+          initialValues={
+            source
+              ? {
+                  inquiryId: source.inquiryId,
+                  customerUserId: source.customerUserId,
+                  name: source.name,
+                  email: source.email ?? "",
+                  phoneNumber: source.phoneNumber ?? "",
+                  departureId: source.departureId,
+                  adultCount: source.adultCount,
+                  childCount: source.childCount,
+                  infantCount: source.infantCount,
+                  note: source.note ?? "",
+                }
+              : undefined
+          }
+          locale={locale}
+          onClose={close}
+          onCreated={(booking) => {
+            setCreating(false);
+            setSource(undefined);
+            openRecord(booking.id);
+          }}
+        />
+      )}
+    </>
   );
 }
 
 function BookingList({
-  permissions,
   reader,
-  canCreate,
-  canConfirm,
+  permissions,
   creatorAccess,
-  canReadInquiry,
-  canReadCustomers,
-  canUpdate,
-  canAdjustPrice,
-  canCancel,
-  canChangeDeparture,
+  canCreate,
+  onCreate,
+  editPermissions,
 }: {
-  permissions: string[];
   reader: BookingReader;
-  canCreate: boolean;
-  canConfirm: boolean;
+  permissions: string[];
   creatorAccess: CreatorAccess;
-  canReadInquiry: boolean;
-  canReadCustomers: boolean;
-  canUpdate: boolean;
-  canAdjustPrice: boolean;
-  canCancel: boolean;
-  canChangeDeparture: boolean;
+  canCreate: boolean;
+  onCreate: (booking: Booking) => void;
+  editPermissions: Parameters<typeof bookingActions>[1];
 }) {
   const t = useTranslations("dashboard.booking");
-  const [cases, setCases] = useState(false);
-  const operations = usePagePermissions("departure-operations", permissions);
-  const caseLabels = useTranslations("dashboard.departureOperations.cases");
   const refundLabels = useTranslations("dashboard.refund");
   const dashboard = useTranslations("dashboard");
   const common = useTranslations("template");
@@ -165,8 +270,6 @@ function BookingList({
     { id: "createdAt", desc: true },
   ]);
   const [columnSort] = sorting;
-  const [creating, setCreating] = useState(false);
-  const [source, setSource] = useState<Booking>();
   const params = useSearchParams();
   const canReadPayments = canReadBookingPayments(permissions);
   const filters: BookingFilters = {};
@@ -190,37 +293,7 @@ function BookingList({
     }
   }
 
-  const recordId = z.uuid().safeParse(params.get("record")).data;
   const now = useNow({ updateInterval: 60000 });
-  const editPermissions = {
-    canUpdate,
-    canConfirm,
-    canCancel,
-    canAdjustPrice,
-    canChangeDeparture,
-  };
-
-  function updateParams(changes: Record<string, string | undefined>) {
-    const url = new URL(window.location.href);
-
-    for (const [key, value] of Object.entries(changes)) {
-      if (value) {
-        url.searchParams.set(key, value);
-      } else {
-        url.searchParams.delete(key);
-      }
-    }
-
-    window.history.replaceState(null, "", url);
-  }
-
-  function openRecord(id?: string, mode?: string) {
-    updateParams({
-      record: id,
-      mode: id && mode !== "view" ? mode : undefined,
-    });
-  }
-
   const sort = columnSort
     ? bookingListSortSchema.parse({
         sortBy: columnSort.id,
@@ -287,25 +360,34 @@ function BookingList({
 
       const paid = format.number(original.paidVnd, vndFormatOptions);
       const due = format.number(original.remainingVnd, vndFormatOptions);
-      const balance = `${t("paidVnd")} ${paid} · ${t("remainingVnd")} ${due}`;
-      const refundStatus = original.refundStatus;
+      const balance = [
+        `${t("paidVnd")} ${paid}`,
+        original.refundedVnd !== undefined &&
+          `${dashboard("payment.refundedVnd")} ${format.number(original.refundedVnd, vndFormatOptions)}`,
+        `${t("remainingVnd")} ${due}`,
+      ]
+        .filter(Boolean)
+        .join(" · ");
+      const badge =
+        original.refundStatus === "fully_refunded"
+          ? { tone: "neutral" as const, label: dashboard("statuses.refunded") }
+          : original.refundStatus === "partially_refunded"
+            ? {
+                tone: "info" as const,
+                label: refundLabels(original.refundStatus),
+              }
+            : {
+                tone: paymentTones[original.paymentStatus],
+                label: t(original.paymentStatus),
+              };
 
       return (
         <div className="grid justify-items-start gap-1">
           <LabeledTooltip label={balance} portalContainer={container}>
             <span tabIndex={0} aria-description={balance}>
-              <StatusBadge tone={paymentTones[original.paymentStatus]}>
-                {t(original.paymentStatus)}
-              </StatusBadge>
+              <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
             </span>
           </LabeledTooltip>
-          {refundStatus && refundStatus !== "not_refunded" && (
-            <StatusBadge
-              tone={refundStatus === "fully_refunded" ? "success" : "info"}
-            >
-              {refundLabels(refundStatus)}
-            </StatusBadge>
-          )}
           {isBookingPaymentOverdue(original, now) && (
             <span className="text-xs font-medium text-destructive">
               {t("paymentOverdue")}
@@ -407,7 +489,11 @@ function BookingList({
           actions={[
             { id: "view", label: dashboard("detail") },
             ...bookingActions(original, editPermissions, now).map(
-              ({ id, label }) => ({ id, label: t(label) }),
+              ({ id, label }) => ({
+                id,
+                label: t(label),
+                destructive: id === "cancel",
+              }),
             ),
             ...(canCreate && original.status === "cancelled"
               ? [{ id: "rebook" as const, label: t("rebook") }]
@@ -417,9 +503,7 @@ function BookingList({
           label={dashboard("viewRecord", { name: original.code })}
           onAction={(action) => {
             if (action === "rebook") {
-              setSource(original);
-              openRecord();
-              setCreating(true);
+              onCreate(original);
 
               return;
             }
@@ -603,227 +687,138 @@ function BookingList({
     table.resetRowSelection();
   }
 
-  function close() {
-    setCreating(false);
-    setSource(undefined);
-    openRecord();
-  }
-
-  return (
-    <>
-      <PageHeading
-        title={t("title")}
-        description={t("description")}
-        action={
-          canCreate && (
-            <Button
-              onClick={() => {
-                setSource(undefined);
-                setCreating(true);
-              }}
-            >
-              <Plus />
-              {t("add")}
-            </Button>
-          )
-        }
-      />
-      {operations.canViewDetails && (
-        <div className="flex gap-2">
-          <Button
-            size="sm"
-            variant={!cases ? "default" : "outline"}
-            onClick={() => setCases(false)}
-          >
-            {t("title")}
-          </Button>
-          <Button
-            size="sm"
-            variant={cases ? "default" : "outline"}
-            onClick={() => setCases(true)}
-          >
-            {caseLabels("title")}
-          </Button>
-        </div>
-      )}
-      {operations.canViewDetails && cases ? (
-        <CancellationCases
-          reader={reader}
-          canEdit={operations.can("departure_operation.update")}
-          openBooking={openRecord}
-        />
-      ) : list.isError && !searching ? (
-        <PageError
-          status={
-            list.error instanceof HttpError ? list.error.status : undefined
+  return list.isError && !searching ? (
+    <PageError
+      status={list.error instanceof HttpError ? list.error.status : undefined}
+      onRetry={() => list.refetch()}
+      retrying={list.isFetching}
+    />
+  ) : (
+    <div className="grid gap-4" aria-busy={loading || list.isFetching}>
+      <DataTableToolbar
+        table={table}
+        container={container}
+        label={(id) => labels[id] ?? id}
+        filters={[
+          {
+            columnId: "status",
+            title: t("status"),
+            maxSelections: 1,
+            options: bookingFiltersSchema.shape.status
+              .unwrap()
+              .options.map((value) => ({ value, label: t(value) })),
+          },
+          {
+            columnId: "customerRequest",
+            title: t("requests.count", {
+              count: list.data?.pendingCustomerRequestCount ?? 0,
+            }),
+            maxSelections: 1,
+            options: [{ value: "pending", label: t("requests.pending") }],
+          },
+        ]}
+        searchPlaceholder={t("search")}
+        searchMaxLength={100}
+      >
+        <DataTableDateRangeFilter
+          title={t("date")}
+          container={container}
+          value={departureRange}
+          onChange={(value) =>
+            table.getColumn("departureDate")?.setFilterValue(value)
           }
-          onRetry={() => list.refetch()}
-          retrying={list.isFetching}
         />
-      ) : (
-        <div className="grid gap-4" aria-busy={loading || list.isFetching}>
-          <DataTableToolbar
-            table={table}
-            container={container}
-            label={(id) => labels[id] ?? id}
-            filters={[
-              {
-                columnId: "status",
-                title: t("status"),
-                maxSelections: 1,
-                options: bookingFiltersSchema.shape.status
-                  .unwrap()
-                  .options.map((value) => ({ value, label: t(value) })),
-              },
-              {
-                columnId: "customerRequest",
-                title: t("requests.count", {
-                  count: list.data?.pendingCustomerRequestCount ?? 0,
-                }),
-                maxSelections: 1,
-                options: [{ value: "pending", label: t("requests.pending") }],
-              },
-            ]}
-            searchPlaceholder={t("search")}
-            searchMaxLength={100}
-          >
-            <DataTableDateRangeFilter
-              title={t("date")}
-              container={container}
-              value={departureRange}
-              onChange={(value) =>
-                table.getColumn("departureDate")?.setFilterValue(value)
-              }
-            />
-            <Popover>
-              <PopoverTrigger
-                render={
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    className="h-8 gap-1.5 rounded-md border-dashed px-2.5 text-sm shadow-xs"
-                    aria-label={
-                      additionalFilterCount > 0
-                        ? t("moreFiltersActive", {
-                            count: additionalFilterCount,
-                          })
-                        : undefined
-                    }
-                  />
-                }
-              >
-                <ListFilter />
-                {t("moreFilters")}
-                {additionalFilterCount > 0 && (
-                  <Badge variant="secondary" className="rounded-sm px-1">
-                    {additionalFilterCount}
-                  </Badge>
-                )}
-              </PopoverTrigger>
-              {container && (
-                <PopoverContent
-                  portalContainer={container}
-                  align="end"
-                  className="w-80 max-w-[calc(100vw-2rem)]"
-                >
-                  <PopoverTitle className="sr-only">
-                    {t("moreFilters")}
-                  </PopoverTitle>
-                  <div className="flex flex-wrap gap-2">
-                    {additionalFilters.map(({ columnId, title, options }) => (
-                      <DataTableFacetedFilter
-                        key={columnId}
-                        container={container}
-                        column={table.getColumn(columnId)}
-                        title={title}
-                        options={options}
-                        maxSelections={1}
-                      />
-                    ))}
-                    <DataTableDateRangeFilter
-                      title={t("bookingDate")}
-                      container={container}
-                      value={createdRange}
-                      onChange={(value) =>
-                        table.getColumn("createdAt")?.setFilterValue(value)
-                      }
-                    />
-                  </div>
-                </PopoverContent>
-              )}
-            </Popover>
-          </DataTableToolbar>
-          <DataTableGrid
-            table={table}
-            empty={loading ? <p role="status">{t("loading")}</p> : t("empty")}
-          />
-          <DataTablePagination
-            table={table}
-            container={container}
-            disabled={loading}
-          />
-          <DataTableBulkActions
-            container={container}
-            count={selected.length}
-            entity={dashboard("bulkEntity", {
-              section: "bookings",
-              count: selected.length,
-            })}
-            onClear={() => table.resetRowSelection()}
-          >
-            <LabeledTooltip
-              label={dashboard("exportSelected")}
-              portalContainer={container}
-            >
+        <Popover>
+          <PopoverTrigger
+            render={
               <Button
                 variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label={dashboard("exportSelected")}
-                onClick={exportSelected}
-              >
-                <Download />
-              </Button>
-            </LabeledTooltip>
-          </DataTableBulkActions>
-        </div>
-      )}
-      {(creating || recordId) && (
-        <BookingSheet
-          permissions={permissions}
-          key={recordId ?? "create"}
-          id={recordId}
-          creatorAccess={creatorAccess}
-          canReadInquiry={canReadInquiry}
-          canReadCustomers={canReadCustomers}
-          reader={reader}
-          {...editPermissions}
-          mode={params.get("mode")}
-          initialValues={
-            source
-              ? {
-                  inquiryId: source.inquiryId,
-                  customerUserId: source.customerUserId,
-                  name: source.name,
-                  email: source.email ?? "",
-                  phoneNumber: source.phoneNumber ?? "",
-                  departureId: source.departureId,
-                  adultCount: source.adultCount,
-                  childCount: source.childCount,
-                  infantCount: source.infantCount,
-                  note: source.note ?? "",
+                size="sm"
+                className="h-8 gap-1.5 rounded-md border-dashed px-2.5 text-sm shadow-xs"
+                aria-label={
+                  additionalFilterCount > 0
+                    ? t("moreFiltersActive", {
+                        count: additionalFilterCount,
+                      })
+                    : undefined
                 }
-              : undefined
-          }
-          locale={locale}
-          onClose={close}
-          onCreated={(booking) => {
-            setCreating(false);
-            setSource(undefined);
-            openRecord(booking.id);
-          }}
-        />
-      )}
-    </>
+              />
+            }
+          >
+            <ListFilter />
+            {t("moreFilters")}
+            {additionalFilterCount > 0 && (
+              <Badge variant="secondary" className="rounded-sm px-1">
+                {additionalFilterCount}
+              </Badge>
+            )}
+          </PopoverTrigger>
+          {container && (
+            <PopoverContent
+              portalContainer={container}
+              align="end"
+              className="w-80 max-w-[calc(100vw-2rem)]"
+            >
+              <PopoverTitle className="sr-only">
+                {t("moreFilters")}
+              </PopoverTitle>
+              <div className="flex flex-wrap gap-2">
+                {additionalFilters.map(({ columnId, title, options }) => (
+                  <DataTableFacetedFilter
+                    key={columnId}
+                    container={container}
+                    column={table.getColumn(columnId)}
+                    title={title}
+                    options={options}
+                    maxSelections={1}
+                  />
+                ))}
+                <DataTableDateRangeFilter
+                  title={t("bookingDate")}
+                  container={container}
+                  value={createdRange}
+                  onChange={(value) =>
+                    table.getColumn("createdAt")?.setFilterValue(value)
+                  }
+                />
+              </div>
+            </PopoverContent>
+          )}
+        </Popover>
+      </DataTableToolbar>
+      <DataTableGrid
+        table={table}
+        empty={loading ? <p role="status">{t("loading")}</p> : t("empty")}
+      />
+      <DataTablePagination
+        table={table}
+        container={container}
+        disabled={loading}
+      />
+      <DataTableBulkActions
+        container={container}
+        count={selected.length}
+        entity={dashboard("bulkEntity", {
+          section: "bookings",
+          count: selected.length,
+        })}
+        onClear={() => table.resetRowSelection()}
+      >
+        <LabeledTooltip
+          label={dashboard("exportSelected")}
+          portalContainer={container}
+        >
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label={dashboard("exportSelected")}
+            onClick={exportSelected}
+          >
+            <Download />
+          </Button>
+        </LabeledTooltip>
+      </DataTableBulkActions>
+    </div>
   );
 }

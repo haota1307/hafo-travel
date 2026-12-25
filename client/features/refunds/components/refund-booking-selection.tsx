@@ -1,20 +1,20 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
 import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
   useBooking,
   useBookings,
   type BookingReader,
 } from "@/features/bookings/bookings.queries";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { vndFormatOptions } from "@/lib/utils";
@@ -74,11 +74,11 @@ export function RefundBookingSelection({
 
   return (
     <DashboardSheet onClose={onClose}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">{t("create")}</SheetTitle>
-        <SheetDescription>{t("chooseBookingDescription")}</SheetDescription>
-      </SheetHeader>
-      <div className="grid gap-4 px-5 pb-6">
+      <DashboardSheetHeader
+        title={t("create")}
+        description={t("chooseBookingDescription")}
+      />
+      <DashboardSheetBody>
         <FormCombobox
           name="bookingId"
           label={payment("booking")}
@@ -137,16 +137,16 @@ export function RefundBookingSelection({
             )}
           </>
         ) : null}
-        <div className="flex justify-end">
-          <Button
-            type="button"
-            disabled={!canContinue}
-            onClick={() => setConfirmed(true)}
-          >
-            {common("continue")}
-          </Button>
-        </div>
-      </div>
+      </DashboardSheetBody>
+      <DashboardSheetFooter onClose={onClose}>
+        <Button
+          type="button"
+          disabled={!canContinue}
+          onClick={() => setConfirmed(true)}
+        >
+          {common("continue")}
+        </Button>
+      </DashboardSheetFooter>
     </DashboardSheet>
   );
 }

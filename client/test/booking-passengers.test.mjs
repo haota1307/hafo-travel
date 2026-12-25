@@ -32,8 +32,8 @@ const props = {
 
 test("Vietnamese and English dashboards show passenger progress and editing only when allowed", () => {
   for (const [locale, add, save] of [
-    ["vi", "Thêm hành khách", "Lưu"],
-    ["en", "Add passenger", "Save"],
+    ["vi", "Thêm hành khách", "Lưu thay đổi"],
+    ["en", "Add passenger", "Save changes"],
   ]) {
     const html = renderOverview(
       BookingPassengers,
@@ -52,6 +52,11 @@ test("Vietnamese and English dashboards show passenger progress and editing only
     assert.equal(html.match(/type="submit"/g).length, 1);
     assert.ok(html.includes(add));
     assert.ok(html.includes(`>${save}</button>`));
+    assert.match(html, /data-slot="dashboard-sheet-footer"/);
+    assert.match(
+      html,
+      locale === "vi" ? />Hủy<\/button>/ : />Cancel<\/button>/,
+    );
     assert.match(html, locale === "vi" ? /Họ và tên/ : /Full name/);
     assert.match(html, locale === "vi" ? />Khác</ : />Other</);
     assert.doesNotMatch(html, /Chưa cung cấp|Not provided/);

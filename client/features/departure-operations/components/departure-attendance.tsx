@@ -38,6 +38,7 @@ export function DepartureAttendance({
   const formatter = useFormatter();
   const query = useDepartureManifest(reader, id, locale);
   const update = useUpdateDepartureAttendance(reader, id, locale);
+  const [marking, setMarking] = useState(false);
   const [slot, setSlot] = useState<{
     group: DepartureManifestGroup;
     row: DepartureManifestGroup["rows"][number];
@@ -67,6 +68,15 @@ export function DepartureAttendance({
 
   return (
     <div className="space-y-3">
+      {canMark && (
+        <Button
+          variant="outline"
+          disabled={update.isPending}
+          onClick={() => setMarking(!marking)}
+        >
+          {t(marking ? "finishAttendance" : "markAttendance")}
+        </Button>
+      )}
       {query.data.map((group) => {
         const missing = group.rows.filter((row) => row.slotKey);
         const named = group.rows.length - missing.length;
@@ -87,7 +97,7 @@ export function DepartureAttendance({
                   })}
                 </p>
               )}
-              {canMark && (
+              {canMark && marking && (
                 <>
                   <div
                     role="group"
@@ -141,7 +151,7 @@ export function DepartureAttendance({
                     </p>
                   </div>
                   <div className="flex flex-wrap items-center gap-2">
-                    {canMark ? (
+                    {canMark && marking ? (
                       <div
                         role="group"
                         aria-label={t("attendance.individual", {

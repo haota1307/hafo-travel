@@ -1,9 +1,9 @@
 "use client";
 
+import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { IntegerInput } from "@/components/shared/integer-input";
-import { Button } from "@/components/ui/button";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { vndFormatOptions } from "@/lib/utils";
@@ -47,7 +47,6 @@ export function BookingPriceAdjustment({
   now?: number;
 }) {
   const t = useTranslations("dashboard.booking");
-  const common = useTranslations("dashboard");
   const format = useFormatter();
   const currentTime = useNow({ updateInterval: 1000 });
   const timestamp = now ?? currentTime.getTime();
@@ -77,7 +76,7 @@ export function BookingPriceAdjustment({
 
   return (
     <form
-      className="grid gap-6"
+      className="flex grow shrink-0 flex-col gap-6"
       onSubmit={(event) => {
         event.preventDefault();
         const invalid =
@@ -178,19 +177,7 @@ export function BookingPriceAdjustment({
           {t(invalid ? "adjustmentInvalid" : "adjustmentUnavailable")}
         </p>
       )}
-      <div className="flex justify-end gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={save.isPending}
-        >
-          {common("cancel")}
-        </Button>
-        <Button type="submit" disabled={save.isPending}>
-          {save.isPending ? t("saving") : t("save")}
-        </Button>
-      </div>
+      <DashboardEditFooter onCancel={onClose} pending={save.isPending} />
     </form>
   );
 }

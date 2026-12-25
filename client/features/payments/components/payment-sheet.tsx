@@ -1,17 +1,19 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { useFormatter, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { Link } from "@/i18n/navigation";
 import { PageError } from "@/components/shared/page-error";
 import { toast } from "@/components/ui/toast";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
@@ -41,50 +43,84 @@ export function PaymentSheet({
     toast.add({ type: "success", title: t("paymentReceived", { code }) });
   });
 
+  const record = detail.data;
+  const title =
+    record && "transactionId" in record
+      ? record.referenceCode ||
+        record.paymentCode ||
+        record.bookingCode ||
+        record.transactionId.slice(-8)
+      : record?.paymentCode;
+
   return (
     <DashboardSheet onClose={onClose}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>{t(kind)}</SheetDescription>
-        <SheetTitle className="text-xl font-semibold break-all">
-          {detail.data?.paymentCode && kind === "requests"
-            ? detail.data.paymentCode
-            : id}
-        </SheetTitle>
-      </SheetHeader>
-      <div className="px-5 pb-6">
-        {detail.isError ? (
-          <PageError
-            status={
-              detail.error instanceof HttpError
-                ? detail.error.status
-                : undefined
-            }
-            onRetry={() => detail.refetch()}
-            retrying={detail.isFetching}
-          />
-        ) : detail.isPending ? (
-          <p role="status">{t("loading")}</p>
-        ) : (
-          <PaymentDetails
-            key={id}
-            onReissued={onReissued}
-            record={detail.data}
-            reader={reader}
-            permissions={permissions}
-          />
-        )}
-      </div>
+      <DashboardSheetHeader
+        description={t(kind)}
+        title={title || t(kind)}
+        badge={detail.data && <PaymentStatusBadge record={detail.data} />}
+      />
+      {detail.isSuccess ? (
+        <PaymentDetails
+          key={id}
+          onClose={onClose}
+          onReissued={onReissued}
+          record={detail.data}
+          reader={reader}
+          permissions={permissions}
+        />
+      ) : (
+        <>
+          <DashboardSheetBody>
+            {detail.isError ? (
+              <PageError
+                status={
+                  detail.error instanceof HttpError
+                    ? detail.error.status
+                    : undefined
+                }
+                onRetry={() => detail.refetch()}
+                retrying={detail.isFetching}
+              />
+            ) : (
+              <p role="status">{t("loading")}</p>
+            )}
+          </DashboardSheetBody>
+          <DashboardSheetFooter onClose={onClose} />
+        </>
+      )}
     </DashboardSheet>
+  );
+}
+
+export function PaymentStatusBadge({ record }: { record: PaymentRecord }) {
+  const t = useTranslations("dashboard.payment");
+  const tones = {
+    PENDING: "warning",
+    SUCCEEDED: "success",
+    CANCELLED: "error",
+    EXPIRED: "neutral",
+    MATCHED: "success",
+    RECONCILIATION_REQUIRED: "warning",
+    RECONCILED: "info",
+  } as const;
+  const voided = "cashVoided" in record && record.cashVoided;
+
+  return (
+    <StatusBadge tone={voided ? "error" : tones[record.status]}>
+      {t(voided ? "cashVoided" : record.status)}
+    </StatusBadge>
   );
 }
 
 export function PaymentDetails({
   record,
+  onClose,
   onReissued,
   permissions = [],
   reader,
 }: {
   record: PaymentRecord;
+  onClose?: () => void;
   onReissued?: (id: string) => void;
   permissions?: string[];
   reader: PaymentReader;
@@ -123,11 +159,15 @@ export function PaymentDetails({
       t(receipt ? "occurredAt" : "createdAt"),
       formatDateTime(receipt ? record.occurredAt : record.createdAt),
     ],
-    [
-      t(receipt ? "reconciliation" : "status"),
-      t(receipt && record.cashVoided ? "cashVoided" : record.status),
-    ],
   ];
+
+  if (receipt) {
+    fields.push([dashboard("transactionId"), record.transactionId]);
+    fields.push([
+      t("reconciliation"),
+      t(record.cashVoided ? "cashVoided" : record.status),
+    ]);
+  }
 
   if (receipt && record.method === "cash") {
     fields.push(
@@ -181,17 +221,7 @@ export function PaymentDetails({
         </Link>
       )}
       {!receipt && <PaymentQr payment={record} />}
-      <dl className="divide-y rounded-lg border px-3">
-        {fields.map(([label, value]) => (
-          <div
-            key={label}
-            className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
-          >
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="break-words text-end font-medium">{value || "—"}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailList items={fields.map(([label, value]) => ({ label, value }))} />
       {record.method === "cash" &&
         record.paymentId &&
         canViewRequests &&
@@ -203,12 +233,7 @@ export function PaymentDetails({
             tab={receipt ? "void" : "cash"}
           />
         )}
-      <PaymentActions
-        onReissued={onReissued}
-        record={record}
-        reader={reader}
-        permissions={permissions}
-      />
+
       {receipt && record.reconciliation && (
         <section className="grid gap-2">
           <h3 className="font-medium">{t("history")}</h3>
@@ -236,31 +261,42 @@ export function PaymentDetails({
     </div>
   );
 
-  if (receipt) {
-    return overview;
-  }
-
   return (
-    <Tabs defaultValue="overview">
-      <TabsList>
-        <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
-        {canViewReceipts && (
-          <TabsTrigger value="transactions">{t("receipts")}</TabsTrigger>
+    <>
+      <DashboardSheetBody>
+        {receipt ? (
+          overview
+        ) : (
+          <Tabs defaultValue="overview">
+            <TabsList>
+              <TabsTrigger value="overview">{t("overview")}</TabsTrigger>
+              {canViewReceipts && (
+                <TabsTrigger value="transactions">{t("receipts")}</TabsTrigger>
+              )}
+              <TabsTrigger value="history">{t("history")}</TabsTrigger>
+            </TabsList>
+            <TabsContent value="overview">{overview}</TabsContent>
+            {(["transactions", "history"] as const)
+              .filter((tab) => tab === "history" || canViewReceipts)
+              .map((tab) => (
+                <TabsContent key={tab} value={tab}>
+                  <PaymentActivity
+                    tab={tab}
+                    reader={reader}
+                    paymentId={record.paymentId}
+                  />
+                </TabsContent>
+              ))}
+          </Tabs>
         )}
-        <TabsTrigger value="history">{t("history")}</TabsTrigger>
-      </TabsList>
-      <TabsContent value="overview">{overview}</TabsContent>
-      {(["transactions", "history"] as const)
-        .filter((tab) => tab === "history" || canViewReceipts)
-        .map((tab) => (
-          <TabsContent key={tab} value={tab}>
-            <PaymentActivity
-              tab={tab}
-              reader={reader}
-              paymentId={record.paymentId}
-            />
-          </TabsContent>
-        ))}
-    </Tabs>
+      </DashboardSheetBody>
+      <PaymentActions
+        onClose={onClose}
+        onReissued={onReissued}
+        record={record}
+        reader={reader}
+        permissions={permissions}
+      />
+    </>
   );
 }

@@ -5,6 +5,10 @@
   "projectType": "application",
   "tags": [],
   "targets": {
+    "start": {
+      "command": "node dist/apps/audit/main.js",
+      "cache": false
+    },
     "build": {
       "executor": "nx:run-commands",
       "options": {

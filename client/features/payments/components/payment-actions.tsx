@@ -1,5 +1,6 @@
 "use client";
 
+import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useId, useState } from "react";
@@ -66,12 +67,14 @@ export function PaymentActions({
   reader,
   permissions,
   onView,
+  onClose,
   onReissued,
 }: {
   record: PaymentRecord;
   reader: PaymentReader;
   permissions: string[];
   onView?: () => void;
+  onClose?: () => void;
   onReissued?: (id: string) => void;
 }) {
   const dashboard = useTranslations("dashboard");
@@ -207,29 +210,49 @@ export function PaymentActions({
           }}
         />
       ) : (
-        (canCancel || canVoid) && (
-          <Button
-            type="button"
-            variant="destructive"
-            onClick={() => setOpen(true)}
-          >
-            {t(canVoid ? "voidCash" : "cancelRequest")}
-          </Button>
-        )
-      )}
-      {!onView && canMatch && (
-        <Button type="button" onClick={() => setReconciliation("confirm")}>
-          {t("linkedReceipt")}
-        </Button>
-      )}
-      {!onView && canReconcile && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setReconciliation("resolve")}
+        <DashboardSheetFooter
+          onClose={onClose}
+          start={
+            (canCancel || canVoid) && (
+              <Button
+                type="button"
+                variant="destructive"
+                onClick={() => setOpen(true)}
+              >
+                {t(canVoid ? "voidCash" : "cancelRequest")}
+              </Button>
+            )
+          }
         >
-          {t("resolvedReceipt")}
-        </Button>
+          {canMatch && (
+            <Button type="button" onClick={() => setReconciliation("confirm")}>
+              {t("linkedReceipt")}
+            </Button>
+          )}
+          {canReconcile && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setReconciliation("resolve")}
+            >
+              {t("resolvedReceipt")}
+            </Button>
+          )}
+          {canSwitch && (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => setSwitching(true)}
+            >
+              {t("switchToCash")}
+            </Button>
+          )}
+          {canReissue && (
+            <Button type="button" onClick={() => setReissuing(true)}>
+              {t("reissue")}
+            </Button>
+          )}
+        </DashboardSheetFooter>
       )}
       {canReconcile &&
         reconciliation &&
@@ -241,15 +264,7 @@ export function PaymentActions({
             close={() => setReconciliation(undefined)}
           />
         )}
-      {!onView && canSwitch && (
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() => setSwitching(true)}
-        >
-          {t("switchToCash")}
-        </Button>
-      )}
+
       {canSwitch && switching && (
         <PaymentForm
           reader={reader}
@@ -260,11 +275,7 @@ export function PaymentActions({
           onCreated={(payment) => onReissued?.(payment.paymentId)}
         />
       )}
-      {!onView && canReissue && (
-        <Button type="button" onClick={() => setReissuing(true)}>
-          {t("reissue")}
-        </Button>
-      )}
+
       {canReissue && reissuing && (
         <ReissuePayment
           reader={reader}

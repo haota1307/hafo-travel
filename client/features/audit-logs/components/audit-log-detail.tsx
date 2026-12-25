@@ -1,14 +1,15 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { getPermissionLabel, getRoleName } from "@/features/roles/roles-ui";
 import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 
@@ -387,33 +388,24 @@ export function AuditLogDetail({
 
   return (
     <DashboardSheet onClose={onClose}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>{t("detail")}</SheetDescription>
-        <SheetTitle className="text-xl font-semibold">
-          {entry
+      <DashboardSheetHeader
+        description={t("detail")}
+        title={
+          entry
             ? locale === "vi"
               ? entry.vi
               : entry.en
-            : t(`actions.${event.action}`)}
-        </SheetTitle>
-      </SheetHeader>
-      <div className="grid gap-5 px-5 pb-6">
-        <dl className="divide-y rounded-lg border px-3 text-sm">
-          {fields.map(({ label, value }) => (
-            <div
-              key={label}
-              className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
-            >
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="text-end font-medium break-words">{value}</dd>
-            </div>
-          ))}
-        </dl>
+            : t(`actions.${event.action}`)
+        }
+      />
+      <DashboardSheetBody>
+        <DetailList items={fields} />
         <section className="grid gap-2">
           <h3 className="text-sm font-semibold">{t("changes")}</h3>
           <AuditEventChanges event={event} entry={entry} />
         </section>
-      </div>
+      </DashboardSheetBody>
+      <DashboardSheetFooter onClose={onClose} />
     </DashboardSheet>
   );
 }

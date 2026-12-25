@@ -374,12 +374,14 @@ function BookingDetails({
                   </PublicButton>
                 )}
               </div>
-              <p className="text-muted-foreground">
-                {t("passengerProgress", {
-                  count: booking.passengers.length,
-                  total: guestCount,
-                })}
-              </p>
+              {!editingPassengers && (
+                <p className="text-muted-foreground">
+                  {t("passengerProgress", {
+                    count: booking.passengers.length,
+                    total: guestCount,
+                  })}
+                </p>
+              )}
             </CardHeader>
             {editingPassengers ? (
               <CardContent>

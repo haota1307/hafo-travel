@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, type ReactElement } from "react";
+import { Fragment, useRef, type ReactElement } from "react";
 import { Ellipsis } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
   DropdownMenuContent,
   DropdownMenuItem,
+  DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
 
@@ -61,20 +62,24 @@ export function DataTableRowActionsMenu<ActionId extends string>({
           align="end"
           className="w-max"
         >
-          {actions.map((action) => (
-            <DropdownMenuItem
-              key={action.id}
-              render={action.render}
-              variant={action.destructive ? "destructive" : "default"}
-              disabled={action.disabled}
-              onClick={() => {
-                if (!action.render) {
-                  selectedAction.current = action.id;
-                }
-              }}
-            >
-              {action.label}
-            </DropdownMenuItem>
+          {actions.map((action, index) => (
+            <Fragment key={action.id}>
+              {index > 0 &&
+                action.destructive &&
+                !actions[index - 1].destructive && <DropdownMenuSeparator />}
+              <DropdownMenuItem
+                render={action.render}
+                variant={action.destructive ? "destructive" : "default"}
+                disabled={action.disabled}
+                onClick={() => {
+                  if (!action.render) {
+                    selectedAction.current = action.id;
+                  }
+                }}
+              >
+                {action.label}
+              </DropdownMenuItem>
+            </Fragment>
           ))}
         </DropdownMenuContent>
       )}

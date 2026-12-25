@@ -301,12 +301,24 @@ export async function idempotentPost<T>(
   let response;
 
   try {
-    response = await request().catch((error: unknown) => {
-      if (
-        !isTemporary(error) ||
-        performance.now() >= deadline ||
-        !keyIsCurrent()
-      ) {
+    response = await request().catch(async (error: unknown) => {
+      if (performance.now() >= deadline || !keyIsCurrent()) {
+        throw error;
+      }
+
+      if (actorId && error instanceof HttpError && error.status === 401) {
+        const { payload } = await http.getAuthenticated<{
+          user: { userId: string };
+        }>("/user/me");
+
+        if (
+          payload?.user?.userId !== actorId ||
+          performance.now() >= deadline ||
+          !keyIsCurrent()
+        ) {
+          throw error;
+        }
+      } else if (!isTemporary(error)) {
         throw error;
       }
 

@@ -1,5 +1,12 @@
 "use client";
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 
+import { useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { DepartureReopen } from "./departure-reopen";
 import { TaskFields, ObligationSummary } from "./departure-tasks";
@@ -56,6 +63,77 @@ export function DepartureCompletion({
   canEdit: boolean;
 }) {
   const t = useTranslations("dashboard.departureOperations.completion");
+  const [editing, setEditing] = useState(false);
+  const [pending, setPending] = useState(false);
+  const nav = useTranslations("dashboard.nav");
+
+  if (operation.operationStatus === "completed") {
+    return canEdit ? (
+      <DepartureReopen reader={reader} id={operation.id} completion />
+    ) : null;
+  }
+
+  return (
+    <section className="space-y-3 rounded-lg border p-4">
+      <h3 className="font-semibold">{t("title")}</h3>
+      <p>
+        {t("attendance", {
+          total: operation.confirmedSeats,
+          present: operation.presentPassengers ?? 0,
+          absent: operation.absentPassengers ?? 0,
+        })}
+      </p>
+      {operation.expectedReturnDate && (
+        <p>
+          {t("expected")} · {operation.expectedReturnDate}
+        </p>
+      )}
+      {operation.returnOverdue && (
+        <p role="alert" className="text-destructive">
+          {t("overdue")}
+        </p>
+      )}
+      {canEdit &&
+        (editing ? (
+          <DashboardSheet onClose={() => setEditing(false)} pending={pending}>
+            <DashboardSheetHeader
+              title={t("title")}
+              description={nav("departure-operations")}
+            />
+            <DashboardSheetBody>
+              <DepartureCompletionForm
+                onPendingChange={setPending}
+                reader={reader}
+                permissions={permissions}
+                operation={operation}
+                onCancel={() => setEditing(false)}
+              />
+            </DashboardSheetBody>
+          </DashboardSheet>
+        ) : (
+          <Button variant="outline" onClick={() => setEditing(true)}>
+            {t("title")}
+          </Button>
+        ))}
+    </section>
+  );
+}
+
+export function DepartureCompletionForm({
+  reader,
+  operation,
+  permissions,
+  onCancel,
+  onPendingChange,
+}: {
+  onPendingChange?: (pending: boolean) => void;
+  reader: DepartureReader;
+  operation: DepartureOperation;
+  permissions?: string[];
+  onCancel: () => void;
+}) {
+  const t = useTranslations("dashboard.departureOperations.completion");
+  const actions = useTranslations("dashboard.departureOperations");
   const mutation = useCompleteDeparture(reader, operation.id);
   const {
     register,
@@ -120,12 +198,6 @@ export function DepartureCompletion({
     ) >
     Math.ceil(2097152 / 3) * 4;
 
-  if (operation.operationStatus === "completed") {
-    return canEdit ? (
-      <DepartureReopen reader={reader} id={operation.id} completion />
-    ) : null;
-  }
-
   const changedDay = Boolean(
     operation.expectedReturnDate &&
     values.date &&
@@ -134,313 +206,326 @@ export function DepartureCompletion({
   const needsDescription = values.outcome && values.outcome !== "planned";
 
   return (
-    <section className="space-y-3 rounded-lg border p-4">
-      <h3 className="font-semibold">{t("title")}</h3>
-      <p>
-        {t("attendance", {
-          total: operation.confirmedSeats,
-          present: operation.presentPassengers ?? 0,
-          absent: operation.absentPassengers ?? 0,
-        })}
-      </p>
-      {operation.expectedReturnDate && (
-        <p>
-          {t("expected")} · {operation.expectedReturnDate}
-        </p>
-      )}
-      {operation.returnOverdue && (
-        <p role="alert" className="text-destructive">
-          {t("overdue")}
-        </p>
-      )}
-      {canEdit && (
-        <form
-          className="space-y-4"
-          onSubmit={handleSubmit(({ date, time, ...input }) =>
-            mutation.mutate(
-              {
-                ...input,
-                actualReturnAt: date + "T" + time + ":00+07:00",
-              },
-              {
-                onError: () => {
-                  void review.refetch();
-                },
-              },
-            ),
+    <form
+      className="flex grow shrink-0 flex-col gap-4"
+      onSubmit={handleSubmit(({ date, time, ...input }) => {
+        onPendingChange?.(true);
+        mutation.mutate(
+          {
+            ...input,
+            actualReturnAt: date + "T" + time + ":00+07:00",
+          },
+          {
+            onSettled: () => onPendingChange?.(false),
+            onError: () => {
+              void review.refetch();
+            },
+          },
+        );
+      })}
+    >
+      <div className="grid gap-3 sm:grid-cols-2">
+        <Field>
+          <FieldLabel htmlFor="return-date">
+            {t("actual")}{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </FieldLabel>
+          <Controller
+            name="date"
+            control={control}
+            render={({ field }) => (
+              <FormDatePicker
+                {...field}
+                id="return-date"
+                label={t("actual")}
+                disabled={mutation.isPending}
+                invalid={!!errors.date}
+              />
+            )}
+          />
+        </Field>
+        <Field>
+          <FieldLabel htmlFor="return-time">
+            {t("time")}{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </FieldLabel>
+          <Input id="return-time" type="time" required {...register("time")} />
+        </Field>
+      </div>
+      <fieldset className="space-y-2">
+        <legend>
+          {t("outcome")}{" "}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </legend>
+        <Controller
+          name="outcome"
+          control={control}
+          render={({ field }) => (
+            <RadioGroup
+              aria-label={t("outcome")}
+              required
+              name={field.name}
+              value={field.value ?? null}
+              onBlur={field.onBlur}
+              onValueChange={field.onChange}
+            >
+              {DepartureCompletionSchema.shape.outcome.options.map((value) => (
+                <FieldLabel key={value}>
+                  <RadioGroupItem value={value} />
+                  {t(value)}
+                </FieldLabel>
+              ))}
+            </RadioGroup>
           )}
+        />
+      </fieldset>
+      {textFields.map((name) => {
+        const required =
+          name === "dateReason"
+            ? changedDay
+            : name === "description" && !!needsDescription;
+
+        return (
+          <Field key={name}>
+            <FieldLabel htmlFor={name}>
+              {t(name)}
+              {required && (
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              )}
+            </FieldLabel>
+            <Textarea
+              id={name}
+              maxLength={1000}
+              required={required}
+              {...register(name)}
+            />
+          </Field>
+        );
+      })}
+      {(!operation.previouslyCompleted || review.data?.needsHandover) && (
+        <fieldset
+          className="space-y-3"
+          disabled={loadingProof || mutation.isPending}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field>
-              <FieldLabel htmlFor="return-date">{t("actual")} *</FieldLabel>
+          <legend>{taskText("title")}</legend>
+          <ObligationSummary
+            id={operation.id}
+            reader={reader}
+            permissions={permissions}
+            drafts={values.tasks}
+            assign={(task) => tasks.append(task)}
+          />
+          {tooLarge && (
+            <p role="alert" className="text-destructive">
+              {taskText("proof")}
+            </p>
+          )}
+          {tasks.fields.map((task, index) => (
+            <div key={task.id} className="space-y-2 rounded-lg border p-3">
               <Controller
-                name="date"
                 control={control}
+                name={`tasks.${index}`}
                 render={({ field }) => (
-                  <FormDatePicker
-                    {...field}
-                    id="return-date"
-                    label={t("actual")}
-                    disabled={mutation.isPending}
-                    invalid={!!errors.date}
+                  <TaskFields
+                    id={operation.id}
+                    reader={reader}
+                    index={index}
+                    value={field.value ?? task}
+                    onChange={field.onChange}
                   />
                 )}
               />
-            </Field>
-            <Field>
-              <FieldLabel htmlFor="return-time">{t("time")} *</FieldLabel>
-              <Input
-                id="return-time"
-                type="time"
-                required
-                {...register("time")}
-              />
-            </Field>
-          </div>
-          <fieldset className="space-y-2">
-            <legend>{t("outcome")} *</legend>
-            <Controller
-              name="outcome"
-              control={control}
-              render={({ field }) => (
-                <RadioGroup
-                  aria-label={t("outcome")}
-                  required
-                  name={field.name}
-                  value={field.value ?? null}
-                  onBlur={field.onBlur}
-                  onValueChange={field.onChange}
-                >
-                  {DepartureCompletionSchema.shape.outcome.options.map(
-                    (value) => (
-                      <FieldLabel key={value}>
-                        <RadioGroupItem value={value} />
-                        {t(value)}
-                      </FieldLabel>
-                    ),
-                  )}
-                </RadioGroup>
+              {!drafts[index]?.operatorId && (
+                <p role="alert" className="text-destructive">
+                  {t("missingOperator")}
+                </p>
               )}
-            />
-          </fieldset>
-          {textFields.map((name) => {
-            const required =
-              name === "dateReason"
-                ? changedDay
-                : name === "description" && !!needsDescription;
-
-            return (
+              {!drafts[index]?.dueDate && (
+                <p role="alert" className="text-destructive">
+                  {t("missingDate")}
+                </p>
+              )}
+              {errors.tasks?.[index] && (
+                <p role="alert" className="text-destructive">
+                  {taskText("invalid", { index: index + 1 })}
+                </p>
+              )}
+              <Button
+                variant="outline"
+                type="button"
+                onClick={() => tasks.remove(index)}
+              >
+                {taskText("remove")}
+              </Button>
+            </div>
+          ))}
+          {!operation.previouslyCompleted && (
+            <Button
+              variant="outline"
+              type="button"
+              onClick={() =>
+                tasks.append({
+                  kind: "complaint",
+                  content: "",
+                  operatorId: "",
+                  dueDate: "",
+                })
+              }
+            >
+              {taskText("add")}
+            </Button>
+          )}
+        </fieldset>
+      )}
+      {safetyFields.map((name) => (
+        <Controller
+          key={name}
+          control={control}
+          name={name}
+          render={({ field }) => (
+            <FieldLabel>
+              <Checkbox
+                checked={field.value}
+                onCheckedChange={field.onChange}
+                required
+              />
+              {t(name)}{" "}
+              <span aria-hidden="true" className="text-destructive">
+                *
+              </span>
+            </FieldLabel>
+          )}
+        />
+      ))}
+      {missing && (
+        <p role="alert" className="text-destructive">
+          {t("missing")}
+        </p>
+      )}
+      <Controller
+        control={control}
+        name="hasShortage"
+        render={({ field }) => (
+          <FieldLabel>
+            <Checkbox checked={field.value} onCheckedChange={field.onChange} />
+            {t("hasShortage")}
+          </FieldLabel>
+        )}
+      />
+      {values.hasShortage && (
+        <>
+          {(["shortageExplanation", "shortageResolution"] as const).map(
+            (name) => (
               <Field key={name}>
                 <FieldLabel htmlFor={name}>
-                  {t(name)}
-                  {required ? " *" : ""}
+                  {t(name)}{" "}
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
                 </FieldLabel>
                 <Textarea
                   id={name}
+                  required
                   maxLength={1000}
-                  required={required}
                   {...register(name)}
                 />
               </Field>
-            );
-          })}
-          {(!operation.previouslyCompleted || review.data?.needsHandover) && (
-            <fieldset
-              className="space-y-3"
-              disabled={loadingProof || mutation.isPending}
-            >
-              <legend>{taskText("title")}</legend>
-              <ObligationSummary
-                id={operation.id}
-                reader={reader}
-                permissions={permissions}
-                drafts={values.tasks}
-                assign={(task) => tasks.append(task)}
-              />
-              {tooLarge && (
-                <p role="alert" className="text-destructive">
-                  {taskText("proof")}
-                </p>
-              )}
-              {tasks.fields.map((task, index) => (
-                <div key={task.id} className="space-y-2 rounded-lg border p-3">
-                  <Controller
-                    control={control}
-                    name={`tasks.${index}`}
-                    render={({ field }) => (
-                      <TaskFields
-                        id={operation.id}
-                        reader={reader}
-                        index={index}
-                        value={field.value ?? task}
-                        onChange={field.onChange}
-                      />
-                    )}
-                  />
-                  {!drafts[index]?.operatorId && (
-                    <p role="alert" className="text-destructive">
-                      {t("missingOperator")}
-                    </p>
-                  )}
-                  {!drafts[index]?.dueDate && (
-                    <p role="alert" className="text-destructive">
-                      {t("missingDate")}
-                    </p>
-                  )}
-                  {errors.tasks?.[index] && (
-                    <p role="alert" className="text-destructive">
-                      {taskText("invalid", { index: index + 1 })}
-                    </p>
-                  )}
-                  <Button
-                    variant="outline"
-                    type="button"
-                    onClick={() => tasks.remove(index)}
-                  >
-                    {taskText("remove")}
-                  </Button>
-                </div>
-              ))}
-              {!operation.previouslyCompleted && (
-                <Button
-                  variant="outline"
-                  type="button"
-                  onClick={() =>
-                    tasks.append({
-                      kind: "complaint",
-                      content: "",
-                      operatorId: "",
-                      dueDate: "",
-                    })
-                  }
-                >
-                  {taskText("add")}
-                </Button>
-              )}
-            </fieldset>
-          )}
-          {safetyFields.map((name) => (
-            <Controller
-              key={name}
-              control={control}
-              name={name}
-              render={({ field }) => (
-                <FieldLabel>
-                  <Checkbox
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                    required
-                  />
-                  {t(name)} *
-                </FieldLabel>
-              )}
-            />
-          ))}
-          {missing && (
-            <p role="alert" className="text-destructive">
-              {t("missing")}
-            </p>
+            ),
           )}
           <Controller
             control={control}
-            name="hasShortage"
+            name="shortageApproved"
             render={({ field }) => (
               <FieldLabel>
                 <Checkbox
-                  checked={field.value}
+                  checked={!!field.value}
+                  disabled={!transactions.can("payment.reconcile")}
                   onCheckedChange={field.onChange}
                 />
-                {t("hasShortage")}
+                {t("shortageApproved")}{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
               </FieldLabel>
             )}
           />
-          {values.hasShortage && (
-            <>
-              {(["shortageExplanation", "shortageResolution"] as const).map(
-                (name) => (
-                  <Field key={name}>
-                    <FieldLabel htmlFor={name}>{t(name)} *</FieldLabel>
-                    <Textarea
-                      id={name}
-                      required
-                      maxLength={1000}
-                      {...register(name)}
-                    />
-                  </Field>
-                ),
-              )}
-              <Controller
-                control={control}
-                name="shortageApproved"
-                render={({ field }) => (
-                  <FieldLabel>
-                    <Checkbox
-                      checked={!!field.value}
-                      disabled={!transactions.can("payment.reconcile")}
-                      onCheckedChange={field.onChange}
-                    />
-                    {t("shortageApproved")} *
-                  </FieldLabel>
-                )}
-              />
-              {shortageBlocked && (
-                <p role="alert" className="text-destructive">
-                  {t("blocked")}
-                </p>
-              )}
-            </>
-          )}
-          <Controller
-            control={control}
-            name="completionRevision"
-            render={({ field }) => (
-              <FieldLabel>
-                <Checkbox
-                  disabled={!revision || review.isError}
-                  checked={!!revision && field.value === revision}
-                  onCheckedChange={(checked) =>
-                    field.onChange(checked ? revision : "")
-                  }
-                />
-                {t("reviewed")} *
-              </FieldLabel>
-            )}
-          />
-          {(review.isError ||
-            (values.completionRevision &&
-              values.completionRevision !== revision)) && (
+          {shortageBlocked && (
             <p role="alert" className="text-destructive">
-              {t("changedReview")}
+              {t("blocked")}
             </p>
           )}
-          {(mutation.isError || Object.keys(errors).length > 0) && (
-            <p role="alert" className="text-destructive">
-              {t("error")}
-            </p>
-          )}
-          <Button
-            type="submit"
-            disabled={
-              !revision ||
-              review.isError ||
-              values.completionRevision !== revision ||
-              !!missing ||
-              !!shortageBlocked ||
-              drafts.some((task) => !task.operatorId || !task.dueDate) ||
-              mutation.isPending ||
-              loadingProof ||
-              tooLarge ||
-              safetyFields.some((name) => !values[name]) ||
-              !values.date ||
-              (changedDay && !values.dateReason?.trim()) ||
-              !!(needsDescription && !values.description?.trim())
-            }
-          >
-            {t("title")}
-          </Button>
-        </form>
+        </>
       )}
-    </section>
+      <Controller
+        control={control}
+        name="completionRevision"
+        render={({ field }) => (
+          <FieldLabel>
+            <Checkbox
+              disabled={!revision || review.isError}
+              checked={!!revision && field.value === revision}
+              onCheckedChange={(checked) =>
+                field.onChange(checked ? revision : "")
+              }
+            />
+            {t("reviewed")}{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </FieldLabel>
+        )}
+      />
+      {(review.isError ||
+        (values.completionRevision &&
+          values.completionRevision !== revision)) && (
+        <p role="alert" className="text-destructive">
+          {t("changedReview")}
+        </p>
+      )}
+      {(mutation.isError || Object.keys(errors).length > 0) && (
+        <p role="alert" className="text-destructive">
+          {t("error")}
+        </p>
+      )}
+      <DashboardSheetFooter>
+        <Button
+          type="button"
+          variant="outline"
+          disabled={mutation.isPending || loadingProof}
+          onClick={onCancel}
+        >
+          {actions("cancelEdit")}
+        </Button>
+        <Button
+          type="submit"
+          disabled={
+            !revision ||
+            review.isError ||
+            values.completionRevision !== revision ||
+            !!missing ||
+            !!shortageBlocked ||
+            drafts.some((task) => !task.operatorId || !task.dueDate) ||
+            mutation.isPending ||
+            loadingProof ||
+            tooLarge ||
+            safetyFields.some((name) => !values[name]) ||
+            !values.date ||
+            (changedDay && !values.dateReason?.trim()) ||
+            !!(needsDescription && !values.description?.trim())
+          }
+        >
+          {t("title")}
+        </Button>
+      </DashboardSheetFooter>
+    </form>
   );
 }
 

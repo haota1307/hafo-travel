@@ -9,6 +9,8 @@
     "dev": "npm run nx:run-many -- -t serve --parallel=3",
     "dev-lite": "npm run dev -- --projects=bff,identity,booking,notification,audit,media",
     "build": "nx run-many -t build --projects=bff,identity,booking,payment,notification,ai-agent,audit,media",
+    "prestart": "node tools/check-build.cjs",
+    "start": "nx run-many -t start --projects=apps/* --parallel=8 --outputStyle=tui",
     "lint": "nx run-many -t lint",
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",

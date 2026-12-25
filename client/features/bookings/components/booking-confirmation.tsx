@@ -1,5 +1,6 @@
 "use client";
 
+import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -14,12 +15,14 @@ export function BookingConfirmation({
   locale,
   canConfirm,
   now,
+  onClose,
 }: {
   booking: Booking;
   reader: BookingReader;
   locale: string;
   canConfirm: boolean;
   now?: number;
+  onClose?: () => void;
 }) {
   const t = useTranslations("dashboard.booking");
   const [timestamp, setTimestamp] = useState(() => now ?? Date.now());
@@ -50,7 +53,7 @@ export function BookingConfirmation({
 
   return (
     <form
-      className="grid gap-3 rounded-lg border p-4"
+      className="flex grow shrink-0 flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
         confirm.mutate({ id: booking.id, note });
@@ -74,9 +77,11 @@ export function BookingConfirmation({
           {t("confirmUnavailable")}
         </p>
       )}
-      <Button type="submit" disabled={confirm.isPending}>
-        {t("confirmBooking")}
-      </Button>
+      <DashboardSheetFooter onClose={onClose} pending={confirm.isPending}>
+        <Button type="submit" disabled={confirm.isPending}>
+          {t("confirmBooking")}
+        </Button>
+      </DashboardSheetFooter>
     </form>
   );
 }

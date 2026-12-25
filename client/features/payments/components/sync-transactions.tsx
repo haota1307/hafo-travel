@@ -8,17 +8,13 @@ import { Controller, useForm } from "react-hook-form";
 import { TimePicker } from "@/components/shared/time-picker";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from "@/components/ui/dialog";
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { useSyncTransactions, type PaymentReader } from "../payments.queries";
 import {
@@ -30,7 +26,6 @@ import {
 export function SyncTransactions({ reader }: { reader: PaymentReader }) {
   const dashboard = useTranslations("dashboard");
   const t = useTranslations("dashboard.payment");
-  const { container } = useDashboardLayout();
   const [open, setOpen] = useState(false);
   const sync = useSyncTransactions(reader);
   const {
@@ -80,76 +75,87 @@ export function SyncTransactions({ reader }: { reader: PaymentReader }) {
   }
 
   return (
-    <Dialog open={open} onOpenChange={changeOpen}>
-      <DialogTrigger render={<Button type="button" variant="outline" />}>
+    <>
+      <Button type="button" variant="outline" onClick={() => changeOpen(true)}>
         <CloudDownload />
         {dashboard("nav.syncTransactions")}
-      </DialogTrigger>
-      <DialogContent
-        portalContainer={container}
-        showCloseButton={false}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
-      >
-        <DialogHeader>
-          <DialogTitle>{dashboard("nav.syncTransactions")}</DialogTitle>
-          <DialogDescription>{t("syncDescription")}</DialogDescription>
-        </DialogHeader>
-        <form className="grid gap-4" onSubmit={handleSubmit(submit)}>
-          {(["from", "to"] as const).map((bound) => {
-            const date = `${bound}Date` as const;
-            const time = `${bound}Time` as const;
-
-            return (
-              <div key={bound} className="grid gap-4 sm:grid-cols-2">
-                <Field>
-                  <FieldLabel htmlFor={date}>
-                    {t(date)} <span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <Controller
-                    control={control}
-                    name={date}
-                    render={({ field, fieldState }) => (
-                      <FormDatePicker
-                        {...field}
-                        id={date}
-                        label={t(date)}
-                        disabled={isSubmitting}
-                        invalid={fieldState.invalid}
-                      />
-                    )}
-                  />
-                </Field>
-                <Field>
-                  <FieldLabel htmlFor={time}>
-                    {t(time)} <span className="text-destructive">*</span>
-                  </FieldLabel>
-                  <TimePicker
-                    id={time}
-                    required
-                    disabled={isSubmitting}
-                    {...register(time)}
-                  />
-                </Field>
-              </div>
-            );
-          })}
-          {!isValid && <FieldError>{t("syncRangeError")}</FieldError>}
-          {sync.isError && <FieldError>{t("syncFailed")}</FieldError>}
-          <DialogFooter>
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => changeOpen(false)}
-              disabled={isSubmitting}
+      </Button>
+      {open && (
+        <DashboardSheet
+          onClose={() => changeOpen(false)}
+          pending={isSubmitting}
+        >
+          <DashboardSheetHeader
+            title={dashboard("nav.syncTransactions")}
+            description={dashboard("nav.transactions")}
+          />
+          <DashboardSheetBody>
+            <form
+              className="flex grow shrink-0 flex-col gap-4"
+              onSubmit={handleSubmit(submit)}
             >
-              {dashboard("cancel")}
-            </Button>
-            <Button type="submit" disabled={!isValid || isSubmitting}>
-              {isSubmitting ? t("syncing") : dashboard("nav.syncTransactions")}
-            </Button>
-          </DialogFooter>
-        </form>
-      </DialogContent>
-    </Dialog>
+              <p className="text-muted-foreground wrap-anywhere">
+                {t("syncDescription")}
+              </p>{" "}
+              {(["from", "to"] as const).map((bound) => {
+                const date = `${bound}Date` as const;
+                const time = `${bound}Time` as const;
+
+                return (
+                  <div key={bound} className="grid gap-4 sm:grid-cols-2">
+                    <Field>
+                      <FieldLabel htmlFor={date}>
+                        {t(date)} <span className="text-destructive">*</span>
+                      </FieldLabel>
+                      <Controller
+                        control={control}
+                        name={date}
+                        render={({ field, fieldState }) => (
+                          <FormDatePicker
+                            {...field}
+                            id={date}
+                            label={t(date)}
+                            disabled={isSubmitting}
+                            invalid={fieldState.invalid}
+                          />
+                        )}
+                      />
+                    </Field>
+                    <Field>
+                      <FieldLabel htmlFor={time}>
+                        {t(time)} <span className="text-destructive">*</span>
+                      </FieldLabel>
+                      <TimePicker
+                        id={time}
+                        required
+                        disabled={isSubmitting}
+                        {...register(time)}
+                      />
+                    </Field>
+                  </div>
+                );
+              })}
+              {!isValid && <FieldError>{t("syncRangeError")}</FieldError>}
+              {sync.isError && <FieldError>{t("syncFailed")}</FieldError>}
+              <DashboardSheetFooter>
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => changeOpen(false)}
+                  disabled={isSubmitting}
+                >
+                  {dashboard("cancel")}
+                </Button>
+                <Button type="submit" disabled={!isValid || isSubmitting}>
+                  {isSubmitting
+                    ? t("syncing")
+                    : dashboard("nav.syncTransactions")}
+                </Button>
+              </DashboardSheetFooter>
+            </form>
+          </DashboardSheetBody>
+        </DashboardSheet>
+      )}
+    </>
   );
 }

@@ -75,7 +75,12 @@ export function DepartureReopen({
             }}
           >
             <Field>
-              <FieldLabel htmlFor={reasonId}>{t("reason")} *</FieldLabel>
+              <FieldLabel htmlFor={reasonId}>
+                {t("reason")}{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              </FieldLabel>
               <Textarea
                 id={reasonId}
                 required

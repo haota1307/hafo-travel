@@ -1,4 +1,10 @@
 "use client";
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardEditFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 
 import { Link } from "@/i18n/navigation";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
@@ -40,7 +46,14 @@ function ProofField({
 
   return (
     <FieldLabel className="flex-col items-start">
-      {t("proof")} {required && "*"}
+      <span>
+        {t("proof")}{" "}
+        {required && (
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        )}
+      </span>
       <Input
         type="file"
         required={required}
@@ -107,7 +120,12 @@ function Assignment({
         }}
       />
       <div>
-        <FieldLabel htmlFor={name + "-date"}>{t("due")} *</FieldLabel>
+        <FieldLabel htmlFor={name + "-date"}>
+          {t("due")}{" "}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </FieldLabel>
         <FormDatePicker
           ref={null}
           onBlur={() => undefined}
@@ -350,7 +368,12 @@ export function TaskFields({
         change={change}
       />
       <FieldLabel className="flex-col items-start">
-        {t("content")} *
+        <span>
+          {t("content")}{" "}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </span>
         <Textarea
           required
           maxLength={1000}
@@ -360,7 +383,12 @@ export function TaskFields({
       </FieldLabel>
       {internal(value.kind) && (
         <FieldLabel className="flex-col items-start">
-          {t("party")} *
+          <span>
+            {t("party")}{" "}
+            <span aria-hidden="true" className="text-destructive">
+              *
+            </span>
+          </span>
           <Input
             required
             maxLength={200}
@@ -397,12 +425,27 @@ type TaskProps = {
   reader: DepartureReader;
 };
 
-function EditTask({
+function EditTask(props: TaskProps & { task: DepartureTask }) {
+  const [editing, setEditing] = useState(false);
+  const t = useTranslations("dashboard.departureOperations");
+
+  return editing ? (
+    <TaskForm {...props} onCancel={() => setEditing(false)} />
+  ) : (
+    <Button variant="outline" onClick={() => setEditing(true)}>
+      {t("edit")}
+    </Button>
+  );
+}
+
+function TaskForm({
+  onCancel,
   reader,
   id,
   task,
   permissions,
-}: TaskProps & { task: DepartureTask }) {
+}: TaskProps & { task: DepartureTask; onCancel: () => void }) {
+  const nav = useTranslations("dashboard.nav");
   const t = useTranslations("dashboard.departureOperations.tasks");
   const transactions = usePagePermissions("transactions", permissions ?? []);
   const cost = internal(task.kind);
@@ -429,108 +472,138 @@ function EditTask({
   const invalid = draft.proof !== undefined && !draft.proof.startsWith("data:");
 
   return (
-    <form
-      className="grid gap-3 sm:grid-cols-2"
-      onSubmit={(event) => {
-        event.preventDefault();
-        mutation.mutate({
-          ...draft,
-          operatorId:
-            draft.operatorId !== task.operatorId ? draft.operatorId : undefined,
-        });
-      }}
-    >
-      <Assignment
-        reader={reader}
-        name={task.id}
-        operatorId={draft.operatorId ?? ""}
-        dueDate={draft.dueDate ?? ""}
-        change={change}
+    <DashboardSheet onClose={onCancel} pending={mutation.isPending}>
+      <DashboardSheetHeader
+        description={nav("departure-operations")}
+        title={t("title")}
       />
-      <FormCombobox
-        name={task.id + "-status"}
-        label={t("status")}
-        options={taskStatus.options
-          .filter((status) => status !== "completed" || canComplete)
-          .map((status) => ({
-            value: status,
-            label: t(status),
-          }))}
-        selection={{
-          value: draft.status,
-          onChange: (status) => change({ status: taskStatus.parse(status) }),
-          onBlur: () => undefined,
-          invalid: false,
-        }}
-      />
-      {cost && task.kind !== "remittance" && (
-        <FieldLabel className="flex-col items-start">
-          {t("amount")} {finishing && "*"}
-          <Input
-            type="number"
-            min={1}
-            required={finishing}
-            value={draft.amountVnd ?? ""}
-            onChange={(event) =>
-              change({
-                amountVnd: event.target.value
-                  ? Number(event.target.value)
-                  : undefined,
-              })
+      <DashboardSheetBody>
+        <form
+          className="flex grow shrink-0 flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+            mutation.mutate(
+              {
+                ...draft,
+                operatorId:
+                  draft.operatorId !== task.operatorId
+                    ? draft.operatorId
+                    : undefined,
+              },
+              { onSuccess: onCancel },
+            );
+          }}
+        >
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Assignment
+              reader={reader}
+              name={task.id}
+              operatorId={draft.operatorId ?? ""}
+              dueDate={draft.dueDate ?? ""}
+              change={change}
+            />
+            <FormCombobox
+              name={task.id + "-status"}
+              label={t("status")}
+              options={taskStatus.options
+                .filter((status) => status !== "completed" || canComplete)
+                .map((status) => ({
+                  value: status,
+                  label: t(status),
+                }))}
+              selection={{
+                value: draft.status,
+                onChange: (status) =>
+                  change({ status: taskStatus.parse(status) }),
+                onBlur: () => undefined,
+                invalid: false,
+              }}
+            />
+            {cost && task.kind !== "remittance" && (
+              <FieldLabel className="flex-col items-start">
+                <span>
+                  {t("amount")}{" "}
+                  {finishing && (
+                    <span aria-hidden="true" className="text-destructive">
+                      *
+                    </span>
+                  )}
+                </span>
+                <Input
+                  type="number"
+                  min={1}
+                  required={finishing}
+                  value={draft.amountVnd ?? ""}
+                  onChange={(event) =>
+                    change({
+                      amountVnd: event.target.value
+                        ? Number(event.target.value)
+                        : undefined,
+                    })
+                  }
+                />
+              </FieldLabel>
+            )}
+            {changed && (
+              <FieldLabel className="flex-col items-start">
+                <span>
+                  {t("reason")}{" "}
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
+                </span>
+                <Textarea
+                  required
+                  maxLength={1000}
+                  value={draft.reason ?? ""}
+                  onChange={(event) => change({ reason: event.target.value })}
+                />
+              </FieldLabel>
+            )}
+            {finishing && (
+              <FieldLabel className="flex-col items-start">
+                <span>
+                  {t("result")}{" "}
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
+                </span>
+                <Textarea
+                  required
+                  maxLength={1000}
+                  value={draft.result ?? ""}
+                  onChange={(event) => change({ result: event.target.value })}
+                />
+              </FieldLabel>
+            )}
+            <ProofField
+              required={cost && finishing}
+              change={(proof) => change({ proof })}
+            />
+            {(mutation.isError || draft.proof === "invalid") && (
+              <p role="alert">{t("error")}</p>
+            )}
+          </div>
+          <DashboardEditFooter
+            onCancel={onCancel}
+            pending={mutation.isPending}
+            disabled={
+              invalid ||
+              !draft.operatorId ||
+              !draft.dueDate ||
+              (changed && !draft.reason?.trim()) ||
+              (finishing &&
+                cost &&
+                (!draft.proof ||
+                  !canComplete ||
+                  (task.kind === "remittance" &&
+                    draft.operatorId === reader.actorId))) ||
+              (finishing && !draft.result?.trim())
             }
           />
-        </FieldLabel>
-      )}
-      {changed && (
-        <FieldLabel className="flex-col items-start">
-          {t("reason")} *
-          <Textarea
-            required
-            maxLength={1000}
-            value={draft.reason ?? ""}
-            onChange={(event) => change({ reason: event.target.value })}
-          />
-        </FieldLabel>
-      )}
-      {finishing && (
-        <FieldLabel className="flex-col items-start">
-          {t("result")} *
-          <Textarea
-            required
-            maxLength={1000}
-            value={draft.result ?? ""}
-            onChange={(event) => change({ result: event.target.value })}
-          />
-        </FieldLabel>
-      )}
-      <ProofField
-        required={cost && finishing}
-        change={(proof) => change({ proof })}
-      />
-      {(mutation.isError || draft.proof === "invalid") && (
-        <p role="alert">{t("error")}</p>
-      )}
-      <Button
-        className="justify-self-start"
-        type="submit"
-        disabled={
-          mutation.isPending ||
-          invalid ||
-          !draft.operatorId ||
-          !draft.dueDate ||
-          (changed && !draft.reason?.trim()) ||
-          (finishing &&
-            cost &&
-            (!draft.proof ||
-              !canComplete ||
-              (task.kind === "remittance" &&
-                draft.operatorId === reader.actorId))) ||
-          (finishing && !draft.result?.trim())
-        }
-      >
-        {t("save")}
-      </Button>
-    </form>
+        </form>
+      </DashboardSheetBody>
+    </DashboardSheet>
   );
 }
 
@@ -538,6 +611,12 @@ function AddTask({ reader, id, permissions }: TaskProps) {
   const t = useTranslations("dashboard.departureOperations.tasks");
   const [draft, setDraft] = useState<InputTask>();
   const save = useAddTask(reader, id);
+  const nav = useTranslations("dashboard.nav");
+
+  function cancel() {
+    save.reset();
+    setDraft(undefined);
+  }
 
   if (!draft) {
     return (
@@ -567,38 +646,38 @@ function AddTask({ reader, id, permissions }: TaskProps) {
   }
 
   return (
-    <div className="space-y-3 rounded-lg border p-4">
-      <TaskFields
-        reader={reader}
-        id={id}
-        index={0}
-        value={draft}
-        onChange={setDraft}
+    <DashboardSheet onClose={cancel} pending={save.isPending}>
+      <DashboardSheetHeader
+        description={nav("departure-operations")}
+        title={t("add")}
       />
-      {save.isError && <p role="alert">{t("error")}</p>}
-      <div className="flex gap-2">
-        <Button
-          type="button"
-          disabled={save.isPending || !taskInput.safeParse(draft).success}
-          onClick={() =>
-            save.mutate(draft, { onSuccess: () => setDraft(undefined) })
-          }
-        >
-          {t("save")}
-        </Button>
-        <Button
-          variant="outline"
-          type="button"
-          disabled={save.isPending}
-          onClick={() => {
-            save.reset();
-            setDraft(undefined);
+      <DashboardSheetBody>
+        <form
+          className="flex grow shrink-0 flex-col gap-4"
+          onSubmit={(event) => {
+            event.preventDefault();
+
+            if (!save.isPending && taskInput.safeParse(draft).success) {
+              save.mutate(draft, { onSuccess: () => setDraft(undefined) });
+            }
           }}
         >
-          {t("remove")}
-        </Button>
-      </div>
-    </div>
+          <TaskFields
+            reader={reader}
+            id={id}
+            index={0}
+            value={draft}
+            onChange={setDraft}
+          />
+          {save.isError && <p role="alert">{t("error")}</p>}
+          <DashboardEditFooter
+            pending={save.isPending}
+            disabled={!taskInput.safeParse(draft).success}
+            onCancel={cancel}
+          />
+        </form>
+      </DashboardSheetBody>
+    </DashboardSheet>
   );
 }
 

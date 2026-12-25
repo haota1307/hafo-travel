@@ -94,7 +94,7 @@ test("departure management remains subject to the existing dashboard permissions
     ]);
 
     assert.match(html, /KH-008/);
-    assert.doesNotMatch(html, /Edit departure|Sửa lịch khởi hành/);
+    assert.doesNotMatch(html, />Edit<|>Chỉnh sửa</);
     assert.doesNotMatch(
       render(locale, trip, ["departure.update"]),
       /KH-008|3\/10/,

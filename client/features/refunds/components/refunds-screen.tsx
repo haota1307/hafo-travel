@@ -1,7 +1,13 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
-import { Download } from "lucide-react";
+import { Download, Plus } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
@@ -22,16 +28,9 @@ import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-r
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
-import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 
@@ -51,7 +50,7 @@ import {
 import { RefundBookingSelection } from "./refund-booking-selection";
 import { useRefundStaff } from "./refund-staff";
 import { RefundActions } from "./refund-actions";
-import { RefundDetails } from "./refund-details";
+import { RefundDetails, RefundStatusBadge } from "./refund-details";
 
 function updateLocation(id?: string) {
   const url = new URL(window.location.href);
@@ -219,11 +218,7 @@ export function RefundsScreen({
       id: "status",
       accessorFn: (refund) => (refund.voidedAt ? "voided" : "active"),
       header,
-      cell: ({ row }) => (
-        <StatusBadge tone={row.original.voidedAt ? "neutral" : "success"}>
-          {t(row.original.voidedAt ? "voided" : "active")}
-        </StatusBadge>
-      ),
+      cell: ({ row }) => <RefundStatusBadge refund={row.original} />,
     },
     {
       accessorKey: "occurredAt",
@@ -324,6 +319,7 @@ export function RefundsScreen({
         action={
           canCreate && (
             <Button type="button" onClick={() => setCreating(true)}>
+              <Plus />
               {t("create")}
             </Button>
           )
@@ -450,6 +446,7 @@ export function RefundsScreen({
       )}
       {selected && (
         <RefundSheet
+          onVoided={(refund) => updateSelected(refund.refundId, refund)}
           actorName={actorName}
           id={selected}
           reader={reader}
@@ -462,12 +459,14 @@ export function RefundsScreen({
 }
 
 function RefundSheet({
+  onVoided,
   actorName,
   id,
   reader,
   locale,
   permissions,
 }: {
+  onVoided: (refund: Refund) => void;
   actorName?: string;
   id: string;
   reader: BookingReader;
@@ -480,13 +479,12 @@ function RefundSheet({
 
   return (
     <DashboardSheet onClose={() => updateLocation()}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold break-all">
-          {detail.data?.code ?? t("details")}
-        </SheetTitle>
-        {detail.data && <SheetDescription>{t("details")}</SheetDescription>}
-      </SheetHeader>
-      <div className="grid gap-4 px-5 pb-6">
+      <DashboardSheetHeader
+        description={t("title")}
+        title={detail.data?.code ?? t("details")}
+        badge={detail.data && <RefundStatusBadge refund={detail.data} />}
+      />
+      <DashboardSheetBody>
         {detail.isError ? (
           <PageError
             status={
@@ -507,7 +505,20 @@ function RefundSheet({
             permissions={permissions}
           />
         )}
-      </div>
+      </DashboardSheetBody>
+      {detail.isSuccess ? (
+        <RefundActions
+          key={id}
+          onVoided={onVoided}
+          actorName={actorName}
+          refund={detail.data}
+          permissions={permissions}
+          reader={reader}
+          onClose={() => updateLocation()}
+        />
+      ) : (
+        <DashboardSheetFooter onClose={() => updateLocation()} />
+      )}
     </DashboardSheet>
   );
 }

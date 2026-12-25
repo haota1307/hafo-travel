@@ -189,6 +189,8 @@ export function AccountScreen({
       ) : (
         recordId && (
           <UserDetailSheet
+            onEdit={() => openRecord(recordId, "editProfile")}
+            onDelete={() => setDeleting(recordId)}
             internal={destination === "users"}
             accounts={accounts}
             key={recordId}

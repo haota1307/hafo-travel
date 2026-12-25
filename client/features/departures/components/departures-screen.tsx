@@ -357,6 +357,9 @@ function DepartureList({
               label={t("viewRecord", { name: original.tourTitle })}
               actions={[
                 { id: "view", label: t("detail") },
+                ...(canEdit
+                  ? [{ id: "edit" as const, label: t("departure.edit") }]
+                  : []),
                 ...(canOperate
                   ? [
                       {
@@ -367,9 +370,6 @@ function DepartureList({
                         ),
                       },
                     ]
-                  : []),
-                ...(canEdit
-                  ? [{ id: "edit" as const, label: t("departure.edit") }]
                   : []),
                 ...(canEdit &&
                 !original.tourDeleted &&
@@ -755,6 +755,11 @@ function DepartureList({
             reader={reader}
             locale={locale}
             canEdit={canEdit}
+            onEdit={() => openRecord(recordId, "edit")}
+            onCancelEdit={() => openRecord(recordId, "view")}
+            onDelete={
+              canDelete ? (record) => requestDelete([record]) : undefined
+            }
             startEditing={params.get("mode") === "edit"}
             onClose={() => openRecord()}
           />

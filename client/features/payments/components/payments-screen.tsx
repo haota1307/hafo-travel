@@ -47,7 +47,7 @@ import {
   type PaymentRecord,
   type PaymentKind,
 } from "../payments.schema";
-import { PaymentSheet } from "./payment-sheet";
+import { PaymentSheet, PaymentStatusBadge } from "./payment-sheet";
 import { PaymentActions, PaymentCancellationDialog } from "./payment-actions";
 import { CreatePayment } from "./create-payment";
 import { SyncTransactions } from "./sync-transactions";
@@ -339,29 +339,7 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
     {
       accessorKey: "status",
       header,
-      cell: ({ row: { original } }) => {
-        const tones = {
-          PENDING: "warning",
-          SUCCEEDED: "success",
-          CANCELLED: "error",
-          EXPIRED: "neutral",
-          MATCHED: "success",
-          RECONCILIATION_REQUIRED: "warning",
-          RECONCILED: "info",
-        } as const;
-
-        return (
-          <StatusBadge
-            tone={
-              "cashVoided" in original && original.cashVoided
-                ? "error"
-                : tones[original.status]
-            }
-          >
-            {fields.status(original)}
-          </StatusBadge>
-        );
-      },
+      cell: ({ row }) => <PaymentStatusBadge record={row.original} />,
     },
     {
       id: "actions",

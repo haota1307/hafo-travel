@@ -1,11 +1,16 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { getRoleName } from "@/features/roles/roles-ui";
 
 import {
@@ -37,6 +42,8 @@ export function UserDetailSheet({
   access,
   SupportStaffField,
   editAction,
+  onEdit,
+  onDelete,
   onEditDone,
   onClose,
 }: {
@@ -48,18 +55,25 @@ export function UserDetailSheet({
   SupportStaffField?: ComponentType<SupportStaffFieldProps>;
   editAction?: UserEditAction;
   onEditDone: () => void;
+  onEdit: () => void;
+  onDelete: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("users");
+  const nav = useTranslations("dashboard.nav");
   const detail = useGetAccount(actorId, recordId, accounts);
   const user = detail.isSuccess ? detail.data : undefined;
 
   const avatar = useAvatarDraft();
-  const canEditAvatar = internal && access.edit && editAction !== "changeRole";
-  const editing =
-    access.edit &&
-    (editAction === "editProfile" ||
-      (canEditAvatar && avatar.file !== undefined));
+  const editing = access.edit && editAction === "editProfile";
+  const editingRole =
+    editAction === "changeRole" &&
+    access.assign &&
+    user &&
+    !user.accessProtected &&
+    user.userId !== actorId;
+  const role = useUpdateUserRole(actorId, recordId);
+  const canEditAvatar = internal && editing;
   const update = useUpdateAccountProfile(
     actorId,
     recordId,
@@ -67,21 +81,51 @@ export function UserDetailSheet({
     canEditAvatar ? avatar.file : undefined,
   );
 
+  const deleteButton = user &&
+    access.delete &&
+    !user.accessProtected &&
+    user.userId !== actorId && (
+      <Button
+        type="button"
+        variant="destructive"
+        disabled={update.isPending}
+        onClick={onDelete}
+      >
+        {t("delete")}
+      </Button>
+    );
+
+  function changeRole(roleId: string) {
+    role.mutate(roleId, {
+      onSuccess: () => {
+        toast.add({ type: "success", title: t("roleUpdated") });
+        onEditDone();
+      },
+      onError: (error) =>
+        toast.add({ type: "error", title: t(getUserErrorKey(error)) }),
+    });
+  }
+
   function finishEdit() {
     avatar.reset();
     onEditDone();
   }
 
   return (
-    <DashboardSheet onClose={onClose} pending={update.isPending}>
+    <DashboardSheet
+      onClose={onClose}
+      pending={update.isPending || role.isPending}
+    >
       <ProfileSheetHeader
+        description={nav(internal ? "users" : "customers")}
+        badge={user && <UserStatusBadge status={user.status} />}
         user={user}
         editing={editing}
         preview={avatar.preview}
         onSelect={canEditAvatar ? avatar.select : undefined}
         disabled={update.isPending}
       />
-      <div className="grid gap-5 px-5 pb-6">
+      <DashboardSheetBody>
         {detail.isLoading && <p role="status">{t("loadingDetail")}</p>}
         {detail.isError && (
           <div className="grid justify-items-start gap-2">
@@ -98,6 +142,7 @@ export function UserDetailSheet({
         {user &&
           (editing ? (
             <UserProfileForm
+              footerStart={deleteButton}
               actorId={actorId}
               user={user}
               mutation={update}
@@ -109,41 +154,37 @@ export function UserDetailSheet({
               }
               onDone={finishEdit}
             />
+          ) : editingRole ? (
+            <>
+              <h3 className="font-semibold">{t("changeRole")}</h3>
+              <UserRoleForm
+                actorId={actorId}
+                currentRole={user.role.id}
+                pending={role.isPending}
+                onSubmit={changeRole}
+                onCancel={onEditDone}
+              />
+            </>
           ) : (
-            <UserDetail
-              user={user}
-              actorId={actorId}
-              access={access}
-              editAction={editAction}
-              onEditDone={onEditDone}
-            />
+            <UserDetail user={user} />
           ))}
-      </div>
+      </DashboardSheetBody>
+      {!editing && !editingRole && (
+        <DashboardSheetFooter onClose={onClose} start={deleteButton}>
+          {user && access.edit && (
+            <Button onClick={onEdit}>{t("editProfile")}</Button>
+          )}
+        </DashboardSheetFooter>
+      )}
     </DashboardSheet>
   );
 }
 
-function UserDetail({
-  user,
-  actorId,
-  access,
-  editAction,
-  onEditDone,
-}: {
-  user: InternalUser;
-  actorId: string;
-  access: UserAccess;
-  editAction?: UserEditAction;
-  onEditDone: () => void;
-}) {
+function UserDetail({ user }: { user: InternalUser }) {
   const t = useTranslations("users");
   const roleLabels = useTranslations("roles");
   const locale = useLocale();
   const format = useFormatter();
-  const role = useUpdateUserRole(actorId, user.userId);
-  const protectedAccess = user.accessProtected || user.userId === actorId;
-  const editingRole =
-    editAction === "changeRole" && access.assign && !protectedAccess;
   const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.email"), value: user.email },
@@ -174,42 +215,5 @@ function UserDetail({
     },
   ];
 
-  function changeRole(roleId: string) {
-    role.mutate(roleId, {
-      onSuccess: () => {
-        toast.add({ type: "success", title: t("roleUpdated") });
-        onEditDone();
-      },
-      onError: (error) =>
-        toast.add({ type: "error", title: t(getUserErrorKey(error)) }),
-    });
-  }
-
-  return (
-    <>
-      <div>
-        <UserStatusBadge status={user.status} />
-      </div>
-      <dl className="divide-y rounded-lg border px-3">
-        {fields.map(({ label, value }) => (
-          <div
-            key={label}
-            className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
-          >
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="break-words text-end font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
-      {editingRole && (
-        <UserRoleForm
-          actorId={actorId}
-          currentRole={user.role.id}
-          pending={role.isPending}
-          onSubmit={changeRole}
-          onCancel={onEditDone}
-        />
-      )}
-    </>
-  );
+  return <DetailList items={fields} />;
 }

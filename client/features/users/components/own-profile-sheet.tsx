@@ -3,7 +3,10 @@ import { useTranslations } from "next-intl";
 import { useAvatarDraft } from "./profile-avatar";
 import { ProfileSheetHeader } from "./profile-sheet-header";
 import { Button } from "@/components/ui/button";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  DashboardSheet,
+  DashboardSheetBody,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useOwnProfile, useUpdateOwnProfile } from "../users.queries";
 import { getUserErrorKey } from "../users-ui";
 import { UserProfileForm } from "./user-forms";
@@ -29,7 +32,7 @@ export function OwnProfileSheet({
         onSelect={avatar.select}
         disabled={update.isPending}
       />
-      <div className="grid gap-4 px-5 pb-6">
+      <DashboardSheetBody>
         {detail.isPending && <p role="status">{t("loadingDetail")}</p>}
         {detail.isError && (
           <div>
@@ -52,7 +55,7 @@ export function OwnProfileSheet({
             onDone={onClose}
           />
         )}
-      </div>
+      </DashboardSheetBody>
     </DashboardSheet>
   );
 }

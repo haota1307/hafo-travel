@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  DashboardEditFooter,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useEffect, useState } from "react";
 import type { BookingReader } from "../bookings.queries";
 import { BookingCustomerPicker } from "./booking-customer-picker";
@@ -82,7 +86,6 @@ export function BookingForm({
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard.booking");
-  const common = useTranslations("dashboard");
   const format = useFormatter();
   const [openedAt] = useState(() => Date.now());
   const [timestamp, setTimestamp] = useState(openedAt);
@@ -307,7 +310,11 @@ export function BookingForm({
   }
 
   return (
-    <form className="grid gap-6" noValidate onSubmit={handleSubmit(submit)}>
+    <form
+      className="flex grow shrink-0 flex-col gap-6"
+      noValidate
+      onSubmit={handleSubmit(submit)}
+    >
       <fieldset
         className="grid min-w-0 gap-4"
         disabled={pending || blocked}
@@ -711,24 +718,22 @@ export function BookingForm({
           disabled={detailsDisabled}
         />
       </Field>
-      <div className="flex justify-end gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={pending || blocked}
-        >
-          {common("cancel")}
-        </Button>
-        <Button
-          type="submit"
-          disabled={
-            pending || blocked || !departures.length || (replacement && !moving)
-          }
-        >
-          {pending ? t("saving") : t("save")}
-        </Button>
-      </div>
+      {booking ? (
+        <DashboardEditFooter
+          onCancel={onClose}
+          pending={pending || blocked}
+          disabled={!departures.length || (replacement && !moving)}
+        />
+      ) : (
+        <DashboardSheetFooter onClose={onClose} pending={pending || blocked}>
+          <Button
+            type="submit"
+            disabled={pending || blocked || !departures.length}
+          >
+            {pending ? t("saving") : t("save")}
+          </Button>
+        </DashboardSheetFooter>
+      )}
     </form>
   );
 }

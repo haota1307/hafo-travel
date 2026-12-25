@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  DashboardEditFooter,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useId } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
@@ -129,25 +133,21 @@ export function CreateRoleForm({
   });
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submit}>
+    <form
+      noValidate
+      className="flex grow shrink-0 flex-col gap-4"
+      onSubmit={submit}
+    >
       <RoleInfoFields
         register={form.register}
         errors={form.formState.errors}
         disabled={pending}
       />
-      <div className="flex justify-end gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onClose}
-          disabled={pending}
-        >
-          {t("cancel")}
-        </Button>
+      <DashboardSheetFooter onClose={onClose} pending={pending}>
         <Button type="submit" disabled={pending}>
           {t("save")}
         </Button>
-      </div>
+      </DashboardSheetFooter>
     </form>
   );
 }
@@ -157,7 +157,9 @@ export function RoleInfoForm({
   mutation,
   onCancel,
   onSaved,
+  footerStart,
 }: {
+  footerStart?: React.ReactNode;
   role: Role;
   mutation: ReturnType<typeof useUpdateRole>;
   onCancel: () => void;
@@ -193,25 +195,22 @@ export function RoleInfoForm({
   });
 
   return (
-    <form noValidate className="grid gap-4" onSubmit={submit}>
+    <form
+      noValidate
+      className="flex grow shrink-0 flex-col gap-4"
+      onSubmit={submit}
+    >
       <RoleInfoFields
         register={form.register}
         errors={errors}
         disabled={pending}
       />
-      <div className="flex justify-end gap-2">
-        <Button
-          type="button"
-          variant="outline"
-          onClick={onCancel}
-          disabled={pending}
-        >
-          {t("cancel")}
-        </Button>
-        <Button type="submit" disabled={pending || !isDirty}>
-          {t("save")}
-        </Button>
-      </div>
+      <DashboardEditFooter
+        start={footerStart}
+        onCancel={onCancel}
+        pending={pending}
+        disabled={!isDirty}
+      />
     </form>
   );
 }

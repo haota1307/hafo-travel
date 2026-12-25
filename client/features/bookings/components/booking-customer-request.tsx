@@ -38,6 +38,7 @@ export function BookingCustomerRequestPanel({
   const t = useTranslations("dashboard.booking.requests");
   const customer = useTranslations("customerBookings");
   const reasonId = useId();
+  const [reviewing, setReviewing] = useState(false);
   const [reason, setReason] = useState("");
   const resolve = useResolveBookingCustomerRequest(
     reader,
@@ -103,7 +104,16 @@ export function BookingCustomerRequestPanel({
         (request.status === "pending" || request.status === "approved") && (
           <p>{t("refund")}</p>
         )}
-      {request.status === "pending" && canResolve && (
+      {request.status === "pending" && canResolve && !reviewing && (
+        <Button
+          variant="outline"
+          type="button"
+          onClick={() => setReviewing(true)}
+        >
+          {t("review")}
+        </Button>
+      )}
+      {request.status === "pending" && canResolve && reviewing && (
         <>
           <Field>
             <FieldLabel htmlFor={reasonId}>
@@ -122,6 +132,18 @@ export function BookingCustomerRequestPanel({
             />
           </Field>
           <div className="flex flex-wrap gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={resolve.isPending}
+              onClick={() => {
+                setReason("");
+                resolve.reset();
+                setReviewing(false);
+              }}
+            >
+              {t("cancelReview")}
+            </Button>
             <Button
               type="button"
               variant="outline"

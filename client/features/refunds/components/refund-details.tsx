@@ -1,5 +1,6 @@
 "use client";
 
+import { DetailList } from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Link } from "@/i18n/navigation";
@@ -11,6 +12,16 @@ import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
 import type { Refund } from "../refunds.schema";
+
+export function RefundStatusBadge({ refund }: { refund: Refund }) {
+  const t = useTranslations("dashboard.refund");
+
+  return (
+    <StatusBadge tone={refund.voidedAt ? "neutral" : "success"}>
+      {t(refund.voidedAt ? "voided" : "active")}
+    </StatusBadge>
+  );
+}
 
 export function RefundDetails({
   actorName,
@@ -57,12 +68,7 @@ export function RefundDetails({
     [t("amount"), format.number(refund.amount, vndFormatOptions)],
     [t("method"), t(refund.method)],
     [t("bankReference"), refund.bankReference],
-    [
-      t("status"),
-      <StatusBadge key="status" tone={refund.voidedAt ? "neutral" : "success"}>
-        {t(refund.voidedAt ? "voided" : "active")}
-      </StatusBadge>,
-    ],
+
     [t("occurredAt"), formatDateTime(refund.occurredAt)],
     [t("reason"), t(refund.reason)],
     [t("reasonDetail"), refund.reasonDetail],
@@ -76,21 +82,11 @@ export function RefundDetails({
 
   return (
     <>
-      <dl className="divide-y rounded-lg border px-3">
-        {fields.map(([label, value]) =>
-          value ? (
-            <div
-              key={label}
-              className="grid grid-cols-2 items-center gap-3 py-2.5"
-            >
-              <dt className="text-muted-foreground">{label}</dt>
-              <dd className="min-w-0 text-end font-medium whitespace-pre-wrap wrap-anywhere">
-                {value}
-              </dd>
-            </div>
-          ) : null,
-        )}
-      </dl>
+      <DetailList
+        items={fields
+          .filter(([, value]) => Boolean(value))
+          .map(([label, value]) => ({ label, value }))}
+      />
       {refund.attachments.length > 0 && (
         <RefundAttachmentTable
           refund={refund}

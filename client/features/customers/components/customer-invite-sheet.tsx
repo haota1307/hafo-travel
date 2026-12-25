@@ -1,17 +1,17 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { UserTextField } from "@/features/users/components/user-fields";
 import { showInvitationResult } from "@/features/users/components/user-forms";
 import { getUserErrorKey } from "@/features/users/users-ui";
@@ -61,14 +61,16 @@ export function CustomerInviteSheet({
 
   return (
     <DashboardSheet onClose={onClose} pending={mutation.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">
-          {tCustomer("add")}
-        </SheetTitle>
-        <SheetDescription>{t("inviteDescription")}</SheetDescription>
-      </SheetHeader>
-      <div className="px-5 pb-6">
-        <form noValidate className="grid gap-4" onSubmit={submit}>
+      <DashboardSheetHeader
+        title={tCustomer("add")}
+        description={t("inviteDescription")}
+      />
+      <DashboardSheetBody>
+        <form
+          noValidate
+          className="flex grow shrink-0 flex-col gap-4"
+          onSubmit={submit}
+        >
           <UserTextField
             name="fullName"
             field={{
@@ -85,21 +87,13 @@ export function CustomerInviteSheet({
             }}
             disabled={mutation.isPending}
           />
-          <div className="flex justify-end gap-2 pt-4">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={onClose}
-              disabled={mutation.isPending}
-            >
-              {t("cancel")}
-            </Button>
+          <DashboardSheetFooter onClose={onClose} pending={mutation.isPending}>
             <Button type="submit" disabled={mutation.isPending}>
               {t("sendInvitation")}
             </Button>
-          </div>
+          </DashboardSheetFooter>
         </form>
-      </div>
+      </DashboardSheetBody>
     </DashboardSheet>
   );
 }

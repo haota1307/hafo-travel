@@ -179,6 +179,10 @@ test("both overview links open the list at page one with the matching date and a
 
 test("departure operations keep four primary filters and open accessible records in the list", () => {
   const queryClient = new QueryClient();
+  queryClient.setQueryData(["departure-operations", reader, "task-summaries"], {
+    items: [],
+    progress: {},
+  });
   const id = "7b5acecc-942c-402a-b1b3-9094bda94904";
   queryClient.setQueryData(
     [
@@ -216,6 +220,15 @@ test("departure operations keep four primary filters and open accessible records
     ),
     ([, content]) => content.replace(/<[^>]*>/g, "").trim(),
   );
+
+  assert.match(html, /Tasks across departures \(0\)/);
+  assert.doesNotMatch(html, /My tasks|<details/);
+  const listOnly = renderOverview(
+    DepartureOperationsScreen,
+    { reader, permissions },
+    { locale: "en", queryClient, destinations: ["departure-operations"] },
+  );
+  assert.doesNotMatch(listOnly, /Tasks across departures/);
 
   assert.deepEqual(filters, [
     "Operations status",
@@ -318,7 +331,7 @@ test("both cancellation views show overdue contact independently of booking stat
 });
 
 test("returned trips show attendance, safety checks for editors and overdue warnings", async () => {
-  const { DepartureCompletion } =
+  const { DepartureCompletion, DepartureCompletionForm } =
     await import("../features/departure-operations/components/departure-completion.tsx");
 
   for (const canEdit of [true, false]) {
@@ -342,9 +355,8 @@ test("returned trips show attendance, safety checks for editors and overdue warn
         destinations: ["departure-operations"],
       },
     );
-    assert.equal(html.includes("Thêm công việc"), canEdit);
-    assert.equal(html.includes("Đã lập đủ phiếu thu tiền mặt"), canEdit);
-    assert.equal(html.includes("Bao gồm phụ thu"), canEdit);
+    assert.doesNotMatch(html, /<form|<input|<textarea|Thêm công việc/);
+    assert.equal(/<button[^>]*>Xác nhận kết thúc chuyến/.test(html), canEdit);
 
     for (const operationStatus of ["completed", "departed"]) {
       const corrected = renderOverview(
@@ -375,8 +387,26 @@ test("returned trips show attendance, safety checks for editors and overdue warn
 
     assert.match(html, /Quá ngày về dự kiến/);
     assert.match(html, /Đăng ký 6 · Tham gia 5 · Vắng 1/);
-    assert.equal(html.includes("Đã xác minh tình trạng tất cả khách"), canEdit);
   }
+
+  const form = renderOverview(
+    DepartureCompletionForm,
+    {
+      reader,
+      operation: { id: "trip", confirmedSeats: 6 },
+      onCancel: () => {},
+    },
+    {
+      locale: "vi",
+      queryClient: new QueryClient(),
+      destinations: ["departure-operations"],
+    },
+  );
+
+  assert.match(form, /Thêm công việc/);
+  assert.match(form, /Đã lập đủ phiếu thu tiền mặt/);
+  assert.match(form, /Bao gồm phụ thu/);
+  assert.match(form, /Đã xác minh tình trạng tất cả khách/);
 });
 
 test("completion history shows the actual Vietnam return time and exceptions", async () => {
@@ -492,7 +522,8 @@ test("task tab separates overdue warnings, shows amounts by kind and restricts e
     assert.equal(html.split("Overdue").length, 2);
     assert.equal(html.includes("Add task"), canEdit);
     assert.equal(html.split(">Assign<").length - 1, canEdit ? 3 : 0);
-    assert.equal(html.includes("Save task"), canEdit);
+    assert.equal(html.includes(">Edit<"), canEdit);
+    assert.doesNotMatch(html, /Save task|<form/);
   }
 });
 

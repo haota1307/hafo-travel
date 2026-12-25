@@ -8,13 +8,13 @@ import {
   useState,
   type ReactNode,
 } from "react";
+import { PortalContainerContext } from "@/components/shared/portal-container";
 import { useLocale } from "next-intl";
 import { usePathname } from "@/i18n/navigation";
 import type { Locale } from "@/i18n/routing";
 import { mountReveals } from "./public-reveal";
 import { mountSectionNavigation } from "./public-section-navigation";
 
-const PublicPortalContext = createContext<HTMLElement | null>(null);
 type RouteLocales = {
   pathname: string;
   paths: Partial<Record<Locale, string>>;
@@ -25,7 +25,7 @@ export const PublicRouteLocalesContext = createContext<{
 } | null>(null);
 
 export function usePublicPortalContainer() {
-  return useContext(PublicPortalContext);
+  return useContext(PortalContainerContext);
 }
 
 export function PublicExperience({ children }: { children: ReactNode }) {
@@ -55,12 +55,12 @@ export function PublicExperience({ children }: { children: ReactNode }) {
   }, [root, pathname, locale]);
 
   return (
-    <PublicPortalContext.Provider value={root}>
+    <PortalContainerContext.Provider value={root}>
       <PublicRouteLocalesContext.Provider value={routeLocales}>
         <div ref={setRoot} className="public-site" data-public-page={pathname}>
           {children}
         </div>
       </PublicRouteLocalesContext.Provider>
-    </PublicPortalContext.Provider>
+    </PortalContainerContext.Provider>
   );
 }

@@ -21,7 +21,7 @@ import {
   PopoverContent,
   PopoverTitle,
 } from "@/components/ui/popover";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { usePortalContainer } from "@/components/shared/portal-container";
 
 function CalendarDropdown({
   options = [],
@@ -30,7 +30,7 @@ function CalendarDropdown({
   onChange,
   "aria-label": label,
 }: DropdownProps) {
-  const { container } = useDashboardLayout();
+  const container = usePortalContainer();
 
   return (
     <Select
@@ -97,7 +97,7 @@ export function FormDatePicker({
 }) {
   const locale = useLocale();
   const common = useTranslations("template");
-  const { container } = useDashboardLayout();
+  const container = usePortalContainer();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const selected = value ? parseISO(value) : undefined;
 

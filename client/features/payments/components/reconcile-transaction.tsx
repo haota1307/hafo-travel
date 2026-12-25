@@ -7,17 +7,14 @@ import { Controller, useForm } from "react-hook-form";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
 import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { Field, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import { toast } from "@/components/ui/toast";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { vndFormatOptions } from "@/lib/utils";
@@ -45,7 +42,6 @@ export function ReconcileTransaction({
 }) {
   const t = useTranslations("dashboard.payment");
   const dashboard = useTranslations("dashboard");
-  const { container } = useDashboardLayout();
   const format = useFormatter();
   const id = useId();
   const matching = action === "confirm";
@@ -137,29 +133,22 @@ export function ReconcileTransaction({
   }
 
   return (
-    <Dialog
-      open
-      onOpenChange={(open) => {
-        if (!open && !isSubmitting) {
-          close();
-        }
-      }}
-    >
-      <DialogContent
-        portalContainer={container}
-        showCloseButton={false}
-        className="max-h-[90dvh] overflow-y-auto sm:max-w-lg"
-      >
-        <DialogHeader>
-          <DialogTitle>{title}</DialogTitle>
-          <DialogDescription className="wrap-anywhere">
+    <DashboardSheet onClose={close} pending={isSubmitting}>
+      <DashboardSheetHeader
+        title={title}
+        description={dashboard("nav.transactions")}
+      />
+      <DashboardSheetBody>
+        <form
+          className="flex grow shrink-0 flex-col gap-4"
+          onSubmit={handleSubmit(submit)}
+        >
+          <p className="text-muted-foreground wrap-anywhere">
             {t(matching ? "matchDescription" : "resolveDescription", {
               amount: format.number(transaction.amount, vndFormatOptions),
               code: transaction.referenceCode || transaction.transactionId,
             })}
-          </DialogDescription>
-        </DialogHeader>
-        <form className="grid min-w-0 gap-4" onSubmit={handleSubmit(submit)}>
+          </p>{" "}
           {matching && (
             <>
               <Controller
@@ -223,7 +212,7 @@ export function ReconcileTransaction({
               {...register("reason")}
             />
           </Field>
-          <DialogFooter>
+          <DashboardSheetFooter>
             <Button
               type="button"
               variant="outline"
@@ -235,9 +224,9 @@ export function ReconcileTransaction({
             <Button type="submit" disabled={isSubmitting || !isValid}>
               {title}
             </Button>
-          </DialogFooter>
+          </DashboardSheetFooter>
         </form>
-      </DialogContent>
-    </Dialog>
+      </DashboardSheetBody>
+    </DashboardSheet>
   );
 }

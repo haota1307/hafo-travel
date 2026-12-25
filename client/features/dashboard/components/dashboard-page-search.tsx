@@ -18,7 +18,7 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useRouter } from "@/i18n/navigation";
-import { dashboardPath, normalizeSearch } from "../sections";
+import { navigationPath, normalizeSearch } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
 export function DashboardPageSearch() {
@@ -83,7 +83,7 @@ export function DashboardPageSearch() {
                       keywords={[t(`nav.${section}`)]}
                       onSelect={() => {
                         setOpen(false);
-                        router.push(dashboardPath(section));
+                        router.push(navigationPath(section));
                       }}
                     >
                       <ArrowRight />

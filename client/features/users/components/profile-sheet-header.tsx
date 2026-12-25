@@ -1,11 +1,11 @@
+import {
+  SheetHeader,
+  SheetTitle,
+  SheetDescription,
+} from "@/components/ui/sheet";
 import { useRef } from "react";
 import { Trash2, Upload } from "lucide-react";
 import { useTranslations } from "next-intl";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import type { InternalUser } from "../users.schema";
 import { getUserName } from "../users-ui";
 import { avatarImageTypes, ProfileAvatar } from "./profile-avatar";
@@ -16,12 +16,16 @@ export function ProfileSheetHeader({
   preview,
   onSelect,
   disabled,
+  description,
+  badge,
 }: {
   user?: InternalUser;
   editing: boolean;
   preview?: string | null;
   onSelect?: (file: File | null) => void;
   disabled?: boolean;
+  description?: string;
+  badge?: React.ReactNode;
 }) {
   const t = useTranslations("users");
   const images = useTranslations("siteSettings.images");
@@ -84,10 +88,13 @@ export function ProfileSheetHeader({
       )}
       <div className="grid min-w-0 gap-1">
         <SheetDescription>
-          {t(editing ? "editProfile" : "detail")}
+          {description ?? t(editing ? "editProfile" : "detail")}
         </SheetDescription>
-        <SheetTitle className="break-words text-xl font-semibold">
-          {user ? getUserName(user) : t("account")}
+        <SheetTitle className="flex flex-wrap items-center gap-2 text-xl font-semibold">
+          <span className="min-w-0 [overflow-wrap:anywhere]">
+            {user ? getUserName(user) : t("account")}
+          </span>
+          {badge}
         </SheetTitle>
       </div>
     </SheetHeader>

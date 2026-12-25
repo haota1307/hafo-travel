@@ -1,5 +1,13 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardEditFooter,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useTranslations } from "next-intl";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -8,13 +16,7 @@ import { PageError } from "@/components/shared/page-error";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { isCreateInProgress } from "@/lib/create-idempotency";
@@ -51,7 +53,9 @@ function DepartureForm({
   pending,
   onClose,
   onSave,
+  footerStart,
 }: {
+  footerStart?: React.ReactNode;
   record?: Departure;
   tourOptions: { id: string; title: string }[];
   pending: boolean;
@@ -114,7 +118,11 @@ function DepartureForm({
   }
 
   return (
-    <form className="grid gap-4" noValidate onSubmit={handleSubmit(submit)}>
+    <form
+      className="flex grow shrink-0 flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(submit)}
+    >
       {occupiedSeats > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("departure.activeBookings", { count: occupiedSeats })}
@@ -266,19 +274,20 @@ function DepartureForm({
           />
         )}
       />
-      <div className="flex justify-end gap-2 pt-4">
-        <Button
-          type="button"
-          variant="outline"
-          disabled={pending}
-          onClick={onClose}
-        >
-          {t("cancel")}
-        </Button>
-        <Button type="submit" disabled={pending || !tourOptions.length}>
-          {t("save")}
-        </Button>
-      </div>
+      {record ? (
+        <DashboardEditFooter
+          start={footerStart}
+          onCancel={onClose}
+          pending={pending}
+          disabled={!tourOptions.length}
+        />
+      ) : (
+        <DashboardSheetFooter onClose={onClose} pending={pending}>
+          <Button type="submit" disabled={pending || !tourOptions.length}>
+            {t("save")}
+          </Button>
+        </DashboardSheetFooter>
+      )}
     </form>
   );
 }
@@ -289,6 +298,9 @@ export function DepartureSheet({
   locale,
   canEdit,
   startEditing,
+  onEdit,
+  onCancelEdit,
+  onDelete,
   onClose,
 }: {
   id?: string;
@@ -296,6 +308,9 @@ export function DepartureSheet({
   locale: string;
   canEdit: boolean;
   startEditing?: boolean;
+  onEdit?: () => void;
+  onCancelEdit?: () => void;
+  onDelete?: (record: Departure) => void;
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard");
@@ -309,6 +324,17 @@ export function DepartureSheet({
   const loadingDetail = Boolean(id) && detail.isPending;
   const ready = !loadingDetail && !detail.isError;
   const title = id ? (record?.tourTitle ?? t("detail")) : t("departure.add");
+
+  const deleteButton = ready && record && onDelete && (
+    <Button
+      type="button"
+      variant="destructive"
+      disabled={save.isPending}
+      onClick={() => onDelete(record)}
+    >
+      {t("departure.delete")}
+    </Button>
+  );
 
   function price(value: number | undefined) {
     if (value === undefined) {
@@ -354,15 +380,21 @@ export function DepartureSheet({
 
   return (
     <DashboardSheet onClose={discard} pending={save.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">{title}</SheetTitle>
-        <SheetDescription>
-          {id
-            ? (record?.code ?? t("nav.departures"))
-            : t("departure.addDescription")}
-        </SheetDescription>
-      </SheetHeader>
-      <div className="grid gap-4 px-5 pb-6">
+      <DashboardSheetHeader
+        description={id ? t("nav.departures") : t("departure.addDescription")}
+        title={title}
+        badge={
+          record && (
+            <>
+              <span className="text-sm font-normal text-muted-foreground">
+                {record.code}
+              </span>
+              <DepartureStatusBadge status={record.status} />
+            </>
+          )
+        }
+      />
+      <DashboardSheetBody>
         {loadingDetail && <p role="status">{common("loading")}</p>}
         {detail.isError && (
           <PageError
@@ -402,7 +434,8 @@ export function DepartureSheet({
                   record={record}
                   tourOptions={options.data}
                   pending={save.isPending}
-                  onClose={discard}
+                  onClose={id && onCancelEdit ? onCancelEdit : discard}
+                  footerStart={deleteButton}
                   onSave={submit}
                 />
               </>
@@ -410,8 +443,8 @@ export function DepartureSheet({
           </>
         )}
         {ready && !editing && record && (
-          <dl className="divide-y rounded-lg border px-3">
-            {[
+          <DetailList
+            items={[
               [
                 t("departure.date"),
                 <time key="departure-date" dateTime={record.departureDate}>
@@ -426,22 +459,17 @@ export function DepartureSheet({
               [t("departure.priceVnd"), price(record.priceVnd)],
               [t("departure.childPriceVnd"), price(record.childPriceVnd)],
               [t("departure.infantPriceVnd"), price(record.infantPriceVnd)],
-              [
-                t("status"),
-                <DepartureStatusBadge key="status" status={record.status} />,
-              ],
-            ].map(([label, value]) => (
-              <div
-                key={String(label)}
-                className="grid grid-cols-2 items-center gap-3 py-2.5"
-              >
-                <dt className="text-muted-foreground">{label}</dt>
-                <dd className="text-end font-medium">{value}</dd>
-              </div>
-            ))}
-          </dl>
+            ].map(([label, value]) => ({ label: String(label), value }))}
+          />
         )}
-      </div>
+      </DashboardSheetBody>
+      {!editing && (
+        <DashboardSheetFooter onClose={discard} start={deleteButton}>
+          {ready && record && canEdit && onEdit && (
+            <Button onClick={onEdit}>{t("departure.edit")}</Button>
+          )}
+        </DashboardSheetFooter>
+      )}
     </DashboardSheet>
   );
 }

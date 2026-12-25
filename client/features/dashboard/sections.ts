@@ -2,6 +2,7 @@ import {
   type LucideIcon,
   Banknote,
   CalendarDays,
+  CalendarX2,
   ClipboardList,
   CreditCard,
   FileText,
@@ -19,6 +20,7 @@ import {
 
 import {
   dashboardPages,
+  dashboardPath,
   dashboardPermission,
   permissionDestinations,
   type Destination,
@@ -91,11 +93,39 @@ export function accessibleDestinations(permissions: readonly string[]) {
   );
 }
 
-export function visibleNavigation(destinations: Destination[]) {
+type NavigationPage = Destination | "booking-cancellations";
+
+export function canViewBookingCancellations(permissions: readonly string[]) {
+  return (
+    getPagePermissions("bookings", permissions).canView &&
+    getPagePermissions("departure-operations", permissions).canViewDetails
+  );
+}
+
+export function navigationPath(page: NavigationPage) {
+  return page === "booking-cancellations"
+    ? dashboardPath("bookings") + "/cancellations"
+    : dashboardPath(page);
+}
+
+export function navigationIcon(page: NavigationPage) {
+  return page === "booking-cancellations" ? CalendarX2 : sectionIcons[page];
+}
+
+export function visibleNavigation(
+  destinations: Destination[],
+  showCancellations = false,
+) {
   return navigation
     .map((group) => ({
       ...group,
-      pages: group.pages.filter((page) => destinations.includes(page)),
+      pages: group.pages
+        .filter((page) => destinations.includes(page))
+        .flatMap<NavigationPage>((page) =>
+          page === "bookings" && showCancellations
+            ? [page, "booking-cancellations"]
+            : [page],
+        ),
     }))
     .filter((group) => group.pages.length > 0);
 }

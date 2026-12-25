@@ -2,6 +2,7 @@
 
 import { useCallback, useState } from "react";
 import { useNow, useTranslations } from "next-intl";
+import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { Plus } from "lucide-react";
 import {
   Table,
@@ -259,7 +260,7 @@ export function BookingPassengers({
 
   return (
     <form
-      className="flex min-h-0 flex-col"
+      className="flex grow shrink-0 flex-col gap-4"
       noValidate
       onSubmit={(event) => {
         event.preventDefault();
@@ -295,7 +296,7 @@ export function BookingPassengers({
           </AlertDialogFooter>
         </AlertDialogContent>
       </AlertDialog>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-3 px-5 py-4">
+      <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <dl
           className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums"
           aria-live="polite"
@@ -337,7 +338,7 @@ export function BookingPassengers({
           {t("addPassenger")}
         </Button>
       </div>
-      <div className="mx-5 flex min-h-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:scroll-pt-10 [&>[data-slot=table-container]]:overflow-auto">
+      <div className="flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:scroll-pt-10 [&>[data-slot=table-container]]:overflow-auto">
         <Table className="min-w-5xl table-fixed">
           <TableHeader className="sticky top-0 z-10 bg-popover">
             <TableRow>
@@ -386,41 +387,32 @@ export function BookingPassengers({
           </TableBody>
         </Table>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 p-5">
-        <Field orientation="horizontal" className="w-auto">
-          <Checkbox
-            id="copy-booking-contact"
-            checked={organizer >= 0}
-            disabled={
-              save.isPending ||
-              (organizer < 0 && (!canAdd || !booking.name.trim()))
-            }
-            onCheckedChange={(checked) => {
-              if (checked) {
-                add(true);
-              } else if (organizer >= 0) {
-                remove(organizer);
+      <DashboardEditFooter
+        pending={save.isPending}
+        onCancel={() => onClose?.()}
+        start={
+          <Field orientation="horizontal" className="w-auto">
+            <Checkbox
+              id="copy-booking-contact"
+              checked={organizer >= 0}
+              disabled={
+                save.isPending ||
+                (organizer < 0 && (!canAdd || !booking.name.trim()))
               }
-            }}
-          />
-          <FieldLabel htmlFor="copy-booking-contact">
-            {t("copyContact")}
-          </FieldLabel>
-        </Field>
-        <div className="ms-auto flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            onClick={onClose}
-            disabled={save.isPending}
-          >
-            {common("cancel")}
-          </Button>
-          <Button type="submit" disabled={save.isPending}>
-            {save.isPending ? t("saving") : t("save")}
-          </Button>
-        </div>
-      </div>
+              onCheckedChange={(checked) => {
+                if (checked) {
+                  add(true);
+                } else if (organizer >= 0) {
+                  remove(organizer);
+                }
+              }}
+            />
+            <FieldLabel htmlFor="copy-booking-contact">
+              {t("copyContact")}
+            </FieldLabel>
+          </Field>
+        }
+      />
     </form>
   );
 }

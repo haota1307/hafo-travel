@@ -163,10 +163,15 @@ test("staff can review the agreed quote and need departure-change permission to 
 
   assert.match(view, /Estimated price difference/);
   assert.match(view, /11,000,000/);
-  assert.doesNotMatch(view, /Approve departure change|Decline request/);
+  assert.doesNotMatch(
+    view,
+    /Review request|Approve departure change|Decline request/,
+  );
   assert.match(review, /Expires on/);
   assert.doesNotMatch(render(true, false, true), /Expires on/);
-  assert.match(review, /Approve departure change/);
-  assert.match(review, /Decline request/);
-  assert.match(review, /<textarea[^>]*required/);
+  assert.match(review, /Review request/);
+  assert.doesNotMatch(
+    review,
+    /<textarea|Approve departure change|Decline request/,
+  );
 });

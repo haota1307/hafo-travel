@@ -2,6 +2,7 @@
 
 import { flexRender } from "@tanstack/react-table";
 import type { ReactNode } from "react";
+import { cn } from "@/lib/utils";
 
 import {
   Table,
@@ -13,6 +14,9 @@ import {
 } from "@/components/ui/table";
 
 import type { Table as DataTable } from "./table-features";
+
+const actionColumn =
+  "sticky end-0 z-10 w-12 bg-background text-end before:absolute before:inset-0 before:-z-10 before:transition-colors group-hover/row:before:bg-muted/50 group-has-aria-expanded/row:before:bg-muted/50 group-data-[state=selected]/row:before:bg-muted";
 
 export function DataTableGrid<TData extends object>({
   table,
@@ -28,11 +32,14 @@ export function DataTableGrid<TData extends object>({
       <Table className="min-w-xl">
         <TableHeader>
           {table.getHeaderGroups().map((group) => (
-            <TableRow key={group.id}>
+            <TableRow key={group.id} className="group/row">
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
-                  className={header.column.columnDef.meta?.className}
+                  className={cn(
+                    header.column.columnDef.meta?.className,
+                    header.column.id === "actions" && actionColumn,
+                  )}
                 >
                   {flexRender(
                     header.column.columnDef.header,
@@ -47,12 +54,16 @@ export function DataTableGrid<TData extends object>({
           {rows.map((row) => (
             <TableRow
               key={row.id}
+              className="group/row"
               data-state={row.getIsSelected() ? "selected" : undefined}
             >
               {row.getVisibleCells().map((cell) => (
                 <TableCell
                   key={cell.id}
-                  className={cell.column.columnDef.meta?.className}
+                  className={cn(
+                    cell.column.columnDef.meta?.className,
+                    cell.column.id === "actions" && actionColumn,
+                  )}
                 >
                   {flexRender(cell.column.columnDef.cell, cell.getContext())}
                 </TableCell>

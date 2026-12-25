@@ -1,4 +1,10 @@
 "use client";
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 
 import { useId, useRef, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -44,23 +50,45 @@ export function DepartureNotifications({
 }) {
   const t = useTranslations("dashboard.departureOperations.notifications");
 
+  const [kind, setKind] = useState<"manual_reminder" | "missing_passengers">();
+
   return (
     <div className="grid gap-4">
-      {canNotify &&
-        (canCompose ? (
-          <DepartureNotificationForm reader={reader} id={id} />
-        ) : (
-          <p className="rounded-lg border p-4 text-muted-foreground">
-            {t("unavailable")}
-          </p>
-        ))}
-      {canNotify && canComposeMissing && (
-        <DepartureNotificationForm
-          reader={reader}
-          id={id}
-          kind="missing_passengers"
-        />
+      {canNotify && !canCompose && (
+        <p className="rounded-lg border p-4 text-muted-foreground">
+          {t("unavailable")}
+        </p>
       )}
+      {canNotify &&
+        (canCompose || canComposeMissing) &&
+        (kind &&
+        (kind === "manual_reminder" ? canCompose : canComposeMissing) ? (
+          <DepartureNotificationForm
+            reader={reader}
+            id={id}
+            kind={kind}
+            onCancel={() => setKind(undefined)}
+          />
+        ) : (
+          <div className="flex flex-wrap gap-2">
+            {canCompose && (
+              <Button
+                variant="outline"
+                onClick={() => setKind("manual_reminder")}
+              >
+                {t("compose")}
+              </Button>
+            )}
+            {canComposeMissing && (
+              <Button
+                variant="outline"
+                onClick={() => setKind("missing_passengers")}
+              >
+                {t("kind.missing_passengers")}
+              </Button>
+            )}
+          </div>
+        ))}
       <DepartureNotificationHistory
         reader={reader}
         id={id}
@@ -74,13 +102,17 @@ export function DepartureNotifications({
 export function DepartureNotificationForm({
   reader,
   id,
-  kind = "manual_reminder",
+  kind,
+  onCancel,
 }: {
   reader: DepartureReader;
   id: string;
-  kind?: ManualDepartureNotificationKind;
+  kind: ManualDepartureNotificationKind;
+  onCancel: () => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.notifications");
+  const actions = useTranslations("dashboard.departureOperations");
+  const nav = useTranslations("dashboard.nav");
   const noteId = useId();
   const [note, setNote] = useState("");
   const [selected, setSelected] = useState<Set<string>>(new Set());
@@ -120,161 +152,176 @@ export function DepartureNotificationForm({
   }
 
   return (
-    <section className="grid gap-4 rounded-lg border p-4">
-      <h2 className="font-semibold">
-        {t(kind === "manual_reminder" ? "compose" : `kind.${kind}`)}
-      </h2>
-      <Field>
-        <FieldLabel htmlFor={noteId}>{t("note")}</FieldLabel>
-        <Textarea
-          id={noteId}
-          maxLength={1000}
-          value={note}
-          disabled={busy}
-          onChange={(event) => {
-            requestId.current = null;
-            setNote(event.target.value);
-            preview.reset();
-            queue.reset();
-          }}
-        />
-      </Field>
-      <div>
+    <DashboardSheet onClose={onCancel} pending={busy}>
+      <DashboardSheetHeader
+        description={nav("departure-operations")}
+        title={t(kind === "manual_reminder" ? "compose" : `kind.${kind}`)}
+      />
+      <DashboardSheetBody>
+        <Field>
+          <FieldLabel htmlFor={noteId}>{t("note")}</FieldLabel>
+          <Textarea
+            id={noteId}
+            maxLength={1000}
+            value={note}
+            disabled={busy}
+            onChange={(event) => {
+              requestId.current = null;
+              setNote(event.target.value);
+              preview.reset();
+              queue.reset();
+            }}
+          />
+        </Field>
+        <div>
+          <Button
+            variant="outline"
+            disabled={busy}
+            onClick={() => {
+              requestId.current = null;
+              queue.reset();
+              preview.mutate(
+                { kind, note },
+                {
+                  onSuccess: (rows) =>
+                    setSelected(
+                      new Set(rows.map(({ bookingId }) => bookingId)),
+                    ),
+                },
+              );
+            }}
+          >
+            {t(preview.isPending ? "loadingPreview" : "preview")}
+          </Button>
+        </div>
+        {preview.isError && (
+          <p className="text-destructive" role="alert">
+            {t("previewError")}
+          </p>
+        )}
+        {preview.isSuccess && !items.length && (
+          <p className="text-muted-foreground">{t("noBookings")}</p>
+        )}
+        {preview.isSuccess && items.length > 0 && (
+          <>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <label className="flex items-center gap-2">
+                <Checkbox
+                  disabled={busy}
+                  checked={selections.length === items.length}
+                  indeterminate={
+                    selections.length > 0 && selections.length < items.length
+                  }
+                  onCheckedChange={(checked) => {
+                    requestId.current = null;
+                    queue.reset();
+                    setSelected(
+                      new Set(
+                        checked ? items.map(({ bookingId }) => bookingId) : [],
+                      ),
+                    );
+                  }}
+                />
+                {t("selectAll")}
+              </label>
+              <p aria-live="polite" className="text-sm text-muted-foreground">
+                {t("counts", { ready, missing, duplicates })}
+              </p>
+            </div>
+            <ul className="max-h-96 divide-y overflow-auto rounded-lg border">
+              {items.map((item) => (
+                <li key={item.bookingId} className="grid gap-2 p-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <label className="flex min-w-0 items-center gap-2">
+                      <Checkbox
+                        checked={selected.has(item.bookingId)}
+                        disabled={busy}
+                        onCheckedChange={(checked) =>
+                          changeSelection(item.bookingId, checked)
+                        }
+                      />
+                      <span>
+                        {item.bookingCode} · {item.contactName}
+                      </span>
+                    </label>
+                    <Badge variant="outline">
+                      {t(`previewState.${item.state}`)}
+                    </Badge>
+                  </div>
+                  <p className="text-sm text-muted-foreground wrap-break-word">
+                    {item.recipient ||
+                      (item.contactPhone
+                        ? t("call", { phone: item.contactPhone })
+                        : t("callWithoutNumber"))}
+                  </p>
+                  <details>
+                    <summary className="cursor-pointer text-sm font-medium">
+                      {t("previewMessage")}
+                    </summary>
+                    <p className="mt-2 font-medium">{item.subject}</p>
+                    <p className="mt-2 whitespace-pre-wrap wrap-break-word">
+                      {item.text}
+                    </p>
+                  </details>
+                </li>
+              ))}
+            </ul>
+            {selectionLimit && (
+              <p className="text-destructive" role="alert">
+                {t("selectionLimit")}
+              </p>
+            )}
+          </>
+        )}
+        {queue.isSuccess && (
+          <p role="status">{t("queued", { count: queue.data.queued })}</p>
+        )}
+        {queue.isError && (
+          <p role="alert" className="text-destructive">
+            {t(previewChanged ? "previewChanged" : "sendError")}
+          </p>
+        )}
+      </DashboardSheetBody>
+      <DashboardSheetFooter>
         <Button
+          type="button"
           variant="outline"
           disabled={busy}
-          onClick={() => {
-            requestId.current = null;
-            queue.reset();
-            preview.mutate(
-              { kind, note },
-              {
-                onSuccess: (rows) =>
-                  setSelected(new Set(rows.map(({ bookingId }) => bookingId))),
-              },
-            );
-          }}
+          onClick={onCancel}
         >
-          {t(preview.isPending ? "loadingPreview" : "preview")}
+          {actions("cancelEdit")}
         </Button>
-      </div>
-      {preview.isError && (
-        <p className="text-destructive" role="alert">
-          {t("previewError")}
-        </p>
-      )}
-      {preview.isSuccess && !items.length && (
-        <p className="text-muted-foreground">{t("noBookings")}</p>
-      )}
-      {preview.isSuccess && items.length > 0 && (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <label className="flex items-center gap-2">
-              <Checkbox
-                disabled={busy}
-                checked={selections.length === items.length}
-                indeterminate={
-                  selections.length > 0 && selections.length < items.length
-                }
-                onCheckedChange={(checked) => {
-                  requestId.current = null;
-                  queue.reset();
-                  setSelected(
-                    new Set(
-                      checked ? items.map(({ bookingId }) => bookingId) : [],
-                    ),
-                  );
-                }}
-              />
-              {t("selectAll")}
-            </label>
-            <p aria-live="polite" className="text-sm text-muted-foreground">
-              {t("counts", { ready, missing, duplicates })}
-            </p>
-          </div>
-          <ul className="max-h-96 divide-y overflow-auto rounded-lg border">
-            {items.map((item) => (
-              <li key={item.bookingId} className="grid gap-2 p-3">
-                <div className="flex flex-wrap items-center justify-between gap-2">
-                  <label className="flex min-w-0 items-center gap-2">
-                    <Checkbox
-                      checked={selected.has(item.bookingId)}
-                      disabled={busy}
-                      onCheckedChange={(checked) =>
-                        changeSelection(item.bookingId, checked)
-                      }
-                    />
-                    <span>
-                      {item.bookingCode} · {item.contactName}
-                    </span>
-                  </label>
-                  <Badge variant="outline">
-                    {t(`previewState.${item.state}`)}
-                  </Badge>
-                </div>
-                <p className="text-sm text-muted-foreground wrap-break-word">
-                  {item.recipient ||
-                    (item.contactPhone
-                      ? t("call", { phone: item.contactPhone })
-                      : t("callWithoutNumber"))}
-                </p>
-                <details>
-                  <summary className="cursor-pointer text-sm font-medium">
-                    {t("previewMessage")}
-                  </summary>
-                  <p className="mt-2 font-medium">{item.subject}</p>
-                  <p className="mt-2 whitespace-pre-wrap wrap-break-word">
-                    {item.text}
-                  </p>
-                </details>
-              </li>
-            ))}
-          </ul>
-          {selectionLimit && (
-            <p className="text-destructive" role="alert">
-              {t("selectionLimit")}
-            </p>
-          )}
-          <div className="flex justify-end">
-            <Button
-              disabled={busy || !ready || selectionLimit || previewChanged}
-              onClick={() => {
-                requestId.current ??= crypto.randomUUID();
-                queue.mutate(
-                  {
-                    requestId: requestId.current,
-                    kind,
-                    note,
-                    selections: selections.map(({ bookingId, previewKey }) => ({
-                      bookingId,
-                      previewKey,
-                    })),
+        {preview.isSuccess && items.length > 0 && (
+          <Button
+            disabled={busy || !ready || selectionLimit || previewChanged}
+            onClick={() => {
+              requestId.current ??= crypto.randomUUID();
+              queue.mutate(
+                {
+                  requestId: requestId.current,
+                  kind,
+                  note,
+                  selections: selections.map(({ bookingId, previewKey }) => ({
+                    bookingId,
+                    previewKey,
+                  })),
+                },
+                {
+                  onSuccess: () => {
+                    requestId.current = null;
+                    setNote("");
+                    setSelected(new Set());
+                    preview.reset();
                   },
-                  {
-                    onSuccess: () => {
-                      requestId.current = null;
-                      setNote("");
-                      setSelected(new Set());
-                      preview.reset();
-                    },
-                  },
-                );
-              }}
-            >
-              {t(queue.isPending ? "queuing" : "send")}
-            </Button>
-          </div>
-        </>
-      )}
-      {queue.isSuccess && (
-        <p role="status">{t("queued", { count: queue.data.queued })}</p>
-      )}
-      {queue.isError && (
-        <p role="alert" className="text-destructive">
-          {t(previewChanged ? "previewChanged" : "sendError")}
-        </p>
-      )}
-    </section>
+                },
+              );
+            }}
+          >
+            {t(queue.isPending ? "queuing" : "send")}
+          </Button>
+        )}
+      </DashboardSheetFooter>
+    </DashboardSheet>
   );
 }
 

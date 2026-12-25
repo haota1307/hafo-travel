@@ -137,6 +137,8 @@ export function RolesScreen({
       ) : (
         recordId && (
           <RoleDetailSheet
+            onDelete={canDelete ? setDeleting : undefined}
+            onEdit={() => setEditingRoleId(recordId)}
             key={recordId}
             actorId={actorId}
             roleId={recordId}

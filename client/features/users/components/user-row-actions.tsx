@@ -70,11 +70,11 @@ export function UserActionsMenu({
   if (access.assign && !protectedAccess) {
     actions.push("changeRole");
   }
-  if (access.edit && !protectedAccess) {
-    actions.push(user.status === "locked" ? "unlock" : "lock");
-  }
   if (showResend) {
     actions.push("resendInvitation");
+  }
+  if (access.edit && !protectedAccess) {
+    actions.push(user.status === "locked" ? "unlock" : "lock");
   }
   if (access.delete && !protectedAccess) {
     actions.push("delete");

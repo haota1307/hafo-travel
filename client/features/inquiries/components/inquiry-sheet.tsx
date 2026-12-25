@@ -1,16 +1,17 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useTranslations } from "next-intl";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
 import { Link } from "@/i18n/navigation";
 import { isCreateInProgress } from "@/lib/create-idempotency";
@@ -66,13 +67,11 @@ export function CreateInquirySheet({
 
   return (
     <DashboardSheet onClose={discard} pending={create.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>{t("nav.inquiries")}</SheetDescription>
-        <SheetTitle className="text-xl font-semibold">
-          {t("addInquiry")}
-        </SheetTitle>
-      </SheetHeader>
-      <div className="grid gap-4 px-5 pb-6">
+      <DashboardSheetHeader
+        description={t("nav.inquiries")}
+        title={t("addInquiry")}
+      />
+      <DashboardSheetBody>
         {owners.isError && <OwnersLoadError onRetry={() => owners.refetch()} />}
         <InquiryForm
           mode="create"
@@ -105,7 +104,7 @@ export function CreateInquirySheet({
             })
           }
         />
-      </div>
+      </DashboardSheetBody>
     </DashboardSheet>
   );
 }
@@ -118,6 +117,7 @@ export function InquiryDetailSheet({
   canDelete,
   editing,
   onEdit,
+  onCancelEdit,
   onDelete,
   deleting,
   retreats,
@@ -131,6 +131,7 @@ export function InquiryDetailSheet({
   editing: boolean;
   deleting: boolean;
   onEdit: () => void;
+  onCancelEdit: () => void;
   onDelete: (name: string) => void;
 }) {
   const t = useTranslations("dashboard");
@@ -155,14 +156,12 @@ export function InquiryDetailSheet({
 
   return (
     <DashboardSheet onClose={onClose} pending={update.isPending || deleting}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetDescription>{t("nav.inquiries")}</SheetDescription>
-        <SheetTitle className="flex flex-wrap items-center gap-2 text-xl font-semibold">
-          <span>{inquiry?.name ?? t("detail")}</span>
-          {inquiry && <DashboardStatusBadge status={inquiry.status} />}
-        </SheetTitle>
-      </SheetHeader>
-      <div className="grid gap-5 px-5 pb-6">
+      <DashboardSheetHeader
+        description={t("nav.inquiries")}
+        title={inquiry?.name ?? t("detail")}
+        badge={inquiry && <DashboardStatusBadge status={inquiry.status} />}
+      />
+      <DashboardSheetBody>
         {detail.isPending && <p role="status">{common("loading")}</p>}
         {detail.isError && (
           <PageError
@@ -178,8 +177,8 @@ export function InquiryDetailSheet({
         )}
         {inquiry && (
           <>
-            <dl className="divide-y rounded-lg border px-3">
-              {[
+            <DetailList
+              items={[
                 { label: t("fields.email"), value: inquiry.email },
                 { label: t("fields.phoneNumber"), value: inquiry.phoneNumber },
                 {
@@ -230,18 +229,8 @@ export function InquiryDetailSheet({
                     </span>
                   ),
                 },
-              ].map(({ label, value }) => (
-                <div
-                  className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
-                  key={label}
-                >
-                  <dt className="text-muted-foreground">{label}</dt>
-                  <dd className="text-end font-medium wrap-break-word">
-                    {value || "—"}
-                  </dd>
-                </div>
-              ))}
-            </dl>
+              ]}
+            />
             {!editing && (
               <InquiryBookings
                 inquiry={inquiry}
@@ -257,17 +246,7 @@ export function InquiryDetailSheet({
                 </p>
               </div>
             )}
-            {!editing && (
-              <div className="flex justify-end gap-2 border-t pt-4">
-                {deleteButton}
-                <Button variant="outline" onClick={onClose}>
-                  {t("cancel")}
-                </Button>
-                {canEdit && (
-                  <Button onClick={onEdit}>{t("inquiry.edit")}</Button>
-                )}
-              </div>
-            )}
+
             {editing && canEdit && (
               <>
                 {owners.isError && (
@@ -283,7 +262,7 @@ export function InquiryDetailSheet({
                   }))}
                   ownersLoading={owners.isPending}
                   pending={update.isPending}
-                  onClose={onClose}
+                  onClose={onCancelEdit}
                   onSubmit={(values) =>
                     update.mutate(values, {
                       onSuccess: () => {
@@ -305,7 +284,20 @@ export function InquiryDetailSheet({
             )}
           </>
         )}
-      </div>
+      </DashboardSheetBody>
+      {!editing && (
+        <DashboardSheetFooter
+          start={deleteButton}
+          onClose={onClose}
+          pending={deleting}
+        >
+          {inquiry && canEdit && (
+            <Button disabled={deleting} onClick={onEdit}>
+              {t("inquiry.edit")}
+            </Button>
+          )}
+        </DashboardSheetFooter>
+      )}
     </DashboardSheet>
   );
 }

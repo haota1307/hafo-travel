@@ -1,5 +1,12 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DetailList,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useEffect, useState } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFormatter, useNow, useTranslations } from "next-intl";
@@ -7,20 +14,6 @@ import { PageError } from "@/components/shared/page-error";
 import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogHeader,
-  DialogTitle,
-} from "@/components/ui/dialog";
-import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { DepartureMeetingDetails } from "@/features/departure-operations/components/departure-meeting-details";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
@@ -205,6 +198,7 @@ export function BookingSheet({
   canCancel = false,
   canChangeDeparture = false,
   mode,
+  onAction,
 }: BookingEditPermissions & {
   permissions?: string[];
   id?: string;
@@ -214,6 +208,7 @@ export function BookingSheet({
   canReadInquiry?: boolean;
   canReadCustomers?: boolean;
   mode?: string | null;
+  onAction?: (mode: string) => void;
   reader: BookingReader;
   locale: string;
   onClose: () => void;
@@ -222,7 +217,6 @@ export function BookingSheet({
   const t = useTranslations("dashboard.booking");
   const format = useFormatter();
   const [holdRejected, setHoldRejected] = useState(false);
-  const { container } = useDashboardLayout();
   const detail = useBooking(reader, locale, id);
   const departures = useBookingDepartures(reader, locale, !id);
   const save = useCreateBooking(reader, locale);
@@ -242,13 +236,23 @@ export function BookingSheet({
         }
       : detail.data;
   const now = useNow({ updateInterval: 1000 });
-  const action =
-    record &&
-    bookingActions(
-      record,
-      { canUpdate, canConfirm, canCancel, canAdjustPrice, canChangeDeparture },
-      now,
-    ).find((item) => item.id === mode);
+  const actions = record
+    ? bookingActions(
+        record,
+        {
+          canUpdate,
+          canConfirm,
+          canCancel,
+          canAdjustPrice,
+          canChangeDeparture,
+        },
+        now,
+      )
+    : [];
+  const action = actions.find((item) => item.id === mode);
+  const editAction = actions.find((item) => item.id === "edit");
+  const cancelAction = actions.find((item) => item.id === "cancel");
+  const nav = useTranslations("dashboard.nav");
   const [updating, setUpdating] = useState(false);
   const [checking, setChecking] = useState(false);
   const [warning, setWarning] = useState<{
@@ -334,45 +338,34 @@ export function BookingSheet({
     </>
   );
 
-  if (id && mode === "passengers" && canUpdate) {
-    if (!container) {
-      return null;
+  function backToDetail() {
+    if (onAction) {
+      onAction("view");
+    } else {
+      close();
     }
+  }
 
+  if (action?.id === "passengers" && record) {
     return (
-      <Dialog
-        open
-        onOpenChange={(open) => {
-          if (!open && !updating) {
-            close();
-          }
-        }}
-      >
-        <DialogContent
-          portalContainer={container}
-          showCloseButton={!updating}
-          className="flex max-h-[90dvh] flex-col gap-0 overflow-hidden p-0 sm:max-w-[min(1200px,calc(100%-2rem))]"
-        >
-          <DialogHeader className="shrink-0 flex-row items-baseline gap-2 border-b px-5 py-4 pe-12">
-            <DialogTitle className="text-xl font-semibold">
-              {t("passengers")}
-            </DialogTitle>
-            <DialogDescription>{record?.code ?? t("detail")}</DialogDescription>
-          </DialogHeader>
-          {detailStatus}
-          {record && (
-            <BookingPassengers
-              key={record.id}
-              booking={record}
-              onClose={close}
-              onPendingChange={setUpdating}
-              reader={reader}
-              locale={locale}
-              canUpdate={canUpdate}
-            />
-          )}
-        </DialogContent>
-      </Dialog>
+      <DashboardSheet wide onClose={close} pending={updating}>
+        <DashboardSheetHeader
+          description={nav("bookings")}
+          title={t("passengers")}
+          badge={record.code}
+        />
+        <DashboardSheetBody>
+          <BookingPassengers
+            key={record.id}
+            booking={record}
+            onClose={backToDetail}
+            onPendingChange={setUpdating}
+            reader={reader}
+            locale={locale}
+            canUpdate={canUpdate}
+          />
+        </DashboardSheetBody>
+      </DashboardSheet>
     );
   }
 
@@ -381,19 +374,30 @@ export function BookingSheet({
       onClose={close}
       pending={save.isPending || checking || updating}
     >
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">
-          {!id
+      <DashboardSheetHeader
+        description={id ? nav("bookings") : t("createDescription")}
+        title={
+          !id
             ? t("add")
-            : action
+            : action && action.id !== "edit"
               ? t(action.label)
-              : (record?.name ?? t("detail"))}
-        </SheetTitle>
-        <SheetDescription>
-          {id ? (record?.code ?? t("detail")) : t("createDescription")}
-        </SheetDescription>
-      </SheetHeader>
-      <div className="grid gap-4 px-5 pb-6">
+              : (record?.name ?? t("detail"))
+        }
+        badge={
+          record && (
+            <>
+              <span className="text-sm font-normal text-muted-foreground">
+                {record.code}
+              </span>
+              <BookingStatusBadge
+                status={record.status}
+                holdExpiresAt={record.holdExpiresAt}
+              />
+            </>
+          )
+        }
+      />
+      <DashboardSheetBody>
         {id ? (
           <>
             {detailStatus}
@@ -410,7 +414,7 @@ export function BookingSheet({
                     booking={record}
                     reader={reader}
                     locale={locale}
-                    onClose={close}
+                    onClose={backToDetail}
                     pending={updating}
                     onPendingChange={setUpdating}
                   />
@@ -418,7 +422,7 @@ export function BookingSheet({
                 {action.id === "adjust-price" && (
                   <BookingPriceAdjustment
                     booking={record}
-                    onClose={close}
+                    onClose={backToDetail}
                     onPendingChange={setUpdating}
                     reader={reader}
                     locale={locale}
@@ -427,6 +431,7 @@ export function BookingSheet({
                 )}
                 {action.id === "confirm" && (
                   <BookingConfirmation
+                    onClose={close}
                     booking={record}
                     reader={reader}
                     locale={locale}
@@ -435,6 +440,7 @@ export function BookingSheet({
                 )}
                 {action.id === "cancel" && (
                   <BookingCancellation
+                    onClose={close}
                     booking={record}
                     reader={reader}
                     locale={locale}
@@ -475,8 +481,8 @@ export function BookingSheet({
                     inquiryId={record.inquiryId}
                     allowed={canReadInquiry}
                   />
-                  <dl className="divide-y rounded-lg border px-3">
-                    {[
+                  <DetailList
+                    items={[
                       [t("name"), record.name],
                       [t("email"), record.email],
                       [t("phoneNumber"), record.phoneNumber],
@@ -542,14 +548,7 @@ export function BookingSheet({
                             ],
                           ]
                         : []),
-                      [
-                        t("status"),
-                        <BookingStatusBadge
-                          key="status"
-                          status={record.status}
-                          holdExpiresAt={record.holdExpiresAt}
-                        />,
-                      ],
+
                       ...(record.holdExpiresAt === record.createdAt
                         ? []
                         : [[t("hold"), formatDateTime(record.holdExpiresAt)]]),
@@ -578,18 +577,11 @@ export function BookingSheet({
                           />
                         ),
                       ],
-                    ].map(([label, value]) => (
-                      <div
-                        key={String(label)}
-                        className="grid grid-cols-2 items-start gap-3 py-2.5"
-                      >
-                        <dt className="text-muted-foreground">{label}</dt>
-                        <dd className="whitespace-pre-wrap wrap-anywhere text-end font-medium">
-                          {value || "—"}
-                        </dd>
-                      </div>
-                    ))}
-                  </dl>
+                    ].map(([label, value]) => ({
+                      label: String(label),
+                      value: value || "—",
+                    }))}
+                  />
                   {record.status === "cancelled" && (
                     <BookingCancellation
                       booking={record}
@@ -710,7 +702,29 @@ export function BookingSheet({
             )}
           </>
         )}
-      </div>
+      </DashboardSheetBody>
+      {id && !action && (
+        <DashboardSheetFooter
+          onClose={close}
+          start={
+            onAction &&
+            cancelAction && (
+              <Button
+                variant="destructive"
+                onClick={() => onAction(cancelAction.id)}
+              >
+                {t(cancelAction.label)}
+              </Button>
+            )
+          }
+        >
+          {onAction && editAction && (
+            <Button onClick={() => onAction(editAction.id)}>
+              {t(editAction.label)}
+            </Button>
+          )}
+        </DashboardSheetFooter>
+      )}
     </DashboardSheet>
   );
 }

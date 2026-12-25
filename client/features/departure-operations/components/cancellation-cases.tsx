@@ -191,16 +191,16 @@ export function CancellationCases({
 
   return (
     <div className="grid min-w-0 gap-4">
-      <div className="flex flex-wrap gap-4 text-sm">
-        {departureId && list.data && (
+      {departureId && list.data && (
+        <div className="flex flex-wrap gap-4 text-sm">
           <strong>{t(list.data.completed ? "completed" : "processing")}</strong>
-        )}
-        {Object.entries(counts).map(([label, value]) => (
-          <span key={label}>
-            {t(label)} <strong>{value}</strong>
-          </span>
-        ))}
-      </div>
+          {Object.entries(counts).map(([label, value]) => (
+            <span key={label}>
+              {t(label)} <strong>{value}</strong>
+            </span>
+          ))}
+        </div>
+      )}
       <DataTableToolbar
         table={table}
         container={container}
@@ -327,7 +327,10 @@ export function CancellationCases({
                 }}
               >
                 <label>
-                  {t("note")} *
+                  {t("note")}{" "}
+                  <span aria-hidden="true" className="text-destructive">
+                    *
+                  </span>
                   <Textarea name="note" required maxLength={1000} />
                 </label>
                 <div className="grid gap-2 sm:grid-cols-2">
@@ -346,7 +349,10 @@ export function CancellationCases({
                   </div>
                   {appointmentDate && (
                     <label>
-                      {t("appointmentTime")} (GMT+7) *
+                      {t("appointmentTime")} (GMT+7){" "}
+                      <span aria-hidden="true" className="text-destructive">
+                        *
+                      </span>
                       <Input type="time" name="time" required />
                     </label>
                   )}

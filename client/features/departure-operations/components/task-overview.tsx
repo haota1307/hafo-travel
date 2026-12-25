@@ -3,7 +3,6 @@
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
-import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FilterToolbar } from "@/components/shared/data-table/toolbar";
 import { formatDateOnly } from "@/lib/format-date-time";
@@ -49,11 +48,8 @@ export function TaskOverview({
   };
 
   return (
-    <details className="rounded-lg border p-4">
-      <summary className="cursor-pointer font-semibold">
-        {t("overview")} · {matches.length}
-      </summary>
-      <FilterToolbar label={t("overview")} className="my-4 gap-4">
+    <>
+      <FilterToolbar label={t("overview")} className="flex-none gap-4">
         {(["mine", "open", "dueToday", "overdue"] as const).map((key) => (
           <label key={key} className="flex items-center gap-2 text-sm">
             <Checkbox
@@ -96,38 +92,49 @@ export function TaskOverview({
           ))}
         </div>
       </FilterToolbar>
-      <div className="mt-4 max-h-96 divide-y overflow-auto text-sm">
-        {!matches.length && <p>{t("noMatches")}</p>}
+      <div className="divide-y rounded-lg border text-sm">
+        {!matches.length && (
+          <p role="status" className="p-6 text-center text-muted-foreground">
+            {t(items.length ? "noMatches" : "empty")}
+          </p>
+        )}
+        {matches.length > 0 && (
+          <p role="status" className="px-4 py-2 text-muted-foreground">
+            {t("overview")} · {matches.length}
+          </p>
+        )}
         {matches.map((item) => (
-          <div
+          <button
+            type="button"
             key={item.id}
-            className="grid gap-2 py-3 sm:grid-cols-[auto_1fr_auto]"
+            onClick={() => onView(item.departureId)}
+            className="grid w-full cursor-pointer gap-2 px-4 py-3 text-start [overflow-wrap:anywhere] hover:bg-muted/50 sm:grid-cols-[1fr_auto]"
           >
-            <Button variant="link" onClick={() => onView(item.departureId)}>
-              {item.departureCode}
-            </Button>
-            <div className="break-words">
+            <span>
               <strong>
-                {t(item.kind)} · {t(item.status)}
+                {item.departureCode} · {t(item.kind)}
               </strong>
-              <p>{item.content}</p>
-            </div>
-            <div>
-              {item.operatorId && item.dueDate ? (
-                <>
-                  {item.operatorName} · {formatDateOnly(item.dueDate)}
-                </>
-              ) : (
-                t("awaitingAssignment")
-              )}
+              <span className="block">{item.content}</span>
+              <span className="block text-muted-foreground">
+                {item.operatorId && item.dueDate ? (
+                  <>
+                    {item.operatorName} · {formatDateOnly(item.dueDate)}
+                  </>
+                ) : (
+                  t("awaitingAssignment")
+                )}
+              </span>
+            </span>
+            <span className="sm:text-end">
+              {t(item.status)}
               {item.overdue && (
-                <p className="text-destructive">{t("overdue")}</p>
+                <span className="block text-destructive">{t("overdue")}</span>
               )}
-              {item.dueToday && <p>{t("dueToday")}</p>}
-            </div>
-          </div>
+              {item.dueToday && <span className="block">{t("dueToday")}</span>}
+            </span>
+          </button>
         ))}
       </div>
-    </details>
+    </>
   );
 }

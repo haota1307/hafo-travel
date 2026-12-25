@@ -168,7 +168,12 @@ export function DepartureCancellation({
             }}
           >
             <Field>
-              <FieldLabel htmlFor={field}>{t("reason")} *</FieldLabel>
+              <FieldLabel htmlFor={field}>
+                {t("reason")}{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              </FieldLabel>
               <NativeSelect id={field} required name="reason" defaultValue="">
                 <NativeSelectOption value="" disabled>
                   {t("choose")}
@@ -182,7 +187,10 @@ export function DepartureCancellation({
             </Field>
             <Field>
               <FieldLabel htmlFor={field + "explanation"}>
-                {t("explanation")} *
+                {t("explanation")}{" "}
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
               </FieldLabel>
               <Textarea
                 id={field + "explanation"}

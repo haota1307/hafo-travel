@@ -38,6 +38,25 @@ export function useAuditLogsColumns(
     }
 
     return [
+      {
+        accessorKey: "action",
+        header: ({ column }) => (
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={t("fields.action")}
+          />
+        ),
+        cell: ({ row }) => (
+          <button
+            type="button"
+            className="text-start font-medium hover:text-table-action focus-visible:text-table-action"
+            onClick={() => onSelect(row.original)}
+          >
+            {label(row.original)}
+          </button>
+        ),
+      },
       ...(["module", "actorType"] as const).map((id) => ({
         id,
         accessorFn: (event: AuditEvent) =>
@@ -55,17 +74,6 @@ export function useAuditLogsColumns(
               )
             : t("actorTypes." + (row.original.actor.type ?? "unclassified")),
       })),
-      {
-        accessorKey: "action",
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            column={column}
-            container={container}
-            title={t("fields.action")}
-          />
-        ),
-        cell: ({ row }) => label(row.original),
-      },
       {
         id: "target",
         accessorFn: (event) => getAuditTargetName(event, roles, locale),

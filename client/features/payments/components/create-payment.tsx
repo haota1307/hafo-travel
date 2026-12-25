@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Banknote, QrCode } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -12,12 +17,6 @@ import { FormDatePicker } from "@/features/dashboard/components/form-date-picker
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
-import {
-  SheetHeader,
-  SheetTitle,
-  SheetDescription,
-} from "@/components/ui/sheet";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
@@ -199,20 +198,21 @@ export function PaymentForm({
 
   return (
     <DashboardSheet onClose={close} pending={create.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">
-          {t(replace ? "switchToCash" : cash ? "collectCash" : "create")}
-        </SheetTitle>
-        <SheetDescription>
-          {replace
+      <DashboardSheetHeader
+        title={t(replace ? "switchToCash" : cash ? "collectCash" : "create")}
+        description={
+          replace
             ? t("switchDescription", {
                 code: replace.paymentCode,
                 amount: format.number(replace.amount, vndFormatOptions),
               })
-            : t(cash ? "cashDescription" : "createDescription")}
-        </SheetDescription>
-      </SheetHeader>
-      <form className="grid gap-4 px-5 pb-6" onSubmit={handleSubmit(submit)}>
+            : t(cash ? "cashDescription" : "createDescription")
+        }
+      />
+      <form
+        className="flex grow shrink-0 flex-col gap-4 px-5"
+        onSubmit={handleSubmit(submit)}
+      >
         {!bookingId && (
           <Controller
             control={control}
@@ -387,7 +387,7 @@ export function PaymentForm({
             )}
           </p>
         )}
-        <div className="flex justify-end">
+        <DashboardSheetFooter onClose={close} pending={create.isPending}>
           <Button
             type="submit"
             disabled={
@@ -403,7 +403,7 @@ export function PaymentForm({
             {cash ? <Banknote /> : <QrCode />}
             {t(cash ? "collectCash" : "getQr")}
           </Button>
-        </div>
+        </DashboardSheetFooter>
       </form>
     </DashboardSheet>
   );

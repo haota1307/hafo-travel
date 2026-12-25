@@ -20,6 +20,47 @@ const permissions = [
   "booking.create",
 ];
 
+test("cancelled departures have a separate sales page with both read grants", async () => {
+  const {
+    accessibleDestinations,
+    visibleNavigation,
+    canViewBookingCancellations,
+    navigationPath,
+  } = await import("../features/dashboard/sections.ts");
+  const grants = [
+    ...permissions,
+    "UI:dashboard/departure-operations",
+    "departure_operation.get_all",
+    "departure_operation.get_detail",
+  ];
+  const queryClient = new QueryClient();
+  const renderPage = (cancellations, permissions) =>
+    renderOverview(
+      BookingsScreen,
+      { reader, permissions, cancellations },
+      { locale: "en", queryClient },
+    );
+
+  assert.equal(canViewBookingCancellations(grants), true);
+  assert.equal(canViewBookingCancellations(grants.slice(0, -1)), false);
+  assert.equal(canViewBookingCancellations(grants.slice(3)), false);
+  assert.equal(
+    navigationPath("booking-cancellations"),
+    "/dashboard/bookings/cancellations",
+  );
+  assert.deepEqual(
+    visibleNavigation(accessibleDestinations(grants), true)[0].pages,
+    ["bookings", "booking-cancellations"],
+  );
+  assert.match(renderPage(true, grants), /Cancelled departures/);
+  assert.equal(
+    queryClient.getQueryCache().findAll({ queryKey: ["bookings"] }).length,
+    0,
+  );
+  assert.doesNotMatch(renderPage(false, grants), /Cancelled departures/);
+  assert.doesNotMatch(renderPage(true, permissions), /Cancelled departures/);
+});
+
 test("the payment tab shows the refund balance to staff with both read grants", () => {
   const booking = {
     id: "c69ec2aa-b6a2-47ec-af9b-78af7bcd1f57",
@@ -173,7 +214,7 @@ test("the dashboard opens the overview status filter and renders real bookings i
     assert.match(
       html,
       locale === "vi"
-        ? /Mã đơn \/ Mã chuyến.*?<\/th>.*?Tên người đặt/s
+        ? /Mã đơn \/ chuyến.*?<\/th>.*?Tên người đặt/s
         : /Booking code \/ Departure code.*?<\/th>.*?Contact name/s,
     );
     assert.match(html, locale === "vi" ? /Chọn tất cả/ : /Select all/);
@@ -235,6 +276,43 @@ test("the dashboard opens the overview status filter and renders real bookings i
         : /<tbody.*Partially paid/s,
     );
     assert.match(withPayments, /3[.,]000[.,]000.*18[.,]700[.,]000/s);
+
+    for (const [refundStatus, refundedVnd, label] of [
+      [
+        "partially_refunded",
+        1000000,
+        locale === "vi" ? "Đã hoàn một phần" : "Partially refunded",
+      ],
+      [
+        "fully_refunded",
+        21700000,
+        locale === "vi" ? "Đã hoàn tiền" : "Refunded",
+      ],
+    ]) {
+      const result = render(
+        locale,
+        {
+          items: [
+            {
+              ...data.items[0],
+              paymentStatus: "paid",
+              paidVnd: 21700000,
+              remainingVnd: 0,
+              refundStatus,
+              refundedVnd,
+            },
+          ],
+          total: 1,
+        },
+        grants,
+      );
+      assert.ok(result.includes(`>${label}</span>`));
+      assert.doesNotMatch(result, />Đã thanh toán<|>Paid</);
+      assert.match(
+        result,
+        /aria-description="[^"]*21[.,]700[.,]000[^"]*(Đã hoàn|Refunded)[^"]*(Còn phải thu|Balance due)[^"0-9]*0/,
+      );
+    }
 
     for (const deny of ["payment.read", "UI:dashboard/payments"]) {
       const restricted = render(

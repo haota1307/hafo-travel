@@ -13,7 +13,7 @@ import {
   ComboboxTrigger,
   ComboboxValue,
 } from "@/components/ui/combobox";
-import { useDashboardLayout } from "./dashboard-layout-context";
+import { usePortalContainer } from "@/components/shared/portal-container";
 
 type Option = { value: string; label: string; disabled?: boolean };
 
@@ -51,7 +51,7 @@ export function FormCombobox({
   };
 }) {
   const id = useId();
-  const { container } = useDashboardLayout();
+  const container = usePortalContainer();
   const t = useTranslations("dashboard");
 
   return (

@@ -65,6 +65,52 @@ function processing() {
   return Response.json({ message: "IDEMPOTENCY_IN_PROGRESS" }, { status: 409 });
 }
 
+test("tour creation refreshes an expired session and reuses the same key", async (t) => {
+  const { actions, requests } = setup(t);
+  const unauthorized = () => new Response(null, { status: 401 });
+
+  actions.push(
+    unauthorized,
+    unauthorized,
+    unauthorized,
+    () => new Response(null, { status: 204 }),
+    () => Response.json({ user: { userId: actorId } }),
+    success,
+  );
+
+  await idempotentPost("/tours", { title: "Đà Lạt" }, (data) => data, {
+    actorId,
+  });
+
+  assert.deepEqual(
+    requests.map(({ path }) => path),
+    [
+      "/api/backend/tours",
+      "/api/backend/user/me",
+      "/api/backend/user/me",
+      "/api/auth/refresh",
+      "/api/backend/user/me",
+      "/api/backend/tours",
+    ],
+  );
+  assert.deepEqual(requests.at(-1), requests[0]);
+});
+
+test("a create cannot be replayed as a different user", async (t) => {
+  const { actions, requests } = setup(t);
+
+  actions.push(
+    () => new Response(null, { status: 401 }),
+    () => Response.json({ user: { userId: "other" } }),
+  );
+
+  await assert.rejects(
+    idempotentPost("/tours", {}, (data) => data, { actorId }),
+    { status: 401 },
+  );
+  assert.equal(requests.length, 2);
+});
+
 test("an inconclusive inquiry create retries once with one key and retains no form data", async (t) => {
   const { actions, requests, values } = setup(t);
 

@@ -1,19 +1,18 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import { Button } from "@/components/ui/button";
 import { FieldError } from "@/components/ui/field";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { PaymentCancellationDialog } from "@/features/payments/components/payment-actions";
 import { HttpError } from "@/lib/http";
@@ -33,6 +32,7 @@ export function RefundActions({
   reader,
   permissions,
   onView,
+  onClose,
   onVoided,
 }: {
   actorName?: string;
@@ -40,7 +40,8 @@ export function RefundActions({
   refund: Refund;
   reader: BookingReader;
   permissions: string[];
-  onView: () => void;
+  onView?: () => void;
+  onClose?: () => void;
   onVoided?: (refund: Refund) => void;
 }) {
   const t = useTranslations("dashboard.refund");
@@ -61,24 +62,43 @@ export function RefundActions({
 
   return (
     <>
-      <DataTableRowActionsMenu
-        container={container}
-        label={t("actionsFor", { code: refund.code })}
-        actions={[
-          { id: "view", label: dashboard("detail") },
-          ...(canAttach ? [{ id: "attach", label: t("attachmentAdd") }] : []),
-          ...(canVoid
-            ? [{ id: "void", label: t("void"), destructive: true }]
-            : []),
-        ]}
-        onAction={(id) => {
-          if (id === "view") {
-            onView();
-          } else if (id === "attach" || id === "void") {
-            setAction(id);
+      {onView ? (
+        <DataTableRowActionsMenu
+          container={container}
+          label={t("actionsFor", { code: refund.code })}
+          actions={[
+            { id: "view", label: dashboard("detail") },
+            ...(canAttach ? [{ id: "attach", label: t("attachmentAdd") }] : []),
+            ...(canVoid
+              ? [{ id: "void", label: t("void"), destructive: true }]
+              : []),
+          ]}
+          onAction={(id) => {
+            if (id === "view") {
+              onView();
+            } else if (id === "attach" || id === "void") {
+              setAction(id);
+            }
+          }}
+        />
+      ) : (
+        <DashboardSheetFooter
+          onClose={onClose}
+          start={
+            canVoid && (
+              <Button variant="destructive" onClick={() => setAction("void")}>
+                {t("void")}
+              </Button>
+            )
           }
-        }}
-      />
+        >
+          {canAttach && (
+            <Button onClick={() => setAction("attach")}>
+              {t("attachmentAdd")}
+            </Button>
+          )}
+        </DashboardSheetFooter>
+      )}
       {action === "attach" && canAttach && (
         <RefundAttachmentsSheet
           actorName={actorName}
@@ -149,12 +169,10 @@ function RefundAttachmentsSheet({
 
   return (
     <DashboardSheet onClose={close} pending={append.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">
-          {t("attachmentAdd")}
-        </SheetTitle>
-        <SheetDescription>{refund.code}</SheetDescription>
-      </SheetHeader>
+      <DashboardSheetHeader
+        title={t("attachmentAdd")}
+        description={refund.code}
+      />
       {refund.attachments.length > 0 && (
         <div className="min-w-0 px-5">
           <RefundAttachmentTable
@@ -168,7 +186,7 @@ function RefundAttachmentsSheet({
         </div>
       )}
       <form
-        className="grid gap-4 px-5 pb-6"
+        className="flex grow shrink-0 flex-col gap-4 px-5"
         onSubmit={(event) => {
           event.preventDefault();
 
@@ -198,7 +216,7 @@ function RefundAttachmentsSheet({
               : t("attachmentSaveError")}
           </FieldError>
         )}
-        <div className="flex flex-wrap justify-end gap-2">
+        <DashboardSheetFooter>
           <Button
             type="button"
             variant="outline"
@@ -210,7 +228,7 @@ function RefundAttachmentsSheet({
           <Button type="submit" disabled={!canSubmit}>
             {t("attachmentSave")}
           </Button>
-        </div>
+        </DashboardSheetFooter>
       </form>
     </DashboardSheet>
   );

@@ -34,6 +34,7 @@ function subscribeSystemTheme(notify: () => void) {
 
 export function DashboardShell({
   destinations,
+  showCancellations,
   siteName,
   logo,
   initialPreferences,
@@ -42,6 +43,7 @@ export function DashboardShell({
   children,
 }: {
   destinations: Destination[];
+  showCancellations: boolean;
   siteName: string;
   logo: MediaImage | null;
   initialPreferences: DashboardPreferences;
@@ -85,6 +87,7 @@ export function DashboardShell({
       <DashboardLayoutProvider
         container={container}
         destinations={destinations}
+        showCancellations={showCancellations}
       >
         <SidebarProvider defaultOpen={sidebarOpen}>
           <DashboardSidebar

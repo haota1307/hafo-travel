@@ -388,6 +388,7 @@ function InquiriesWorkspace({
           canDelete={canDelete}
           editing={canEdit && params.get("mode") === "edit"}
           onEdit={() => openRecord(recordId, "edit")}
+          onCancelEdit={() => openRecord(recordId)}
           deleting={remove.isPending}
           onDelete={(name) => setDeletion([{ id: recordId, name }])}
           onClose={closeDetail}

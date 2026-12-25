@@ -1,17 +1,18 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetBody,
+  DashboardSheetFooter,
+  DetailList,
+} from "@/features/dashboard/components/dashboard-sheet";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { ArrowUpRight } from "lucide-react";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import {
   accessibleDestinations,
   dashboardPath,
@@ -27,12 +28,16 @@ import { RoleStatusBadge } from "./role-status-badge";
 
 function RoleSheet({
   title,
+  badge,
+  footer,
   description,
   pending,
   onClose,
   children,
 }: {
   title: string;
+  badge?: ReactNode;
+  footer?: ReactNode;
   description: string;
   pending: boolean;
   onClose: () => void;
@@ -40,11 +45,13 @@ function RoleSheet({
 }) {
   return (
     <DashboardSheet onClose={onClose} pending={pending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">{title}</SheetTitle>
-        <SheetDescription>{description}</SheetDescription>
-      </SheetHeader>
-      <div className="grid gap-5 px-5 pb-6">{children}</div>
+      <DashboardSheetHeader
+        title={title}
+        description={description}
+        badge={badge}
+      />
+      <DashboardSheetBody>{children}</DashboardSheetBody>
+      {footer}
     </DashboardSheet>
   );
 }
@@ -77,6 +84,8 @@ export function RoleDetailSheet({
   editing,
   canUpdate,
   canViewAccounts,
+  onDelete,
+  onEdit,
   onCancelEdit,
   onSaved,
   onClose,
@@ -86,17 +95,30 @@ export function RoleDetailSheet({
   editing: boolean;
   canUpdate: boolean;
   canViewAccounts: boolean;
+  onDelete?: (role: Role) => void;
+  onEdit: () => void;
   onCancelEdit: () => void;
   onSaved: () => void;
   onClose: () => void;
 }) {
   const t = useTranslations("roles");
+  const nav = useTranslations("dashboard.nav");
   const locale = useLocale();
   const detail = useGetRole(actorId, roleId);
   const mutation = useUpdateRole(actorId, roleId);
   const role = detail.isSuccess ? detail.data : undefined;
   const roleName = role ? getRoleName(role, t, locale) : undefined;
   const editingRole = editing && canUpdate && (!role || !isSystemRole(role));
+  const deleteButton = role && !isSystemRole(role) && onDelete && (
+    <Button
+      type="button"
+      variant="destructive"
+      disabled={mutation.isPending}
+      onClick={() => onDelete(role)}
+    >
+      {t("delete")}
+    </Button>
+  );
   const detailStatus = (
     <>
       {detail.isLoading && <p role="status">{t("loadingDetail")}</p>}
@@ -113,8 +135,18 @@ export function RoleDetailSheet({
 
   return (
     <RoleSheet
-      title={editingRole ? t("editRole") : (roleName ?? t("detail"))}
-      description={editingRole ? (roleName ?? t("detail")) : t("detail")}
+      title={roleName ?? t("detail")}
+      description={nav("roles")}
+      badge={role && <RoleStatusBadge status={role.status} />}
+      footer={
+        !editingRole && (
+          <DashboardSheetFooter onClose={onClose} start={deleteButton}>
+            {role && !isSystemRole(role) && canUpdate && (
+              <Button onClick={onEdit}>{t("editRole")}</Button>
+            )}
+          </DashboardSheetFooter>
+        )
+      }
       pending={mutation.isPending}
       onClose={onClose}
     >
@@ -124,6 +156,7 @@ export function RoleDetailSheet({
           <RoleInfoForm
             role={role}
             mutation={mutation}
+            footerStart={deleteButton}
             onCancel={onCancelEdit}
             onSaved={onSaved}
           />
@@ -164,10 +197,7 @@ function RoleDetail({
   const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.name"), value: role.name },
-    {
-      label: dashboard("status"),
-      value: <RoleStatusBadge status={role.status} />,
-    },
+
     { label: t("fields.description"), value: role.description || "—" },
     {
       label: dashboard("fields.members"),
@@ -189,17 +219,7 @@ function RoleDetail({
       {isSystemRole(role) && (
         <p className="text-muted-foreground">{t("systemRole")}</p>
       )}
-      <dl className="divide-y rounded-lg border px-3">
-        {fields.map(({ label, value }) => (
-          <div
-            key={label}
-            className="grid grid-cols-[minmax(6rem,0.8fr)_minmax(0,1.3fr)] items-baseline gap-3 py-2.5"
-          >
-            <dt className="text-muted-foreground">{label}</dt>
-            <dd className="break-words text-end font-medium">{value}</dd>
-          </div>
-        ))}
-      </dl>
+      <DetailList items={fields} />
       <section className="grid gap-1.5">
         <h3 className="font-medium">{t("permissionSummary")}</h3>
         {grantedPermissions.length > 0 ? (

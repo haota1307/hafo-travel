@@ -2,12 +2,12 @@
 
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
-import { useFieldArray, useForm, useWatch } from "react-hook-form";
+import { parseISO } from "date-fns";
+import { useId, type ReactNode } from "react";
+import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { Input } from "@/components/ui/input";
-import {
-  NativeSelect,
-  NativeSelectOption,
-} from "@/components/ui/native-select";
+import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { Textarea } from "@/components/ui/textarea";
 import { passengerGroups } from "@/features/bookings/bookings.schema";
 import { PublicButton } from "@/features/public-site/components/public-button";
@@ -26,10 +26,12 @@ type BookingEditFormProps = {
 };
 
 function SaveBookingDetails({
+  children,
   pending,
   error,
   close,
 }: {
+  children?: ReactNode;
   pending: boolean;
   error: string | undefined;
   close: () => void;
@@ -43,19 +45,28 @@ function SaveBookingDetails({
           {error}
         </p>
       )}
-      <div className="flex flex-wrap gap-2">
-        <PublicButton type="submit" withArrow={false} disabled={pending}>
-          {t(pending ? "saving" : "save")}
-        </PublicButton>
-        <PublicButton
-          type="button"
-          variant="outline"
-          withArrow={false}
-          disabled={pending}
-          onClick={close}
+      <div className="flex flex-wrap items-center gap-2">
+        {children}
+        <div
+          className={
+            children === undefined
+              ? "flex flex-wrap gap-2"
+              : "ms-auto flex flex-wrap justify-end gap-2"
+          }
         >
-          {t("cancel")}
-        </PublicButton>
+          <PublicButton type="submit" withArrow={false} disabled={pending}>
+            {t(pending ? "saving" : "save")}
+          </PublicButton>
+          <PublicButton
+            type="button"
+            variant="outline"
+            withArrow={false}
+            disabled={pending}
+            onClick={close}
+          >
+            {t("cancel")}
+          </PublicButton>
+        </div>
       </div>
     </>
   );
@@ -132,6 +143,8 @@ export function BookingPassengersForm({
     control: form.control,
     name: "passengers",
   });
+  const formId = useId();
+  const empty = !fields.length && !booking.passengers.length;
   const passengers = useWatch({ control: form.control, name: "passengers" });
   const remaining = {
     adult: booking.adultCount,
@@ -148,6 +161,22 @@ export function BookingPassengersForm({
   const invalidPassengers =
     !!errors.passengers ||
     (update.error instanceof HttpError && update.error.status === 400);
+
+  function removeButton(index: number) {
+    return (
+      <PublicButton
+        type="button"
+        variant="destructive"
+        withArrow={false}
+        className="w-fit"
+        disabled={update.isPending}
+        aria-label={t("edit.removePassenger", { index: index + 1 })}
+        onClick={() => remove(index)}
+      >
+        {t("edit.remove")}
+      </PublicButton>
+    );
+  }
 
   return (
     <form
@@ -172,7 +201,13 @@ export function BookingPassengersForm({
         ),
       )}
     >
-      <div className="flex flex-wrap gap-2">
+      <p className="text-muted-foreground" aria-live="polite">
+        {t("passengerProgress", {
+          count: fields.length,
+          total: booking.adultCount + booking.childCount + booking.infantCount,
+        })}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
         <PublicButton
           type="button"
           variant="outline"
@@ -190,7 +225,7 @@ export function BookingPassengersForm({
         </PublicButton>
         <PublicButton
           type="button"
-          variant="outline"
+          variant={empty ? "default" : "outline"}
           withArrow={false}
           disabled={update.isPending || !nextGroup}
           onClick={() => {
@@ -201,6 +236,17 @@ export function BookingPassengersForm({
         >
           {t("edit.addPassenger")}
         </PublicButton>
+        {empty && (
+          <PublicButton
+            type="button"
+            variant="ghost"
+            withArrow={false}
+            className="ms-auto"
+            onClick={close}
+          >
+            {t("edit.cancel")}
+          </PublicButton>
+        )}
       </div>
       {fields.map(({ id }, index) => (
         <fieldset
@@ -211,8 +257,13 @@ export function BookingPassengersForm({
           <legend className="px-1 font-semibold">
             {t("edit.passenger", { index: index + 1 })}
           </legend>
-          <label className="grid gap-1">
-            {t("edit.name")} *
+          <label className="grid gap-1.5">
+            <span className="text-sm font-medium">
+              {t("edit.name")}{" "}
+              <span aria-hidden="true" className="text-destructive">
+                *
+              </span>
+            </span>
             <Input
               {...form.register(`passengers.${index}.name`)}
               maxLength={200}
@@ -220,52 +271,79 @@ export function BookingPassengersForm({
               aria-invalid={!!errors.passengers?.[index]?.name}
             />
           </label>
-          <label className="grid gap-1">
-            {t("edit.ageGroup")} *
-            <NativeSelect
-              className="w-full"
-              {...form.register(`passengers.${index}.ageGroup`)}
-              required
-            >
-              {passengerGroups.map((group) => (
-                <NativeSelectOption
-                  key={group}
-                  value={group}
-                  disabled={
-                    passengers[index]?.ageGroup !== group &&
-                    remaining[group] <= 0
-                  }
-                >
-                  {t(`ageGroup.${group}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-          <label className="grid gap-1">
-            {t("edit.dateOfBirth")}
-            <Input
-              type="date"
-              max={booking.departureDate}
-              {...form.register(`passengers.${index}.dateOfBirth`)}
-            />
-          </label>
-          <label className="grid gap-1">
-            {t("edit.gender")}
-            <NativeSelect
-              className="w-full"
-              {...form.register(`passengers.${index}.gender`)}
-            >
-              <NativeSelectOption value="">
-                {t("edit.unspecifiedGender")}
-              </NativeSelectOption>
-              {(["male", "female", "other"] as const).map((gender) => (
-                <NativeSelectOption key={gender} value={gender}>
-                  {t(`gender.${gender}`)}
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-          <label className="grid gap-1">
+
+          <Controller
+            control={form.control}
+            name={`passengers.${index}.ageGroup`}
+            render={({ field, fieldState }) => (
+              <FormCombobox
+                name={field.name}
+                label={t("edit.ageGroup")}
+                required
+                disabled={update.isPending}
+                searchable={false}
+                options={passengerGroups.map((group) => ({
+                  value: group,
+                  label: t(`ageGroup.${group}`),
+                  disabled: field.value !== group && remaining[group] <= 0,
+                }))}
+                selection={{
+                  value: field.value,
+                  onChange: field.onChange,
+                  onBlur: field.onBlur,
+                  invalid: fieldState.invalid,
+                }}
+              />
+            )}
+          />
+          <Controller
+            control={form.control}
+            name={`passengers.${index}.dateOfBirth`}
+            render={({ field, fieldState }) => (
+              <div className="grid min-w-0 gap-1.5">
+                <label className="text-sm font-medium" htmlFor={formId + id}>
+                  {t("edit.dateOfBirth")}
+                </label>
+                <FormDatePicker
+                  id={formId + id}
+                  label={t("edit.dateOfBirth")}
+                  value={field.value}
+                  onChange={field.onChange}
+                  onBlur={field.onBlur}
+                  ref={field.ref}
+                  disabled={update.isPending}
+                  invalid={fieldState.invalid}
+                  max={parseISO(booking.departureDate)}
+                />
+              </div>
+            )}
+          />
+          <Controller
+            control={form.control}
+            name={`passengers.${index}.gender`}
+            render={({ field, fieldState }) => (
+              <FormCombobox
+                name={field.name}
+                label={t("edit.gender")}
+                disabled={update.isPending}
+                searchable={false}
+                options={[
+                  { value: "", label: t("edit.unspecifiedGender") },
+                  ...(["male", "female", "other"] as const).map((gender) => ({
+                    value: gender,
+                    label: t(`gender.${gender}`),
+                  })),
+                ]}
+                selection={{
+                  value: field.value ?? "",
+                  onChange: field.onChange,
+                  onBlur: field.onBlur,
+                  invalid: fieldState.invalid,
+                }}
+              />
+            )}
+          />
+          <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
             {t("edit.phoneNumber")}
             <Input
               type="tel"
@@ -273,36 +351,31 @@ export function BookingPassengersForm({
               {...form.register(`passengers.${index}.phoneNumber`)}
             />
           </label>
-          <label className="grid gap-1 sm:row-start-4 sm:col-span-2">
+          <label className="grid gap-1.5 text-sm font-medium sm:col-span-2">
             {t("edit.note")}
             <Textarea
               maxLength={5000}
               {...form.register(`passengers.${index}.note`)}
             />
           </label>
-          <PublicButton
-            type="button"
-            variant="outline"
-            withArrow={false}
-            className="w-fit"
-            aria-label={t("edit.removePassenger", { index: index + 1 })}
-            onClick={() => remove(index)}
-          >
-            {t("edit.remove")}
-          </PublicButton>
+          {index < fields.length - 1 && removeButton(index)}
         </fieldset>
       ))}
-      <SaveBookingDetails
-        pending={update.isPending}
-        error={
-          invalidPassengers
-            ? t("edit.invalidPassengers")
-            : update.isError
-              ? t("edit.saveError")
-              : undefined
-        }
-        close={close}
-      />
+      {!empty && (
+        <SaveBookingDetails
+          pending={update.isPending}
+          error={
+            invalidPassengers
+              ? t("edit.invalidPassengers")
+              : update.isError
+                ? t("edit.saveError")
+                : undefined
+          }
+          close={close}
+        >
+          {fields.length > 0 && removeButton(fields.length - 1)}
+        </SaveBookingDetails>
+      )}
     </form>
   );
 }

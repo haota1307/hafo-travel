@@ -19,6 +19,8 @@ Ví dụ, khi mở danh sách Vai trò, screen truyền cách sắp xếp vào h
 
 ## UI và điều hướng
 
+- Khi thêm hoặc sửa màn hình quản trị, áp dụng [quy chuẩn bố cục dashboard](ui/dashboard/CONVENTIONS.md) cho danh sách, menu từng dòng, khung chi tiết và biểu mẫu.
+
 - Khi lưu phân quyền, chỉ kiểm tra các mã được cấp, thu hồi và quyền phụ thuộc cần cấp. Giữ nguyên các mã cũ ngoài danh mục để chúng không chặn thao tác trên quyền khác.
 - Bảng Phân quyền giữ bốn cột chung **Xem, Tạo, Sửa, Xóa** cho mỗi vai trò. Khi thêm nghiệp vụ, nhóm các mã quyền theo thao tác trong [cấu hình quyền của từng trang](../server/libs/constants/src/lib/dashboard-permissions.ts). Thao tác thay đổi dữ liệu hoặc trạng thái bản ghi thuộc **Sửa**, kể cả xác nhận, hủy đơn, đổi chuyến và điều chỉnh giá. Chỉ dùng **Xóa** khi xóa bản ghi. Không thêm cột chung cho thao tác riêng của một trang. Giữ kiểm thử bốn cột và bổ sung trường hợp cấp, thu hồi cả nhóm trong [kiểm thử phân quyền](../client/test/base.test.mjs).
 - Khai báo mỗi trang một lần trong cấu hình chung. Menu và bảng phân quyền dùng cùng danh sách. Route con dùng đích của trang cha trong `PageAccess`. Thêm biểu tượng trong [sections.ts](../client/features/dashboard/sections.ts) và nhãn cho cả hai ngôn ngữ.

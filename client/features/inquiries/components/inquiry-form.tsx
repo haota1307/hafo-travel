@@ -1,5 +1,9 @@
 "use client";
 
+import {
+  DashboardEditFooter,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useState, type ReactNode } from "react";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { useTranslations } from "next-intl";
@@ -187,7 +191,11 @@ export function InquiryForm(props: InquiryFormProps) {
   }
 
   return (
-    <form className="grid gap-4" noValidate onSubmit={handleSubmit(submit)}>
+    <form
+      className="flex grow shrink-0 flex-col gap-4"
+      noValidate
+      onSubmit={handleSubmit(submit)}
+    >
       {props.mode === "create" && (
         <>
           {(
@@ -349,20 +357,19 @@ export function InquiryForm(props: InquiryFormProps) {
           {...register("note")}
         />
       </FormField>
-      <div className="flex justify-end gap-2 border-t pt-4">
-        {props.footerStart}
-        <Button
-          type="button"
-          variant="outline"
-          disabled={props.pending}
-          onClick={props.onClose}
-        >
-          {t("cancel")}
-        </Button>
-        <Button type="submit" disabled={props.pending}>
-          {t(props.mode === "create" ? "addInquiry" : "save")}
-        </Button>
-      </div>
+      {props.mode === "edit" ? (
+        <DashboardEditFooter
+          start={props.footerStart}
+          onCancel={props.onClose}
+          pending={props.pending}
+        />
+      ) : (
+        <DashboardSheetFooter onClose={props.onClose} pending={props.pending}>
+          <Button type="submit" disabled={props.pending}>
+            {t("addInquiry")}
+          </Button>
+        </DashboardSheetFooter>
+      )}
     </form>
   );
 }

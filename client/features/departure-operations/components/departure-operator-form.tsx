@@ -13,15 +13,13 @@ import {
 } from "../departure-operations.queries";
 import type { DepartureOperation } from "../departure-operations.schema";
 
-export function DepartureOperatorForm({
-  reader,
-  operation,
-}: {
-  reader: DepartureReader;
-  operation: DepartureOperation;
-}) {
+export function useDepartureOperatorField(
+  reader: DepartureReader,
+  operation: DepartureOperation,
+  disabled: boolean,
+) {
   const t = useTranslations("dashboard.departureOperations");
-  const current = operation.operatorId ?? "";
+  const [current, setCurrent] = useState(operation.operatorId ?? "");
   const [selected, setSelected] = useState(current);
   const operators = useDepartureOperators(reader);
   const update = useUpdateDepartureOperator(reader, operation.id);
@@ -42,22 +40,21 @@ export function DepartureOperatorForm({
     });
   }
 
-  return (
-    <form
-      className="mt-4 grid max-w-md gap-3"
-      onSubmit={(event) => {
-        event.preventDefault();
+  const changed = selected !== current;
+  const blocked = changed && (!eligible || operators.isPending);
 
-        if (eligible && selected !== current && !update.isPending) {
-          update.mutate(selected || null);
-        }
-      }}
-    >
+  async function save() {
+    await update.mutateAsync(selected || null);
+    setCurrent(selected);
+  }
+
+  const field = (
+    <div className="grid gap-3">
       <FormCombobox
         name="operatorId"
         label={t("assignOperator")}
         options={options}
-        disabled={operators.isPending || update.isPending}
+        disabled={operators.isPending || disabled}
         selection={{
           value: selected,
           onChange: (value) => {
@@ -89,18 +86,8 @@ export function DepartureOperatorForm({
           {t("assignmentError")}
         </p>
       )}
-      <Button
-        type="submit"
-        className="justify-self-start"
-        disabled={
-          !eligible ||
-          selected === current ||
-          operators.isPending ||
-          update.isPending
-        }
-      >
-        {t("saveOperator")}
-      </Button>
-    </form>
+    </div>
   );
+
+  return { field, changed, blocked, save };
 }

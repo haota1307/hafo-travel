@@ -1,5 +1,6 @@
 "use client";
 
+import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -16,12 +17,14 @@ export function BookingCancellation({
   locale,
   canCancel,
   now,
+  onClose,
 }: {
   booking: Booking;
   reader: BookingReader;
   locale: string;
   canCancel: boolean;
   now?: number;
+  onClose?: () => void;
 }) {
   const t = useTranslations("dashboard.booking");
   const format = useFormatter();
@@ -77,7 +80,7 @@ export function BookingCancellation({
 
   return (
     <form
-      className="grid gap-3 rounded-lg border p-3"
+      className="flex grow shrink-0 flex-col gap-4"
       onSubmit={(event) => {
         event.preventDefault();
 
@@ -141,13 +144,15 @@ export function BookingCancellation({
           )}
         </p>
       )}
-      <Button
-        type="submit"
-        variant="destructive"
-        disabled={!reason || cancel.isPending}
-      >
-        {t("cancelBooking")}
-      </Button>
+      <DashboardSheetFooter onClose={onClose} pending={cancel.isPending}>
+        <Button
+          type="submit"
+          variant="destructive"
+          disabled={!reason || cancel.isPending}
+        >
+          {t("cancelBooking")}
+        </Button>
+      </DashboardSheetFooter>
     </form>
   );
 }

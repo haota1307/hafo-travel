@@ -48,7 +48,7 @@ import { getUserName } from "@/features/users/users-ui";
 import type { AccountRow } from "@/features/users/users.schema";
 import type { DashboardPreferences } from "./dashboard-settings-sheet";
 import { cn } from "@/lib/utils";
-import { dashboardPath, sectionIcons } from "../sections";
+import { dashboardPath, navigationIcon, navigationPath } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
 type AccountPage = "users" | "customers";
@@ -241,8 +241,8 @@ export function DashboardSidebar({
                   ) : null;
                 }
 
-                const Icon = sectionIcons[section];
-                const href = dashboardPath(section);
+                const Icon = navigationIcon(section);
+                const href = navigationPath(section);
                 const active = href === pathname;
                 const label = t(`nav.${section}`);
 

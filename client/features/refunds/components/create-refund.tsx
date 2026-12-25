@@ -1,5 +1,10 @@
 "use client";
 
+import {
+  DashboardSheet,
+  DashboardSheetHeader,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { useRef, useState } from "react";
@@ -15,16 +20,10 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { Textarea } from "@/components/ui/textarea";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import type { Booking } from "@/features/bookings/bookings.schema";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
@@ -167,17 +166,15 @@ export function CreateRefund({
 
   return (
     <DashboardSheet onClose={onClose} pending={create.isPending}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle className="text-xl font-semibold">{t("create")}</SheetTitle>
-        <SheetDescription>
-          {t("bookingLimit", {
-            booking: bookingCode,
-            limit: format.number(limit, vndFormatOptions),
-          })}
-        </SheetDescription>
-      </SheetHeader>
+      <DashboardSheetHeader
+        title={t("create")}
+        description={t("bookingLimit", {
+          booking: bookingCode,
+          limit: format.number(limit, vndFormatOptions),
+        })}
+      />
       <form
-        className="grid gap-4 px-5 pb-6"
+        className="flex grow shrink-0 flex-col gap-4 px-5"
         onSubmit={(event) => {
           void handleSubmit(
             ({ amount, method, bankReference, reason, reasonDetail, note }) => {
@@ -376,7 +373,7 @@ export function CreateRefund({
             {saveError}
           </p>
         )}
-        <div className="flex justify-end">
+        <DashboardSheetFooter onClose={onClose} pending={create.isPending}>
           {retryInput ? (
             <Button type="button" onClick={() => submit(retryInput)}>
               {t("retrySave")}
@@ -389,7 +386,7 @@ export function CreateRefund({
               {t(create.isPending ? "saving" : "save")}
             </Button>
           )}
-        </div>
+        </DashboardSheetFooter>
       </form>
     </DashboardSheet>
   );
