@@ -70,6 +70,7 @@ export function useDataTable<TData extends object>({
   const table = useTable({
     ...options,
     features: dataTableFeatures,
+    defaultColumn: { enableSorting: false },
     autoResetPageIndex: false,
     state: {
       globalFilter,

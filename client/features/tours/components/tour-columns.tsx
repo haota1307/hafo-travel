@@ -62,6 +62,7 @@ export function useTourColumns({
     ),
     {
       accessorKey: "title",
+      enableSorting: true,
       header: ({ column }) => (
         <DataTableColumnHeader
           container={container}
@@ -92,6 +93,7 @@ export function useTourColumns({
     },
     {
       accessorKey: "durationDays",
+      enableSorting: true,
       header: ({ column }) => (
         <DataTableColumnHeader
           container={container}

@@ -200,6 +200,7 @@ export function RefundsScreen({
     },
     {
       accessorKey: "amount",
+      enableSorting: true,
       header,
       meta: { className: "tabular-nums" },
       cell: ({ row }) => format.number(row.original.amount, vndFormatOptions),
@@ -222,6 +223,7 @@ export function RefundsScreen({
     },
     {
       accessorKey: "occurredAt",
+      enableSorting: true,
       header,
       cell: ({ row }) => formatDateTime(row.original.occurredAt),
     },

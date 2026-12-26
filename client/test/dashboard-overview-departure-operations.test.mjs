@@ -220,6 +220,17 @@ test("departure operations keep four primary filters and open accessible records
     ),
     ([, content]) => content.replace(/<[^>]*>/g, "").trim(),
   );
+  const header = html.match(/<thead.*?<\/thead>/s)?.[0] ?? "";
+
+  assert.deepEqual(
+    Array.from(
+      header.matchAll(
+        /<button\b[^>]*aria-haspopup="menu"[^>]*><span>([^<]+)<\/span>/g,
+      ),
+      ([, label]) => label,
+    ),
+    ["Departure date"],
+  );
 
   assert.match(html, /Tasks across departures \(0\)/);
   assert.doesNotMatch(html, /My tasks|<details/);

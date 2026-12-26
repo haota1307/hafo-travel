@@ -503,6 +503,7 @@ export interface DepartureOperationListQuery {
   missingMeeting?: boolean | undefined;
   excludeDeparted?: boolean | undefined;
   hasConfirmedBookings?: boolean | undefined;
+  sortOrder?: string | undefined;
 }
 
 export type GetDepartureOperationOverviewRequest = Record<string, never>;

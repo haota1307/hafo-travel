@@ -375,6 +375,7 @@
       "overviewFailed": "Could not load recent inquiries."
     },
     "departureOperations": {
+      "actionsFor": "Actions for departure {code}",
       "tasks": {
         "title": "Post-trip tasks",
         "add": "Add task",
@@ -1616,6 +1617,7 @@
     }
   },
   "auditLogs": {
+    "trackingDetails": "Tracking details",
     "fieldUpdated": "Updated {field}",
     "fields": {
       "time": "Date and time",

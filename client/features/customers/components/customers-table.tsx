@@ -104,6 +104,7 @@ export function CustomersTable({
       {
         id: "name",
         accessorFn: getUserName,
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -194,6 +195,7 @@ export function CustomersTable({
       },
       {
         accessorKey: "createdAt",
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

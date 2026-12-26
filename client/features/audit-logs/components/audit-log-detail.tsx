@@ -15,7 +15,7 @@ import { UserStatusBadge } from "@/features/users/components/user-status-badge";
 
 import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
-import { getAuditActorName, getAuditTargetName } from "../audit-logs-ui";
+import { getAuditActorName, getAuditTarget } from "../audit-logs-ui";
 import {
   isLegacyAuditEvent,
   type AuditCatalogEntry,
@@ -347,6 +347,7 @@ export function AuditLogDetail({
   const t = useTranslations("auditLogs");
   const roles = useTranslations("roles");
   const locale = useLocale();
+  const { name, code, type } = getAuditTarget(event, t, roles, locale, entry);
   const fields = [
     {
       label: t("fields.module"),
@@ -360,16 +361,6 @@ export function AuditLogDetail({
       label: t("fields.actorType"),
       value: t("actorTypes." + (event.actor.type ?? "unclassified")),
     },
-    ...(event.actor.userId
-      ? [{ label: t("fields.actorId"), value: event.actor.userId }]
-      : []),
-    { label: t("fields.targetId"), value: event.target.id },
-    ...(event.target.code
-      ? [{ label: t("fields.code"), value: event.target.code }]
-      : []),
-    ...(event.processId
-      ? [{ label: t("fields.processId"), value: event.processId }]
-      : []),
     {
       label: t("fields.time"),
       value: formatDateTime(event.occurredAt),
@@ -380,10 +371,19 @@ export function AuditLogDetail({
     },
     {
       label: t("fields.target"),
-      value:
-        getAuditTargetName(event, roles, locale) ||
-        t(`targets.${event.target.type}`),
+      value: [name || type, code === name ? undefined : code]
+        .filter(Boolean)
+        .join(" · "),
     },
+  ];
+  const identifiers = [
+    { label: t("fields.targetId"), value: event.target.id },
+    ...(event.actor.userId
+      ? [{ label: t("fields.actorId"), value: event.actor.userId }]
+      : []),
+    ...(event.processId
+      ? [{ label: t("fields.processId"), value: event.processId }]
+      : []),
   ];
 
   return (
@@ -404,6 +404,14 @@ export function AuditLogDetail({
           <h3 className="text-sm font-semibold">{t("changes")}</h3>
           <AuditEventChanges event={event} entry={entry} />
         </section>
+        <details>
+          <summary className="cursor-pointer text-sm font-medium">
+            {t("trackingDetails")}
+          </summary>
+          <div className="mt-2">
+            <DetailList items={identifiers} />
+          </div>
+        </details>
       </DashboardSheetBody>
       <DashboardSheetFooter onClose={onClose} />
     </DashboardSheet>

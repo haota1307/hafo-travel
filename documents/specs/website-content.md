@@ -102,7 +102,7 @@ Dashboard đã quản lý năm **Trang có sẵn** và các **Trang nội dung**
 - [x] Năm Trang có sẵn xuất hiện trong dashboard với VI và EN đã đăng. Cả mười URL trả nội dung, metadata và chức năng hiện có sau khi chuyển dữ liệu. Chạy lại quá trình chuyển giữ bản đã được chỉnh sửa.
 - [x] Tìm theo tên hoặc đường dẫn trả đúng trang. Khi lọc **VI đã đăng** và **EN bản nháp**, kết quả chỉ gồm các trang thỏa cả hai điều kiện. Nếu VI có bản nháp mới, dòng vẫn khớp **VI đã đăng** và báo có bản nháp mới.
 - [x] Lọc theo Người phụ trách trả các trang được giao cho người đã chọn. Đổi hoặc bỏ phân công cập nhật danh sách khi mở lại.
-- [x] Với dữ liệu nhiều trang, sắp xếp theo từng cột được hỗ trợ áp dụng trên toàn bộ kết quả lọc. Đổi số dòng và chọn cột hiển thị hoạt động. CSV chứa đúng các dòng đã chọn.
+- [x] Với dữ liệu nhiều trang, sắp xếp theo tên trang áp dụng trên toàn bộ kết quả lọc. Đổi số dòng và chọn cột hiển thị hoạt động. CSV chứa đúng các dòng đã chọn.
 - [x] Tạo từ một tên VI sinh đúng một Trang nội dung và một Bản nháp VI. Khi chưa tạo bản EN, cột EN hiển thị **Chưa có bản dịch**.
 - [x] Thêm, sửa, di chuyển, nhân bản và ẩn khối rồi mở lại builder cho thấy đúng Bản nháp đã lưu. Hai chế độ xem trước hiển thị nội dung đang soạn ở bố cục desktop và mobile.
 - [x] Sửa và tự lưu VI rồi đổi sang EN giữ nội dung riêng của mỗi ngôn ngữ. VI đang công khai vẫn hiển thị Bản đã đăng trong khi soạn bản nháp mới.

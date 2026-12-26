@@ -43,6 +43,7 @@ export function useRolesColumns({
       {
         id: "name",
         accessorFn: (role) => getRoleName(role, t, locale),
+        enableSorting: true,
         enableHiding: false,
         header: ({ column }) => (
           <DataTableColumnHeader
@@ -96,6 +97,7 @@ export function useRolesColumns({
       {
         id: "members",
         accessorFn: (role) => role.memberCount,
+        enableSorting: true,
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

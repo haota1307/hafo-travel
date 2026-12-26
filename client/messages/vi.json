@@ -375,6 +375,7 @@
       "overviewFailed": "Không tải được yêu cầu tư vấn gần đây."
     },
     "departureOperations": {
+      "actionsFor": "Thao tác cho chuyến {code}",
       "tasks": {
         "title": "Công việc sau chuyến",
         "add": "Thêm công việc",
@@ -1616,6 +1617,7 @@
     }
   },
   "auditLogs": {
+    "trackingDetails": "Thông tin tra cứu",
     "fieldUpdated": "Đã cập nhật {field}",
     "fields": {
       "time": "Thời điểm",

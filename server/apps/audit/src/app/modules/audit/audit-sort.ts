@@ -10,12 +10,16 @@ const sortLabels = {
   vi: {
     systemRoles: { administrator: 'Quản trị viên', client: 'Khách hàng' },
     role: 'Vai trò',
+    user: 'Tài khoản',
+    target: 'Đối tượng',
     unknownActor: 'Không rõ người thực hiện',
     actorTypes: { guest: 'Khách chưa đăng nhập', system: 'Hệ thống' },
   },
   en: {
     systemRoles: { administrator: 'Administrator', client: 'Customer' },
     role: 'Role',
+    user: 'Account',
+    target: 'Target',
     unknownActor: 'Unknown person',
     actorTypes: { guest: 'Guest', system: 'System' },
   },
@@ -24,10 +28,27 @@ const sortLabels = {
   {
     systemRoles: Record<string, string>;
     role: string;
+    user: string;
+    target: string;
     unknownActor: string;
     actorTypes: Record<string, string>;
   }
 >;
+
+function auditDisplayValue(value: string, id: string): Expression {
+  return {
+    $let: {
+      vars: { text: { $trim: { input: { $ifNull: [value, ''] } } } },
+      in: {
+        $cond: [
+          { $in: ['$$text', ['', { $ifNull: [id, ''] }]] },
+          null,
+          '$$text',
+        ],
+      },
+    },
+  };
+}
 
 function labelFor(
   value: Expression,
@@ -65,16 +86,10 @@ export function auditSortLabel(
   }
   if (field === 'actor') {
     return {
-      $trim: {
-        input: {
-          $ifNull: [
-            '$actor.displayName',
-            labelFor('$actor.type', labels.actorTypes, {
-              $ifNull: ['$actor.userId', labels.unknownActor],
-            }),
-          ],
-        },
-      },
+      $ifNull: [
+        auditDisplayValue('$actor.displayName', '$actor.userId'),
+        labelFor('$actor.type', labels.actorTypes, labels.unknownActor),
+      ],
     };
   }
 
@@ -97,26 +112,27 @@ export function auditSortLabel(
     '$changes.roleUpdated.' + name + '.after',
   ]);
 
+  const targetLabels = Object.fromEntries(
+    Object.entries(AUDIT_ACTIONS).map(([action, entry]) => [
+      action,
+      entry.labels?.[entry.target]?.[locale] ??
+        (entry.target === 'user' ? labels.user : labels.target),
+    ]),
+  );
+
   return {
-    $trim: {
-      input: {
-        $cond: {
-          if: { $ne: ['$target.type', 'role'] },
-          then: {
-            $ifNull: [
-              '$target.' +
-                (locale === 'vi' ? 'displayNameVi' : 'displayNameEn'),
-              '$target.displayName',
-              '$target.displayNameVi',
-              '$target.displayNameEn',
-              '$target.code',
-              '$target.id',
-            ],
-          },
-          else: labelFor(roleCode, labels.systemRoles, {
-            $ifNull: [...roleNames, roleCode, labels.role],
-          }),
-        },
+    $cond: {
+      if: { $eq: ['$target.type', 'role'] },
+      then: labelFor(roleCode, labels.systemRoles, {
+        $ifNull: [...roleNames, roleCode, labels.role],
+      }),
+      else: {
+        $ifNull: [
+          ...[...roleNameFields, 'code'].map((key) =>
+            auditDisplayValue('$target.' + key, '$target.id'),
+          ),
+          labelFor('$action', targetLabels, labels.target),
+        ],
       },
     },
   };

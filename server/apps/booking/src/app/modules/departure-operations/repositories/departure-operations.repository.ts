@@ -266,6 +266,7 @@ export class DepartureOperationsRepository {
     tourId,
     dateFrom,
     dateTo,
+    sortOrder,
     operationStatus,
     includePast,
     operatorId,
@@ -300,13 +301,19 @@ export class DepartureOperationsRepository {
       operatorId ?? null,
       Boolean(missingMeeting),
     ];
+    const order =
+      sortOrder === undefined
+        ? `(departure.departure_date < ${today}),
+           CASE WHEN departure.departure_date >= ${today} THEN departure.departure_date END,
+           departure.departure_date DESC`
+        : sortOrder === 'desc'
+          ? 'departure.departure_date DESC'
+          : 'departure.departure_date ASC';
 
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const items = await manager.query<DepartureOperation[]>(
         `SELECT ${fields} ${departureTourRows} ${seatRows} ${manifestRows} ${attendanceRows} ${filter}
-         ORDER BY (departure.departure_date < ${today}),
-           CASE WHEN departure.departure_date >= ${today} THEN departure.departure_date END,
-           departure.departure_date DESC, departure.code_number
+         ORDER BY ${order}, departure.code_number
          LIMIT $11 OFFSET $12`,
         [...parameters, limit, (page - 1) * limit],
       );

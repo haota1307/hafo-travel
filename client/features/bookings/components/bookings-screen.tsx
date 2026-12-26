@@ -423,6 +423,7 @@ function BookingList({
     { accessorKey: "tourTitle", header },
     {
       accessorKey: "departureDate",
+      enableSorting: true,
       header,
       cell: ({ row }) => formatDateOnly(row.original.departureDate),
     },
@@ -434,6 +435,7 @@ function BookingList({
     },
     {
       accessorKey: "totalVnd",
+      enableSorting: true,
       header,
       cell: ({ row }) => format.number(row.original.totalVnd, vndFormatOptions),
     },
@@ -462,11 +464,13 @@ function BookingList({
     },
     {
       accessorKey: "createdAt",
+      enableSorting: true,
       header,
       cell: ({ row }) => formatDateTime(row.original.createdAt),
     },
     {
       accessorKey: "holdExpiresAt",
+      enableSorting: true,
       header,
       cell: ({ row }) => formatDateTime(row.original.holdExpiresAt),
     },

@@ -121,7 +121,15 @@ test("request filters, sortable columns and statuses use the dashboard language"
         ? /placeholder="[^"]*mã thanh toán[^"]*".*Loại thanh toán.*Phương thức.*Trạng thái.*Ngày tạo.*Ngày hết hạn.*<table/s
         : /placeholder="[^"]*payment code[^"]*".*Payment type.*Method.*Status.*Created at.*Expiry date.*<table/s,
     );
-    assert.equal(header.match(/aria-haspopup="menu"/g)?.length, 7);
+    assert.deepEqual(
+      Array.from(
+        header.matchAll(
+          /<button\b[^>]*aria-haspopup="menu"[^>]*><span>([^<]+)<\/span>/g,
+        ),
+        ([, label]) => label,
+      ),
+      locale === "vi" ? ["Số tiền", "Ngày tạo"] : ["Amount", "Created at"],
+    );
     assert.match(
       html,
       locale === "vi"
@@ -766,7 +774,17 @@ test("transactions show the review count, independent filters and sortable recei
         ? /Giao dịch nhận tiền.*17.*placeholder="[^"]*mã giao dịch[^"]*".*Phương thức.*Trạng thái đối soát.*Ngày giao dịch.*<table/s
         : /Incoming transactions.*17.*placeholder="[^"]*transaction ID[^"]*".*Method.*Reconciliation status.*Transaction date.*<table/s,
     );
-    assert.equal(header.match(/aria-haspopup="menu"/g)?.length, 7);
+    assert.deepEqual(
+      Array.from(
+        header.matchAll(
+          /<button\b[^>]*aria-haspopup="menu"[^>]*><span>([^<]+)<\/span>/g,
+        ),
+        ([, label]) => label,
+      ),
+      locale === "vi"
+        ? ["Số tiền thực nhận", "Thời gian nhận"]
+        : ["Amount received", "Received at"],
+    );
     assert.match(
       html,
       locale === "vi"

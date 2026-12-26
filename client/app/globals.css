@@ -54,6 +54,7 @@
     "Public Inter", var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
   --navigation-progress: #6a9b7f;
   --page-border: #143c321f;
+  --page-dark-background: #191e1c;
   --page-dark-foreground: #c9d0cc;
   --page-dark-border: color-mix(
     in srgb,
@@ -348,7 +349,7 @@
 
 .template-scope.dark,
 :root:has(.template-scope.dark) [data-slot="toast-viewport"] {
-  --background: #191e1c;
+  --background: var(--page-dark-background);
   --foreground: var(--page-dark-foreground);
   --card: var(--background);
   --popover: var(--background);
@@ -456,12 +457,15 @@
   * {
     @apply border-border outline-ring/50;
     --scrollbar-thumb: var(--border);
+    --scrollbar-track: transparent;
   }
   :root:has(.public-site:not(.tour-preview), .account-screen, .template-scope) {
     --scrollbar-thumb: var(--page-border);
   }
-  :root:has(.template-scope.dark) {
+  :root:has(.template-scope.dark),
+  :root:has(.template-scope.dark) > body {
     --scrollbar-thumb: var(--page-dark-border);
+    --scrollbar-track: var(--page-dark-background);
     color-scheme: dark;
   }
   @media (forced-colors: none) {
@@ -472,7 +476,7 @@
       }
       ::-webkit-scrollbar-track,
       ::-webkit-scrollbar-corner {
-        background: transparent;
+        background: var(--scrollbar-track);
       }
       ::-webkit-scrollbar-thumb {
         border: 1px solid transparent;
@@ -483,7 +487,7 @@
     @supports not selector(::-webkit-scrollbar) {
       * {
         scrollbar-width: thin;
-        scrollbar-color: var(--scrollbar-thumb) transparent;
+        scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
       }
     }
   }

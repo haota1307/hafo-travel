@@ -24,7 +24,7 @@ Trang Đơn đặt tour thể hiện công nợ và tự xác nhận chỗ khi t
 6. Là nhân viên đối soát, tôi muốn lọc theo ngày giao dịch, phương thức và trạng thái đối soát để kiểm tra từng nhóm khoản thu.
 7. Là nhân viên đối soát, tôi muốn tìm theo mã giao dịch, tham chiếu ngân hàng hoặc nội dung chuyển khoản để tìm cả tiền về thiếu mã.
 8. Là nhân viên đối soát, tôi muốn thấy số giao dịch cần đối soát ở đầu trang Giao dịch nhận tiền để biết còn bao nhiêu việc cần xử lý.
-9. Là nhân viên tài chính, tôi muốn sắp xếp từng cột trên toàn bộ kết quả lọc để tìm đúng khoản lớn nhất hoặc cũ nhất dù có nhiều trang.
+9. Là nhân viên tài chính, tôi muốn sắp xếp theo số tiền hoặc thời gian trên toàn bộ kết quả lọc để tìm đúng khoản lớn nhất hoặc cũ nhất dù có nhiều trang.
 10. Là nhân viên tài chính, tôi muốn chọn các cột cần xem và xuất CSV các dòng đã chọn qua nhiều trang để đối chiếu với sổ thu.
 11. Là nhân viên bán tour, tôi muốn xem chi tiết và lịch sử trong bảng trượt bên phải để kiểm tra đơn mà vẫn giữ danh sách đang xem.
 12. Là nhân viên sử dụng dashboard bằng tiếng Anh, tôi muốn đọc được các nhãn, thông báo và thao tác theo ngôn ngữ đã chọn để xử lý đúng giao dịch.
@@ -83,7 +83,7 @@ Trang Đơn đặt tour thể hiện công nợ và tự xác nhận chỗ khi t
 
 ### Hai bảng thanh toán
 
-Cả hai trang tìm theo mã thanh toán, mã đơn, tên người đặt, điện thoại hoặc email. Mọi cột dữ liệu đều sắp xếp được. Cột ghép hiển thị mã thanh toán trước và mã đơn bên cạnh như cột mã đơn và mã chuyến ở trang Đơn đặt tour.
+Cả hai trang tìm theo mã thanh toán, mã đơn, tên người đặt, điện thoại hoặc email. Bảng Yêu cầu thanh toán cho sắp xếp theo số tiền, ngày tạo và hạn thanh toán. Bảng Giao dịch nhận tiền cho sắp xếp theo số tiền thực nhận và thời gian nhận. Cột ghép hiển thị mã thanh toán trước và mã đơn bên cạnh như cột mã đơn và mã chuyến ở trang Đơn đặt tour.
 
 | Nội dung        | Yêu cầu thanh toán                                                                             | Giao dịch nhận tiền                                                                                                  |
 | --------------- | ---------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------- |
