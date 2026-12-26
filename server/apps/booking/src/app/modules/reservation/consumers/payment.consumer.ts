@@ -1,6 +1,8 @@
 import { Controller } from '@nestjs/common';
 
 import type {
+  PaymentCancelledDto,
+  PaymentExpiredDto,
   PaymentReconciledDto,
   PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
@@ -10,6 +12,8 @@ import type {
 import { KafkaEvent, type KafkaMessageContext } from '@common/kafka';
 
 import {
+  cancelled,
+  expired,
   reconciled,
   reconciliationRequired,
   cancelledV2,
@@ -45,7 +49,17 @@ export class PaymentConsumer {
   }
 
   @KafkaEvent(cancelledV2)
-  voidCash(event: PaymentCancelledV2Dto, context: KafkaMessageContext) {
+  cancel(event: PaymentCancelledV2Dto, context: KafkaMessageContext) {
+    return this.receipts.apply(event, context);
+  }
+
+  @KafkaEvent(cancelled)
+  cancelled(event: PaymentCancelledDto, context: KafkaMessageContext) {
+    return this.receipts.apply(event, context);
+  }
+
+  @KafkaEvent(expired)
+  expired(event: PaymentExpiredDto, context: KafkaMessageContext) {
     return this.receipts.apply(event, context);
   }
 

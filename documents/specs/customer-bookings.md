@@ -87,7 +87,7 @@ Khách tự đặt tour từ trang chi tiết, thanh toán qua QR SePay và qu�
 - QR khách tự tạo có hiệu lực 15 phút, tối đa đến hạn giữ chỗ nếu đơn đang chờ thanh toán. Hiển thị riêng thời gian còn lại của QR và của chỗ đang giữ. Khi mở lại, dùng đúng mã còn hạn. Nếu QR hết hạn nhưng đơn còn hiệu lực và khoản chưa thu vẫn mở, cho cấp mã mới cho cùng khoản, giữ nguyên hạn giữ chỗ.
 - Khi khách đổi từ cọc sang trả toàn bộ, hướng dẫn kiểm tra kết quả trước nếu đã chuyển tiền. Sau khi khách xác nhận đổi và khoản cũ vẫn chưa thu, đóng khoản cũ, tạo QR mới và cảnh báo không dùng mã cũ.
 - Với đơn nhân viên tạo hộ đã liên kết, khách thanh toán theo yêu cầu nhân viên đã lập. Giữ nguyên số tiền và thời hạn đã thỏa thuận, kể cả mức cọc khác 30%. Nếu nhân viên chưa lập yêu cầu, khách có thể tự trả toàn bộ số tiền còn thiếu hoặc liên hệ nhân viên để lập khoản cọc riêng.
-- Trong khi hiển thị QR đang chờ, kiểm tra trạng thái mỗi 5 giây và cho khách kiểm tra lại bằng nút bấm. Khi thành công, tự chuyển sang màn hình kết quả có nút **Xem đơn đặt tour**.
+- Khi đang chờ thanh toán, trình duyệt mở kết nối SSE để nhận thông báo thay đổi và đọc lại trạng thái. Nếu kết nối gián đoạn, trang kiểm tra mỗi 5 giây cho đến khi kết nối lại. Khách có thể kiểm tra ngay bằng nút bấm. Khi thành công, tự chuyển sang màn hình kết quả có nút **Xem đơn đặt tour**.
 - Sau khi cọc, khách tự trả toàn bộ số dư trong một lần. Nhân viên vẫn có thể thu nhiều đợt. Hạn thanh toán phần còn lại là 23:59 ngày liền trước ngày khởi hành theo giờ Việt Nam. Nếu quá hạn còn thiếu tiền, cảnh báo khách và nhân viên, giữ nguyên đơn đã xác nhận và tiếp tục cho thanh toán khi đơn còn hiệu lực, trừ lúc chờ xử lý yêu cầu hủy hoặc đổi chuyến.
 
 ### Giao dịch cần kiểm tra
@@ -146,6 +146,7 @@ Khách tự đặt tour từ trang chi tiết, thanh toán qua QR SePay và qu�
 
 - Payment phân biệt khoản cần thu, yêu cầu thanh toán và giao dịch nhận tiền. Cấp lại QR giữ nguyên khoản cần thu. Đổi từ cọc sang trả đủ đóng khoản cũ và tạo khoản khác. Khi nhận tiền đúng hạn nhưng thông báo đến muộn, chỉ xác nhận một lần nếu khoản còn mở, chưa thu và đơn còn hiệu lực. Nếu khoản đã đóng hoặc đơn đã hủy, chuyển sang đối soát.
 - Booking nhận kết quả từ Payment qua Kafka theo cơ chế giao nhận của dự án. Khi nhận lại cùng kết quả hoặc nhận sự kiện hết hạn cũ sau thành công, không cộng tiền, xác nhận chỗ hoặc gửi thư lần nữa. Việc khách mở màn hình thanh toán chỉ đọc trạng thái đã ghi nhận.
+- Booking và BFF dùng cùng Redis để phát thông báo cập nhật qua SSE. Kết nối SSE kiểm tra quyền xem đúng đơn và yêu cầu thanh toán, sau đó gửi tín hiệu để trình duyệt đọc lại API trạng thái. Ca kiểm thử tích hợp SSE dùng Redis cùng PostgreSQL và Kafka.
 - Dùng Notification để gửi thư giao dịch và nhắc hạn. Trước khi gửi nhắc, kiểm tra lại điều kiện trên đơn hiện tại. Dùng lại khóa chống trùng khi thử gửi lại cùng một thư sau lỗi tạm thời.
 
 ## Quyết định kiểm thử
@@ -172,7 +173,7 @@ Khách tự đặt tour từ trang chi tiết, thanh toán qua QR SePay và qu�
 - [ ] Với đơn 10 triệu đồng, khách chọn trả 10 triệu hoặc cọc 3 triệu. Khi nhận đủ cọc đúng hạn, đơn được xác nhận và khách có thể trả 7 triệu còn lại từ chi tiết đơn.
 - [ ] Đơn tạo lúc 10:00 giữ đến 10:30. QR cấp ngay hết hạn lúc 10:15. Mở lại lúc 10:05 vẫn thấy mã cũ. Cấp lại lúc 10:20 chỉ được dùng đến 10:30.
 - [ ] Ngân hàng ghi nhận lúc 10:14 theo QR cũ, thông báo đến hai lần lúc 10:21 khi khoản vẫn mở. Khách chỉ được ghi nhận một lần trả tiền, QR thay thế ngừng chờ và chỉ có một thư xác nhận.
-- [ ] Khách tải được QR, sao chép thông tin chuyển khoản, kiểm tra thủ công hoặc chờ lần kiểm tra mỗi 5 giây. Khi thành công, khách mở được đơn từ màn hình kết quả.
+- [ ] Khách tải được QR, sao chép thông tin chuyển khoản hoặc kiểm tra thủ công. Khi Booking ghi nhận khoản thu, trang đang mở tự cập nhật qua SSE và khách mở được đơn từ màn hình kết quả. Phiên của khách khác không mở được kết nối SSE của đơn. Sau khi kết nối lại, trang đọc trạng thái mới nhất.
 - [ ] Đổi cọc 3 triệu chưa thu sang trả đủ 10 triệu thì đóng khoản 3 triệu và cảnh báo bỏ mã cũ. Với yêu cầu cọc 20% do nhân viên lập, khách thấy đúng số tiền và hạn nhân viên đã chọn.
 - [ ] Khách không tự chia nhỏ số dư sau cọc. Nếu còn thiếu tiền khi qua hạn thanh toán, nhân viên nhận cảnh báo và chỗ đã xác nhận vẫn được giữ.
 - [ ] Chuyển sai tiền hoặc nội dung không tự xác nhận. Nếu ngân hàng ghi nhận lúc 10:29 nhưng báo lúc 10:32 sau khi đơn bị hủy lúc 10:30, đơn vẫn bị hủy. Giao dịch xác định được đơn liên quan có hướng dẫn xác minh cho khách.

@@ -126,6 +126,11 @@ async function proxyRequest(request: NextRequest, context: Context) {
       }
     }
 
+    if (response.headers.get("content-type")?.startsWith("text/event-stream")) {
+      responseHeaders.set("Cache-Control", "no-store, no-transform");
+      responseHeaders.set("X-Accel-Buffering", "no");
+    }
+
     return new NextResponse(
       request.method === "HEAD" || [204, 205, 304].includes(response.status)
         ? null

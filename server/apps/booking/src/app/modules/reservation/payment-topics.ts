@@ -1,4 +1,6 @@
 import {
+  PaymentCancelledDto,
+  PaymentExpiredDto,
   PaymentReconciledDto,
   PaymentReconciliationRequiredDto,
   PaymentCancelledV2Dto,
@@ -11,6 +13,18 @@ export const succeeded = defineKafkaTopic(
   'payment.event.succeeded.v1',
   'event',
   PaymentSucceededDto,
+);
+
+export const expired = defineKafkaTopic(
+  'payment.event.expired.v1',
+  'event',
+  PaymentExpiredDto,
+);
+
+export const cancelled = defineKafkaTopic(
+  'payment.event.cancelled.v1',
+  'event',
+  PaymentCancelledDto,
 );
 
 export const cancelledV2 = defineKafkaTopic(

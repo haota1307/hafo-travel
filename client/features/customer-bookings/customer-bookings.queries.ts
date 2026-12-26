@@ -1,5 +1,6 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "next-intl";
+import { useEffect, useState } from "react";
 import { HttpError } from "@/lib/http";
 import { customerBookingsApi } from "./customer-bookings.api";
 import { isBookingPaymentInProgress } from "./customer-bookings.schema";
@@ -70,8 +71,14 @@ export function useCustomerBookingPayment(
 ) {
   const locale = useLocale();
   const { booking, payment } = initialPayment;
+  const eventsUrl = customerBookingsApi.paymentEventsUrl(
+    booking.id,
+    payment.id,
+    locale,
+  );
+  const [connectedUrl, setConnectedUrl] = useState<string | null>(null);
 
-  return useQuery({
+  const status = useQuery({
     queryKey: customerBookingsQueryKeys.payment(
       userId,
       locale,
@@ -85,8 +92,48 @@ export function useCustomerBookingPayment(
     retry: false,
     refetchOnWindowFocus: false,
     refetchInterval: ({ state }) =>
-      isBookingPaymentInProgress(state.data?.payment.status) ? 5000 : false,
+      isBookingPaymentInProgress(state.data?.payment.status) &&
+      (connectedUrl !== eventsUrl || state.status === "error")
+        ? 5000
+        : false,
   });
+  const { refetch } = status;
+  const ongoing = isBookingPaymentInProgress(status.data.payment.status);
+
+  useEffect(() => {
+    if (!ongoing || typeof EventSource === "undefined") {
+      return;
+    }
+
+    let connection: EventSource;
+    let reconnect: ReturnType<typeof setTimeout> | undefined;
+
+    function connect() {
+      connection = new EventSource(eventsUrl);
+      connection.addEventListener("ready", () => {
+        setConnectedUrl(eventsUrl);
+        void refetch();
+      });
+      connection.addEventListener("payment-updated", () => void refetch());
+      connection.addEventListener("unavailable", () => setConnectedUrl(null));
+      connection.onerror = () => {
+        setConnectedUrl(null);
+
+        if (connection.readyState === EventSource.CLOSED) {
+          reconnect = setTimeout(connect, 10_000);
+        }
+      };
+    }
+
+    connect();
+
+    return () => {
+      connection.close();
+      clearTimeout(reconnect);
+    };
+  }, [eventsUrl, ongoing, refetch]);
+
+  return status;
 }
 
 export function useCurrentCustomerBookingPayment(userId: string, id: string) {

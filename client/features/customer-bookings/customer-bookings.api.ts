@@ -163,6 +163,10 @@ export const customerBookingsApi = {
     return CustomerBookingPaymentSchema.parse(payload);
   },
 
+  paymentEventsUrl(bookingId: string, paymentId: string, locale: string) {
+    return `/api/backend${paymentPath(bookingId, paymentId)}/events?${new URLSearchParams({ locale })}`;
+  },
+
   async currentPayment(bookingId: string, locale: string, signal: AbortSignal) {
     const { payload } = await http.getAuthenticated(
       `${paymentsPath(bookingId)}/current?${new URLSearchParams({ locale })}`,

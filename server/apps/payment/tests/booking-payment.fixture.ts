@@ -1,13 +1,19 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
+import { ConfigService } from '@nestjs/config';
 import { DataSource } from 'typeorm';
 
+import {
+  RedisConfiguration,
+  RedisProvider,
+} from '@common/configuration/redis.config';
 import type { Payment } from '@common/interfaces/grpc/payment/v1/payment';
 import type { PaymentSucceededDto } from '@common/interfaces/kafka/payment-events.dto';
 import { KafkaService } from '@common/kafka';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 
 import { BookingClock } from '@booking/common/booking-clock';
+import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
 import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
 import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
@@ -122,7 +128,11 @@ export async function startBookingConsumer(
     typeof import('@booking/reservation/consumers/payment.consumer')
   >('@booking/reservation/consumers/payment.consumer');
 
-  await kafka.createTopic(kafka.topics.refundChanged);
+  await Promise.all([
+    kafka.createTopic(kafka.topics.expired),
+    kafka.createTopic(kafka.topics.cancelled),
+    kafka.createTopic(kafka.topics.refundChanged),
+  ]);
 
   return kafka.startApp(
     [
@@ -130,6 +140,14 @@ export async function startBookingConsumer(
       BookingReceiptService,
       BookingRefundService,
       BookingReceiptRepository,
+      BookingPaymentUpdatesService,
+      {
+        provide: RedisProvider,
+        useFactory: () =>
+          new RedisProvider(
+            new ConfigService({ REDIS_CONFIG: new RedisConfiguration() }),
+          ),
+      },
       { provide: BookingClock, useValue: { now } },
       { provide: DataSource, useValue: database },
     ],

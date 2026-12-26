@@ -229,6 +229,7 @@ export default [
       '@booking/common/booking-clock',
       '@booking/reservation/consumers/payment.consumer',
       '@booking/reservation/repositories/booking-receipt.repository',
+      '@booking/reservation/services/booking-payment-updates.service',
       '@booking/reservation/services/booking-receipt.service',
       '@booking/reservation/services/booking-refund.service',
     ],
@@ -263,6 +264,8 @@ export default [
     [
       '@bff/booking/controllers/customer-booking-payments.controller',
       '@bff/booking/controllers/customer-bookings.controller',
+      '@bff/booking/controllers/customer-payment-events.controller',
+      '@bff/booking/services/customer-payment-events.service',
       '@bff/payment/controllers/payment-create.controller',
       '@bff/payment/controllers/payment-read.controller',
       '@bff/payment/controllers/payment-reconciliation.controller',

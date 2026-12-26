@@ -6,6 +6,7 @@ import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
 import { KafkaConfiguration } from '@common/configuration/kafka.config';
+import { RedisConfiguration } from '@common/configuration/redis.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 
 class Configuration extends BaseConfiguration {
@@ -22,6 +23,10 @@ class Configuration extends BaseConfiguration {
   @ValidateNested()
   @Type(() => AppConfiguration)
   APP_CONFIG = new AppConfiguration();
+
+  @ValidateNested()
+  @Type(() => RedisConfiguration)
+  REDIS_CONFIG = new RedisConfiguration();
 
   @ValidateNested()
   @Type(() => TypeOrmConfiguration)

@@ -92,6 +92,7 @@ export class UserGuard implements CanActivate {
       throw new UnauthorizedException('Authentication is required');
     }
 
+    request.authExpiresAt = exp * 1000;
     request[MetadataKeys.USER_DATA] = {
       userId: sub,
       profileId,

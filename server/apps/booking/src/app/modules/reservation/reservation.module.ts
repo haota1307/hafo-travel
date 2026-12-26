@@ -8,6 +8,7 @@ import {
 } from '@common/entities/booking.entity';
 
 import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { RedisModule } from '@common/configuration/redis.config';
 
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
@@ -18,6 +19,7 @@ import { BookingReceiptService } from '@booking/reservation/services/booking-rec
 import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
+import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
 import { BookingOverviewController } from '@booking/reservation/controllers/booking-overview.controller';
 import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
@@ -31,6 +33,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
 
 @Module({
   imports: [
+    RedisModule,
     TypeOrmModule.forFeature([BookingEntity, BookingHistoryEntity]),
     ClientsModule.registerAsync([
       GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE),
@@ -52,6 +55,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     BookingReceiptService,
     BookingRefundService,
     BookingPaymentService,
+    BookingPaymentUpdatesService,
     BookingClock,
     BookingExpiryRepository,
     ReservationReadRepository,

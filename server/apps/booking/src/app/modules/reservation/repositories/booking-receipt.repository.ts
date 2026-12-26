@@ -36,15 +36,27 @@ export class BookingReceiptRepository {
       VALUES($1,$2,$3) ON CONFLICT(transaction_id) DO UPDATE SET resolved=excluded.resolved,confirmed_payment_id=excluded.confirmed_payment_id`,
         [event.transactionId, event.action === 'RESOLVED', event.paymentId],
       );
-
-      return;
+    } else {
+      await this.database.query(
+        `INSERT INTO booking_reconciliation(transaction_id,collection_id,payment_id,amount_vnd)
+      VALUES($1,$2,$3,$4) ON CONFLICT(transaction_id) DO UPDATE SET collection_id=excluded.collection_id,payment_id=excluded.payment_id,amount_vnd=excluded.amount_vnd`,
+        [
+          event.transactionId,
+          event.collectionId,
+          event.paymentId,
+          event.amount,
+        ],
+      );
     }
 
-    await this.database.query(
-      `INSERT INTO booking_reconciliation(transaction_id,collection_id,payment_id,amount_vnd)
-      VALUES($1,$2,$3,$4) ON CONFLICT(transaction_id) DO UPDATE SET collection_id=excluded.collection_id,payment_id=excluded.payment_id,amount_vnd=excluded.amount_vnd`,
-      [event.transactionId, event.collectionId, event.paymentId, event.amount],
+    const [collection] = await this.database.query<{ booking_id: string }[]>(
+      `SELECT collection.booking_id FROM booking_reconciliation review
+       JOIN booking_collections collection ON collection.id = review.collection_id
+       WHERE review.transaction_id = $1`,
+      [event.transactionId],
     );
+
+    return collection?.booking_id;
   }
 
   async record(

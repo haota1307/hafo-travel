@@ -1,10 +1,13 @@
 import { randomUUID } from 'node:crypto';
 
 import { status as GrpcStatus } from '@grpc/grpc-js';
+import { ConfigService } from '@nestjs/config';
 import { throwError } from 'rxjs';
 
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
+import { CustomerPaymentEventsController } from '@bff/booking/controllers/customer-payment-events.controller';
+import { CustomerPaymentEventsService } from '@bff/booking/services/customer-payment-events.service';
 import { PaymentCreateController } from '@bff/payment/controllers/payment-create.controller';
 import { PaymentReadController } from '@bff/payment/controllers/payment-read.controller';
 import { PaymentReconciliationController } from '@bff/payment/controllers/payment-reconciliation.controller';
@@ -13,6 +16,10 @@ import { BookingPaymentController } from '@booking/reservation/controllers/booki
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import {
+  RedisConfiguration,
+  RedisProvider,
+} from '@common/configuration/redis.config';
 import type {
   Booking,
   BookingDepartureList,
@@ -109,12 +116,21 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         controllers: [
           CustomerBookingsController,
           CustomerBookingPaymentsController,
+          CustomerPaymentEventsController,
           PaymentCreateController,
           PaymentReadController,
           PaymentReconciliationController,
         ],
         providers: [
           { provide: GRPC_SERVICES.PAYMENT_SERVICE, useValue: payment.client },
+          CustomerPaymentEventsService,
+          {
+            provide: RedisProvider,
+            useFactory: () =>
+              new RedisProvider(
+                new ConfigService({ REDIS_CONFIG: new RedisConfiguration() }),
+              ),
+          },
         ],
       },
       rpc: {
@@ -1211,6 +1227,72 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
     });
     expect((await readQr(order.id, id, 'customer-a', '/qr')).status).toBe(409);
   });
+
+  it('notifies only the booking owner when a transfer confirms the booking', async () => {
+    const order = await createBooking();
+    const { payment: pending } = await issued(await createQr(order.id, 'full'));
+    const url = `${base}/account/bookings/${order.id}/payments/${pending.id}/events?locale=en`;
+    const signal = AbortSignal.timeout(10_000);
+    const otherCustomer = await fetch(url, {
+      headers: { 'x-test-actor': 'customer-b' },
+      signal,
+    });
+
+    expect(otherCustomer.status).toBe(404);
+    await otherCustomer.body?.cancel();
+
+    const response = await fetch(url, {
+      headers: { 'x-test-actor': 'customer-a' },
+      signal,
+    });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get('content-type')).toContain('text/event-stream');
+
+    if (!response.body) {
+      throw new Error('Expected an SSE response body');
+    }
+
+    const reader = response.body
+      .pipeThrough(new TextDecoderStream())
+      .getReader();
+
+    async function readEvent(event: string) {
+      let data = '';
+
+      while (!data.includes(`event: ${event}\n`)) {
+        const next = await reader.read();
+
+        if (next.done) {
+          throw new Error(`SSE closed before ${event}`);
+        }
+
+        data += next.value;
+      }
+    }
+
+    try {
+      await readEvent('ready');
+      await transfer(
+        bank.base,
+        secret,
+        909028,
+        pending.transfer.content,
+        10_000_000,
+        now.toISOString(),
+      );
+      await readEvent('payment-updated');
+
+      const result = await (await readQr(order.id, pending.id)).json();
+
+      expect(result).toMatchObject({
+        booking: { status: 'confirmed', remainingVnd: 0 },
+        payment: { status: 'SUCCEEDED' },
+      });
+    } finally {
+      await reader.cancel();
+    }
+  }, 15_000);
 
   it('caps QR validity at the hold deadline', async () => {
     now = new Date('2030-01-11T16:50:00.000Z');
