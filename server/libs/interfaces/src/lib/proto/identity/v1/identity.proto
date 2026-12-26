@@ -175,6 +175,7 @@ service IdentityService {
   rpc InviteCustomer(InviteCustomerRequest) returns (InternalUserInvitationResponse);
   rpc ResendCustomerInvitation(ResendInternalUserInvitationRequest) returns (InternalUserInvitationResponse);
   rpc ListCustomers(ListCustomersRequest) returns (ListCustomersResponse);
+  rpc GetCustomerOverview(CustomerOverviewQuery) returns (CustomerOverview);
   rpc ListInternalUsers(ListInternalUsersRequest) returns (ListInternalUsersResponse);
   rpc ListDepartureOperators(ListDepartureOperatorsRequest) returns (ListDepartureOperatorsResponse);
   rpc ListInquiryOwners(ListInquiryOwnersRequest) returns (ListInquiryOwnersResponse);
@@ -346,6 +347,25 @@ message ListCustomersResponse {
   repeated CustomerAccount customers = 1;
   uint32 total = 2;
   repeated CustomerStatusCount status_counts = 3;
+}
+
+message CustomerOverviewQuery {
+  string from = 1;
+  string to = 2;
+  string previous_from = 3;
+  string previous_to = 4;
+  string granularity = 5;
+}
+
+message CustomerOverviewBucket {
+  string start = 1;
+  uint32 count = 2;
+}
+
+message CustomerOverview {
+  uint32 current = 1;
+  uint32 previous = 2;
+  repeated CustomerOverviewBucket buckets = 3;
 }
 
 message InternalUserRole {

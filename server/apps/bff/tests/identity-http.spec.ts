@@ -303,6 +303,11 @@ describe('BFF HTTP over real gRPC services', () => {
   };
   const repository = {
     listCustomers: jest.fn().mockResolvedValue({ customers: [], total: 0 }),
+    getCustomerOverview: jest.fn().mockResolvedValue({
+      current: 8,
+      previous: 10,
+      buckets: [{ start: '2026-11-30T17:00:00.000Z', count: 8 }],
+    }),
     exists: jest.fn().mockResolvedValue(false),
     create: jest.fn().mockResolvedValue(fixture),
     getByUserId: jest.fn(async (id: string, includePhoneNumber = false) =>
@@ -1316,6 +1321,57 @@ describe('BFF HTTP over real gRPC services', () => {
     expect((await getProtected('user/customers?status=staff')).status).toBe(
       400,
     );
+  });
+
+  it('returns customer overview totals only with both dashboard customer read grants', async () => {
+    const path = 'user/customers/overview';
+    const query = new URLSearchParams({
+      from: '2026-11-30T17:00:00.000Z',
+      to: '2026-12-12T17:00:00.000Z',
+      previousFrom: '2026-10-31T17:00:00.000Z',
+      previousTo: '2026-11-12T17:00:00.000Z',
+      granularity: 'day',
+    });
+
+    for (const permission of [
+      PERMISSION.CUSTOMER_GET_ALL,
+      PERMISSION.UI_DASHBOARD_CUSTOMERS,
+    ]) {
+      administrator.permissions = [permission];
+      expect((await getProtected(`${path}?${query}`)).status).toBe(403);
+    }
+
+    administrator.permissions = [
+      PERMISSION.UI_DASHBOARD_CUSTOMERS,
+      PERMISSION.CUSTOMER_GET_ALL,
+    ];
+    expect((await getProtected(path)).status).toBe(400);
+    const reversed = new URLSearchParams(query);
+    reversed.set('to', query.get('previousTo') ?? '');
+    expect((await getProtected(`${path}?${reversed}`)).status).toBe(400);
+
+    const response = await getProtected(`${path}?${query}`);
+
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      data: {
+        current: 8,
+        previous: 10,
+        buckets: [{ start: '2026-11-30T17:00:00.000Z', count: 8 }],
+      },
+    });
+
+    repository.getCustomerOverview.mockResolvedValueOnce({
+      current: 0,
+      previous: 0,
+      buckets: [],
+    });
+    const empty = await getProtected(`${path}?${query}`);
+
+    expect(empty.status).toBe(200);
+    await expect(empty.json()).resolves.toMatchObject({
+      data: { current: 0, previous: 0, buckets: [] },
+    });
   });
 
   it('validates sorting options and lists internal accounts when no IDs are supplied', async () => {

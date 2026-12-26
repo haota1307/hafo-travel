@@ -310,6 +310,25 @@ export interface ListCustomersResponse {
   statusCounts: CustomerStatusCount[];
 }
 
+export interface CustomerOverviewQuery {
+  from: string;
+  to: string;
+  previousFrom: string;
+  previousTo: string;
+  granularity: string;
+}
+
+export interface CustomerOverviewBucket {
+  start: string;
+  count: number;
+}
+
+export interface CustomerOverview {
+  current: number;
+  previous: number;
+  buckets: CustomerOverviewBucket[];
+}
+
 export interface InternalUserRole {
   id: string;
   name: string;
@@ -750,6 +769,10 @@ export interface IdentityServiceClient {
     request: ListCustomersRequest,
     metadata?: Metadata,
   ): Observable<ListCustomersResponse>;
+  getCustomerOverview(
+    request: CustomerOverviewQuery,
+    metadata?: Metadata,
+  ): Observable<CustomerOverview>;
   listInternalUsers(
     request: ListInternalUsersRequest,
     metadata?: Metadata,
@@ -947,6 +970,11 @@ export interface IdentityServiceController {
     | Promise<ListCustomersResponse>
     | Observable<ListCustomersResponse>
     | ListCustomersResponse;
+  getCustomerOverview(
+    request: CustomerOverviewQuery,
+    metadata?: Metadata,
+  ):
+    Promise<CustomerOverview> | Observable<CustomerOverview> | CustomerOverview;
   listInternalUsers(
     request: ListInternalUsersRequest,
     metadata?: Metadata,
@@ -1159,6 +1187,7 @@ export const IDENTITY_SERVICE_METHODS = {
   INVITE_CUSTOMER: 'InviteCustomer',
   RESEND_CUSTOMER_INVITATION: 'ResendCustomerInvitation',
   LIST_CUSTOMERS: 'ListCustomers',
+  GET_CUSTOMER_OVERVIEW: 'GetCustomerOverview',
   LIST_INTERNAL_USERS: 'ListInternalUsers',
   LIST_DEPARTURE_OPERATORS: 'ListDepartureOperators',
   LIST_INQUIRY_OWNERS: 'ListInquiryOwners',

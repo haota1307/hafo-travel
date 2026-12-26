@@ -6,6 +6,7 @@ import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
   type AccountBulkResult,
+  type CustomerOverviewQuery,
   type InternalUserResponse,
   type InternalUserTarget,
   type ListCustomerSupportStaffResponse,
@@ -31,6 +32,14 @@ export class CustomerController {
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.LIST_CUSTOMERS)
   listCustomers(request: ListCustomersRequest): Promise<ListCustomersResponse> {
     return this.userService.listCustomers(request);
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.GET_CUSTOMER_OVERVIEW,
+  )
+  getCustomerOverview(request: CustomerOverviewQuery) {
+    return this.userService.getCustomerOverview(request);
   }
 
   @GrpcMethod(

@@ -30,6 +30,7 @@ import type { AuthenticatedActor } from '@common/interfaces/common/authorization
 import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import { CreateUserRequestDto } from '@common/interfaces/gateway/user';
 import {
+  CustomerOverviewQueryDto,
   ListCustomersQueryDto,
   InternalUserInvitationLocaleRequestDto,
   UpdateCustomerProfileRequestDto,
@@ -113,6 +114,17 @@ export class UserController implements OnModuleInit {
       },
       grpcContext,
     );
+  }
+
+  @Get('customers/overview')
+  @Header('Cache-Control', 'no-store')
+  @Permissions([PERMISSION.UI_DASHBOARD_CUSTOMERS, PERMISSION.CUSTOMER_GET_ALL])
+  @ApiOperation({ summary: 'Count new customer accounts by period' })
+  getCustomerOverview(
+    @Query() query: CustomerOverviewQueryDto,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    return requestGrpcRead(this.users.getCustomerOverview, query, context);
   }
 
   @Get('customers/support-staff')

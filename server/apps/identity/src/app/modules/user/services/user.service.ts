@@ -5,6 +5,7 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
+import { isIn, isISO8601 } from 'class-validator';
 import type { Types } from 'mongoose';
 
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
@@ -14,6 +15,7 @@ import {
 } from '@common/constants/identity-list-sort.constants';
 import type {
   CreateUserRequest,
+  CustomerOverviewQuery,
   ListCustomersRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import {
@@ -111,6 +113,31 @@ export class UserService {
       search.trim(),
       statuses,
       order,
+    );
+  }
+
+  getCustomerOverview({
+    from,
+    to,
+    previousFrom,
+    previousTo,
+    granularity,
+  }: CustomerOverviewQuery) {
+    if (
+      ![from, to, previousFrom, previousTo].every((value) =>
+        isISO8601(value, { strict: true }),
+      ) ||
+      !(Date.parse(from) < Date.parse(to)) ||
+      !(Date.parse(previousFrom) < Date.parse(previousTo)) ||
+      !isIn(granularity, ['hour', 'day', 'month'])
+    ) {
+      throw new BadRequestException('Invalid customer overview period');
+    }
+
+    return this.userRepository.getCustomerOverview(
+      { from: new Date(from), to: new Date(to) },
+      { from: new Date(previousFrom), to: new Date(previousTo) },
+      granularity,
     );
   }
 

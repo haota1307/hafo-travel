@@ -15,6 +15,10 @@ import {
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import type { InquiryReader } from "@/features/inquiries/inquiries.queries";
 import type { PaymentReader } from "@/features/payments/payments.queries";
+import {
+  useCustomerOverview,
+  type CustomerOverviewReader,
+} from "../customer-overview.queries";
 import { usePaymentOverview } from "../payment-overview.queries";
 import { DashboardBusiness } from "./dashboard-business";
 import { DashboardOperations } from "./dashboard-operations";
@@ -31,6 +35,7 @@ import { getOverviewSampleData } from "../overview-sample-data";
 export function DashboardOverview({
   paymentReader = null,
   bookingReader = null,
+  customerReader = null,
   inquiryReader,
   departureReader,
   departureOperationReader = null,
@@ -40,6 +45,7 @@ export function DashboardOverview({
 }: {
   paymentReader?: PaymentReader | null;
   bookingReader?: BookingReader | null;
+  customerReader?: CustomerOverviewReader | null;
   inquiryReader: InquiryReader | null;
   departureReader: DepartureReader | null;
   departureOperationReader?: DepartureReader | null;
@@ -69,6 +75,10 @@ export function DashboardOverview({
   const bookings = useBookingOverview(
     view.bookings ? bookingReader : null,
     locale,
+    periods,
+  );
+  const customers = useCustomerOverview(
+    view.customers ? customerReader : null,
     periods,
   );
   const canViewOccupancy = view.bookings && view.departures;
@@ -150,6 +160,32 @@ export function DashboardOverview({
           </CardContent>
         </Card>
       )}
+      {view.customers && !customers.isSuccess && (
+        <Card size="sm">
+          <CardContent aria-live="polite" className="grid gap-3">
+            <h2 className="font-medium">{t("overview.newCustomers")}</h2>
+            {customers.isError ? (
+              <>
+                <p className="text-sm text-muted-foreground">
+                  {t("overview.customerLoadError")}
+                </p>
+                <Button
+                  variant="outline"
+                  className="justify-self-start"
+                  onClick={() => void customers.refetch()}
+                >
+                  {t("overview.retryCustomers")}
+                </Button>
+              </>
+            ) : (
+              <Skeleton
+                className="h-24 w-full"
+                aria-label={t("overview.loadingCustomers")}
+              />
+            )}
+          </CardContent>
+        </Card>
+      )}
       {data ? (
         <DashboardBusiness
           periods={periods}
@@ -165,6 +201,7 @@ export function DashboardOverview({
           bookingData={
             bookings.isSuccess ? bookings.data : { orders: [], tours: [] }
           }
+          customerData={customers.isSuccess ? customers.data : undefined}
         />
       ) : (
         !hasOperations && (

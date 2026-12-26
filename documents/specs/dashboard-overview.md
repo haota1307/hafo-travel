@@ -59,7 +59,7 @@ Trang Tổng quan hiện giúp nhân viên tìm yêu cầu cần xử lý và ch
 
 Khi giá trị kỳ trước dương, hiển thị phần trăm thay đổi. Khi kỳ trước bằng 0, hiển thị **Mới** nếu kỳ này có phát sinh và **0%** nếu cả hai giá trị bằng 0. Nếu thực thu kỳ trước âm, hiển thị chênh lệch bằng tiền.
 
-Ưu tiên dữ liệu thực. Giữ các truy vấn thực cho phần điều hành. Thống kê theo kỳ chưa có API phù hợp, bao gồm tư vấn và khách hàng mới, dùng dữ liệu mẫu có nhãn **Dữ liệu mẫu** ngay tại khối liên quan. Các thẻ, biểu đồ và bảng xếp hạng dùng chung một tập dữ liệu mẫu trong 24 tháng gần nhất, ổn định khi tải lại trang và có biến động theo ngày, cuối tuần và mùa du lịch.
+Ưu tiên dữ liệu thực. Giữ các truy vấn thực cho phần điều hành. Khách hàng mới lấy thống kê theo kỳ từ Identity. Thống kê theo kỳ chưa có API phù hợp, như tư vấn, dùng dữ liệu mẫu có nhãn **Dữ liệu mẫu** ngay tại khối liên quan. Các khối cần dữ liệu mẫu dùng chung một tập dữ liệu trong 24 tháng gần nhất, ổn định khi tải lại trang và có biến động theo ngày, cuối tuần và mùa du lịch.
 
 ### Kết quả kinh doanh
 
@@ -70,7 +70,7 @@ Bốn thẻ đầu trang có biểu tượng, giá trị, phần trăm thay đ�
 | Thực thu       | Tiền đã thu trừ tiền đã hoàn theo ngày từng giao dịch thành công. Hiển thị riêng cả hai khoản. Bỏ qua giao dịch chờ thanh toán. |
 | Đơn đặt tour   | Đếm đơn tạo trong kỳ ở cả ba trạng thái Đã xác nhận, Chờ thanh toán và Đã hủy.                                                  |
 | Lượt khách     | Cộng số người trong các đơn tạo trong kỳ có trạng thái Đã xác nhận.                                                             |
-| Khách hàng mới | Đếm tài khoản khách hàng tạo trong kỳ.                                                                                          |
+| Khách hàng mới | Đếm tài khoản thuộc danh sách Khách hàng theo ngày tạo trong kỳ, kỳ trước và từng mốc biểu đồ theo giờ Việt Nam.                    |
 
 Hàng biểu đồ đầu tiên trên desktop gồm hai khối.
 
@@ -148,6 +148,7 @@ Nghiệm thu qua một điểm chung là trang Tổng quan trong phiên đăng n
 - [ ] Người dùng vẫn mở được danh sách và chi tiết từ phần điều hành theo quyền hiện có.
 - [ ] Ngày 12/12, chọn Tháng này sẽ đối chiếu 01/12–12/12 với 01/11–12/11. Chọn Tháng trước sẽ đối chiếu toàn bộ tháng 11 với toàn bộ tháng 10.
 - [ ] Khi kỳ trước bằng 0, thẻ hiển thị Mới hoặc 0% theo giá trị kỳ này. Khi thực thu kỳ trước âm, thẻ hiển thị chênh lệch bằng tiền.
+- [ ] Thẻ Khách hàng mới dùng số liệu Identity của hai kỳ. Kỳ trống hiển thị 0, lỗi tải có nút thử lại. API thống kê chỉ trả số tổng hợp và yêu cầu quyền xem khách hàng.
 - [ ] Người dùng nhận biết được phần nào dùng dữ liệu mẫu. Trong cùng kỳ và cùng ngày, tải lại trang giữ nguyên số liệu mẫu. Các giá trị khớp giữa thẻ, biểu đồ và bảng xếp hạng.
 - [ ] Chuyến thực chỉ có sức chứa sẽ không hiện số chỗ đã đặt hay thanh tiến độ. Hai chuyến có 4/10 và 20/20 chỗ đã xác nhận trong kỳ cho tỷ lệ lấp đầy chung 80%.
 - [ ] Liên kết chỉ mở đích tương ứng khi đích hỗ trợ thao tác. Không dẫn từ hành trình mẫu đến chi tiết hành trình thực không liên quan.

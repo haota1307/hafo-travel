@@ -23,6 +23,7 @@ export default async function DashboardPage() {
       <DashboardOverview
         paymentReader={view.payments ? reader : null}
         bookingReader={view.bookings ? reader : null}
+        customerReader={view.customers ? reader : null}
         inquiryReader={inquiryReader}
         departureReader={departureReader}
         departureOperationReader={view.departureOperations ? reader : null}

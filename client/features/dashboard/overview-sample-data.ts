@@ -72,7 +72,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
   const departures = new Map<string, OverviewDeparture>();
   const confirmedSeats = new Map<string, number>();
   const inquiries: OverviewInquiry[] = [];
-  const customers: OverviewSampleData["customers"] = [];
   const end = today + overviewDayMs;
   const historyStart = getVietnamMonthStart(today, -23);
 
@@ -157,7 +156,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
 
     const inquiryCount =
       2 + seededSample(calendarDay, 0, 267, orderCount) + (weekend ? 2 : 0);
-    const customerCount = seededSample(calendarDay, 0, 272, orderCount + 1);
 
     for (let index = 0; index < inquiryCount; index++) {
       const createdAt =
@@ -175,13 +173,6 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
           ],
       });
     }
-
-    for (let index = 0; index < customerCount; index++) {
-      const createdAt =
-        start + seededSample(calendarDay, index, 27, 1440) * minute;
-
-      customers.push({ createdAt });
-    }
   }
 
   return {
@@ -189,6 +180,5 @@ export function getOverviewSampleData(today: number): OverviewSampleData {
     departures: [...departures.values()],
     tours,
     inquiries,
-    customers,
   };
 }

@@ -27,5 +27,4 @@ export type OverviewSampleData = {
   departures: OverviewDeparture[];
   tours: { id: string; title: { vi: string; en: string }; image: string }[];
   inquiries: OverviewInquiry[];
-  customers: { createdAt: number }[];
 };

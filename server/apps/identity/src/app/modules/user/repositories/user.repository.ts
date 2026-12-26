@@ -4,7 +4,10 @@ import type { ClientSession, Types } from 'mongoose';
 
 import { ROLE } from '@common/constants/enum/role.enum';
 import type { CUSTOMER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
-import type { ListCustomersResponse } from '@common/interfaces/grpc/identity/v1/identity';
+import type {
+  CustomerOverview,
+  ListCustomersResponse,
+} from '@common/interfaces/grpc/identity/v1/identity';
 import {
   Role,
   type RoleModel,
@@ -41,22 +44,12 @@ export class UserRepository {
     statuses: string[],
     order?: ListOrder<(typeof CUSTOMER_LIST_SORT_FIELDS)[number]>,
   ): Promise<ListCustomersResponse> {
-    const role = await this.roleModel
-      .findOne({ name: ROLE.CLIENT })
-      .select('_id')
-      .lean()
-      .exec();
+    const filter = await this.getCustomerFilter();
 
-    if (!role) {
+    if (!filter) {
       return { customers: [], total: 0, statusCounts: [] };
     }
 
-    const filter = {
-      deletedAt: null,
-      roles: { $size: 1 },
-      'roles.0': role._id,
-      userId: { $type: 'string', $ne: '' },
-    };
     const terms = search.split(/\s+/).filter(Boolean);
     const searchFilter = terms.map((term) => {
       const literal = term.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -173,6 +166,84 @@ export class UserRepository {
       .exec();
 
     return pageData ?? { customers: [], total: 0, statusCounts: [] };
+  }
+
+  async getCustomerOverview(
+    current: { from: Date; to: Date },
+    previous: { from: Date; to: Date },
+    granularity: string,
+  ): Promise<CustomerOverview> {
+    const filter = await this.getCustomerFilter();
+
+    if (!filter) {
+      return { current: 0, previous: 0, buckets: [] };
+    }
+
+    const currentRange = { createdAt: { $gte: current.from, $lt: current.to } };
+    const previousRange = {
+      createdAt: { $gte: previous.from, $lt: previous.to },
+    };
+    const [result] = await this.userModel
+      .aggregate<{
+        buckets: { _id: Date; count: number }[];
+        previous: { count: number }[];
+      }>([
+        { $match: { ...filter, $or: [currentRange, previousRange] } },
+        {
+          $facet: {
+            buckets: [
+              { $match: currentRange },
+              {
+                $group: {
+                  _id: {
+                    $max: [
+                      current.from,
+                      {
+                        $dateTrunc: {
+                          date: '$createdAt',
+                          unit: granularity,
+                          timezone: 'Asia/Ho_Chi_Minh',
+                        },
+                      },
+                    ],
+                  },
+                  count: { $sum: 1 },
+                },
+              },
+              { $sort: { _id: 1 } },
+            ],
+            previous: [{ $match: previousRange }, { $count: 'count' }],
+          },
+        },
+      ])
+      .exec();
+    const buckets = (result?.buckets ?? []).map(({ _id, count }) => ({
+      start: _id.toISOString(),
+      count,
+    }));
+
+    return {
+      current: buckets.reduce((total, { count }) => total + count, 0),
+      previous: result?.previous[0]?.count ?? 0,
+      buckets,
+    };
+  }
+
+  private async getCustomerFilter() {
+    const role = await this.roleModel
+      .findOne({ name: ROLE.CLIENT })
+      .select('_id')
+      .lean()
+      .exec();
+
+    return role
+      ? {
+          deletedAt: null,
+          roles: { $size: 1 },
+          'roles.0': role._id,
+          userId: { $type: 'string', $ne: '' },
+        }
+      : null;
   }
 
   getById(id: string) {

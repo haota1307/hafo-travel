@@ -17,7 +17,6 @@ import { OverviewTrends } from "./overview-trends";
 import { dashboardPath } from "../sections";
 import {
   getOverviewBuckets,
-  inOverviewRange,
   type OverviewPeriods,
   type OverviewRange,
 } from "../overview-period";
@@ -26,6 +25,7 @@ import {
   type OverviewPermissions,
 } from "../overview-permissions";
 import type { OverviewSampleData } from "../overview-data";
+import type { CustomerOverview } from "../customer-overview.api";
 import { getOverviewOrderMetrics } from "../overview-orders";
 import type { PaymentOverview } from "../payment-overview.api";
 import type { PaymentReader } from "@/features/payments/payments.queries";
@@ -36,12 +36,14 @@ export function DashboardBusiness({
   permissions,
   bookingData,
   paymentData,
+  customerData,
   paymentReader = null,
 }: {
   periods: OverviewPeriods;
   data: OverviewSampleData;
   permissions: OverviewPermissions;
   paymentData?: { current: PaymentOverview; previous: PaymentOverview };
+  customerData?: CustomerOverview;
   paymentReader?: PaymentReader | null;
   bookingData?: Pick<OverviewSampleData, "orders" | "tours">;
 }) {
@@ -64,13 +66,10 @@ export function DashboardBusiness({
       }
     : null;
   const revenue = permissions.payments ? paymentData : undefined;
-  const customers = permissions.customers
-    ? {
-        current: countCustomers(periods.current),
-        previous: countCustomers(periods.previous),
-        trend: buckets.current.map(countCustomers),
-      }
-    : null;
+  const customers = permissions.customers ? customerData : undefined;
+  const customerCounts = new Map(
+    customers?.buckets.map(({ start, count }) => [start, count]),
+  );
   const kpiCount = (revenue ? 1 : 0) + (bookings ? 2 : 0) + (customers ? 1 : 0);
 
   const orderTrend = bookings && {
@@ -101,12 +100,6 @@ export function DashboardBusiness({
     );
 
     return ranges.map(({ start }) => amounts.get(start) ?? 0);
-  }
-
-  function countCustomers(range: OverviewRange) {
-    return data.customers.filter(({ createdAt }) =>
-      inOverviewRange(createdAt, range),
-    ).length;
   }
 
   return (
@@ -206,10 +199,13 @@ export function DashboardBusiness({
               label={t("newCustomers")}
               linkLabel={t("openCustomers")}
               icon={UserRoundPlus}
+              sample={false}
               value={customers.current}
               empty={!customers.current}
               previous={customers.previous}
-              trend={customers.trend}
+              trend={buckets.current.map(
+                ({ start }) => customerCounts.get(start) ?? 0,
+              )}
               href={customers.current ? dashboardPath("customers") : undefined}
             />
           )}

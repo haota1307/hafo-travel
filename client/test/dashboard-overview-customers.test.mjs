@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { QueryClient } from "@tanstack/react-query";
 import { renderOverview } from "./support/dashboard-overview-render.mjs";
 
 const { DashboardOverview } =
@@ -12,16 +13,36 @@ const { getOverviewPermissions } =
   await import("../features/dashboard/overview-permissions.ts");
 
 const customerGrants = ["UI:dashboard/customers", "customer.get_all"];
+const reader = { actorId: "customer-manager", roleId: "manager" };
 const now = "2026-12-12T09:15:00+07:00";
 
 test("customer page and list permission expose the new customer card and period selector", () => {
   const props = {
+    customerReader: reader,
     inquiryReader: null,
     departureReader: null,
     retreatLabels: {},
     today: now,
   };
-  const options = { locale: "en", destinations: ["overview", "customers"] };
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(
+    [
+      "overview",
+      "customers",
+      reader,
+      getOverviewPeriods(Date.parse(now), { preset: "thisMonth" }),
+    ],
+    {
+      current: 8,
+      previous: 10,
+      buckets: [{ start: Date.parse("2026-11-30T17:00:00Z"), count: 8 }],
+    },
+  );
+  const options = {
+    locale: "en",
+    destinations: ["overview", "customers"],
+    queryClient,
+  };
 
   const allowed = renderOverview(
     DashboardOverview,
@@ -29,7 +50,9 @@ test("customer page and list permission expose the new customer card and period 
     options,
   );
 
-  assert.match(allowed, /Reporting period.*This month.*Sample data/s);
+  assert.match(allowed, /Reporting period.*This month/s);
+  assert.match(allowed, /New customers.*?<\/h2><p[^>]*>8<\/p>.*>-20%</s);
+  assert.doesNotMatch(allowed, /Sample data/);
   assert.match(allowed, /href="\/en\/dashboard\/customers"[^>]*>New customers/);
   assert.doesNotMatch(allowed, /Tour bookings|Net revenue|permission to view/);
   assert.equal(
@@ -53,19 +76,8 @@ test("customer page and list permission expose the new customer card and period 
   }
 });
 
-test("new customer totals follow account creation dates across reporting periods", () => {
-  const novemberCustomers = Array.from({ length: 10 }, (_, index) => ({
-    createdAt: Date.parse("2026-11-01T00:00:00+07:00") + index,
-  }));
-  const decemberCustomers = Array.from({ length: 8 }, (_, index) => ({
-    createdAt: Date.parse("2026-12-01T00:00:00+07:00") + index,
-  }));
+test("the customer card uses the selected period totals independently of guest counts", () => {
   const data = {
-    customers: [
-      ...novemberCustomers,
-      { createdAt: Date.parse("2026-11-30T23:59:59+07:00") },
-      ...decemberCustomers,
-    ],
     orders: [
       {
         id: "december-order",
@@ -90,11 +102,13 @@ test("new customer totals follow account creation dates across reporting periods
   const december = renderOverview(DashboardBusiness, {
     data,
     permissions,
+    customerData: { current: 8, previous: 10, buckets: [] },
     periods: getOverviewPeriods(Date.parse(now), { preset: "thisMonth" }),
   });
   const november = renderOverview(DashboardBusiness, {
     data,
     permissions,
+    customerData: { current: 11, previous: 0, buckets: [] },
     periods: getOverviewPeriods(Date.parse(now), { preset: "lastMonth" }),
   });
 
@@ -112,7 +126,6 @@ test("an empty customer period shows 0% and keeps the list link disabled", () =>
     DashboardBusiness,
     {
       data: {
-        customers: [],
         orders: [],
         departures: [],
         tours: [],
@@ -120,6 +133,7 @@ test("an empty customer period shows 0% and keeps the list link disabled", () =>
         inquiries: [],
       },
       permissions: getOverviewPermissions(customerGrants),
+      customerData: { current: 0, previous: 0, buckets: [] },
       periods: getOverviewPeriods(Date.parse(now), { preset: "thisMonth" }),
     },
     { locale: "en", destinations: ["overview", "customers"] },
