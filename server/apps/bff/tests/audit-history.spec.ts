@@ -407,9 +407,9 @@ describeWithMongo('System audit history through BFF', () => {
     });
   });
 
-  it('sorts sessions by the same names or account IDs shown on the dashboard', async () => {
+  it('sorts sessions by the same names and fallback labels shown on the dashboard', async () => {
     const entries = ['Zulu', 'Alpha', 'Bravo'].map((userId, index) => {
-      const displayName = index === 0 ? 'Delta' : undefined;
+      const displayName = ['Delta', 'Alpha'][index];
 
       return {
         eventId: randomUUID(),
@@ -426,11 +426,14 @@ describeWithMongo('System audit history through BFF', () => {
 
     await connection.collection('audit_events').insertMany(entries);
 
-    for (const field of ['target', 'actor']) {
+    for (const [field, expected] of Object.entries({
+      target: ['Bravo', 'Alpha', 'Zulu'],
+      actor: ['Zulu', 'Bravo', 'Alpha'],
+    })) {
       const query =
         'search=session-sort&sortOrder=asc&locale=en&sortBy=' + field;
 
-      for (const [index, id] of ['Alpha', 'Bravo', 'Zulu'].entries()) {
+      for (const [index, id] of expected.entries()) {
         expect(await list(query, index + 1)).toMatchObject({
           total: 3,
           events: [{ target: { id } }],

@@ -48,6 +48,10 @@ import {
   type DepartureOperation,
   type DepartureOperationLinkFilters,
 } from "../departure-operations.schema";
+import {
+  departureOperationSections,
+  type DepartureOperationMode,
+} from "../departure-operations.paths";
 import { DepartureOperationSheet } from "./departure-operation-sheet";
 import { DepartureOperationStatusBadge } from "./departure-operation-status-badge";
 
@@ -106,21 +110,26 @@ export function DepartureOperationsScreen({
     params?.get("record"),
   ).data;
 
-  const [initialTab, setInitialTab] = useState<"overview" | "tasks" | "edit">(
-    "overview",
-  );
+  const requestedMode = params?.get("mode");
+  const mode =
+    requestedMode === "edit"
+      ? requestedMode
+      : (departureOperationSections.find(({ id }) => id === requestedMode)
+          ?.id ?? "view");
 
-  function openRecord(
-    id?: string,
-    tab: "overview" | "tasks" | "edit" = "overview",
-  ) {
-    setInitialTab(tab);
+  function openRecord(id?: string, mode: DepartureOperationMode = "view") {
     const url = new URL(window.location.href);
 
     if (id) {
       url.searchParams.set("record", id);
     } else {
       url.searchParams.delete("record");
+    }
+
+    if (id && mode !== "view") {
+      url.searchParams.set("mode", mode);
+    } else {
+      url.searchParams.delete("mode");
     }
 
     window.history.replaceState(null, "", url);
@@ -186,12 +195,13 @@ export function DepartureOperationsScreen({
       )}
       {access.canView && record && (
         <DepartureOperationSheet
-          initialTab={initialTab}
+          mode={mode}
           key={record}
           id={record}
           reader={reader}
           permissions={permissions}
           onClose={() => openRecord()}
+          onModeChange={(nextMode) => openRecord(record, nextMode)}
         />
       )}
     </>
@@ -210,7 +220,7 @@ function DepartureOperationList({
   progress?: NonNullable<
     ReturnType<typeof useTaskSummaries>["data"]
   >["progress"];
-  onView?: (id: string, tab?: "tasks" | "edit") => void;
+  onView?: (id: string, mode?: DepartureOperationMode) => void;
   initialFilters?: DepartureOperationLinkFilters;
 }) {
   const dashboard = useTranslations("dashboard");
@@ -422,22 +432,29 @@ function DepartureOperationList({
       enableSorting: false,
       header: () => <span className="sr-only">{dashboard("detail")}</span>,
       cell: ({ row: { original } }) => (
-        <DataTableRowActionsMenu
+        <DataTableRowActionsMenu<DepartureOperationMode>
           container={container}
-          label={dashboard("viewRecord", { name: original.code })}
+          label={t("actionsFor", { code: original.code })}
           actions={[
             { id: "view", label: dashboard("detail") },
-            ...(canEdit ? [{ id: "edit", label: t("edit") }] : []),
-            ...(progress && original.operationStatus === "completed"
-              ? [{ id: "tasks", label: t("tasks.title") }]
-              : []),
+            ...(canEdit ? [{ id: "edit" as const, label: t("edit") }] : []),
+            ...departureOperationSections
+              .filter(
+                ({ id }) =>
+                  id !== "cases" || original.operationStatus === "cancelled",
+              )
+              .map(({ id, label }) => ({
+                id,
+                label: t(label),
+                separatorBefore:
+                  id === "passengers" ||
+                  id ===
+                    (original.operationStatus === "cancelled"
+                      ? "cases"
+                      : "tasks"),
+              })),
           ]}
-          onAction={(action) =>
-            onView(
-              original.id,
-              action === "tasks" || action === "edit" ? action : undefined,
-            )
-          }
+          onAction={(action) => onView(original.id, action)}
         />
       ),
     });

@@ -8,7 +8,7 @@ import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-acti
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 
 import { formatDateTime } from "@/lib/format-date-time";
-import { getAuditActorName, getAuditTargetName } from "../audit-logs-ui";
+import { getAuditActorName, getAuditTarget } from "../audit-logs-ui";
 import type { AuditCatalogEntry, AuditEvent } from "../audit-logs.schema";
 
 export function useAuditLogsColumns(
@@ -22,18 +22,15 @@ export function useAuditLogsColumns(
   const locale = useLocale();
 
   return useMemo<ColumnDef<AuditEvent>[]>(() => {
-    function label(event: AuditEvent, key?: string) {
-      const entry = catalog?.find((item) => item.action === event.action);
-      const value = key ? entry?.labels?.[key] : entry;
+    const entries = new Map(catalog?.map((entry) => [entry.action, entry]));
 
-      if (value) {
-        return locale === "vi" ? value.vi : value.en;
-      }
+    function label(event: AuditEvent) {
+      const entry = entries.get(event.action);
 
-      return key
-        ? entry
-          ? key
-          : t("targets." + key)
+      return entry
+        ? locale === "vi"
+          ? entry.vi
+          : entry.en
         : t("actions." + event.action);
     }
 
@@ -76,7 +73,17 @@ export function useAuditLogsColumns(
       })),
       {
         id: "target",
-        accessorFn: (event) => getAuditTargetName(event, roles, locale),
+        accessorFn: (event) => {
+          const { name, code, type } = getAuditTarget(
+            event,
+            t,
+            roles,
+            locale,
+            entries.get(event.action),
+          );
+
+          return name || code || type;
+        },
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -85,17 +92,25 @@ export function useAuditLogsColumns(
           />
         ),
         cell: ({ row }) => {
-          const targetType = label(row.original, row.original.target.type);
-          const name = getAuditTargetName(row.original, roles, locale);
+          const { name, code, type } = getAuditTarget(
+            row.original,
+            t,
+            roles,
+            locale,
+            entries.get(row.original.action),
+          );
+          const formattedCode = code && /^\d+$/.test(code) ? "#" + code : code;
+          const description =
+            name && code !== name
+              ? [type, formattedCode].filter(Boolean).join(" · ")
+              : type;
 
           return (
             <div className="grid max-w-64">
-              <span className="truncate">{name || targetType}</span>
-              {name && (
-                <span className="text-xs text-muted-foreground">
-                  {targetType}{" "}
-                  {row.original.target.code !== name &&
-                    row.original.target.code}
+              <span className="truncate">{name || formattedCode || type}</span>
+              {(name || code) && (
+                <span className="truncate text-xs text-muted-foreground">
+                  {description}
                 </span>
               )}
             </div>
@@ -104,7 +119,7 @@ export function useAuditLogsColumns(
       },
       {
         id: "actor",
-        accessorFn: (event) => event.actor.displayName,
+        accessorFn: (event) => getAuditActorName(event, t),
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}

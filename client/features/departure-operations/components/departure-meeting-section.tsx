@@ -60,7 +60,7 @@ export function DepartureMeetingSection({
   const t = useTranslations("departureMeeting");
 
   return (
-    <section className="space-y-4 rounded-lg border p-4">
+    <section className="grid min-w-0 gap-4">
       <DepartureMeetingDetails meeting={operation.meeting} />
       {canNotify && (
         <AlertDialog

@@ -17,6 +17,7 @@ type RowAction<ActionId extends string> = {
   render?: ReactElement;
   destructive?: boolean;
   disabled?: boolean;
+  separatorBefore?: boolean;
 };
 
 export function DataTableRowActionsMenu<ActionId extends string>({
@@ -65,8 +66,10 @@ export function DataTableRowActionsMenu<ActionId extends string>({
           {actions.map((action, index) => (
             <Fragment key={action.id}>
               {index > 0 &&
-                action.destructive &&
-                !actions[index - 1].destructive && <DropdownMenuSeparator />}
+                (action.separatorBefore ||
+                  (action.destructive && !actions[index - 1].destructive)) && (
+                  <DropdownMenuSeparator />
+                )}
               <DropdownMenuItem
                 render={action.render}
                 variant={action.destructive ? "destructive" : "default"}

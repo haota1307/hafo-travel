@@ -377,26 +377,62 @@ test("Audit preserves translated actions and before/after values alongside legac
   );
 });
 
-test("Audit uses account IDs for unnamed users and localized labels for anonymous actors", async () => {
-  const { getAuditActorName, getAuditTargetName } = await import(
+test("Audit displays readable names and codes for identifiable records", async () => {
+  const { getAuditActorName, getAuditTarget } = await import(
     moduleUrl("features/audit-logs/audit-logs-ui")
   );
-  const translate = (key) => key;
+  const t = Object.assign((key) => key, {
+    has: (key) => key === "targets.user",
+  });
+  const entry = {
+    labels: { departure: { vi: "Chuy\u1ebfn", en: "Departure" } },
+  };
+  const event = {
+    actor: { type: "staff", userId: "user-19", displayName: "user-19" },
+    target: { type: "departure", id: "internal-id" },
+    changes: { details: { fields: [] } },
+  };
 
-  for (const type of ["staff", "customer"]) {
-    const event = {
-      actor: { type, userId: "user-19" },
-      target: { type: "user", id: "user-19" },
-      changes: { details: { fields: [] } },
-    };
-
-    assert.equal(getAuditActorName(event, translate), "user-19");
-    assert.equal(getAuditTargetName(event, translate, "en"), "user-19");
-  }
+  assert.equal(getAuditActorName(event, t), "unknownActor");
+  assert.deepEqual(getAuditTarget(event, t, t, "vi", entry), {
+    type: "Chuy\u1ebfn",
+    name: undefined,
+    code: undefined,
+  });
+  assert.deepEqual(
+    getAuditTarget(
+      {
+        ...event,
+        target: {
+          ...event.target,
+          code: "KH-006",
+          displayNameVi: " ",
+          displayNameEn: "Da Lat",
+        },
+      },
+      t,
+      t,
+      "vi",
+      entry,
+    ),
+    { type: "Chuy\u1ebfn", name: "Da Lat", code: "KH-006" },
+  );
+  assert.deepEqual(
+    getAuditTarget(
+      {
+        ...event,
+        target: { type: "user", id: "user-19", code: "user-19" },
+      },
+      t,
+      t,
+      "en",
+    ),
+    { type: "targets.user", name: undefined, code: undefined },
+  );
 
   for (const type of ["guest", "system"]) {
     assert.equal(
-      getAuditActorName({ actor: { type } }, translate),
+      getAuditActorName({ actor: { type } }, t),
       "actorTypes." + type,
     );
   }

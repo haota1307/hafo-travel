@@ -318,6 +318,11 @@ describePostgres('departure operations over BFF HTTP and Booking gRPC', () => {
     expect(events).toContainEqual({
       event: expect.objectContaining({
         action: 'departure.assign_operator',
+        target: {
+          type: 'departure',
+          id,
+          code: expect.stringMatching(/^KH-\d{3,}$/),
+        },
         actor: { type: 'staff', userId: 'booking-staff' },
         occurredAt: '2029-12-01T17:30:00.000Z',
         changes: {

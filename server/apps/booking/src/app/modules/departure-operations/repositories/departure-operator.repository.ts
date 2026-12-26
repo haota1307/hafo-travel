@@ -7,6 +7,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
+import { departureCode } from '@booking/departure/repositories/departure.expression';
 
 type Operator = { id: string; name: string };
 
@@ -25,10 +26,15 @@ export class DepartureOperatorRepository {
   ) {
     return this.dataSource.transaction(async (manager) => {
       const [current] = await manager.query<
-        { operatorId: string | null; operatorName: string | null }[]
+        {
+          code: string;
+          operatorId: string | null;
+          operatorName: string | null;
+        }[]
       >(
-        `SELECT operator_id AS "operatorId", operator_name AS "operatorName"
-         FROM departures
+        `SELECT ${departureCode} AS code,
+                operator_id AS "operatorId", operator_name AS "operatorName"
+         FROM departures AS departure
          WHERE id = $1 AND deleted_at IS NULL
          FOR UPDATE`,
         [id],
@@ -63,7 +69,7 @@ export class DepartureOperatorRepository {
         manager,
         staffBookingAudit(actorUserId, occurredAt, processId),
         'departure.assign_operator',
-        { id },
+        { id, code: current.code },
         [
           {
             name: 'operatorId',

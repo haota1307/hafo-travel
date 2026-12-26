@@ -107,11 +107,12 @@ function DepartureManifestTable({
     row: ManifestRow;
     action: DeparturePassengerAction;
   }>();
+  const rows = groups.flatMap((group) =>
+    group.rows.map((row) => ({ ...row, booking: group })),
+  );
   const table = useDataTable({
     columns,
-    data: groups.flatMap((group) =>
-      group.rows.map((row) => ({ ...row, booking: group })),
-    ),
+    data: rows,
     getRowId: ({ key }) => key,
     globalFilterFn: ({ original }, _column, search: string) => {
       const value = normalizeSearch(search);
@@ -124,62 +125,97 @@ function DepartureManifestTable({
     manualPagination: true,
     columnFilters: { state: filters, onChange: setFilters },
   });
-  const visibleGroups = new Map<DepartureManifestGroup, ManifestRow[]>();
+  const visibleRows = table.getRowModel().rows;
+  const visibleGroups = new Map<DepartureManifestGroup, typeof visibleRows>();
+  const columnCount = canUpdate ? 8 : 7;
 
-  for (const { original } of table.getRowModel().rows) {
-    const rows = visibleGroups.get(original.booking);
+  for (const row of visibleRows) {
+    const passengers = visibleGroups.get(row.original.booking);
 
-    if (rows) {
-      rows.push(original);
+    if (passengers) {
+      passengers.push(row);
     } else {
-      visibleGroups.set(original.booking, [original]);
+      visibleGroups.set(row.original.booking, [row]);
     }
   }
 
   return (
-    <div className="space-y-3">
-      <DataTableToolbar
-        table={table}
-        container={container}
-        label={(id) =>
-          id === "ageGroup" ? booking("ageGroup") : t("information")
-        }
-        searchPlaceholder={t("search")}
-        searchMaxLength={200}
-        fullWidthSearchOnMobile
-        showViewOptions={false}
-        filters={[
-          {
-            columnId: "ageGroup",
-            title: booking("ageGroup"),
-            options: passengerGroups.map((value) => ({
-              value,
-              label: booking(value),
-            })),
-          },
-          {
-            columnId: "information",
-            title: t("information"),
-            options: [
-              { value: "complete", label: t("complete") },
-              { value: "missing", label: t("missing") },
-            ],
-            maxSelections: 1,
-          },
-        ]}
-      />
-      <div className="overflow-hidden rounded-md border">
+    <div className="grid min-w-0 gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
+        <dl className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
+          <div className="flex items-baseline gap-1.5 border-e pe-5">
+            <dt>{booking("passengerTotal")}</dt>
+            <dd className="font-semibold">
+              {format.number(rows.filter(({ name }) => name).length)}/
+              {format.number(rows.length)}
+            </dd>
+          </div>
+          {passengerGroups.map((group) => {
+            const passengers = rows.filter(
+              ({ ageGroup }) => ageGroup === group,
+            );
+
+            return (
+              <div key={group} className="flex items-baseline gap-1.5">
+                <dt className="text-muted-foreground">{booking(group)}</dt>
+                <dd className="font-semibold">
+                  {format.number(passengers.filter(({ name }) => name).length)}/
+                  {format.number(passengers.length)}
+                </dd>
+              </div>
+            );
+          })}
+        </dl>
+        <div className="min-w-0 max-sm:w-full">
+          <DataTableToolbar
+            table={table}
+            container={container}
+            label={(id) =>
+              id === "ageGroup" ? booking("ageGroup") : t("information")
+            }
+            searchPlaceholder={t("search")}
+            searchMaxLength={200}
+            fullWidthSearchOnMobile
+            showViewOptions={false}
+            filters={[
+              {
+                columnId: "ageGroup",
+                title: booking("ageGroup"),
+                options: passengerGroups.map((value) => ({
+                  value,
+                  label: booking(value),
+                })),
+              },
+              {
+                columnId: "information",
+                title: t("information"),
+                options: [
+                  { value: "complete", label: t("complete") },
+                  { value: "missing", label: t("missing") },
+                ],
+                maxSelections: 1,
+              },
+            ]}
+          />
+        </div>
+      </div>
+      <div className="flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:overflow-auto">
         <Table className="min-w-3xl">
-          <TableHeader>
+          <TableHeader className="sticky top-0 z-10 bg-popover">
             <TableRow>
-              <TableHead>{booking("passengerName")}</TableHead>
-              <TableHead>{booking("ageGroup")}</TableHead>
-              <TableHead>{booking("dateOfBirth")}</TableHead>
-              <TableHead>{booking("gender")}</TableHead>
-              <TableHead>{booking("phoneNumber")}</TableHead>
-              <TableHead>{booking("passengerNote")}</TableHead>
+              <TableHead scope="col" className="w-12 text-center">
+                {booking("passengerIndex")}
+              </TableHead>
+              <TableHead scope="col" className="min-w-40">
+                {booking("passengerName")}
+              </TableHead>
+              <TableHead scope="col">{booking("dateOfBirth")}</TableHead>
+              <TableHead scope="col">{booking("ageGroup")}</TableHead>
+              <TableHead scope="col">{booking("gender")}</TableHead>
+              <TableHead scope="col">{booking("phoneNumber")}</TableHead>
+              <TableHead scope="col">{booking("passengerNote")}</TableHead>
               {canUpdate && (
-                <TableHead>
+                <TableHead scope="col" className="w-12">
                   <span className="sr-only">{t("actions")}</span>
                 </TableHead>
               )}
@@ -193,7 +229,7 @@ function DepartureManifestTable({
               <TableRow className="bg-muted/50">
                 <TableHead
                   scope="rowgroup"
-                  colSpan={canUpdate ? 7 : 6}
+                  colSpan={columnCount}
                   className="whitespace-normal"
                 >
                   <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
@@ -205,7 +241,7 @@ function DepartureManifestTable({
                         group.contactEmail,
                       ]
                         .filter(Boolean)
-                        .join(" ? ")}
+                        .join(" · ")}
                     </span>
                     {group.remainingVnd > 0 && (
                       <span className="text-amber-700 dark:text-amber-300">
@@ -225,8 +261,11 @@ function DepartureManifestTable({
                   </div>
                 </TableHead>
               </TableRow>
-              {rows.map((row) => (
+              {rows.map(({ original: row, index }) => (
                 <TableRow key={row.key}>
+                  <TableCell className="text-center text-muted-foreground tabular-nums">
+                    {format.number(index + 1)}
+                  </TableCell>
                   <TableCell
                     className={
                       row.name ? "font-medium" : "text-muted-foreground"
@@ -234,10 +273,10 @@ function DepartureManifestTable({
                   >
                     {row.name ?? t("unfilled")}
                   </TableCell>
-                  <TableCell>{booking(row.ageGroup)}</TableCell>
                   <TableCell>
                     {row.dateOfBirth ? formatDateOnly(row.dateOfBirth) : "–"}
                   </TableCell>
+                  <TableCell>{booking(row.ageGroup)}</TableCell>
                   <TableCell>
                     {row.gender ? booking(row.gender) : "–"}
                   </TableCell>
@@ -308,8 +347,8 @@ function DepartureManifestTable({
             <TableBody>
               <TableRow>
                 <TableCell
-                  colSpan={canUpdate ? 7 : 6}
-                  className="h-24 text-center"
+                  colSpan={columnCount}
+                  className="h-20 text-center text-muted-foreground"
                 >
                   {t(groups.length ? "noMatches" : "empty")}
                 </TableCell>
