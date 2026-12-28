@@ -26,6 +26,7 @@ import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { DepartureOperationStatusBadge } from "@/features/departure-operations/components/departure-operation-status-badge";
+import { PassengerProgress } from "@/features/departure-operations/components/passenger-status";
 import { departureOperationPath } from "@/features/departure-operations/departure-operations.paths";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
@@ -217,8 +218,31 @@ function DepartureList({
       priceVnd: t("departure.price"),
       childPriceVnd: t("departure.childPrice"),
       infantPriceVnd: t("departure.infantPrice"),
-      status: t("status"),
+      status: t("departure.salesStatus"),
       operationStatus: t("departureOperations.status"),
+    };
+    const header: ColumnDef<Departure>["header"] = ({ column }) => {
+      const title = t(`departure.columns.${column.id}`);
+
+      return (
+        <LabeledTooltip
+          label={columnLabels[column.id]}
+          portalContainer={container}
+        >
+          {column.getCanSort() ? (
+            <div>
+              <DataTableColumnHeader
+                className="max-2xl:[&_button]:gap-1 max-2xl:[&_button]:pe-0 max-2xl:[&_svg]:ms-0"
+                container={container}
+                column={column}
+                title={title}
+              />
+            </div>
+          ) : (
+            <span tabIndex={0}>{title}</span>
+          )}
+        </LabeledTooltip>
+      );
     };
     const columns: ColumnDef<Departure>[] = [
       createSelectionColumn<Departure>(
@@ -227,37 +251,31 @@ function DepartureList({
       ),
       {
         accessorKey: "tourTitle",
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            container={container}
-            column={column}
-            title={columnLabels.tourTitle}
-          />
-        ),
+        header: columnLabels.tourTitle,
         enableHiding: false,
+        meta: { className: "w-1/4 min-w-44 max-w-0" },
         cell: ({ row: { original } }) => (
           <button
             type="button"
-            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
+            className="inline-flex max-w-full items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
             onClick={() => openRecord(original.id)}
           >
             <span className="shrink-0 font-medium">{original.code}</span>
-            <span className="truncate text-muted-foreground">
-              {original.tourTitle}
-            </span>
+            <LabeledTooltip
+              label={original.tourTitle}
+              portalContainer={container}
+            >
+              <span className="truncate text-muted-foreground">
+                {original.tourTitle}
+              </span>
+            </LabeledTooltip>
           </button>
         ),
       },
       {
         accessorKey: "departureDate",
         enableSorting: true,
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            container={container}
-            column={column}
-            title={columnLabels.departureDate}
-          />
-        ),
+        header,
         cell: ({ row: { original } }) => (
           <time dateTime={original.departureDate}>
             {formatDateOnly(original.departureDate)}
@@ -267,13 +285,7 @@ function DepartureList({
       {
         accessorKey: "capacity",
         enableSorting: true,
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            container={container}
-            column={column}
-            title={columnLabels.capacity}
-          />
-        ),
+        header,
         cell: ({ row: { original } }) => {
           const label = t("departure.seatBreakdown", {
             capacity: original.capacity,
@@ -285,7 +297,10 @@ function DepartureList({
           return (
             <LabeledTooltip label={label} portalContainer={container}>
               <span tabIndex={0} aria-label={label}>
-                {`${format.number(original.remainingSeats)}/${format.number(original.capacity)}`}
+                <PassengerProgress
+                  complete={original.remainingSeats}
+                  total={original.capacity}
+                />
               </span>
             </LabeledTooltip>
           );
@@ -294,26 +309,20 @@ function DepartureList({
       {
         accessorKey: "priceVnd",
         enableSorting: true,
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            container={container}
-            column={column}
-            title={columnLabels.priceVnd}
-          />
-        ),
+        header,
         cell: ({ row }) =>
           format.number(row.original.priceVnd, vndFormatOptions),
       },
       ...(["childPriceVnd", "infantPriceVnd"] as const).map(
         (accessorKey): ColumnDef<Departure> => ({
           accessorKey,
-          header: columnLabels[accessorKey],
+          header,
           enableSorting: false,
           cell: ({ row: { original } }) => {
             const value = original[accessorKey];
 
             if (value === undefined) {
-              return t("departure.priceUnset");
+              return null;
             }
             if (value === 0) {
               return t("departure.priceFree");
@@ -325,20 +334,14 @@ function DepartureList({
       ),
       {
         accessorKey: "status",
-        header: ({ column }) => (
-          <DataTableColumnHeader
-            container={container}
-            column={column}
-            title={columnLabels.status}
-          />
-        ),
+        header,
         cell: ({ row }) => (
           <DepartureStatusBadge status={row.original.status} />
         ),
       },
       {
         accessorKey: "operationStatus",
-        header: columnLabels.operationStatus,
+        header,
         enableSorting: false,
         cell: ({ row: { original } }) =>
           original.operationStatus && (
@@ -494,6 +497,13 @@ function DepartureList({
         id: "status",
         get: (row: Departure) => t(`departure.statuses.${row.status}`),
       },
+      {
+        id: "operationStatus",
+        get: (row: Departure) =>
+          row.operationStatus
+            ? t(`departureOperations.statuses.${row.operationStatus}`)
+            : "",
+      },
     ].filter(
       ({ id }) =>
         ["priceVnd", "childPriceVnd", "infantPriceVnd"].includes(id) ||
@@ -601,7 +611,7 @@ function DepartureList({
             filters={[
               {
                 columnId: "status",
-                title: t("status"),
+                title: t("departure.columns.status"),
                 maxSelections: 1,
                 options: DepartureStatusSchema.options.map((value) => ({
                   value,

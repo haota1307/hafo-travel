@@ -95,7 +95,6 @@ export function useContentColumns({
           container={container}
         />
       ),
-      cell: ({ row }) => row.original.ownerName ?? dashboard("unassigned"),
     },
     ...(["vi", "en"] as const).map<ColumnDef<ContentSummary>>((locale) => ({
       id: locale,
@@ -109,6 +108,11 @@ export function useContentColumns({
       ),
       cell: ({ row }) => {
         const status = getContentVersionStatus(row.original, locale);
+
+        if (status === "missing") {
+          return null;
+        }
+
         const tone =
           status === "published"
             ? "success"

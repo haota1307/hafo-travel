@@ -15,9 +15,13 @@ import { toast } from "@/components/ui/toast";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { DepartureMeetingDetails } from "@/features/departure-operations/components/departure-meeting-details";
-import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { HttpError } from "@/lib/http";
+import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+
 import {
   useBooking,
   useBookingDepartures,
@@ -222,6 +226,10 @@ export function BookingSheet({
   const save = useCreateBooking(reader, locale);
   const duplicates = useCheckBookingDuplicates();
   const canReadPayments = canReadBookingPayments(permissions);
+  const canViewDeparture = usePagePermissions(
+    "departures",
+    permissions,
+  ).canViewDetails;
   const record =
     !canReadPayments && detail.data
       ? {
@@ -473,21 +481,39 @@ export function BookingSheet({
                   </TabsList>
                 </div>
                 <TabsContent value="overview" className="grid gap-4">
-                  <section className="rounded-lg border p-3">
-                    <DepartureMeetingDetails meeting={record.meeting} />
-                  </section>
+                  <DepartureMeetingDetails meeting={record.meeting} />
                   <BookingBalanceNotice booking={record} />
-                  <BookingInquiryLink
-                    inquiryId={record.inquiryId}
-                    allowed={canReadInquiry}
-                  />
                   <DetailList
                     items={[
                       [t("name"), record.name],
                       [t("email"), record.email],
                       [t("phoneNumber"), record.phoneNumber],
+                      ...(record.inquiryId && canReadInquiry
+                        ? [
+                            [
+                              t("source"),
+                              <BookingInquiryLink
+                                key="source"
+                                inquiryId={record.inquiryId}
+                                allowed={canReadInquiry}
+                              />,
+                            ],
+                          ]
+                        : []),
                       [t("tour"), record.tourTitle],
-                      [t("departure"), record.departureCode],
+                      [
+                        t("departure"),
+                        <DashboardRecordLink
+                          key="departure"
+                          href={
+                            canViewDeparture && record.departureId
+                              ? dashboardPath("departures", record.departureId)
+                              : undefined
+                          }
+                        >
+                          {record.departureCode}
+                        </DashboardRecordLink>,
+                      ],
                       [t("date"), formatDateOnly(record.departureDate)],
                       [
                         t("adultCount"),
@@ -557,7 +583,16 @@ export function BookingSheet({
                         t("confirmedBy"),
                         record.confirmedBy === "system"
                           ? t("history.system")
-                          : record.confirmedBy,
+                          : record.confirmedBy &&
+                            creatorAccess && (
+                              <BookingCreator
+                                userId={record.confirmedBy}
+                                access={creatorAccess}
+                                customer={
+                                  record.confirmedBy === record.customerUserId
+                                }
+                              />
+                            ),
                       ],
                       [
                         t("confirmedAt"),
@@ -573,6 +608,9 @@ export function BookingSheet({
                           <BookingCreator
                             key="createdBy"
                             userId={record.createdBy}
+                            customer={
+                              record.createdBy === record.customerUserId
+                            }
                             access={creatorAccess}
                           />
                         ),
@@ -612,6 +650,8 @@ export function BookingSheet({
                 )}
                 <TabsContent value="history">
                   <BookingHistory
+                    creatorAccess={creatorAccess}
+                    customerUserId={record.customerUserId}
                     id={record.id}
                     reader={reader}
                     locale={locale}

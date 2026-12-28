@@ -35,9 +35,11 @@ import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 
 import { downloadCsv } from "@/lib/download-csv";
-import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+import { useAccountNames } from "@/features/users/use-account-names";
+
 import { useRefundDetail, useRefunds } from "../refunds.queries";
 import {
   refundBankReferenceMaxLength,
@@ -48,7 +50,6 @@ import {
   type Refund,
 } from "../refunds.schema";
 import { RefundBookingSelection } from "./refund-booking-selection";
-import { useRefundStaff } from "./refund-staff";
 import { RefundActions } from "./refund-actions";
 import { RefundDetails, RefundStatusBadge } from "./refund-details";
 
@@ -136,7 +137,7 @@ export function RefundsScreen({
     getRowId,
     JSON.stringify([reader, locale, search.trim(), columnFilters]),
   );
-  const staff = useRefundStaff(reader.actorId, actorName, permissions, [
+  const staff = useAccountNames(reader.actorId, actorName, permissions, [
     ...(list.data?.createdByOptions ?? []),
     ...rows.map((row) => row.createdBy),
     ...selectedRows.map((row) => row.createdBy),
@@ -190,13 +191,11 @@ export function RefundsScreen({
       header,
       meta: { className: "min-w-32 whitespace-normal wrap-anywhere" },
       enableSorting: false,
-      cell: ({ row }) => row.original.customerName || "—",
     },
     {
       accessorKey: "tourTitle",
       header,
       enableSorting: false,
-      cell: ({ row }) => row.original.tourTitle || "—",
     },
     {
       accessorKey: "amount",
@@ -230,13 +229,12 @@ export function RefundsScreen({
     {
       accessorKey: "createdBy",
       header,
-      meta: { className: "whitespace-normal wrap-anywhere" },
-      cell: ({ row }) => staff.render(row.original.createdBy),
+      meta: { className: "min-w-36 whitespace-normal wrap-anywhere" },
+      cell: ({ row }) => staff.render(row.original.createdBy, ""),
     },
     {
       accessorKey: "bankReference",
       header,
-      cell: ({ row }) => row.original.bankReference || "—",
     },
     {
       accessorKey: "createdAt",

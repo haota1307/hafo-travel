@@ -2,11 +2,13 @@
 
 import { useFormatter, useTranslations } from "next-intl";
 import { PageError } from "@/components/shared/page-error";
-import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+
 import { useBookingHistory, type BookingReader } from "../bookings.queries";
 import type { BookingHistoryEntry } from "../bookings.schema";
+import { BookingCreator, type CreatorAccess } from "./booking-creator";
 
 const fields: Record<string, string> = {
   code: "history.code",
@@ -58,7 +60,14 @@ function snapshot(value?: string): Record<string, unknown> {
   return parsed as Record<string, unknown>;
 }
 
+type HistoryAccess = {
+  creatorAccess?: CreatorAccess;
+  customerUserId?: string;
+};
+
 export function BookingHistory({
+  creatorAccess,
+  customerUserId,
   id,
   reader,
   locale,
@@ -66,7 +75,7 @@ export function BookingHistory({
   id: string;
   reader: BookingReader;
   locale: string;
-}) {
+} & HistoryAccess) {
   const t = useTranslations("dashboard.booking");
   const history = useBookingHistory(reader, locale, id);
 
@@ -96,17 +105,59 @@ export function BookingHistory({
   return (
     <ol className="grid gap-4" aria-label={t("history.title")}>
       {history.data.map((entry) => (
-        <BookingHistoryItem key={entry.id} entry={entry} />
+        <BookingHistoryItem
+          key={entry.id}
+          entry={entry}
+          creatorAccess={creatorAccess}
+          customerUserId={customerUserId}
+        />
       ))}
     </ol>
   );
 }
 
-function BookingHistoryItem({ entry }: { entry: BookingHistoryEntry }) {
+function BookingHistoryItem({
+  entry,
+  creatorAccess,
+  customerUserId,
+}: { entry: BookingHistoryEntry } & HistoryAccess) {
   const t = useTranslations("dashboard.booking");
   const format = useFormatter();
   const before = snapshot(entry.beforeJson);
   const after = snapshot(entry.afterJson);
+
+  function account(id: string, customer = false) {
+    if (id === "system") {
+      return t("history.system");
+    }
+
+    return creatorAccess ? (
+      <BookingCreator
+        access={creatorAccess}
+        userId={id}
+        customer={
+          customer ||
+          id === customerUserId ||
+          id === after.customerUserId ||
+          id === before.customerUserId
+        }
+      />
+    ) : (
+      "—"
+    );
+  }
+
+  function fieldValue(key: string, data: unknown) {
+    if (
+      typeof data === "string" &&
+      data &&
+      ["customerUserId", "confirmedBy", "cancelledBy"].includes(key)
+    ) {
+      return account(data, key === "customerUserId");
+    }
+
+    return value(key, data);
+  }
 
   function value(key: string, data: unknown): string {
     if (data === null || data === undefined || data === "") {
@@ -148,10 +199,6 @@ function BookingHistoryItem({ entry }: { entry: BookingHistoryEntry }) {
     }
 
     if (typeof data === "string") {
-      if (key === "confirmedBy" && data === "system") {
-        return t("history.system");
-      }
-
       if (["status", "ageGroup", "gender"].includes(key) && t.has(data)) {
         return t(data);
       }
@@ -195,11 +242,7 @@ function BookingHistoryItem({ entry }: { entry: BookingHistoryEntry }) {
         >
           {formatDateTime(entry.createdAt)}
         </time>
-        <p className="text-sm wrap-anywhere">
-          {entry.actorUserId === "system"
-            ? t("history.system")
-            : `${t("history.staff")}: ${entry.actorUserId}`}
-        </p>
+        <p className="text-sm wrap-anywhere">{account(entry.actorUserId)}</p>
       </div>
       <dl className="grid gap-3">
         {changes.map(([key, label]) => (
@@ -210,13 +253,13 @@ function BookingHistoryItem({ entry }: { entry: BookingHistoryEntry }) {
                 <span className="text-muted-foreground">
                   {t("history.before")}:{" "}
                 </span>
-                {value(key, before[key])}
+                {fieldValue(key, before[key])}
               </div>
               <div className="whitespace-pre-wrap wrap-anywhere">
                 <span className="text-muted-foreground">
                   {t("history.after")}:{" "}
                 </span>
-                {value(key, after[key])}
+                {fieldValue(key, after[key])}
               </div>
             </dd>
           </div>

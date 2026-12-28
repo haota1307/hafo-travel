@@ -61,24 +61,23 @@ export function useInquiryColumns({
       {
         id: "email",
         title: t("fields.email"),
-        value: (row: Inquiry) => row.email || "—",
+        value: (row: Inquiry) => row.email,
       },
       {
         id: "phoneNumber",
         title: t("fields.phoneNumber"),
-        value: (row: Inquiry) => row.phoneNumber || "—",
+        value: (row: Inquiry) => row.phoneNumber,
       },
       {
         id: "retreatSlug",
         title: t("fields.tour"),
         value: (row: Inquiry) =>
-          retreatLabels.get(row.retreatSlug ?? "") ?? (row.retreatSlug || "—"),
+          retreatLabels.get(row.retreatSlug ?? "") ?? row.retreatSlug,
       },
       {
         id: "ownerName",
         title: t("fields.owner"),
-        value: (row: Inquiry) =>
-          row.ownerName || (row.ownerUserId ? "—" : t("unassigned")),
+        value: (row: Inquiry) => row.ownerName,
       },
       {
         id: "createdAt",

@@ -316,8 +316,7 @@ export function DashboardOperations({
                         role="cell"
                         className="max-w-52 whitespace-normal @max-lg:max-w-none @max-lg:p-0 @max-lg:wrap-anywhere"
                       >
-                        {names.get(row.retreatSlug ?? "") ??
-                          (row.retreatSlug || "—")}
+                        {names.get(row.retreatSlug ?? "") ?? row.retreatSlug}
                       </TableCell>
                       <TableCell role="cell" className="pe-5 @max-lg:p-0">
                         <DashboardStatusBadge status={row.status} />

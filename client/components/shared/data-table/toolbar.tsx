@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Cross2Icon } from "@radix-ui/react-icons";
 import { type Table } from "./table-features";
 
@@ -60,7 +61,7 @@ export function DataTableToolbar<TData extends object>({
   table,
   searchPlaceholder,
   searchHint,
-  fullWidthSearchOnMobile,
+  fullWidthSearchOnMobile = true,
   searchMaxLength,
   label,
   container,
@@ -84,28 +85,30 @@ export function DataTableToolbar<TData extends object>({
       <FilterToolbar
         className={fullWidthSearchOnMobile ? "max-sm:contents" : undefined}
       >
-        <Input
-          aria-label={searchHint ?? searchPlaceholder}
-          title={searchHint}
-          placeholder={searchPlaceholder}
-          maxLength={searchMaxLength}
-          className={cn(
-            "h-8 rounded-md shadow-xs",
-            fullWidthSearchOnMobile ? "w-full sm:w-64" : "w-37.5 lg:w-62.5",
-          )}
-          value={
-            searchKey
-              ? ((table.getColumn(searchKey)?.getFilterValue() as string) ?? "")
-              : (table.state.globalFilter ?? "")
-          }
-          onChange={(event) => {
-            if (searchKey) {
-              table.getColumn(searchKey)?.setFilterValue(event.target.value);
-            } else {
-              table.setGlobalFilter(event.target.value);
+        <LabeledTooltip label={searchHint} portalContainer={container}>
+          <Input
+            aria-label={searchHint ?? searchPlaceholder}
+            placeholder={searchPlaceholder}
+            maxLength={searchMaxLength}
+            className={cn(
+              "h-8 rounded-md shadow-xs",
+              fullWidthSearchOnMobile ? "w-full sm:w-64" : "w-37.5 lg:w-62.5",
+            )}
+            value={
+              searchKey
+                ? ((table.getColumn(searchKey)?.getFilterValue() as string) ??
+                  "")
+                : (table.state.globalFilter ?? "")
             }
-          }}
-        />
+            onChange={(event) => {
+              if (searchKey) {
+                table.getColumn(searchKey)?.setFilterValue(event.target.value);
+              } else {
+                table.setGlobalFilter(event.target.value);
+              }
+            }}
+          />
+        </LabeledTooltip>
         <div
           className={cn(
             "flex flex-wrap gap-2",

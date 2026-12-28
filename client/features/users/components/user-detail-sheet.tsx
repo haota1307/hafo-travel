@@ -6,12 +6,13 @@ import {
   DashboardSheetFooter,
   DetailList,
 } from "@/features/dashboard/components/dashboard-sheet";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import type { ComponentType } from "react";
 
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { getRoleName } from "@/features/roles/roles-ui";
+import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 
 import {
   useUpdateAccountProfile,
@@ -184,20 +185,11 @@ function UserDetail({ user }: { user: InternalUser }) {
   const t = useTranslations("users");
   const roleLabels = useTranslations("roles");
   const locale = useLocale();
-  const format = useFormatter();
-  const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.email"), value: user.email },
     {
       label: t("fields.birthDate"),
-      value: user.birthDate
-        ? format.dateTime(new Date(user.birthDate + "T00:00:00Z"), {
-            year: "numeric",
-            month: "2-digit",
-            day: "2-digit",
-            timeZone: "UTC",
-          })
-        : "—",
+      value: user.birthDate ? formatDateOnly(user.birthDate) : "—",
     },
     { label: t("fields.phoneNumber"), value: user.phoneNumber || "—" },
     { label: t("fields.address"), value: user.address || "—" },
@@ -207,11 +199,11 @@ function UserDetail({ user }: { user: InternalUser }) {
     },
     {
       label: t("fields.createdAt"),
-      value: format.dateTime(new Date(user.createdAt), dateFormat),
+      value: formatDateTime(user.createdAt),
     },
     {
       label: t("fields.updatedAt"),
-      value: format.dateTime(new Date(user.updatedAt), dateFormat),
+      value: formatDateTime(user.updatedAt),
     },
   ];
 

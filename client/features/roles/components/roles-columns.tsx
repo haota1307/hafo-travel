@@ -108,7 +108,7 @@ export function useRolesColumns({
         cell: ({ row }) => {
           const count = row.original.memberCount;
 
-          return count === undefined ? "—" : format.number(count);
+          return count === undefined ? null : format.number(count);
         },
       },
       {

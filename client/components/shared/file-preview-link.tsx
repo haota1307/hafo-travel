@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { FileText } from "lucide-react";
 import Image from "next/image";
 import { useState } from "react";
@@ -83,11 +84,10 @@ export function FilePreviewLink({
     </>
   );
 
-  return isImage ? (
+  const trigger = isImage ? (
     <button
       type="button"
       className={className}
-      title={name}
       aria-haspopup="dialog"
       onClick={() => openImage({ href, name })}
     >
@@ -99,9 +99,10 @@ export function FilePreviewLink({
       href={href}
       target="_blank"
       rel="noopener noreferrer"
-      title={name}
     >
       {content}
     </a>
   );
+
+  return <LabeledTooltip label={name}>{trigger}</LabeledTooltip>;
 }

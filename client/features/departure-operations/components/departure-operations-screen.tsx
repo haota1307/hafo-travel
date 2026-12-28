@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { ListChecks } from "lucide-react";
+import { Download, ListChecks } from "lucide-react";
 import type {
   ColumnFiltersState,
   PaginationState,
@@ -10,6 +10,9 @@ import type {
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
+import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
+import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import {
   DataTableDateRangeFilter,
@@ -21,6 +24,7 @@ import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-acti
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
@@ -34,9 +38,10 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
+import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
-
+import { PassengerProgress } from "./passenger-status";
 import { TaskOverview } from "./task-overview";
 import {
   useTaskSummaries,
@@ -52,6 +57,7 @@ import {
   departureOperationSections,
   type DepartureOperationMode,
 } from "../departure-operations.paths";
+import { DepartureMeetingTime } from "./departure-meeting-details";
 import { DepartureOperationSheet } from "./departure-operation-sheet";
 import { DepartureOperationStatusBadge } from "./departure-operation-status-badge";
 
@@ -224,6 +230,7 @@ function DepartureOperationList({
   initialFilters?: DepartureOperationLinkFilters;
 }) {
   const dashboard = useTranslations("dashboard");
+  const common = useTranslations("template");
   const t = useTranslations("dashboard.departureOperations");
   const formatter = useFormatter();
   const locale = useLocale();
@@ -279,57 +286,145 @@ function DepartureOperationList({
     !searching,
   );
   const loading = searching || query.isPending;
+  const rows = loading ? emptyRows : (query.data?.items ?? emptyRows);
+  const { selected, rowSelection } = usePagedRowSelection(
+    rows,
+    (row) => row.id,
+    JSON.stringify([
+      reader.actorId,
+      reader.roleId,
+      locale,
+      search.trim(),
+      filters,
+    ]),
+  );
   const columnLabels: Record<string, string> = {
     tourTitle: t("trip"),
+    departureDate: t("columns.date"),
+    confirmedSeats: t("columns.confirmedSeats"),
+    operationStatus: t("columns.status"),
+    operatorName: t("columns.operator"),
+    missingPassengers: t("columns.passengerInformation"),
+    presentPassengers: t("attendance.tab"),
+    meeting: t("columns.meeting"),
+  };
+  const columnHints: Record<string, string> = {
     departureDate: t("date"),
     confirmedSeats: t("confirmedSeats"),
     operationStatus: t("status"),
     operatorName: t("operator"),
-    missingPassengers: t("passengerInformation"),
-    presentPassengers: t("attendance.tab"),
+    missingPassengers: t("columns.passengerHint"),
+    presentPassengers: t("columns.attendanceHint"),
     meeting: t("meetingTime"),
   };
 
+  const header: ColumnDef<DepartureOperation>["header"] = ({ column }) => (
+    <LabeledTooltip label={columnHints[column.id]} portalContainer={container}>
+      {column.getCanSort() ? (
+        <div>
+          <DataTableColumnHeader
+            column={column}
+            container={container}
+            title={columnLabels[column.id]}
+          />
+        </div>
+      ) : (
+        <span tabIndex={0}>{columnLabels[column.id]}</span>
+      )}
+    </LabeledTooltip>
+  );
+
   const columns: ColumnDef<DepartureOperation>[] = [
+    createSelectionColumn<DepartureOperation>(
+      common("selectAll"),
+      (row) => common("selectRow") + " · " + row.code,
+    ),
     {
       accessorKey: "tourTitle",
       header: columnLabels.tourTitle,
       enableHiding: false,
+      meta: { className: "w-1/4 min-w-44 max-w-0" },
       cell: ({ row: { original } }) => {
         const label = (
           <>
             <span className="shrink-0 font-medium">{original.code}</span>
-            <span className="truncate text-muted-foreground">
-              {original.tourTitle}
-            </span>
+            <LabeledTooltip
+              label={original.tourTitle}
+              portalContainer={container}
+            >
+              <span className="truncate text-muted-foreground">
+                {original.tourTitle}
+              </span>
+            </LabeledTooltip>
           </>
         );
 
         return onView ? (
           <button
             type="button"
-            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
+            className="inline-flex max-w-full items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
             onClick={() => onView(original.id)}
           >
             {label}
           </button>
         ) : (
-          <span className="inline-flex max-w-80 items-baseline gap-2">
+          <span className="inline-flex max-w-full items-baseline gap-2">
             {label}
           </span>
         );
       },
     },
     {
-      accessorKey: "departureDate",
-      enableSorting: true,
-      header: ({ column }) => (
-        <DataTableColumnHeader
-          column={column}
-          container={container}
-          title={columnLabels.departureDate}
+      accessorKey: "confirmedSeats",
+      header,
+      meta: { className: "text-center tabular-nums" },
+      cell: ({ row: { original } }) =>
+        `${formatter.number(original.confirmedSeats)}/${formatter.number(original.capacity)}`,
+    },
+    {
+      accessorKey: "presentPassengers",
+      header,
+      meta: { className: "text-center tabular-nums" },
+      cell: ({ row }) => (
+        <PassengerProgress
+          complete={row.original.presentPassengers}
+          total={row.original.confirmedSeats}
         />
       ),
+    },
+    {
+      accessorKey: "missingPassengers",
+      header,
+      meta: { className: "text-center tabular-nums" },
+      cell: ({ row }) => (
+        <PassengerProgress
+          complete={row.original.completePassengers}
+          total={row.original.confirmedSeats}
+        />
+      ),
+    },
+    {
+      accessorKey: "operatorName",
+      header,
+      meta: { className: "whitespace-normal min-w-24 max-w-40 wrap-anywhere" },
+    },
+    {
+      id: "meeting",
+      meta: { className: "min-w-34 max-w-44 whitespace-normal" },
+      accessorFn: (item) => item.meeting?.time,
+      header,
+      cell: ({ row: { original } }) =>
+        original.meeting && (
+          <DepartureMeetingTime
+            meeting={original.meeting}
+            departureDate={original.departureDate}
+          />
+        ),
+    },
+    {
+      accessorKey: "departureDate",
+      enableSorting: true,
+      header,
       cell: ({ row: { original } }) => (
         <time dateTime={original.departureDate}>
           {formatDateOnly(original.departureDate)}
@@ -337,44 +432,8 @@ function DepartureOperationList({
       ),
     },
     {
-      accessorKey: "confirmedSeats",
-      header: columnLabels.confirmedSeats,
-      cell: ({ row: { original } }) =>
-        `${formatter.number(original.confirmedSeats)}/${formatter.number(original.capacity)}`,
-    },
-    {
-      accessorKey: "presentPassengers",
-      header: columnLabels.presentPassengers,
-      cell: ({ row: { original } }) =>
-        t("attendance.presentCount", {
-          count: original.presentPassengers,
-          total: original.confirmedSeats,
-        }),
-    },
-    {
-      accessorKey: "missingPassengers",
-      header: columnLabels.missingPassengers,
-      cell: ({ row: { original } }) => (
-        <div className="grid gap-0.5">
-          <span>
-            {t("passengerProgress", {
-              complete: original.completePassengers,
-              total: original.confirmedSeats,
-            })}
-          </span>
-          {original.missingPassengers > 0 && (
-            <span className="text-amber-700 dark:text-amber-300">
-              {t("missingPassengerCount", {
-                count: original.missingPassengers,
-              })}
-            </span>
-          )}
-        </div>
-      ),
-    },
-    {
       accessorKey: "operationStatus",
-      header: columnLabels.operationStatus,
+      header,
       cell: ({ row: { original } }) => (
         <div className="space-y-1">
           <DepartureOperationStatusBadge status={original.operationStatus} />
@@ -397,29 +456,6 @@ function DepartureOperationList({
           )}
         </div>
       ),
-    },
-    {
-      accessorKey: "operatorName",
-      header: columnLabels.operatorName,
-      cell: ({ row: { original } }) =>
-        original.operatorName ?? t("unassignedOperator"),
-    },
-    {
-      id: "meeting",
-      accessorFn: (item) => item.meeting?.time,
-      header: columnLabels.meeting,
-      cell: ({ row: { original } }) =>
-        original.meeting ? (
-          <time
-            dateTime={
-              original.meeting.date + "T" + original.meeting.time + ":00+07:00"
-            }
-          >
-            {formatDateOnly(original.meeting.date)} · {original.meeting.time}
-          </time>
-        ) : (
-          <span className="text-muted-foreground">{t("meetingNotSet")}</span>
-        ),
     },
     { id: "attention", accessorFn: () => null, enableHiding: false },
     { id: "mine", accessorFn: () => null, enableHiding: false },
@@ -462,7 +498,8 @@ function DepartureOperationList({
 
   const table = useDataTable({
     columns,
-    data: loading ? emptyRows : (query.data?.items ?? emptyRows),
+    data: rows,
+    rowSelection,
     rowCount: query.data?.total,
     getRowId: (item) => item.id,
     manualFiltering: true,
@@ -480,6 +517,60 @@ function DepartureOperationList({
     },
     pagination: { state: pagination, onChange: setPagination },
   });
+
+  function exportSelected() {
+    const fields = [
+      {
+        id: "tourTitle",
+        value: (row: DepartureOperation) => row.code + " · " + row.tourTitle,
+      },
+      {
+        id: "confirmedSeats",
+        value: (row: DepartureOperation) =>
+          row.confirmedSeats + "/" + row.capacity,
+      },
+      {
+        id: "presentPassengers",
+        value: (row: DepartureOperation) =>
+          row.presentPassengers + "/" + row.confirmedSeats,
+      },
+      {
+        id: "missingPassengers",
+        value: (row: DepartureOperation) =>
+          row.completePassengers + "/" + row.confirmedSeats,
+      },
+      {
+        id: "operatorName",
+        value: (row: DepartureOperation) =>
+          row.operatorName ?? t("unassignedOperator"),
+      },
+      {
+        id: "meeting",
+        value: (row: DepartureOperation) =>
+          row.meeting
+            ? row.meeting.time + " " + formatDateOnly(row.meeting.date)
+            : t("meetingNotSet"),
+      },
+      {
+        id: "departureDate",
+        value: (row: DepartureOperation) => formatDateOnly(row.departureDate),
+      },
+      {
+        id: "operationStatus",
+        value: (row: DepartureOperation) =>
+          t(`statuses.${row.operationStatus}`),
+      },
+    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
+
+    downloadCsv("departure-operations", [
+      ["ID", ...fields.map(({ id }) => columnLabels[id])],
+      ...selected.map((row) => [
+        row.id,
+        ...fields.map(({ value }) => value(row)),
+      ]),
+    ]);
+    table.resetRowSelection();
+  }
 
   if (query.isError) {
     return (
@@ -504,7 +595,7 @@ function DepartureOperationList({
         filters={[
           {
             columnId: "operationStatus",
-            title: t("status"),
+            title: columnLabels.operationStatus,
             options: [
               { value: notDeparted, label: t("notDeparted") },
               ...DepartureOperationStatusSchema.options.map((value) => ({
@@ -516,7 +607,7 @@ function DepartureOperationList({
           },
           {
             columnId: "mine",
-            title: t("operator"),
+            title: columnLabels.operatorName,
             options: [{ value: "mine", label: t("myDepartures") }],
             maxSelections: 1,
           },
@@ -532,7 +623,7 @@ function DepartureOperationList({
             ? [
                 {
                   columnId: "confirmedSeats",
-                  title: t("confirmedSeats"),
+                  title: columnLabels.confirmedSeats,
                   options: [
                     { value: "confirmed", label: t("hasConfirmedBookings") },
                   ],
@@ -544,7 +635,7 @@ function DepartureOperationList({
       >
         <DataTableDateRangeFilter
           container={container}
-          title={t("date")}
+          title={columnLabels.departureDate}
           value={dateRange}
           onChange={(value) =>
             table.getColumn("departureDate")?.setFilterValue(value)
@@ -560,6 +651,30 @@ function DepartureOperationList({
         container={container}
         disabled={loading}
       />
+      <DataTableBulkActions
+        container={container}
+        count={selected.length}
+        entity={dashboard("bulkEntity", {
+          section: "departures",
+          count: selected.length,
+        })}
+        onClear={() => table.resetRowSelection()}
+      >
+        <LabeledTooltip
+          label={dashboard("exportSelected")}
+          portalContainer={container}
+        >
+          <Button
+            variant="outline"
+            size="icon"
+            className="size-8"
+            aria-label={dashboard("exportSelected")}
+            onClick={exportSelected}
+          >
+            <Download />
+          </Button>
+        </LabeledTooltip>
+      </DataTableBulkActions>
     </div>
   );
 }

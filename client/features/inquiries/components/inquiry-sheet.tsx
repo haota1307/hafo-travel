@@ -13,7 +13,9 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 import { DashboardStatusBadge } from "@/features/dashboard/components/dashboard-status-badge";
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { isCreateInProgress } from "@/lib/create-idempotency";
 import { HttpError } from "@/lib/http";
 import {
@@ -153,6 +155,10 @@ export function InquiryDetailSheet({
   );
   const retreat = retreats.find(({ slug }) => slug === inquiry?.retreatSlug);
   const departure = inquiry?.departureSelection;
+  const canViewDeparture = usePagePermissions(
+    "departures",
+    bookingPermissions,
+  ).canViewDetails;
 
   return (
     <DashboardSheet onClose={onClose} pending={update.isPending || deleting}>
@@ -184,12 +190,9 @@ export function InquiryDetailSheet({
                 {
                   label: t("fields.tour"),
                   value: retreat ? (
-                    <Link
-                      className="text-primary underline-offset-2 hover:underline"
-                      href={retreat.publicPath}
-                    >
+                    <DashboardRecordLink href={retreat.publicPath}>
                       {retreat.title}
-                    </Link>
+                    </DashboardRecordLink>
                   ) : (
                     inquiry.retreatSlug
                   ),
@@ -204,7 +207,24 @@ export function InquiryDetailSheet({
                   ? [
                       {
                         label: t("inquiry.departure"),
-                        value: `${departure.departureCode} · ${formatDateOnly(departure.departureDate)}`,
+                        value: (
+                          <>
+                            <DashboardRecordLink
+                              href={
+                                canViewDeparture
+                                  ? dashboardPath(
+                                      "departures",
+                                      departure.departureId,
+                                    )
+                                  : undefined
+                              }
+                            >
+                              {departure.departureCode}
+                            </DashboardRecordLink>
+                            {" · "}
+                            {formatDateOnly(departure.departureDate)}
+                          </>
+                        ),
                       },
                       {
                         label: t("inquiry.guestCounts"),

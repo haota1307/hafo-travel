@@ -218,7 +218,7 @@ test("cash collection has a separate permission and shows the receipt without ba
     collectedBy: "cashier",
     note: "Front desk",
   };
-  const detail = renderOverview(PaymentDetails, { record });
+  const detail = renderOverview(PaymentDetails, { record, reader });
   assert.match(detail, /Tiền mặt.*cashier.*Ghi chú.*Front desk/s);
   assert.doesNotMatch(detail, /Ngân hàng|Tài khoản|QR/);
 });
@@ -344,10 +344,15 @@ test("pending transfers show the downloadable QR, beneficiary and copy the origi
       transferContent: "DHABC12",
     },
   };
-  const html = renderOverview(PaymentDetails, { record, permissions: grants });
+  const html = renderOverview(PaymentDetails, {
+    record,
+    reader,
+    permissions: grants,
+  });
   assert.doesNotMatch(
     renderOverview(PaymentDetails, {
       record,
+      reader,
       permissions: ["UI:dashboard/payments", "payment.read"],
     }),
     />Giao dịch</,
@@ -406,6 +411,7 @@ test("pending transfers show the downloadable QR, beneficiary and copy the origi
   );
   assert.doesNotMatch(
     renderOverview(PaymentDetails, {
+      reader,
       record: { ...record, status: "SUCCEEDED" },
     }),
     /download=|Sao chép thông tin chuyển khoản/,
@@ -520,7 +526,7 @@ test("receipts show actual money and keep unidentified transfers separate", asyn
     await import("../features/payments/components/payment-sheet.tsx");
   const detail = renderOverview(
     PaymentDetails,
-    { record: receipt },
+    { record: receipt, reader },
     { locale: "en" },
   );
 
@@ -554,6 +560,35 @@ test("receipts show actual money and keep unidentified transfers separate", asyn
     linked.includes("/dashboard/bookings?record=" + record.referenceId),
   );
   assert.ok(linked.includes("/dashboard/payments?record=" + record.paymentId));
+  const coded = { ...record, paymentCode: "DHABC12" };
+  const overview = renderOverview(PaymentDetails, {
+    record: coded,
+    reader,
+    permissions,
+  });
+  const codes = overview.match(/<dd\b[^>]*>(.*?)<\/dd>/s)?.[1] ?? "";
+
+  assert.equal(codes.replace(/<[^>]*>/g, ""), "DHABC12 · DT-001");
+  assert.match(
+    codes,
+    /<a [^>]*\/dashboard\/payments\?record=[^>]*>DHABC12<\/a>/,
+  );
+  assert.match(
+    codes,
+    /<a [^>]*\/dashboard\/bookings\?record=[^>]*>DT-001<\/a>/,
+  );
+  assert.doesNotMatch(
+    overview.replace(/<[^>]*>/g, ""),
+    /Xem đơn đặt tour|Xem yêu cầu thanh toán/,
+  );
+  const restricted = renderOverview(PaymentDetails, {
+    record: coded,
+    reader,
+    permissions: ["UI:dashboard/transactions", "payment.read"],
+  });
+
+  assert.match(restricted, />DHABC12 · DT-001<\/dd>/);
+  assert.doesNotMatch(restricted, /href="[^"]*dashboard\/(payments|bookings)/);
   assert.doesNotMatch(
     renderOverview(PaymentDetails, { record, reader, permissions: grants }),
     /dashboard\/bookings/,

@@ -21,6 +21,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import type { DepartureReader } from "@/features/departures/departures.queries";
+import { vndFormatOptions } from "@/lib/utils";
+
 import {
   CancellationImpactSchema,
   CancellationReasonSchema,
@@ -48,10 +50,7 @@ function Impact({ data }: { data: z.infer<typeof CancellationImpactSchema> }) {
       {data.retainedVnd !== undefined && (
         <p>
           {t("amount", {
-            amount: formatter.number(data.retainedVnd, {
-              style: "currency",
-              currency: "VND",
-            }),
+            amount: formatter.number(data.retainedVnd, vndFormatOptions),
           })}
         </p>
       )}

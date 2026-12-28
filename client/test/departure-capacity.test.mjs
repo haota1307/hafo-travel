@@ -64,8 +64,9 @@ test("departures show remaining seats and the complete seat breakdown in Vietnam
   for (const locale of ["vi", "en"]) {
     const html = render(locale);
 
-    assert.match(html, /3\/10/);
-    assert.match(html, locale === "vi" ? /Số chỗ còn lại/ : /Remaining seats/);
+    assert.match(html, /text-destructive">3<\/span>\/10/);
+    assert.match(html, locale === "vi" ? /Còn trống/ : /Seats left/);
+    assert.doesNotMatch(html, /Chưa có giá|Fare unavailable/);
     assert.match(
       html,
       locale === "vi"
@@ -80,10 +81,54 @@ test("departures show remaining seats and the complete seat breakdown in Vietnam
       remainingSeats: 0,
     });
 
-    assert.match(full, /0\/10/);
+    assert.match(full, /text-destructive">0<\/span>\/10/);
     assert.match(full, locale === "vi" ? />Mở</ : />Open</);
-    assert.match(render(locale, { ...trip, remainingSeats: 2 }), /2\/10/);
+    assert.match(
+      render(locale, { ...trip, remainingSeats: 8 }),
+      /text-destructive">8<\/span>\/10/,
+    );
+    const available = render(locale, {
+      ...trip,
+      remainingSeats: 10,
+      heldSeats: 0,
+      confirmedSeats: 0,
+      childPriceVnd: 0,
+    });
+
+    assert.match(available, />10\/10<\/span>/);
+    assert.match(available, locale === "vi" ? /Miễn phí/ : /Free/);
   }
+});
+
+test("departures show separate sales and operations columns after the prices", () => {
+  const html = render("vi", { ...trip, operationStatus: "preparing" });
+  const row = html.match(/<tbody.*?<\/tbody>/s)?.[0] ?? "";
+  const cells = Array.from(
+    row.matchAll(/<td\b[^>]*>(.*?)<\/td>/gs),
+    ([, body]) => body.replace(/<[^>]*>/g, ""),
+  );
+  const status = cells.indexOf("Mở");
+  const date = cells.indexOf("12/01/2030");
+
+  assert.ok(date >= 0 && status > date);
+  assert.equal(cells[status + 1], "Chuẩn bị");
+  const header = html.match(/<thead.*?<\/thead>/s)?.[0] ?? "";
+
+  assert.deepEqual(
+    Array.from(header.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs), ([, cell]) =>
+      cell.replace(/<[^>]*>/g, "").trim(),
+    ).slice(1, -1),
+    [
+      "Mã chuyến / Hành trình",
+      "Khởi hành",
+      "Còn trống",
+      "Người lớn",
+      "Trẻ em",
+      "Em bé",
+      "Mở bán",
+      "Điều hành",
+    ],
+  );
 });
 
 test("departure management remains subject to the existing dashboard permissions", () => {

@@ -1,11 +1,13 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { z } from "zod";
 
 import { PageError } from "@/components/shared/page-error";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
 
 import { DepartureNotificationHistoryDetailsSchema } from "../departure-notifications.schema";
 import { useDepartureOperationHistory } from "../departure-operations.queries";
@@ -24,17 +26,25 @@ const passengerActions = new Set([
 ]);
 
 export function DepartureOperationHistory({
+  permissions,
   reader,
   id,
   locale,
 }: {
   reader: DepartureReader;
+  permissions: string[];
   id: string;
   locale: string;
 }) {
   const t = useTranslations("dashboard.departureOperations");
-  const formatter = useFormatter();
   const query = useDepartureOperationHistory(reader, id, locale);
+
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    query.data?.map((entry) => entry.actorUserId) ?? [],
+  );
 
   if (query.isError) {
     return (
@@ -68,16 +78,10 @@ export function DepartureOperationHistory({
                 : action}
             </p>
             <p className="text-muted-foreground">
-              <time dateTime={occurredAt}>
-                {formatter.dateTime(new Date(occurredAt), {
-                  dateStyle: "medium",
-                  timeStyle: "short",
-                  timeZone: "Asia/Ho_Chi_Minh",
-                })}
-              </time>
+              <time dateTime={occurredAt}>{formatDateTime(occurredAt)}</time>
               {" · "}
-              {actorUserId
-                ? t("historyStaff", { id: actorUserId })
+              {actorUserId && actorUserId !== "system"
+                ? t("historyStaff", { id: accounts.label(actorUserId) })
                 : t("historySystem")}
             </p>
             {action === "operator_changed" && (

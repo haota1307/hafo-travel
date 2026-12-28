@@ -1,5 +1,7 @@
 "use client";
 
+import { TooltipButton } from "@/components/shared/tooltip-button";
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -733,12 +735,11 @@ export function WebsiteContentBuilder({
       aria-label={t("edit")}
     >
       <header className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-4">
-        <Button
+        <TooltipButton
           variant="ghost"
           size="icon-sm"
           nativeButton={false}
           aria-label={t("back")}
-          title={t("back")}
           disabled={busy}
           render={
             <Link
@@ -750,7 +751,7 @@ export function WebsiteContentBuilder({
           }
         >
           <ArrowLeft />
-        </Button>
+        </TooltipButton>
         <h1 className="max-w-52 truncate text-sm font-semibold lg:max-w-80">
           {title}
         </h1>
@@ -758,21 +759,22 @@ export function WebsiteContentBuilder({
         <span className="hidden lg:inline-flex">
           <WebsiteContentStatusBadge status={status} />
         </span>
-        <span
-          role="status"
-          title={saveStatus}
-          className="max-w-36 truncate text-xs text-muted-foreground"
-        >
-          {saveStatus}
-        </span>
+        <LabeledTooltip label={saveStatus}>
+          <span
+            tabIndex={0}
+            role="status"
+            className="max-w-36 truncate text-xs text-muted-foreground"
+          >
+            {saveStatus}
+          </span>
+        </LabeledTooltip>
         <div className="ms-auto flex flex-wrap items-center gap-1">
           {publicPath && (
-            <Button
+            <TooltipButton
               size="icon-sm"
               variant="ghost"
               nativeButton={false}
               aria-label={t("viewPublic")}
-              title={t("viewPublic")}
               render={
                 <Link
                   href={publicPath}
@@ -783,30 +785,28 @@ export function WebsiteContentBuilder({
               }
             >
               <ArrowUpRight />
-            </Button>
+            </TooltipButton>
           )}
           {preview ? (
             <>
-              <Button
+              <TooltipButton
                 size="icon-sm"
                 variant={!mobile ? "secondary" : "ghost"}
                 aria-pressed={!mobile}
                 aria-label={workspace("desktop")}
-                title={workspace("desktop")}
                 onClick={() => setMobile(false)}
               >
                 <Monitor />
-              </Button>
-              <Button
+              </TooltipButton>
+              <TooltipButton
                 size="icon-sm"
                 variant={mobile ? "secondary" : "ghost"}
                 aria-pressed={mobile}
                 aria-label={workspace("mobile")}
-                title={workspace("mobile")}
                 onClick={() => setMobile(true)}
               >
                 <Smartphone />
-              </Button>
+              </TooltipButton>
             </>
           ) : (
             <>
@@ -820,26 +820,24 @@ export function WebsiteContentBuilder({
               >
                 <Layers />
               </Button>
-              <Button
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={workspace("undo")}
                 aria-label={workspace("undo")}
                 disabled={busy || !entry?.past.length}
                 onClick={() => session.history(locale, "past")}
               >
                 <Undo2 />
-              </Button>
-              <Button
+              </TooltipButton>
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={workspace("redo")}
                 aria-label={workspace("redo")}
                 disabled={busy || !entry?.future.length}
                 onClick={() => session.history(locale, "future")}
               >
                 <Redo2 />
-              </Button>
+              </TooltipButton>
             </>
           )}
           <Button

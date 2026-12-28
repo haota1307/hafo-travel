@@ -3,24 +3,39 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { PageError } from "@/components/shared/page-error";
 import { dashboardPath } from "@/features/dashboard/sections";
-import { Link } from "@/i18n/navigation";
-import { formatDateTime } from "@/lib/format-date-time";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+
 import { usePaymentActivity, type PaymentReader } from "../payments.queries";
 
 export function PaymentActivity({
   reader,
   paymentId,
   tab,
+  permissions = [],
 }: {
   reader: PaymentReader;
   paymentId: string;
+  permissions?: string[];
   tab: "transactions" | "history" | "cash" | "void";
 }) {
   const t = useTranslations("dashboard.payment");
   const format = useFormatter();
   const activity = usePaymentActivity(reader, paymentId);
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    tab === "transactions"
+      ? []
+      : (activity.data?.history.map((item) => item.actorUserId) ?? []),
+    tab === "history",
+  );
+  const actor = (id?: string) =>
+    !id || id === "system" ? t("system") : accounts.label(id);
 
   if (activity.isPending) {
     return <p role="status">{t("loading")}</p>;
@@ -69,7 +84,7 @@ export function PaymentActivity({
         {cancellation && (
           <>
             <p>
-              {t("voidedBy")} · {cancellation.actorUserId}
+              {t("voidedBy")} · {actor(cancellation.actorUserId)}
             </p>
             <p>
               {t("voidedAt")} · {formatDateTime(cancellation.performedAt)}
@@ -111,7 +126,7 @@ export function PaymentActivity({
                 )}
               </p>
               <p className="text-muted-foreground">
-                {formatDateTime(performedAt)} · {actorUserId ?? t("system")}
+                {formatDateTime(performedAt)} · {actor(actorUserId)}
               </p>
               {reason && (
                 <p className="whitespace-pre-wrap wrap-anywhere">
@@ -133,15 +148,16 @@ export function PaymentActivity({
     <ol className="divide-y rounded-lg border px-3">
       {transactions.map((transfer) => (
         <li className="grid gap-1 py-3" key={transfer.transactionId}>
-          <Link
-            className="font-medium text-primary underline"
-            href={dashboardPath("transactions", transfer.transactionId)}
-          >
+          <p className="font-medium">
             {format.number(transfer.amount, vndFormatOptions)} ·{" "}
-            {transfer.referenceCode ||
-              transfer.providerTransactionId ||
-              transfer.transactionId}
-          </Link>
+            <DashboardRecordLink
+              href={dashboardPath("transactions", transfer.transactionId)}
+            >
+              {transfer.referenceCode ||
+                transfer.providerTransactionId ||
+                transfer.transactionId}
+            </DashboardRecordLink>
+          </p>
           <p className="text-muted-foreground">
             {formatDateTime(transfer.occurredAt)} ·{" "}
             {t(transfer.cashVoided ? "cashVoided" : transfer.status)}

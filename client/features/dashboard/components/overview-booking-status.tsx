@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { useId } from "react";
 import { ArrowUpRight, ChartPie } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -131,21 +132,22 @@ export function OverviewBookingStatus({
               return (
                 <li key={status}>
                   {canOpen ? (
-                    <Link
-                      href={`${dashboardPath("bookings")}?status=${status}`}
-                      title={linkLabel}
-                      className={cn(
-                        legendRow,
-                        "group/legend transition-colors hover:bg-muted/70 focus-visible:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring",
-                      )}
-                    >
-                      {values}
-                      <span className="sr-only">{linkLabel}</span>
-                      <ArrowUpRight
-                        className="size-3.5 justify-self-end text-muted-foreground group-hover/legend:text-primary group-focus-visible/legend:text-primary"
-                        aria-hidden="true"
-                      />
-                    </Link>
+                    <LabeledTooltip label={linkLabel}>
+                      <Link
+                        href={`${dashboardPath("bookings")}?status=${status}`}
+                        className={cn(
+                          legendRow,
+                          "group/legend transition-colors hover:bg-muted/70 focus-visible:bg-muted/70 focus-visible:outline-2 focus-visible:outline-ring",
+                        )}
+                      >
+                        {values}
+                        <span className="sr-only">{linkLabel}</span>
+                        <ArrowUpRight
+                          className="size-3.5 justify-self-end text-muted-foreground group-hover/legend:text-primary group-focus-visible/legend:text-primary"
+                          aria-hidden="true"
+                        />
+                      </Link>
+                    </LabeledTooltip>
                   ) : (
                     <div className={legendRow}>{values}</div>
                   )}

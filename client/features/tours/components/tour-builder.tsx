@@ -1,5 +1,7 @@
 "use client";
 
+import { TooltipButton } from "@/components/shared/tooltip-button";
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { createPortal } from "react-dom";
 import {
@@ -316,17 +318,16 @@ export function TourBuilder({
     </div>
   );
   const back = (
-    <Button
+    <TooltipButton
       variant="ghost"
       size="icon-sm"
       aria-label={t("back")}
-      title={t("back")}
       disabled={busy}
       nativeButton={false}
       render={<Link href="/dashboard/tours" />}
     >
       <ArrowLeft />
-    </Button>
+    </TooltipButton>
   );
 
   if (!canEdit) {
@@ -432,21 +433,22 @@ export function TourBuilder({
         <span className="hidden lg:inline-flex">
           <TourVersionBadge state={publication} />
         </span>
-        <span
-          role="status"
-          className="max-w-36 truncate text-xs text-muted-foreground"
-          title={status}
-        >
-          {status}
-        </span>
+        <LabeledTooltip label={status}>
+          <span
+            tabIndex={0}
+            role="status"
+            className="max-w-36 truncate text-xs text-muted-foreground"
+          >
+            {status}
+          </span>
+        </LabeledTooltip>
         <div className="ms-auto flex items-center gap-1">
           {publicPath && (
-            <Button
+            <TooltipButton
               size="icon-sm"
               variant="ghost"
               nativeButton={false}
               aria-label={t("viewPublic")}
-              title={t("viewPublic")}
               render={
                 <Link
                   href={publicPath}
@@ -457,7 +459,7 @@ export function TourBuilder({
               }
             >
               <ArrowUpRight />
-            </Button>
+            </TooltipButton>
           )}
           {!preview && (
             <>
@@ -471,32 +473,30 @@ export function TourBuilder({
               >
                 <Layers />
               </Button>
-              <Button
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={t("workspace.undo")}
                 aria-label={t("workspace.undo")}
                 disabled={busy || !entry?.past.length}
                 onClick={() => session.history(locale, "past")}
               >
                 <Undo2 />
-              </Button>
-              <Button
+              </TooltipButton>
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={t("workspace.redo")}
                 aria-label={t("workspace.redo")}
                 disabled={busy || !entry?.future.length}
                 onClick={() => session.history(locale, "future")}
               >
                 <Redo2 />
-              </Button>
+              </TooltipButton>
             </>
           )}
           {preview && (
             <>
               {[false, true].map((mobile) => (
-                <Button
+                <TooltipButton
                   key={String(mobile)}
                   size="icon-sm"
                   variant={mobile === mobilePreview ? "secondary" : "ghost"}
@@ -504,11 +504,10 @@ export function TourBuilder({
                   aria-label={t(
                     mobile ? "workspace.mobile" : "workspace.desktop",
                   )}
-                  title={t(mobile ? "workspace.mobile" : "workspace.desktop")}
                   onClick={() => setMobilePreview(mobile)}
                 >
                   {mobile ? <Smartphone /> : <Monitor />}
-                </Button>
+                </TooltipButton>
               ))}
             </>
           )}

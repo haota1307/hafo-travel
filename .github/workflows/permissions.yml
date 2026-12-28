@@ -1,9 +1,7 @@
 name: Dashboard permissions
 
 on:
-  pull_request:
-  push:
-    branches: [develop, main]
+  workflow_dispatch:
 
 permissions:
   contents: read

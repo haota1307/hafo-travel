@@ -11,6 +11,7 @@ import {
 export function getAuditActorName(
   { actor }: AuditEvent,
   t: ReturnType<typeof useTranslations<"auditLogs">>,
+  fallback?: string,
 ) {
   const name = actor.displayName?.trim();
 
@@ -20,7 +21,7 @@ export function getAuditActorName(
 
   return actor.type === "guest" || actor.type === "system"
     ? t("actorTypes." + actor.type)
-    : t("unknownActor");
+    : (fallback ?? t("unknownActor"));
 }
 
 export function getAuditTarget(

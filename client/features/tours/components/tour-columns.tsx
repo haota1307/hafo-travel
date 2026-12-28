@@ -104,7 +104,7 @@ export function useTourColumns({
       cell: ({ row }) =>
         row.original.durationDays
           ? dashboard("days", { count: row.original.durationDays })
-          : "—",
+          : null,
     },
     ...(["vi", "en"] as const).map<ColumnDef<TourSummary>>((locale) => ({
       id: locale,
@@ -119,11 +119,15 @@ export function useTourColumns({
         getTourVersionStatus(
           tour.locales.find((state) => state.locale === locale),
         ),
-      cell: ({ row }) => (
-        <TourVersionBadge
-          state={row.original.locales.find((state) => state.locale === locale)}
-        />
-      ),
+      cell: ({ row }) => {
+        const state = row.original.locales.find(
+          (item) => item.locale === locale,
+        );
+
+        return getTourVersionStatus(state) === "missingLocale" ? null : (
+          <TourVersionBadge state={state} />
+        );
+      },
     })),
     {
       id: "status",

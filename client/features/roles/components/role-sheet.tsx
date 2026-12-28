@@ -9,7 +9,7 @@ import {
 } from "@/features/dashboard/components/dashboard-sheet";
 import type { ReactNode } from "react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { ArrowUpRight } from "lucide-react";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -17,7 +17,7 @@ import {
   accessibleDestinations,
   dashboardPath,
 } from "@/features/dashboard/sections";
-import { Link } from "@/i18n/navigation";
+import { formatDateTime } from "@/lib/format-date-time";
 
 import { getPermissionRows, getPermissionSelection } from "../role-permissions";
 import { useCreateRole, useGetRole, useUpdateRole } from "../roles.queries";
@@ -194,23 +194,29 @@ function RoleDetail({
     canViewAccounts && accessibleDestinations(role.permissions).length > 0
       ? dashboardPath("users") + "?" + new URLSearchParams({ role: role.id })
       : undefined;
-  const dateFormat = { dateStyle: "medium", timeStyle: "short" } as const;
   const fields = [
     { label: t("fields.name"), value: role.name },
 
     { label: t("fields.description"), value: role.description || "—" },
     {
       label: dashboard("fields.members"),
-      value:
-        role.memberCount === undefined ? "—" : format.number(role.memberCount),
+      value: (
+        <DashboardRecordLink href={accountsLink} label={t("viewAccounts")}>
+          {role.memberCount === undefined
+            ? accountsLink
+              ? dashboard("nav.users")
+              : "—"
+            : format.number(role.memberCount)}
+        </DashboardRecordLink>
+      ),
     },
     {
       label: t("fields.createdAt"),
-      value: format.dateTime(new Date(role.createdAt), dateFormat),
+      value: formatDateTime(role.createdAt),
     },
     {
       label: t("fields.updatedAt"),
-      value: format.dateTime(new Date(role.updatedAt), dateFormat),
+      value: formatDateTime(role.updatedAt),
     },
   ];
 
@@ -253,15 +259,6 @@ function RoleDetail({
           <p className="text-muted-foreground">{t("noPermissions")}</p>
         )}
       </section>
-      {accountsLink && (
-        <Link
-          href={accountsLink}
-          className="inline-flex w-fit items-center gap-1 font-medium text-primary underline-offset-2 hover:underline"
-        >
-          {t("viewAccounts")}
-          <ArrowUpRight aria-hidden="true" className="size-4" />
-        </Link>
-      )}
     </>
   );
 }

@@ -282,7 +282,6 @@ test(
       formatDateTime(detail.occurredAt),
       "Cash",
       "Active",
-      "—",
     ]) {
       assert.ok(
         (await row.innerText()).replace(/\s+/g, " ").includes(value),
@@ -290,6 +289,7 @@ test(
       );
     }
 
+    assert.doesNotMatch(await row.innerText(), /—/);
     assert.equal((await row.innerText()).includes(detail.createdBy), false);
     assert.equal((await row.innerText()).includes(detail.tourTitle), false);
     assert.equal(

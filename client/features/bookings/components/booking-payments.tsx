@@ -176,13 +176,15 @@ export function BookingPayments({
           )}
           {payments.data.payments.map((payment) => (
             <button
-              className="grid gap-1 rounded-lg border p-3 text-start hover:bg-muted"
+              className="group grid gap-1 rounded-lg border p-3 text-start hover:bg-muted"
               type="button"
               key={payment.paymentId}
               onClick={() => setPaymentId(payment.paymentId)}
             >
               <span className="flex flex-wrap justify-between gap-2 font-medium">
-                <span className="text-primary">{payment.paymentCode}</span>
+                <span className="group-hover:text-table-action group-focus-visible:text-table-action">
+                  {payment.paymentCode}
+                </span>
                 <span>{format.number(payment.amount, vndFormatOptions)}</span>
               </span>
               <span className="flex flex-wrap justify-between gap-2 text-muted-foreground">

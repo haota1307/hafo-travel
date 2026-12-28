@@ -19,10 +19,12 @@ import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { toast } from "@/components/ui/toast";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
+import { DepartureOperationStatusBadge } from "@/features/departure-operations/components/departure-operation-status-badge";
 import { isCreateInProgress } from "@/lib/create-idempotency";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
+
 import {
   useDeparture,
   useDepartureTours,
@@ -44,6 +46,19 @@ export function DepartureStatusBadge({ status }: { status: DepartureStatus }) {
     <StatusBadge tone={status === "open" ? "success" : "error"}>
       {t(status)}
     </StatusBadge>
+  );
+}
+
+function DepartureStatusBadges({ departure }: { departure: Departure }) {
+  const { status, operationStatus } = departure;
+
+  return (
+    <span className="flex flex-wrap items-center gap-1.5">
+      <DepartureStatusBadge status={status} />
+      {operationStatus && (
+        <DepartureOperationStatusBadge status={operationStatus} />
+      )}
+    </span>
   );
 }
 
@@ -389,7 +404,7 @@ export function DepartureSheet({
               <span className="text-sm font-normal text-muted-foreground">
                 {record.code}
               </span>
-              <DepartureStatusBadge status={record.status} />
+              <DepartureStatusBadges departure={record} />
             </>
           )
         }
@@ -456,9 +471,9 @@ export function DepartureSheet({
                 t("departure.remainingSeats"),
                 `${format.number(record.remainingSeats)}/${format.number(record.capacity)}`,
               ],
-              [t("departure.priceVnd"), price(record.priceVnd)],
-              [t("departure.childPriceVnd"), price(record.childPriceVnd)],
-              [t("departure.infantPriceVnd"), price(record.infantPriceVnd)],
+              [t("departure.price"), price(record.priceVnd)],
+              [t("departure.childPrice"), price(record.childPriceVnd)],
+              [t("departure.infantPrice"), price(record.infantPriceVnd)],
             ].map(([label, value]) => ({ label: String(label), value }))}
           />
         )}

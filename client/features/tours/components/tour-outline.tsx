@@ -1,5 +1,6 @@
 "use client";
 
+import { TooltipButton } from "@/components/shared/tooltip-button";
 import {
   ArrowDown,
   ArrowUp,
@@ -180,41 +181,38 @@ export function TourOutline({
           <div className="flex justify-center gap-1">
             {current && (
               <>
-                <Button
+                <TooltipButton
                   size="icon-sm"
                   variant="ghost"
-                  title={t("moveUp")}
                   aria-label={t("moveUp")}
                   disabled={index === 0}
                   onClick={() => move(index, index - 1)}
                 >
                   <ArrowUp />
-                </Button>
-                <Button
+                </TooltipButton>
+                <TooltipButton
                   size="icon-sm"
                   variant="ghost"
-                  title={t("moveDown")}
                   aria-label={t("moveDown")}
                   disabled={index === blocks.length - 1}
                   onClick={() => move(index, index + 1)}
                 >
                   <ArrowDown />
-                </Button>
+                </TooltipButton>
                 {repeatable && (
-                  <Button
+                  <TooltipButton
                     size="icon-sm"
                     variant="ghost"
-                    title={t("workspace.duplicate")}
                     aria-label={t("workspace.duplicate")}
                     disabled={blocks.length >= 40}
                     onClick={() => duplicate(current)}
                   >
                     <Copy />
-                  </Button>
+                  </TooltipButton>
                 )}
               </>
             )}
-            <Button
+            <TooltipButton
               size="icon-sm"
               variant="ghost"
               aria-label={t(
@@ -222,25 +220,19 @@ export function TourOutline({
                   ? "workspace.show"
                   : "workspace.hide",
               )}
-              title={t(
-                (current?.hidden ?? layout.relatedHidden)
-                  ? "workspace.show"
-                  : "workspace.hide",
-              )}
               onClick={() => toggle(selected)}
             >
               {(current?.hidden ?? layout.relatedHidden) ? <Eye /> : <EyeOff />}
-            </Button>
+            </TooltipButton>
             {current && (
-              <Button
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
                 aria-label={t("remove")}
-                title={t("remove")}
                 onClick={() => remove(selected)}
               >
                 <Trash2 />
-              </Button>
+              </TooltipButton>
             )}
           </div>
         )}

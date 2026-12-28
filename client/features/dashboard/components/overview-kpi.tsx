@@ -1,5 +1,6 @@
 "use client";
 
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import type { ReactNode } from "react";
 import {
   ArrowDownRight,
@@ -94,15 +95,19 @@ export function OverviewKpi({
         <div>
           <h2 className="text-sm leading-snug font-medium text-muted-foreground">
             {href ? (
-              <Link
-                href={href}
-                title={linkLabel}
-                aria-label={`${label}. ${linkLabel}`}
-                className="inline-flex items-center gap-1.5 after:absolute after:inset-0 group-hover/kpi:text-primary focus-visible:text-primary"
-              >
-                {label}
-                <ArrowRight className="size-3.5 shrink-0" aria-hidden="true" />
-              </Link>
+              <LabeledTooltip label={linkLabel}>
+                <Link
+                  href={href}
+                  aria-label={`${label}. ${linkLabel}`}
+                  className="inline-flex items-center gap-1.5 after:absolute after:inset-0 group-hover/kpi:text-primary focus-visible:text-primary"
+                >
+                  {label}
+                  <ArrowRight
+                    className="size-3.5 shrink-0"
+                    aria-hidden="true"
+                  />
+                </Link>
+              </LabeledTooltip>
             ) : (
               label
             )}

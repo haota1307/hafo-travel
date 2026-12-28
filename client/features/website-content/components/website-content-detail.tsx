@@ -1,5 +1,6 @@
 "use client";
 
+import { TooltipButton } from "@/components/shared/tooltip-button";
 import type { ReactNode } from "react";
 import { ArrowLeft, ArrowUpRight } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -57,11 +58,10 @@ export function WebsiteContentDetail({
   return (
     <>
       <div className="flex items-center gap-3">
-        <Button
+        <TooltipButton
           variant="ghost"
           size="icon-sm"
           aria-label={t("back")}
-          title={t("back")}
           nativeButton={false}
           render={
             <Link
@@ -73,7 +73,7 @@ export function WebsiteContentDetail({
           }
         >
           <ArrowLeft />
-        </Button>
+        </TooltipButton>
         <h1 className="text-2xl font-bold">{title}</h1>
       </div>
       <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
