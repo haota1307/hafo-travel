@@ -69,6 +69,9 @@ message CancellationCase {
   string booking_status = 14;
   optional string outcome = 15;
   bool reconciliation_required = 16;
+  optional string contact_phone = 17;
+  optional string contact_email = 18;
+  optional bool cancellation_email_failed = 19;
 }
 message CancellationCases {
   repeated CancellationCase items = 1;
@@ -147,6 +150,8 @@ message DepartureNotificationPreview {
 message DepartureNotificationSelection {
   string booking_id = 1;
   string preview_key = 2;
+  optional string subject = 3;
+  optional string text = 4;
 }
 
 message QueueDepartureNotificationsRequest {
@@ -1615,6 +1620,7 @@ message UpdateDepartureTaskRequest {
   bool can_read_payments = 12;
   bool can_confirm_costs = 13;
   optional double amount_vnd = 14;
+  bool restrict_to_assignee = 15;
 }
 
 message DepartureTask {
@@ -1667,6 +1673,7 @@ message DepartureTaskProofRequest {
   string id = 1;
   string proof_id = 2;
   bool can_read_payments = 3;
+  optional string operator_id = 4;
 }
 
 message DepartureTaskProof {

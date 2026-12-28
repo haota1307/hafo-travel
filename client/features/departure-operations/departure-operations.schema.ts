@@ -48,6 +48,9 @@ export const caseList = z.object({
       overdue: z.boolean(),
       escalation: z.boolean(),
       directContact: z.boolean(),
+      contactPhone: z.string().nullish(),
+      contactEmail: z.string().nullish(),
+      cancellationEmailFailed: z.boolean().optional(),
       bookingStatus: z.string(),
       history: z.array(
         z.object({
@@ -246,6 +249,7 @@ export const taskStatus = z.enum(["pending", "processing", "completed"]);
 export type TaskInput = z.infer<typeof taskInput>;
 
 export const taskSummaries = z.object({
+  canViewAll: z.boolean().default(false),
   progress: z.record(z.uuid(), z.object({ open: z.int(), overdue: z.int() })),
   items: z.array(
     taskInput.pick({ kind: true, content: true }).extend({
@@ -286,7 +290,11 @@ const taskHistory = z.array(
     status: taskStatus,
     reason: z.string().optional(),
     result: z.string().optional(),
-    amountVnd: z.int().nonnegative().optional(),
+    amountVnd: z
+      .int()
+      .nonnegative()
+      .nullish()
+      .transform((value) => value ?? undefined),
     proofId: z.uuid().optional(),
   }),
 );

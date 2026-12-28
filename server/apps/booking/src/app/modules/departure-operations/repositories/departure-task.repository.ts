@@ -83,10 +83,19 @@ export async function readTaskProof(
   id: string,
   proofId: string,
   canReadPayments: boolean,
+  operatorId?: string,
 ) {
   const [record] = await manager.query<{ proof: string }[]>(
-    'SELECT p.proof FROM departure_task_proofs p JOIN departure_tasks t ON t.id=p.task_id WHERE t.departure_id=$1 AND p.id=$2 AND ($3 OR NOT (t.kind=ANY($4::text[])))',
-    [id, proofId, canReadPayments, RESTRICTED_DEPARTURE_TASK_KINDS],
+    `SELECT p.proof FROM departure_task_proofs p JOIN departure_tasks t ON t.id=p.task_id
+     WHERE t.departure_id=$1 AND p.id=$2 AND ($3 OR NOT (t.kind=ANY($4::text[])))
+       AND ($5::text IS NULL OR t.operator_id=$5)`,
+    [
+      id,
+      proofId,
+      canReadPayments,
+      RESTRICTED_DEPARTURE_TASK_KINDS,
+      operatorId ?? null,
+    ],
   );
 
   if (!record) {
@@ -387,6 +396,14 @@ export async function updateDepartureTask(
     `SELECT kind,amount_vnd::float8 AS "amountVnd",holder_id AS "holderId",transaction_id AS "transactionId",status,revision,operator_id AS "operatorId",operator_name AS "operatorName",due_date::text AS "dueDate" FROM departure_tasks WHERE id=$1 AND departure_id=$2 FOR UPDATE`,
     [taskId, id],
   );
+
+  if (
+    task &&
+    request.restrictToAssignee &&
+    task.operatorId !== request.actorUserId
+  ) {
+    throw new ForbiddenException();
+  }
 
   if (!task || task.revision !== revision || task.status === 'completed') {
     throw new ConflictException('Task changed');

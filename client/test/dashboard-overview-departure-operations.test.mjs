@@ -7,7 +7,9 @@ const { DashboardOverview } =
   await import("../features/dashboard/components/dashboard-overview.tsx");
 const { DepartureOperationsScreen } =
   await import("../features/departure-operations/components/departure-operations-screen.tsx");
-const { DepartureOperationLinkFiltersSchema } =
+const { DepartureManifest } =
+  await import("../features/departure-operations/components/departure-manifest.tsx");
+const { DepartureOperationLinkFiltersSchema, taskList } =
   await import("../features/departure-operations/departure-operations.schema.ts");
 const { departureOperationPath } =
   await import("../features/departure-operations/departure-operations.paths.ts");
@@ -24,6 +26,56 @@ const period = {
   missingMeetingDepartures: 2,
   missingPassengers: 9,
 };
+
+test("the crew list shows attendance on the passenger row and only permits marking during gathering", () => {
+  const id = "crew-trip";
+  const queryClient = new QueryClient();
+  queryClient.setQueryData(
+    ["departure-operations", reader, "manifest", id, "vi"],
+    [
+      {
+        bookingId: "order",
+        bookingCode: "DT-028",
+        contactName: "Crew passenger",
+        remainingVnd: 0,
+        rows: [
+          {
+            key: "one",
+            name: "Crew passenger",
+            ageGroup: "adult",
+            attendanceStatus: "present",
+          },
+        ],
+      },
+    ],
+  );
+  const props = {
+    reader,
+    id,
+    locale: "vi",
+    departureDate: "2029-12-23",
+    canUpdate: false,
+  };
+
+  const preparing = renderOverview(DepartureManifest, props, { queryClient });
+  const gathering = renderOverview(
+    DepartureManifest,
+    { ...props, showAttendance: true, canMark: true },
+    { queryClient },
+  );
+  const departed = renderOverview(
+    DepartureManifest,
+    { ...props, showAttendance: true },
+    { queryClient },
+  );
+
+  assert.doesNotMatch(preparing, />Điểm danh<\/th>/);
+  assert.match(gathering, />Điểm danh<\/th>/);
+  assert.match(gathering, /<tr[^>]*>.*Crew passenger.*Có mặt.*<\/tr>/s);
+  assert.match(gathering, />Cập nhật điểm danh<\/button>/);
+  assert.match(departed, /<tr[^>]*>.*Crew passenger.*Có mặt.*<\/tr>/s);
+  assert.doesNotMatch(departed, />Cập nhật điểm danh<\/button>/);
+});
 
 function render(locale, queryClient, grants = permissions) {
   return renderOverview(
@@ -279,7 +331,7 @@ test("departure operations keep four primary filters and open accessible records
   assert.match(html, /text-destructive">2<\/span>\/4<\/td>/);
   assert.match(html, /text-destructive">1<\/span>\/4<\/td>/);
   assert.match(html, />00:00 22\/12\/2029<\/time>/);
-  assert.match(html, />06:30<\/time>/);
+  assert.match(html, />06:30 23\/12\/2029<\/time>/);
   assert.doesNotMatch(html, /text-destructive">0<\/span>\/0/);
   assert.doesNotMatch(html, /3 missing/);
   assert.match(html, /Tasks across departures \(0\)/);
@@ -346,12 +398,26 @@ test("both cancellation views show overdue contact independently of booking stat
       ["departure-operations", reader, "cases", departureId],
       {
         completed: false,
-        total: 1,
-        resolved: 0,
+        total: 2,
+        resolved: 1,
         pending: 1,
         awaitingRefund: 0,
         overdue: 1,
         items: [
+          {
+            departureId: "trip",
+            reconciliationRequired: false,
+            bookingId: "resolved-id",
+            bookingCode: "DT-024",
+            departureCode: "KH-300",
+            name: "Mai",
+            bookingStatus: "cancelled",
+            status: "resolved",
+            overdue: false,
+            escalation: false,
+            history: [],
+            directContact: false,
+          },
           {
             departureId: "trip",
             reconciliationRequired: false,
@@ -362,9 +428,13 @@ test("both cancellation views show overdue contact independently of booking stat
             bookingStatus: "confirmed",
             status: "awaiting_response",
             overdue: true,
+            dueAt: "2029-12-28T00:00:00.000Z",
             escalation: true,
             history: [],
             directContact: true,
+            contactPhone: "090 123 4567",
+            contactEmail: "lan+booking@example.com",
+            cancellationEmailFailed: true,
             retainedVnd: departureId ? undefined : 250000,
           },
         ],
@@ -373,7 +443,14 @@ test("both cancellation views show overdue contact independently of booking stat
 
     const html = renderOverview(
       CancellationCases,
-      { reader, departureId, canEdit: false },
+      {
+        reader,
+        departureId,
+        canEdit: false,
+        permissions: departureId
+          ? []
+          : ["UI:dashboard/bookings", "booking.get_all"],
+      },
       {
         locale: "en",
         queryClient,
@@ -382,22 +459,30 @@ test("both cancellation views show overdue contact independently of booking stat
     );
 
     if (departureId) {
-      assert.match(html, /Overdue <strong>1/);
       assert.match(html, /Pending <strong>1/);
+      assert.doesNotMatch(html, /0901234567|@example\.com|Send failed/);
     } else {
       assert.doesNotMatch(html, /Overdue <strong>|Pending <strong>/);
+      assert.match(html, /href="tel:0901234567"/);
+      assert.match(html, /href="mailto:lan%2Bbooking@example\.com"/);
+      assert.match(html, /Send failed/);
+      assert.match(html, /No email/);
     }
 
-    assert.match(html, /aria-label="View contact · DT-025"/);
+    assert.doesNotMatch(html, /overdue booking/);
+    assert.match(html, /aria-label="View contact for booking DT-025"/);
     assert.doesNotMatch(html, /Unassigned|—/);
     assert.doesNotMatch(html, /role="checkbox"/);
     assert.match(html, /Booking code \/ Departure code/);
     assert.match(html, /<td[^>]*sticky end-0[^>]*>.*View contact/s);
     assert.match(html, /DT-025/);
-    assert.match(html, /Confirmed/);
+    assert.ok(html.indexOf("DT-025") < html.indexOf("DT-024"));
+    assert.doesNotMatch(html, /<th[^>]*>Booking status<\/th>/);
     assert.match(html, /Awaiting response/);
+    assert.match(html, /<time[^>]+class="text-destructive"[^>]*>/);
+    assert.doesNotMatch(html, /<p class="text-destructive">Overdue<\/p>/);
     assert.match(html, /Manager intervention needed/);
-    assert.match(html, /Direct contact required/);
+    assert.doesNotMatch(html, /Direct contact required/);
     assert.equal(html.includes("250,000"), !departureId);
   }
 });
@@ -555,8 +640,8 @@ test("task tab separates overdue warnings, shows amounts by kind and restricts e
       },
     ],
     items: [
-      { ...item, id: "a" },
       { ...item, id: "b", overdue: false },
+      { ...item, id: "a", bookingId: "one", content: "Follow up with guest" },
       {
         ...item,
         id: "voided",
@@ -592,11 +677,60 @@ test("task tab separates overdue warnings, shows amounts by kind and restricts e
     assert.match(html, /In progress/);
     assert.match(html, /manager/);
     assert.equal(html.split("Overdue").length, 2);
+    assert.ok(html.indexOf("Follow up with guest") < html.indexOf("Meal"));
+    assert.match(html, /Follow up with guest[\s\S]*?DT-001[\s\S]*?Meal/);
+    assert.doesNotMatch(html, />one</);
     assert.equal(html.includes("Add task"), canEdit);
     assert.equal(html.split(">Assign<").length - 1, canEdit ? 3 : 0);
     assert.equal(html.includes(">Edit<"), canEdit);
     assert.doesNotMatch(html, /Save task|<form/);
   }
+});
+
+test("post-trip tasks render invoices whose history has no amount", async () => {
+  const { DepartureTasks } =
+    await import("../features/departure-operations/components/departure-tasks.tsx");
+  const departureId = "7b8d3a08-5734-4e38-8bef-9faa087c5315";
+  const taskId = "5e38bff1-a6c6-4ac4-a52a-948b7718c1be";
+  const queryClient = new QueryClient();
+  const tasks = taskList.parse({
+    items: [
+      {
+        id: taskId,
+        departureId,
+        kind: "invoice",
+        content: "Kiểm tra thông tin xuất hóa đơn",
+        operatorId: "operator",
+        operatorName: "Điều hành",
+        dueDate: "2029-12-23",
+        revision: 1,
+        status: "pending",
+        historyJson: JSON.stringify([
+          {
+            actorUserId: "operator",
+            occurredAt: "2029-12-22T00:00:00Z",
+            operatorName: "Điều hành",
+            dueDate: "2029-12-23",
+            status: "pending",
+            amountVnd: null,
+          },
+        ]),
+      },
+    ],
+  });
+  queryClient.setQueryData(
+    ["departure-operations", reader, "tasks", departureId],
+    tasks,
+  );
+
+  assert.equal(tasks.items[0].history[0].amountVnd, undefined);
+  const html = renderOverview(
+    DepartureTasks,
+    { reader, id: departureId, canEdit: false, completed: true },
+    { queryClient },
+  );
+  assert.match(html, /Kiểm tra thông tin xuất hóa đơn/);
+  assert.doesNotMatch(html, /Không thể xử lý công việc/);
 });
 
 test("staff can identify overdue work across trips and open the corresponding tasks", async () => {
@@ -629,7 +763,7 @@ test("staff can identify overdue work across trips and open the corresponding ta
   });
   const html = renderOverview(
     TaskOverview,
-    { items, onView: () => {} },
+    { items, canViewAll: true, onView: () => {} },
     {
       locale: "en",
       queryClient: new QueryClient(),
@@ -637,7 +771,11 @@ test("staff can identify overdue work across trips and open the corresponding ta
     },
   );
   assert.match(html, /role="group" aria-label="Tasks across departures"/);
-  assert.match(html, /My tasks/);
+  assert.match(html, /Assignee/);
+  assert.match(
+    html,
+    /<span class="text-destructive">3<\/span> tasks to handle/,
+  );
   assert.match(html, /Awaiting assignment/);
   assert.match(html, /KH-010/);
   assert.match(html, /KH-021/);

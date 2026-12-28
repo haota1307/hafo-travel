@@ -28,7 +28,10 @@ import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageHeading } from "@/components/shared/page-heading";
 import { PageError } from "@/components/shared/page-error";
-import { StatusBadge } from "@/components/shared/status-badge";
+import {
+  StatusBadge,
+  type StatusBadgeTone,
+} from "@/components/shared/status-badge";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import {
@@ -61,17 +64,10 @@ import {
   BookingSheet,
   BookingStatusBadge,
   bookingActions,
+  bookingSections,
 } from "./booking-sheet";
 
 const emptyRows: Booking[] = [];
-
-const paymentTones = {
-  not_required: "neutral",
-  unpaid: "warning",
-  partial: "info",
-  paid: "success",
-  overpaid: "error",
-} as const;
 
 function guestCount(booking: Booking) {
   return booking.adultCount + booking.childCount + booking.infantCount;
@@ -336,7 +332,6 @@ function BookingList({
     guests: t("guests"),
     totalVnd: t("total"),
     status: t("status"),
-    paymentStatus: t("paymentStatus"),
     customerRequest: t("requests.title"),
     createdAt: t("createdAt"),
     holdExpiresAt: t("hold"),
@@ -351,60 +346,99 @@ function BookingList({
     />
   );
 
-  function renderPayment(original: Booking) {
-    if (
-      !original.paymentStatus ||
-      original.paidVnd === undefined ||
-      original.remainingVnd === undefined
-    ) {
-      return null;
+  function summaryStatus(
+    booking: Booking,
+  ): { tone: StatusBadgeTone; key: string } | undefined {
+    const { status, paymentStatus, refundStatus, remainingVnd } = booking;
+
+    if (!canReadPayments || !paymentStatus || status === "pending") {
+      return;
     }
 
-    const paid = format.number(original.paidVnd, vndFormatOptions);
-    const due = format.number(original.remainingVnd, vndFormatOptions);
-    const balance = [
-      `${t("paidVnd")} ${paid}`,
-      original.refundedVnd !== undefined &&
-        `${dashboard("payment.refundedVnd")} ${format.number(original.refundedVnd, vndFormatOptions)}`,
-      `${t("remainingVnd")} ${due}`,
-    ]
-      .filter(Boolean)
-      .join(" · ");
-    const badge =
-      original.refundStatus === "fully_refunded"
-        ? { tone: "neutral" as const, label: dashboard("statuses.refunded") }
-        : original.refundStatus === "partially_refunded"
-          ? {
-              tone: "info" as const,
-              label: refundLabels(original.refundStatus),
-            }
-          : {
-              tone: paymentTones[original.paymentStatus],
-              label: t(original.paymentStatus),
-            };
+    if (isBookingPaymentOverdue(booking, now)) {
+      return { tone: "error", key: "confirmed.overdue" };
+    }
 
-    return (
-      <div className="grid justify-items-start gap-1">
-        <LabeledTooltip label={balance} portalContainer={container}>
-          <span tabIndex={0} aria-description={balance}>
-            <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-          </span>
-        </LabeledTooltip>
-        {isBookingPaymentOverdue(original, now) && (
-          <span className="text-xs font-medium text-destructive">
-            {t("paymentOverdue")}
-          </span>
-        )}
-      </div>
-    );
+    if (
+      refundStatus === "fully_refunded" ||
+      refundStatus === "partially_refunded"
+    ) {
+      return {
+        tone: refundStatus === "fully_refunded" ? "neutral" : "info",
+        key: `${status}.${refundStatus}`,
+      };
+    }
+
+    if (status === "cancelled") {
+      if (paymentStatus === "partial") {
+        return { tone: "warning", key: "cancelled.partial" };
+      }
+
+      if (paymentStatus === "paid" || paymentStatus === "overpaid") {
+        return { tone: "warning", key: "cancelled.paid" };
+      }
+
+      return;
+    }
+
+    if (paymentStatus === "overpaid") {
+      return { tone: "error", key: "confirmed.overpaid" };
+    }
+
+    if ((remainingVnd ?? 0) > 0) {
+      return { tone: "warning", key: "confirmed.due" };
+    }
+
+    if (paymentStatus === "paid") {
+      return { tone: "success", key: "confirmed.paid" };
+    }
   }
 
-  const paymentColumn: ColumnDef<Booking> = {
-    accessorKey: "paymentStatus",
-    header,
-    meta: { className: "max-md:hidden" },
-    cell: ({ row }) => (mobile ? null : renderPayment(row.original)),
-  };
+  function renderStatus(booking: Booking) {
+    const summary = summaryStatus(booking);
+    const badge = summary ? (
+      <StatusBadge tone={summary.tone}>
+        {t(`listStatus.${summary.key}.label`)}
+      </StatusBadge>
+    ) : (
+      <BookingStatusBadge
+        status={booking.status}
+        holdExpiresAt={booking.holdExpiresAt}
+      />
+    );
+
+    if (!canReadPayments) {
+      return badge;
+    }
+
+    const description = [
+      summary && t(`listStatus.${summary.key}.description`),
+      booking.paidVnd !== undefined &&
+        `${t("paidVnd")} ${format.number(booking.paidVnd, vndFormatOptions)}`,
+      booking.refundedVnd !== undefined &&
+        `${dashboard("payment.refundedVnd")} ${format.number(booking.refundedVnd, vndFormatOptions)}`,
+      booking.remainingVnd !== undefined &&
+        `${t("remainingVnd")} ${format.number(booking.remainingVnd, vndFormatOptions)}`,
+    ]
+      .filter(Boolean)
+      .join(". ");
+
+    if (!description) {
+      return badge;
+    }
+
+    return (
+      <LabeledTooltip label={description} portalContainer={container}>
+        <span
+          className="inline-block"
+          tabIndex={0}
+          aria-description={description}
+        >
+          {badge}
+        </span>
+      </LabeledTooltip>
+    );
+  }
 
   const columns: ColumnDef<Booking>[] = [
     createSelectionColumn<Booking>(
@@ -432,19 +466,9 @@ function BookingList({
               {row.original.name}
             </span>
           )}
-          {mobile && (
-            <div className="flex flex-wrap items-center gap-1.5">
-              {table.getColumn("status")?.getIsVisible() && (
-                <BookingStatusBadge
-                  status={row.original.status}
-                  holdExpiresAt={row.original.holdExpiresAt}
-                />
-              )}
-              {canReadPayments &&
-                table.getColumn("paymentStatus")?.getIsVisible() &&
-                renderPayment(row.original)}
-            </div>
-          )}
+          {mobile &&
+            table.getColumn("status")?.getIsVisible() &&
+            renderStatus(row.original)}
         </div>
       ),
     },
@@ -456,21 +480,6 @@ function BookingList({
           "min-w-36 max-w-56 whitespace-normal wrap-anywhere max-md:hidden",
       },
     },
-    {
-      accessorKey: "status",
-      header,
-      meta: { className: "max-md:hidden" },
-      cell: ({ row }) =>
-        mobile ? null : (
-          <BookingStatusBadge
-            status={row.original.status}
-            holdExpiresAt={row.original.holdExpiresAt}
-          />
-        ),
-    },
-    ...(canReadPayments
-      ? [paymentColumn, { accessorKey: "refundStatus", enableHiding: false }]
-      : []),
     {
       accessorKey: "tourTitle",
       header,
@@ -494,6 +503,18 @@ function BookingList({
       header,
       cell: ({ row }) => format.number(row.original.totalVnd, vndFormatOptions),
     },
+    {
+      accessorKey: "status",
+      header,
+      meta: { className: "max-md:hidden" },
+      cell: ({ row }) => (mobile ? null : renderStatus(row.original)),
+    },
+    ...(canReadPayments
+      ? [
+          { accessorKey: "paymentStatus", enableHiding: false },
+          { accessorKey: "refundStatus", enableHiding: false },
+        ]
+      : []),
     {
       id: "customerRequest",
       accessorFn: (booking) => booking.customerRequest?.status,
@@ -532,34 +553,47 @@ function BookingList({
       id: "actions",
       enableSorting: false,
       enableHiding: false,
-      cell: ({ row: { original } }) => (
-        <DataTableRowActionsMenu
-          actions={[
-            { id: "view", label: dashboard("detail") },
-            ...bookingActions(original, editPermissions, now).map(
-              ({ id, label }) => ({
-                id,
-                label: t(label),
-                destructive: id === "cancel",
-              }),
-            ),
-            ...(canCreate && original.status === "cancelled"
-              ? [{ id: "rebook" as const, label: t("rebook") }]
-              : []),
-          ]}
-          container={container}
-          label={dashboard("viewRecord", { name: original.code })}
-          onAction={(action) => {
-            if (action === "rebook") {
-              onCreate(original);
+      cell: ({ row: { original } }) => {
+        const actions = bookingActions(original, editPermissions, now);
+        const edit = actions.find(({ id }) => id === "edit");
 
-              return;
-            }
+        return (
+          <DataTableRowActionsMenu
+            actions={[
+              { id: "view", label: dashboard("detail") },
+              ...(edit ? [{ id: edit.id, label: t(edit.label) }] : []),
+              ...bookingSections(original, canReadPayments).map(
+                ({ id, label }) => ({
+                  id,
+                  label: t(label),
+                  separatorBefore: id === "passenger-list",
+                }),
+              ),
+              ...actions
+                .filter(({ id }) => id !== "edit" && id !== "passengers")
+                .map(({ id, label }) => ({
+                  id,
+                  label: t(label),
+                  destructive: id === "cancel",
+                })),
+              ...(canCreate && original.status === "cancelled"
+                ? [{ id: "rebook", label: t("rebook") }]
+                : []),
+            ]}
+            container={container}
+            label={t("actionsFor", { code: original.code })}
+            onAction={(action) => {
+              if (action === "rebook") {
+                onCreate(original);
 
-            openRecord(original.id, action);
-          }}
-        />
-      ),
+                return;
+              }
+
+              openRecord(original.id, action);
+            }}
+          />
+        );
+      },
     },
   ];
   const createdRange =
@@ -645,6 +679,8 @@ function BookingList({
     manualSorting: true,
     rowCount: searching ? undefined : list.data?.total,
     initialColumnVisibility: {
+      tourTitle: false,
+      paymentStatus: false,
       refundStatus: false,
       createdAt: false,
       holdExpiresAt: false,
@@ -710,16 +746,14 @@ function BookingList({
       },
       { id: "guests", get: (row: Booking) => String(guestCount(row)) },
       { id: "totalVnd", get: (row: Booking) => String(row.totalVnd) },
-      { id: "status", get: (row: Booking) => t(row.status) },
-      ...(canReadPayments
-        ? [
-            {
-              id: "paymentStatus",
-              get: (row: Booking) =>
-                row.paymentStatus ? t(row.paymentStatus) : "",
-            },
-          ]
-        : []),
+      {
+        id: "status",
+        get: (row: Booking) => {
+          const summary = summaryStatus(row);
+
+          return summary ? t(`listStatus.${summary.key}.label`) : t(row.status);
+        },
+      },
       { id: "createdAt", get: (row: Booking) => formatDateTime(row.createdAt) },
       {
         id: "holdExpiresAt",

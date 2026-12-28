@@ -66,8 +66,11 @@ export type PreviewDepartureNotifications = {
 
 export type QueueDepartureNotifications = PreviewDepartureNotifications & {
   requestId: string;
-  selections: Pick<
+  selections: (Pick<
     DepartureNotificationPreviewItem,
     "bookingId" | "previewKey"
-  >[];
+  > & {
+    subject?: string;
+    text?: string;
+  })[];
 };

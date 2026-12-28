@@ -718,6 +718,77 @@ VALUES ($1,$2,$3,1,false)`,
       });
     }, 20_000);
 
+    it('sends the edited email only to its booking and skips an identical repeat', async () => {
+      const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);
+      const path = departuresPath(departureId) + '/notifications';
+      await updateMeeting(departureId);
+      const first = await confirmed({ departureId });
+      const second = await confirmed({ departureId });
+      const items = await preview(path);
+      const firstEmail = items.find(({ bookingId }) => bookingId === first.id);
+      const secondEmail = items.find(
+        ({ bookingId }) => bookingId === second.id,
+      );
+
+      if (!firstEmail || !secondEmail) {
+        throw new Error('Expected an email template for each booking');
+      }
+
+      const subject = `Meeting instructions for ${first.code}`;
+      const text = 'Meet our guide beside the main entrance.';
+      const selections = [
+        {
+          bookingId: first.id,
+          previewKey: firstEmail.previewKey,
+          subject,
+          text,
+        },
+        { bookingId: second.id, previewKey: secondEmail.previewKey },
+      ];
+
+      const invalid = await post(path, {
+        requestId: randomUUID(),
+        note,
+        selections: [{ ...selections[0], subject: ' \n ' }],
+      });
+      expect(invalid.status).toBe(400);
+
+      const sent = await post(path, {
+        requestId: randomUUID(),
+        note,
+        selections,
+      });
+      expect(sent.status).toBe(201);
+      expect(await sent.json()).toEqual({ queued: 2 });
+      const history = await historyUntil(
+        path,
+        (rows) => rows.filter(({ status }) => status === 'sent').length === 2,
+      );
+      const delivered = (code: string) => {
+        const notificationId = history.find(
+          ({ bookingCode }) => bookingCode === code,
+        )?.id;
+
+        return reminderEmails().find(
+          ({ idempotencyKey }) =>
+            idempotencyKey === 'departure-notification/' + notificationId,
+        );
+      };
+      expect(delivered(first.code)).toMatchObject({ subject, text });
+      expect(delivered(second.code)).toMatchObject({
+        subject: secondEmail.subject,
+        text: secondEmail.text,
+      });
+
+      const repeated = await post(path, {
+        requestId: randomUUID(),
+        note,
+        selections: [selections[0]],
+      });
+      expect(repeated.status).toBe(201);
+      expect(await repeated.json()).toEqual({ queued: 0 });
+    }, 20_000);
+
     it('uses contact email first, falls back to the owner and skips bookings missing both on a replayed send', async () => {
       const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);
       const path = departuresPath(departureId) + '/notifications';

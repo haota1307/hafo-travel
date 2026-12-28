@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useState } from "react";
-import { useNow, useTranslations } from "next-intl";
+import { useFormatter, useNow, useTranslations } from "next-intl";
 import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { Plus } from "lucide-react";
 import {
@@ -63,6 +63,10 @@ export function BookingPassengers({
 }) {
   const t = useTranslations("dashboard.booking");
   const common = useTranslations("dashboard");
+  const attendance = useTranslations(
+    "dashboard.departureOperations.attendance",
+  );
+  const format = useFormatter();
   const [original] = useState(booking.passengers);
   const [passengers, setPassengers] = useState(original);
   const [submitted, setSubmitted] = useState(false);
@@ -107,42 +111,65 @@ export function BookingPassengers({
 
   if (!editable) {
     return (
-      <div className="grid gap-4 overflow-y-auto">
+      <div className="grid min-w-0 gap-4">
         {progress}
-        <ul className="divide-y">
-          {booking.passengers.map((passenger, index) => (
-            <li
-              key={passenger.id ?? index}
-              className="grid gap-1 py-3 wrap-anywhere"
-            >
-              <p className="font-medium">
-                {passenger.name} · {t(passenger.ageGroup)}
-                {passenger.attendanceStatus && (
-                  <AttendanceBadge
-                    status={passenger.attendanceStatus}
-                    className="ms-2"
-                  />
-                )}
-              </p>
-              {passenger.dateOfBirth && (
-                <p>
-                  {t("dateOfBirth")}: {formatDateOnly(passenger.dateOfBirth)}
-                </p>
+        <div className="flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:overflow-auto">
+          <Table className="min-w-3xl">
+            <TableHeader className="sticky top-0 z-10 bg-popover">
+              <TableRow>
+                <TableHead scope="col" className="w-12 text-center">
+                  {t("passengerIndex")}
+                </TableHead>
+                <TableHead scope="col" className="min-w-40">
+                  {t("passengerName")}
+                </TableHead>
+                <TableHead scope="col">{t("dateOfBirth")}</TableHead>
+                <TableHead scope="col">{t("ageGroup")}</TableHead>
+                <TableHead scope="col">{t("gender")}</TableHead>
+                <TableHead scope="col">{t("phoneNumber")}</TableHead>
+                <TableHead scope="col">{attendance("tab")}</TableHead>
+                <TableHead scope="col">{t("passengerNote")}</TableHead>
+              </TableRow>
+            </TableHeader>
+            <TableBody>
+              {booking.passengers.length === 0 && (
+                <TableRow>
+                  <TableCell
+                    colSpan={8}
+                    className="h-20 text-center text-muted-foreground"
+                  >
+                    {t("noPassengers")}
+                  </TableCell>
+                </TableRow>
               )}
-              <p>
-                {t("gender")}: {t(passenger.gender || "other")}
-              </p>
-              {passenger.phoneNumber && (
-                <p>
-                  {t("phoneNumber")}: {passenger.phoneNumber}
-                </p>
-              )}
-              {passenger.note && (
-                <p className="whitespace-pre-wrap">{passenger.note}</p>
-              )}
-            </li>
-          ))}
-        </ul>
+              {booking.passengers.map((passenger, index) => (
+                <TableRow key={passenger.id ?? index}>
+                  <TableCell className="text-center text-muted-foreground tabular-nums">
+                    {format.number(index + 1)}
+                  </TableCell>
+                  <TableCell className="font-medium">
+                    {passenger.name}
+                  </TableCell>
+                  <TableCell>
+                    {passenger.dateOfBirth &&
+                      formatDateOnly(passenger.dateOfBirth)}
+                  </TableCell>
+                  <TableCell>{t(passenger.ageGroup)}</TableCell>
+                  <TableCell>{t(passenger.gender || "other")}</TableCell>
+                  <TableCell>{passenger.phoneNumber}</TableCell>
+                  <TableCell>
+                    {passenger.attendanceStatus && (
+                      <AttendanceBadge status={passenger.attendanceStatus} />
+                    )}
+                  </TableCell>
+                  <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap wrap-anywhere">
+                    {passenger.note}
+                  </TableCell>
+                </TableRow>
+              ))}
+            </TableBody>
+          </Table>
+        </div>
       </div>
     );
   }

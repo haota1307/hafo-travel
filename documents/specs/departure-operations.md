@@ -113,7 +113,7 @@ Mỗi chuyến trong [Lịch khởi hành](tours-and-departures.md) có một m�
 - Tiêu đề **Ngày khởi hành** cho sắp xếp tăng hoặc giảm trên toàn bộ kết quả đã lọc trước khi phân trang. Đổi thứ tự đưa danh sách về trang đầu.
 - Mỗi dòng hiển thị mã chuyến, hành trình, ngày khởi hành, số khách đã xác nhận trên sức chứa, số người đủ thông tin và số người có mặt trên tổng số khách đã xác nhận, giờ tập trung, người phụ trách và trạng thái điều hành.
 - Mỗi chuyến có tối đa một nhân viên phụ trách chính. Cho phép để trống, thay đổi hoặc bỏ phân công. Chỉ chọn nhân viên nội bộ đang hoạt động có quyền xem Điều hành chuyến. Phân công không cấp quyền và không hạn chế nhân viên khác đã có quyền.
-- Chi tiết chuyến mở trong sheet bên phải và hiển thị số khách, số người thiếu thông tin, có mặt, chưa điểm danh và vắng mặt. Nhân viên có thể mở **Hành khách**, **Điểm danh**, **Lịch sử thông báo** và **Lịch sử** ngay tại chuyến. Khi đóng sheet, danh sách giữ bộ lọc và trang đang xem.
+- Chi tiết chuyến mở trong sheet bên phải và tóm tắt số khách, hồ sơ hành khách và số người có mặt. Mở **Danh sách đoàn** từ menu chuyến để xem, bổ sung hành khách và điểm danh trên cùng một bảng. Thanh cuối khung mở riêng hộp soạn **Gửi thông báo** và **Lịch sử thông báo**. Khi đóng sheet, danh sách giữ bộ lọc và trang đang xem.
 
 ### Danh sách đoàn
 
@@ -147,7 +147,7 @@ Mỗi lần gửi tạo một thư cho mỗi đơn được chọn. Ưu tiên em
 | Báo thay đổi            | Không                                       | Khi lưu thay đổi giờ hoặc điểm hẹn, hỏi nhân viên có gửi thông báo không. Cho phép lưu mà chưa gửi.                                                                     |
 | Nhắc bổ sung hành khách | Không                                       | Chọn đơn thiếu thông tin, báo số người còn thiếu. Dẫn đến chi tiết đơn nếu khách có tài khoản sở hữu đơn và còn quyền sửa. Trường hợp khác hướng dẫn liên hệ nhân viên. |
 
-- **Gửi thủ công.** Chọn toàn bộ đoàn hoặc một số đơn. Xem trước mẫu có thông tin chuyến, người đặt, thời gian và địa điểm phù hợp với loại thư. Cho phép thêm lời nhắn. Hiển thị số đơn gửi được, số đơn thiếu email và cảnh báo đơn đã gửi cùng nội dung trước khi xác nhận.
+- **Gửi thủ công.** Chọn các đơn muốn gửi. Màn soạn điền sẵn tiêu đề và nội dung email theo từng đơn. Nhân viên có thể sửa trực tiếp hoặc khôi phục mẫu. Khi chọn nhiều đơn, mỗi đơn dùng bản sửa của chính đơn đó hoặc mẫu tương ứng. Với thư nhắc bổ sung hành khách, nhân viên tích từng đơn thiếu thông tin. Kiểm tra điều kiện gửi và nội dung trùng trước khi gửi. Theo dõi kết quả trong **Lịch sử thông báo**.
 - **Nhắc bù.** Nếu đã qua mốc 24 giờ nhưng chưa tới giờ tập trung, gửi ngay khi đơn được xác nhận, chuyển đến chuyến mới hoặc khi chuyến vừa đủ thông tin. Tạm dừng nhắc tự động khi có yêu cầu hủy hoặc đổi chuyến đang chờ. Kiểm tra lại khi khách rút yêu cầu hoặc nhân viên từ chối. Nếu còn đủ điều kiện và chưa nhắc, gửi bù trong khoảng thời gian trên.
 - **Đổi lịch hẹn.** Tính lại mốc nhắc cho đơn chưa được nhắc. Đơn đã được nhắc không tự nhận thêm thư nhắc chỉ vì giờ hẹn thay đổi. Hủy thư đang chờ có nội dung cũ. Kiểm tra lại chuyến, đơn, địa chỉ nhận và nội dung ngay trước khi gửi. Không gửi nhắc tự động từ giờ tập trung trở đi hoặc khi chuyến đã khởi hành.
 - **Theo dõi.** Lịch sử thông báo cho biết loại thư, mã đơn, người nhận, thời gian, người gửi hoặc hệ thống và kết quả. Phân biệt chờ gửi, đã gửi, thất bại và thư bị hủy do thông tin cũ. Đã gửi nghĩa là nhà cung cấp tiếp nhận thư. Cho phép gửi lại các thư thất bại sau khi kiểm tra điều kiện hiện tại.
@@ -210,6 +210,7 @@ Dừng thu thêm, hủy yêu cầu thanh toán và QR đang chờ, dừng nhắc
 
 - Tự động gửi một thư mỗi đơn bị ảnh hưởng ngay khi hủy thành công, gộp kết quả hủy đơn hoặc yêu cầu đã giải quyết cùng lúc. Dùng **Địa chỉ nhận thông báo khởi hành**. Nêu mã đơn, tour, ngày đi, giải thích cho khách, cách liên hệ và đúng lựa chọn theo bảng trên. Dẫn tới chi tiết đơn nếu có tài khoản. Chỉ nêu số tiền riêng của đơn cho địa chỉ tài khoản sở hữu. Giữ quy tắc thư giao dịch khi đổi hoặc hoàn sau đó.
 - Thiếu email hoặc gửi lỗi thì đánh dấu cần liên hệ trực tiếp. Lỗi thư không đảo kết quả hủy. Cho phép gửi lại thư lỗi sau khi kiểm tra thông tin hiện tại.
+- Trong danh sách xử lý, nhân viên có quyền xem đơn thấy số điện thoại và email liên hệ trên đơn, có thể mở ứng dụng gọi hoặc gửi thư từ từng địa chỉ. Hiển thị riêng trường hợp đơn chưa có email và trường hợp gửi email thông báo hủy thất bại.
 - Tab **Xử lý hủy chuyến** trong chi tiết chuyến và bộ lọc tại **Đơn đặt tour** dùng chung dữ liệu. Hiển thị tổng đơn, số chờ xử lý, chờ hoàn, đã xử lý và số quá hạn. Từng dòng có mã đơn, người đặt, tiền còn giữ theo quyền, phụ trách, hạn, tiến độ và thao tác phù hợp.
 - Mặc định giao cho nhân viên phụ trách chuyến, nếu trống thì để chưa phân công. Quản lý được phân công lại. Lưu người liên hệ, thời điểm, ghi chú và lịch hẹn lại. Trong luồng này chỉ phân công và gửi lại thư lỗi được làm hàng loạt.
 - Theo dõi từng đơn bằng **Chờ liên hệ**, **Chờ phản hồi**, **Yêu cầu đổi chuyến**, **Yêu cầu hoàn tiền**, **Chờ hoàn tiền**, **Đã xử lý**. Kết quả cuối gồm hủy không cần hoàn, đã đổi chuyến, đã đổi và hoàn chênh lệch, đã hoàn toàn bộ. Không đánh dấu xong thủ công.
@@ -272,6 +273,8 @@ Giữ [bốn cột Xem, Tạo, Sửa, Xóa](dashboard-permissions.md), không th
 
 Phân công không cấp thêm quyền. Xử lý tự động khi hủy chuyến không cho phép người hủy thao tác riêng trên đơn hoặc phiếu ngoài quyền đã có. Chỉ chủ tài khoản sở hữu đơn được xem và gửi lựa chọn trên website. Email nhận thông báo không cấp quyền xem đơn. Phản hồi cho khách không chứa danh sách đoàn, kết quả điểm danh, lịch sử điều hành, chứng từ hay ghi chú nội bộ.
 
+- Quản trị viên xem công việc của mọi người và việc chưa phân công theo quyền nghiệp vụ. Nhân viên chỉ thấy công việc mà họ đang phụ trách, kể cả danh sách theo chuyến, lịch sử của việc và chứng từ. API kiểm tra người phụ trách khi cập nhật việc và tải chứng từ. Số việc đang mở chỉ tính các việc tài khoản thấy được. Quyền tài chính hiện có vẫn áp dụng.
+
 ### Quyết định triển khai và tính nhất quán
 
 - Dashboard và trang khách gọi BFF qua HTTP. BFF kiểm tra phiên và quyền, chuyển yêu cầu qua gRPC. Booking quản lý thông tin điều hành theo chuyến, tham chiếu nhân viên nội bộ từ Identity và dùng danh sách hành khách trên đơn làm nguồn chung.
@@ -314,7 +317,7 @@ Kiểm tra kết quả người dùng quan sát được qua API, màn hình, th
 - [ ] Đổi giờ trước khi nhắc làm thay đổi mốc gửi và hủy thư chờ đã cũ. Đổi sau khi nhắc không tự gửi thêm. Lưu thay đổi không gửi thư nếu nhân viên từ chối gửi. Chấp nhận gửi chỉ gửi thông báo mới cho các đơn đã chọn.
 - [ ] Hai đơn có cùng email vẫn có hai thư riêng khi chọn cả hai. Ưu tiên email liên hệ rồi mới dùng email tài khoản. Thiếu cả hai hiển thị cảnh báo. Email giao dịch vẫn gửi theo quy tắc hiện có.
 - [ ] Với đơn do nhân viên tạo chưa liên kết tài khoản, người đặt vẫn nhận được thư điều hành tại email liên hệ. Thư nhắc bổ sung hướng dẫn liên hệ nhân viên. Đăng nhập bằng email trùng với địa chỉ nhận thư không tự cấp quyền xem đơn.
-- [ ] Xem trước, thêm lời nhắn, chọn một số đơn hoặc cả đoàn và cảnh báo trùng nội dung hoạt động đúng. Thử lại sau mất phản hồi không nhân đôi thư. Gửi lại đơn thất bại không gửi lại cho các đơn đã thành công.
+- [ ] Sửa tiêu đề và nội dung của một đơn, gửi cùng một đơn dùng mẫu, rồi kiểm tra mỗi người nhận nhận đúng nội dung. Thử lại sau mất phản hồi không nhân đôi thư. Gửi lại đơn thất bại giữ nội dung đã soạn và không gửi lại cho các đơn đã thành công.
 - [ ] Thư nhắc bổ sung ghi đúng số người còn thiếu. Liên kết tới đúng đơn khi khách còn quyền sửa, hướng dẫn liên hệ nhân viên khi không thể tự sửa. Không phát sinh thư nhắc bổ sung tự động.
 
 ### Điểm danh, chốt đoàn và mở lại

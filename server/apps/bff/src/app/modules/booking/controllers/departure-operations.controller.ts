@@ -197,12 +197,23 @@ export class DepartureOperationsController implements OnModuleInit {
       query,
       context,
     );
+    const canViewContact = [
+      PERMISSION.UI_DASHBOARD_BOOKINGS,
+      PERMISSION.BOOKING_GET_ALL,
+    ].every((permission) => actor.permissions.includes(permission));
+    const canViewPayments = canReadPayments(actor);
 
     return {
       ...progress,
-      items: canReadPayments(actor)
-        ? items
-        : items.map((item) => ({ ...item, retainedVnd: undefined })),
+      items: items.map((item) => ({
+        ...item,
+        retainedVnd: canViewPayments ? item.retainedVnd : undefined,
+        contactPhone: canViewContact ? item.contactPhone : undefined,
+        contactEmail: canViewContact ? item.contactEmail : undefined,
+        cancellationEmailFailed: canViewContact
+          ? item.cancellationEmailFailed
+          : undefined,
+      })),
     };
   }
 

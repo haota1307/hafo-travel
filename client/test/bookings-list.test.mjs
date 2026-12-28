@@ -9,7 +9,7 @@ const { renderOverview } =
   await import("./support/dashboard-overview-render.mjs");
 const { BookingsScreen } =
   await import("../features/bookings/components/bookings-screen.tsx");
-const { bookingActions } =
+const { bookingActions, bookingSections } =
   await import("../features/bookings/components/booking-sheet.tsx");
 const { BookingPayments } =
   await import("../features/bookings/components/booking-payments.tsx");
@@ -19,6 +19,19 @@ const permissions = [
   "booking.get_all",
   "booking.create",
 ];
+
+test("booking sections keep passengers and history accessible and gate payments and requests", () => {
+  const ids = (record, canReadPayments) =>
+    bookingSections(record, canReadPayments).map(({ id }) => id);
+
+  assert.deepEqual(ids({}, false), ["passenger-list", "history"]);
+  assert.deepEqual(ids({}, true), ["passenger-list", "payments", "history"]);
+  assert.deepEqual(ids({ customerRequest: { status: "pending" } }, false), [
+    "passenger-list",
+    "history",
+    "customer-requests",
+  ]);
+});
 
 test("cancelled departures have a separate sales page with both read grants", async () => {
   const {
@@ -257,7 +270,10 @@ test("the dashboard opens the overview status filter and renders real bookings i
       locale === "vi" ? /Chọn dòng · DT-888/ : /Select row · DT-888/,
     );
     assert.match(html, />DT-888<.*?>KH-002<.*?<\/td>.*?>Real Customer</s);
-    assert.match(html, /Real Tour/);
+    assert.doesNotMatch(
+      html.match(/<tbody.*?<\/tbody>/s)?.[0] ?? "",
+      /Real Tour/,
+    );
     assert.match(html, /12\/01\/2030</);
     assert.match(html, />3</);
     assert.match(html, /21[.,]700[.,]000/);
@@ -307,9 +323,10 @@ test("the dashboard opens the overview status filter and renders real bookings i
     assert.match(
       header,
       locale === "vi"
-        ? /Tên người đặt.*Trạng thái.*Hành trình/s
-        : /Contact name.*Status.*Tour/s,
+        ? /Tên người đặt.*Ngày khởi hành.*Số khách.*Tổng tiền.*Trạng thái.*Yêu cầu của khách/s
+        : /Contact name.*Departure date.*Guests.*Total.*Status.*Customer requests/s,
     );
+    assert.doesNotMatch(header, />Hành trình<|>Tour</);
 
     const grants = [...permissions, "UI:dashboard/payments", "payment.read"];
     const withPayments = render(locale, data, grants);
@@ -319,19 +336,42 @@ test("the dashboard opens the overview status filter and renders real bookings i
       paymentToolbar,
       locale === "vi" ? /Thanh toán/ : /Payment/,
     );
+    const paymentHeader = withPayments.match(/<thead.*?<\/thead>/s)?.[0] ?? "";
+    const paymentRows = withPayments.match(/<tbody.*?<\/tbody>/s)?.[0] ?? "";
+
     assert.match(
-      withPayments,
+      paymentRows,
+      locale === "vi" ? />Còn phải thu<\/span>/ : />Payment due<\/span>/,
+    );
+    assert.match(
+      paymentRows,
       locale === "vi"
-        ? /<tbody.*Thanh toán một phần/s
-        : /<tbody.*Partially paid/s,
+        ? /aria-description="Đã xác nhận, còn phải thu\./
+        : /aria-description="Confirmed with payment due\./,
+    );
+    assert.match(paymentRows, /whitespace-nowrap rounded-full/);
+    assert.doesNotMatch(paymentHeader, />Thanh toán<|>Payment</);
+    assert.equal(
+      (paymentRows.match(/rounded-full bg-current/g) ?? []).length,
+      1,
     );
     assert.match(withPayments, /3[.,]000[.,]000.*18[.,]700[.,]000/s);
+
+    const overdue = render(
+      locale,
+      { ...data, items: [{ ...data.items[0], departureDate: "2000-01-01" }] },
+      grants,
+    );
+    assert.match(
+      overdue,
+      locale === "vi" ? />Quá hạn thu<\/span>/ : />Payment overdue<\/span>/,
+    );
 
     for (const [refundStatus, refundedVnd, label] of [
       [
         "partially_refunded",
         1000000,
-        locale === "vi" ? "Đã hoàn một phần" : "Partially refunded",
+        locale === "vi" ? "Hoàn một phần" : "Partial refund",
       ],
       [
         "fully_refunded",
@@ -362,6 +402,43 @@ test("the dashboard opens the overview status filter and renders real bookings i
         result,
         /aria-description="[^"]*21[.,]700[.,]000[^"]*(Đã hoàn|Refunded)[^"]*(Còn phải thu|Balance due)[^"0-9]*0/,
       );
+    }
+
+    for (const [status, paymentStatus, paidVnd, label] of [
+      [
+        "confirmed",
+        "paid",
+        21700000,
+        locale === "vi" ? "Đã thu đủ" : "Paid in full",
+      ],
+      ["cancelled", "unpaid", 0, locale === "vi" ? "Đã hủy" : "Cancelled"],
+      [
+        "cancelled",
+        "partial",
+        3000000,
+        locale === "vi" ? "Hủy, còn giữ tiền" : "Cancelled, funds held",
+      ],
+    ]) {
+      const result = render(
+        locale,
+        {
+          ...data,
+          items: [
+            {
+              ...data.items[0],
+              status,
+              paymentStatus,
+              paidVnd,
+              remainingVnd: 0,
+            },
+          ],
+        },
+        grants,
+      );
+      const rows = result.match(/<tbody.*?<\/tbody>/s)?.[0] ?? "";
+
+      assert.ok(rows.includes(`>${label}</span>`));
+      assert.equal((rows.match(/rounded-full bg-current/g) ?? []).length, 1);
     }
 
     for (const deny of ["payment.read", "UI:dashboard/payments"]) {

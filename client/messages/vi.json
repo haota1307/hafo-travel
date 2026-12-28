@@ -379,6 +379,13 @@
     },
     "departureOperations": {
       "actionsFor": "Thao tác cho chuyến {code}",
+      "sheetTitles": {
+        "detail": "Chuyến {code} của tour {tour}",
+        "passengers": "Danh sách đoàn chuyến {code}",
+        "cases": "Xử lý hủy chuyến {code}",
+        "tasks": "Công việc sau chuyến {code}",
+        "history": "Lịch sử điều hành chuyến {code}"
+      },
       "tasks": {
         "title": "Công việc sau chuyến",
         "add": "Thêm công việc",
@@ -389,7 +396,32 @@
         "amount": "Số tiền (VND)",
         "booking": "Đơn",
         "none": "Không gắn đơn",
-        "proof": "Chứng từ (PNG, JPEG, PDF, tổng tối đa 2 MB)",
+        "openBooking": "Xem đơn",
+        "transaction": "Giao dịch",
+        "completedCount": "Đã hoàn thành {done}/{total} việc",
+        "dueOn": "Hạn {date}",
+        "overdueSince": "Quá hạn từ {date}",
+        "financialSummary": "Thu, hoàn và đối soát",
+        "totalsByKind": "Tổng tiền theo loại việc",
+        "cashReceiptLabel": "Phiếu thu tiền mặt",
+        "cashHolder": "Người giữ tiền",
+        "proof": "Chứng từ",
+        "addProof": "Bổ sung chứng từ",
+        "savedProofs": "Chứng từ đã lưu",
+        "proofDrop": "Kéo và thả tệp vào đây",
+        "proofRules": "Chọn 1 tệp JPG, PNG hoặc PDF, tối đa 2 MB.",
+        "proofTotalLimit": "Tổng dung lượng chứng từ tối đa 2 MB.",
+        "proofSelect": "Chọn tệp",
+        "proofRemove": "Bỏ tệp",
+        "proofType": "Chọn tệp JPG, PNG hoặc PDF.",
+        "proofSize": "Chọn tệp có nội dung và không quá 2 MB.",
+        "proofRead": "Chưa đọc được tệp. Hãy thử chọn lại.",
+        "proofFile": "Tệp",
+        "proofUploader": "Người tải lên",
+        "proofTime": "Thời điểm tải",
+        "proofNumber": "Chứng từ {number}",
+        "downloadProof": "Tải {name}",
+        "proofDownloadError": "Chưa tải được chứng từ. Vui lòng thử lại.",
         "content": "Nội dung",
         "complaint": "Khiếu nại dịch vụ",
         "incident": "Sự cố, thất lạc hành lý",
@@ -403,12 +435,15 @@
         "remittance": "Nộp tiền về công ty",
         "party": "Bên liên quan",
         "overview": "Công việc cần xử lý",
+        "openCount": "Có <number>{count, number}</number> công việc cần xử lý",
+        "taskForDeparture": "{task} cho chuyến {code}",
         "mine": "Việc của tôi",
         "open": "Chưa hoàn thành",
         "dueToday": "Đến hạn hôm nay",
         "departure": "Chuyến",
         "resolved": "Đã xử lý xong",
         "progress": "{open} việc mở · {overdue} quá hạn",
+        "myProgress": "Bạn có {open} việc, {overdue} quá hạn",
         "noMatches": "Không có công việc phù hợp",
         "all": "Tất cả",
         "cashReceipt": "Phiếu thu tiền mặt · Người thu",
@@ -438,13 +473,22 @@
         "title": "Xử lý hủy chuyến",
         "code": "Mã đơn",
         "name": "Người đặt",
+        "contact": "Liên hệ",
+        "noEmail": "Chưa có email",
+        "emailFailed": "Gửi lỗi",
         "money": "Tiền còn giữ",
         "operator": "Phụ trách",
         "none": "Chưa phân công",
         "status": "Tiến độ",
+        "bookingStatus": "Trạng thái đơn",
         "due": "Hạn xử lý",
-        "history": "Liên hệ",
+        "refundDue": "Hạn hoàn tiền",
+        "history": "Lịch sử liên hệ",
         "view": "Xem liên hệ",
+        "viewCase": "Xem liên hệ của đơn {code}",
+        "caseTitle": "Xử lý đơn {code}",
+        "openRefundBooking": "Mở đơn để xử lý hoàn tiền",
+        "needsAction": "Cần xử lý",
         "total": "Tổng đơn",
         "pending": "Chờ xử lý",
         "awaiting_contact": "Chờ liên hệ",
@@ -470,6 +514,7 @@
         "search": "Tìm mã đơn, chuyến, người đặt, phụ trách",
         "assign": "Phân công",
         "appointment": "Hẹn lại",
+        "scheduledFollowUp": "Hẹn lại vào {date}",
         "appointmentTime": "Giờ hẹn",
         "close": "Đóng",
         "note": "Ghi chú liên hệ",
@@ -482,34 +527,44 @@
       },
       "detail": "Chi tiết chuyến",
       "attention": "Cần xử lý",
-      "exportManifest": "Xuất Excel",
-      "exportingManifest": "Đang xuất Excel…",
-      "exportManifestFailed": "Chưa tải được danh sách đoàn. Vui lòng thử lại.",
       "notifications": {
-        "tab": "Thông báo",
-        "compose": "Gửi email nhắc khởi hành",
-        "unavailable": "Chỉ gửi được khi chuyến chưa khởi hành và đã có ngày giờ, tên địa điểm và địa chỉ tập trung.",
-        "note": "Lời nhắn thêm cho người đặt tour",
-        "preview": "Xem trước email",
-        "loadingPreview": "Đang tải bản xem trước…",
-        "previewError": "Không thể xem trước email. Kiểm tra thông tin tập trung rồi thử lại.",
+        "sendNotification": "Gửi thông báo",
+        "compose": "Gửi email nhắc ngày khởi hành",
+        "composeTitles": {
+          "manual_reminder": "Gửi email nhắc ngày khởi hành cho chuyến {code}",
+          "missing_passengers": "Gửi email nhắc bổ sung hành khách cho chuyến {code}",
+          "meeting_change": "Gửi email báo thay đổi thông tin tập trung cho chuyến {code}"
+        },
+        "emailContent": "Nội dung email",
+        "emailSubject": "Tiêu đề",
+        "emailBody": "Nội dung",
+        "editEmail": "Sửa email",
+        "editBooking": "Sửa email cho đơn {code}",
+        "resetEmail": "Khôi phục mẫu",
+        "edited": "Đã chỉnh sửa",
+        "invalidEmail": "Điền tiêu đề và nội dung cho các email đã chọn.",
+        "loadingPreview": "Đang tải mẫu email…",
+        "previewError": "Chưa tải được mẫu email. Vui lòng thử lại.",
+        "retryPreview": "Tải lại mẫu email",
+        "noPreview": "Chưa có email để soạn.",
+        "loadingRecipients": "Đang tải người nhận…",
+        "recipientsUnavailable": "Chưa tải được người nhận.",
         "noBookings": "Chưa có đơn đã xác nhận.",
-        "selectAll": "Chọn tất cả đơn đã xác nhận",
-        "counts": "{ready, number} gửi được · {missing, number} thiếu email · {duplicates, number} đã xếp hàng hoặc đã gửi",
+        "noMissingBookings": "Không có đơn nào cần bổ sung thông tin hành khách.",
+        "selectAll": "Chọn tất cả đơn gửi được",
+        "selectedBookings": "Đã chọn {count, number} đơn",
         "previewState": {
-          "ready": "Gửi được",
           "missing_email": "Thiếu email",
-          "duplicate": "Cùng nội dung đã xếp hàng hoặc đã gửi"
+          "duplicate": "Đã gửi hoặc đang chờ gửi"
         },
         "call": "Gọi {phone}",
         "callWithoutNumber": "Liên hệ người đặt tour qua điện thoại.",
-        "previewMessage": "Xem nội dung email",
-        "send": "Đưa thư đã chọn vào hàng chờ",
-        "queuing": "Đang xếp hàng…",
-        "queued": "Đã xếp hàng {count, number} email.",
+        "send": "{count, plural, =0 {Gửi email} other {Gửi # email}}",
+        "queuing": "Đang gửi…",
+        "queued": "{count, plural, =0 {Không có email mới để gửi.} other {Đã nhận yêu cầu gửi # email. Xem kết quả trong Lịch sử thông báo.}}",
         "selectionLimit": "Chọn tối đa 1.000 đơn mỗi lần gửi.",
         "previewChanged": "Thông tin đơn hoặc điểm hẹn đã thay đổi. Xem lại email trước khi gửi.",
-        "sendError": "Chưa xác nhận được kết quả xếp hàng. Thử lại với cùng danh sách đã chọn.",
+        "sendError": "Chưa xác nhận được yêu cầu gửi. Hãy thử lại với các đơn đã chọn.",
         "history": "Lịch sử thông báo",
         "historyError": "Không thể tải lịch sử thông báo.",
         "reload": "Tải lại",
@@ -518,7 +573,7 @@
         "kindLabel": "Loại thư",
         "recipient": "Người nhận",
         "actor": "Người gửi",
-        "requestedAt": "Thời gian xếp hàng",
+        "requestedAt": "Thời gian yêu cầu gửi",
         "completedAt": "Thời gian hoàn tất",
         "retry": "Gửi lại thư lỗi",
         "noAddress": "Chưa xác định email",
@@ -545,9 +600,7 @@
         "tab": "Điểm danh",
         "group": "Điểm danh đơn {code}",
         "individual": "Điểm danh {name}",
-        "presentCount": "{count, number}/{total, number} có mặt",
-        "absentCount": "{count, number} vắng mặt",
-        "unmarkedCount": "{count, number} chưa điểm danh",
+        "passengerProgress": "<count>{complete, number}</count>/{total, number} có mặt",
         "missing": "{count, number} chỗ cần bổ sung họ tên và nhóm tuổi trước khi đánh dấu có mặt.",
         "saveFailed": "Chưa lưu được điểm danh. Kiểm tra danh sách đoàn và thử lại.",
         "statuses": {
@@ -654,7 +707,7 @@
       "passengerProgress": "<count>{complete, number}</count>/{total, number} đủ thông tin",
       "hasMissingPassengers": "Có khách thiếu thông tin",
       "manifest": {
-        "tab": "Hành khách",
+        "tab": "Danh sách đoàn",
         "loading": "Đang tải danh sách đoàn…",
         "search": "Tìm hành khách hoặc mã đơn",
         "information": "Tình trạng thông tin",
@@ -680,7 +733,7 @@
         "noMatches": "Không có hành khách phù hợp với bộ lọc.",
         "empty": "Chưa có hành khách đã xác nhận."
       },
-      "meetingTime": "Giờ tập trung",
+      "meetingTime": "Ngày giờ tập trung",
       "meetingNotSet": "Thiếu thông tin tập trung",
       "notDeparted": "Chưa khởi hành",
       "hasConfirmedBookings": "Có đơn đã xác nhận",
@@ -1237,6 +1290,52 @@
       "overpaid": "Thanh toán thừa",
       "paymentOverdue": "Đã quá hạn thanh toán",
       "noAutomaticRefund": "Hệ thống không tự hoàn tiền.",
+      "listStatus": {
+        "confirmed": {
+          "paid": {
+            "label": "Đã thu đủ",
+            "description": "Đã xác nhận và thu đủ"
+          },
+          "due": {
+            "label": "Còn phải thu",
+            "description": "Đã xác nhận, còn phải thu"
+          },
+          "overdue": {
+            "label": "Quá hạn thu",
+            "description": "Đã xác nhận, quá hạn thanh toán"
+          },
+          "overpaid": {
+            "label": "Thu thừa",
+            "description": "Đã xác nhận và thu thừa"
+          },
+          "fully_refunded": {
+            "label": "Đã hoàn tiền",
+            "description": "Đã xác nhận và hoàn tiền"
+          },
+          "partially_refunded": {
+            "label": "Hoàn một phần",
+            "description": "Đã xác nhận và hoàn một phần"
+          }
+        },
+        "cancelled": {
+          "paid": {
+            "label": "Hủy, còn giữ tiền",
+            "description": "Đã hủy sau khi thu tiền"
+          },
+          "partial": {
+            "label": "Hủy, còn giữ tiền",
+            "description": "Đã hủy sau khi thu một phần"
+          },
+          "fully_refunded": {
+            "label": "Hủy, đã hoàn",
+            "description": "Đã hủy và hoàn tiền"
+          },
+          "partially_refunded": {
+            "label": "Hủy, hoàn một phần",
+            "description": "Đã hủy và hoàn một phần"
+          }
+        }
+      },
       "cancelExcessRequests": "Nếu số tiền đang chờ vượt mức còn phải thu, hệ thống sẽ hủy dần từ mã QR mới nhất.",
       "paidVnd": "Đã thanh toán",
       "remainingVnd": "Còn phải thu",
@@ -1287,6 +1386,21 @@
       "description": "Tạo đơn và theo dõi thông tin liên hệ, chuyến đi và giữ chỗ.",
       "overview": "Tổng quan",
       "contactSection": "Người đặt",
+      "actionsFor": "Thao tác cho đơn {code}",
+      "sheetTitles": {
+        "detail": "Chi tiết đơn {code}",
+        "passengers": "Danh sách hành khách của đơn {code}",
+        "payments": "Thanh toán của đơn {code}",
+        "history": "Lịch sử đơn {code}",
+        "customer-requests": "Yêu cầu của khách cho đơn {code}",
+        "adjust-price": "Điều chỉnh giá đơn {code}",
+        "confirm": "Xác nhận đơn {code}",
+        "cancel": "Hủy đơn {code}"
+      },
+      "detailSections": {
+        "charges": "Chi phí và thanh toán",
+        "record": "Thông tin đơn"
+      },
       "trip": "Chuyến đi",
       "totalGuests": "Tổng",
       "lineTotal": "Thành tiền (VNĐ)",

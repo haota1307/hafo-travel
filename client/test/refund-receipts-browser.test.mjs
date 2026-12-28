@@ -207,7 +207,17 @@ test(
       "/en/dashboard/users?record=refund-operator",
     );
     await operatorSheet.getByRole("link", { name: /view booking/i }).click();
-    await operator.getByRole("tab", { name: "Payment", exact: true }).click();
+    await operator
+      .getByRole("dialog", { name: "Booking " + booking.code })
+      .getByRole("button", { name: "Close", exact: true })
+      .first()
+      .click();
+    await operator
+      .getByRole("button", { name: "Actions for booking " + booking.code })
+      .click();
+    await operator
+      .getByRole("menuitem", { name: "Payment", exact: true })
+      .click();
     await operator
       .getByRole("button", { name: new RegExp("^" + created.code + "\\b") })
       .click();
@@ -393,24 +403,20 @@ test(
 
       if (grant !== "booking.get_all") {
         await restricted.goto(
-          `${origin}/en/dashboard/bookings?record=${bookingId}`,
+          `${origin}/en/dashboard/bookings?record=${bookingId}&mode=payments`,
         );
-        const payment = restricted.getByRole("tab", {
-          name: "Payment",
+        const refundBalance = restricted.getByText("Available to refund", {
           exact: true,
         });
 
         if (grant === "payment.read") {
           await restricted
-            .getByRole("dialog", { name: booking.name, exact: true })
-            .getByText(booking.code, { exact: true })
+            .getByRole("dialog")
+            .getByText("Booking " + booking.code, { exact: true })
             .waitFor();
-          assert.equal(await payment.count(), 0);
+          assert.equal(await refundBalance.count(), 0);
         } else {
-          await payment.click();
-          await restricted
-            .getByText("Available to refund", { exact: true })
-            .waitFor();
+          await refundBalance.waitFor();
           assert.equal(
             await restricted
               .getByRole("button", { name: "Record refund", exact: true })

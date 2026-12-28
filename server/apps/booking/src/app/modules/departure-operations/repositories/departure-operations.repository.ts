@@ -198,6 +198,8 @@ export class DepartureOperationsRepository {
       `
  SELECT c.departure_id AS "departureId",c.booking_id AS "bookingId",${departureCode} AS "departureCode",
  ${bookingCode} AS "bookingCode",booking.data->>'name' AS name,booking.status AS "bookingStatus",
+ NULLIF(btrim(booking.data->>'phoneNumber'),'') AS "contactPhone",
+ NULLIF(btrim(booking.data->>'email'),'') AS "contactEmail",
  balance.retained::float8 AS "retainedVnd", c.operator_name AS "operatorName",
  EXISTS (SELECT 1 FROM booking_collections col JOIN booking_reconciliation rec ON rec.collection_id=col.id
  WHERE col.booking_id=c.booking_id AND col.cancelled_departure_id=c.departure_id
@@ -205,7 +207,8 @@ export class DepartureOperationsRepository {
  AND NOT EXISTS(SELECT 1 FROM booking_receipts br WHERE br.collection_id=col.id AND br.transaction_id=rec.transaction_id)) AS "reconciliationRequired",
  c.progress AS status,c.occurred_at AS "occurredAt",c.history,
  c.refund_target_vnd AS target, c.refund_confirmed_at AS "confirmedAt",
- coalesce(n.status='failed',true) AS "directContact"
+ coalesce(n.status='failed',true) AS "directContact",
+ coalesce(n.status='failed' AND NULLIF(btrim(n.recipient),'') IS NOT NULL,false) AS "cancellationEmailFailed"
  FROM departure_cancellation_bookings c JOIN departures departure ON departure.id=c.departure_id
  JOIN bookings booking ON booking.id=c.booking_id
  LEFT JOIN departure_notifications n ON n.departure_id=c.departure_id AND n.booking_id=c.booking_id AND n.kind='departure_cancelled'

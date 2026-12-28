@@ -96,6 +96,7 @@ export function DepartureMeetingSection({
         <DepartureNotificationForm
           reader={reader}
           id={operation.id}
+          departureCode={operation.code}
           kind="meeting_change"
           onCancel={() => setNoticeStep("idle")}
         />

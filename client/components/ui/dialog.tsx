@@ -40,7 +40,7 @@ function DialogContent({
   className,
   children,
   showCloseButton = true,
-  forceOverlay = false,
+  forceOverlay = true,
   portalContainer,
   ...props
 }: DialogPrimitive.Popup.Props & {

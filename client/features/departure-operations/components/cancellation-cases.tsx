@@ -1,8 +1,9 @@
 "use client";
 
-import { useId, useState } from "react";
+import { useId, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { UserRoundCheck } from "lucide-react";
+import type { ColumnFiltersState } from "@tanstack/react-table";
+import { ChevronRight, UserRoundCheck } from "lucide-react";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
@@ -22,6 +23,7 @@ import {
 } from "@/components/ui/popover";
 import { Textarea } from "@/components/ui/textarea";
 import { bookingSchema } from "@/features/bookings/bookings.schema";
+import { canReadBookingPayments } from "@/features/bookings/components/booking-payments";
 import { BookingStatusBadge } from "@/features/bookings/components/booking-sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import {
@@ -33,8 +35,11 @@ import {
 } from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
+import { dashboardPath } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { useAccountNames } from "@/features/users/use-account-names";
+import { Link } from "@/i18n/navigation";
 import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
 
@@ -81,7 +86,7 @@ export function CancellationCases({
   permissions?: string[];
   departureId?: string;
   canEdit: boolean;
-  openBooking?: (id: string) => void;
+  openBooking?: (id: string, mode?: string) => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.cases");
   const common = useTranslations("template");
@@ -93,12 +98,20 @@ export function CancellationCases({
   const operators = useDepartureOperators(reader, canEdit);
   const [operator, setOperator] = useState("");
   const [active, setActive] = useState("");
+  const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const dateId = useId();
   const formId = useId();
   const [appointmentDate, setAppointmentDate] = useState("");
   const [choice, setChoice] = useState("");
-  const rows = list.data?.items ?? [];
+  const items = list.data?.items;
+  const rows = useMemo(
+    () =>
+      (items ?? []).toSorted((a, b) => Number(b.overdue) - Number(a.overdue)),
+    [items],
+  );
   const current = rows.find((item) => key(item) === active);
+  const bookings = usePagePermissions("bookings", permissions);
+  const refunds = usePagePermissions("refunds", permissions);
   const accounts = useAccountNames(
     reader.actorId,
     undefined,
@@ -110,6 +123,12 @@ export function CancellationCases({
     current &&
     current.status !== "resolved" &&
     current.status !== "review";
+  const awaitingRefund = current?.status === "awaiting_refund";
+  const canOpenRefund =
+    awaitingRefund &&
+    bookings.canViewDetails &&
+    refunds.canCreate &&
+    canReadBookingPayments(permissions);
 
   function openContact(item: CancellationCase) {
     setActive(key(item));
@@ -126,9 +145,10 @@ export function CancellationCases({
   const columnLabels: Record<string, string> = {
     bookingCode: dashboard("primary.bookings"),
     name: t("name"),
+    contact: t("contact"),
     retainedVnd: t("money"),
     operatorName: t("operator"),
-    bookingStatus: booking("status"),
+    bookingStatus: t("bookingStatus"),
     status: t("status"),
     alerts: t("due"),
   };
@@ -153,7 +173,7 @@ export function CancellationCases({
           </>
         );
 
-        return openBooking ? (
+        return openBooking && bookings.canViewDetails ? (
           <button
             type="button"
             className="inline-flex items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
@@ -180,6 +200,94 @@ export function CancellationCases({
         </button>
       ),
     },
+    ...(bookings.canViewDetails
+      ? [
+          {
+            id: "contact",
+            header: columnLabels.contact,
+            meta: {
+              className: "min-w-40 max-w-64 whitespace-normal wrap-anywhere",
+            },
+            cell: ({ row: { original: item } }) => (
+              <div className="grid gap-0.5 text-sm">
+                {item.contactPhone && (
+                  <a
+                    href={"tel:" + item.contactPhone.replace(/[^+\d]/g, "")}
+                    className="w-fit hover:text-table-action focus-visible:text-table-action"
+                  >
+                    {item.contactPhone}
+                  </a>
+                )}
+                <div className="flex flex-wrap items-baseline gap-x-2">
+                  {item.contactEmail ? (
+                    <a
+                      href={
+                        "mailto:" +
+                        encodeURIComponent(item.contactEmail).replace(
+                          /%40/g,
+                          "@",
+                        )
+                      }
+                      className="hover:text-table-action focus-visible:text-table-action"
+                    >
+                      {item.contactEmail}
+                    </a>
+                  ) : (
+                    <span className="text-muted-foreground">
+                      {t("noEmail")}
+                    </span>
+                  )}
+                  {item.cancellationEmailFailed && (
+                    <span className="text-xs text-destructive">
+                      {t("emailFailed")}
+                    </span>
+                  )}
+                </div>
+              </div>
+            ),
+          } satisfies ColumnDef<CancellationCase>,
+        ]
+      : []),
+    {
+      accessorKey: "status",
+      header: columnLabels.status,
+      cell: ({ row: { original: item } }) => <CaseStatus item={item} />,
+      filterFn: ({ original: { status } }, _, values: string[]) =>
+        values.includes(status) ||
+        (status !== "resolved" && values.includes("needsAction")),
+    },
+    {
+      id: "alerts",
+      header: columnLabels.alerts,
+      accessorFn: (item) =>
+        [
+          item.reconciliationRequired && "review",
+          item.overdue && "overdue",
+          item.escalation && "escalation",
+          item.cancellationEmailFailed && "emailFailed",
+        ].filter(Boolean),
+      filterFn: (row, column, values: string[]) =>
+        values.every((value) => row.getValue<string[]>(column).includes(value)),
+      cell: ({ row: { original: item } }) => (
+        <>
+          {item.dueAt && (
+            <time
+              dateTime={item.dueAt}
+              className={item.overdue ? "text-destructive" : undefined}
+              title={item.overdue ? t("overdue") : undefined}
+            >
+              {formatDateTime(item.dueAt)}
+            </time>
+          )}
+          {item.reconciliationRequired && (
+            <p className="text-muted-foreground">{t("review")}</p>
+          )}
+          {item.escalation && (
+            <p className="text-muted-foreground">{t("escalation")}</p>
+          )}
+        </>
+      ),
+    },
     ...(rows.some((row) => row.retainedVnd !== undefined)
       ? [
           {
@@ -197,29 +305,6 @@ export function CancellationCases({
       header: columnLabels.operatorName,
     },
     {
-      id: "alerts",
-      header: columnLabels.alerts,
-      accessorFn: (item) =>
-        [
-          item.reconciliationRequired && "review",
-          item.overdue && "overdue",
-          item.escalation && "escalation",
-          item.directContact && "direct",
-        ].filter(Boolean),
-      filterFn: (row, column, values: string[]) =>
-        values.every((value) => row.getValue<string[]>(column).includes(value)),
-      cell: ({ row }) => (
-        <>
-          {row.original.dueAt && formatDateTime(row.original.dueAt)}
-          {row.getValue<string[]>("alerts").map((value) => (
-            <div key={value} className="text-destructive">
-              {t(value)}
-            </div>
-          ))}
-        </>
-      ),
-    },
-    {
       accessorKey: "bookingStatus",
       header: columnLabels.bookingStatus,
       cell: ({ row }) => {
@@ -235,13 +320,6 @@ export function CancellationCases({
       },
     },
     {
-      accessorKey: "status",
-      header: columnLabels.status,
-      cell: ({ row }) => <CaseStatus item={row.original} />,
-      filterFn: (row, column, values: string[]) =>
-        values.includes(row.getValue(column)),
-    },
-    {
       id: "actions",
       enableHiding: false,
       enableSorting: false,
@@ -249,7 +327,7 @@ export function CancellationCases({
       cell: ({ row }) => (
         <DataTableRowActionsMenu
           container={container}
-          label={t("view") + " · " + row.original.bookingCode}
+          label={t("viewCase", { code: row.original.bookingCode })}
           actions={[{ id: "contact", label: t("view") }]}
           onAction={() => openContact(row.original)}
         />
@@ -260,6 +338,8 @@ export function CancellationCases({
     columns,
     data: rows,
     getRowId: key,
+    columnFilters: { state: filters, onChange: setFilters },
+    initialColumnVisibility: { bookingStatus: false },
     globalFilterFn: ({ original: item }, _, search: string) =>
       [item.bookingCode, item.departureCode, item.name, item.operatorName]
         .join(" ")
@@ -277,7 +357,6 @@ export function CancellationCases({
     pending: list.data?.pending,
     awaiting_refund: list.data?.awaitingRefund,
     resolved: list.data?.resolved,
-    overdue: list.data?.overdue,
   };
 
   if (list.isError) {
@@ -310,20 +389,26 @@ export function CancellationCases({
           {
             columnId: "status",
             title: t("status"),
-            options: caseStatus.options.map((value) => ({
-              value,
-              label: t(value),
-            })),
+            options: [
+              { value: "needsAction", label: t("needsAction") },
+              ...caseStatus.options.map((value) => ({
+                value,
+                label: t(value),
+              })),
+            ],
           },
           {
             columnId: "alerts",
             title: t("alerts"),
-            options: ["review", "overdue", "escalation", "direct"].map(
-              (value) => ({
-                value,
-                label: t(value),
-              }),
-            ),
+            options: [
+              "review",
+              "overdue",
+              "escalation",
+              ...(bookings.canViewDetails ? ["emailFailed"] : []),
+            ].map((value) => ({
+              value,
+              label: t(value),
+            })),
           },
         ]}
       />
@@ -340,21 +425,19 @@ export function CancellationCases({
         >
           <DashboardSheetHeader
             description={t("title")}
-            title={current.name + " · " + current.bookingCode}
+            title={
+              <>
+                {t("caseTitle", { code: current.bookingCode })}
+                <span className="mt-1 block text-sm font-normal text-muted-foreground">
+                  {current.name}
+                </span>
+              </>
+            }
             badge={<CaseStatus item={current} />}
           />
           <DashboardSheetBody>
             <DetailList
               items={[
-                { label: booking("departure"), value: current.departureCode },
-                {
-                  label: t("operator"),
-                  value: current.operatorName ?? t("none"),
-                },
-                {
-                  label: t("due"),
-                  value: current.dueAt ? formatDateTime(current.dueAt) : "—",
-                },
                 ...(current.retainedVnd !== undefined
                   ? [
                       {
@@ -366,39 +449,30 @@ export function CancellationCases({
                       },
                     ]
                   : []),
+                {
+                  label: t(awaitingRefund ? "refundDue" : "due"),
+                  value: current.dueAt && (
+                    <time
+                      dateTime={current.dueAt}
+                      className={
+                        current.overdue ? "text-destructive" : undefined
+                      }
+                    >
+                      {formatDateTime(current.dueAt)}
+                    </time>
+                  ),
+                },
+                { label: booking("departure"), value: current.departureCode },
+                {
+                  label: t("operator"),
+                  value: current.operatorName ?? t("none"),
+                },
               ]}
             />
-            {current.status === "awaiting_refund" && (
+            {awaitingRefund && (
               <p className="text-sm text-muted-foreground">
                 {t("refundInstructions")}
               </p>
-            )}
-            {current.history.length > 0 && (
-              <section className="grid gap-2">
-                <h3 className="font-semibold">{t("history")}</h3>
-                <ol className="divide-y rounded-lg border px-3">
-                  {current.history.map((event, index) => (
-                    <li className="grid gap-1 py-3 wrap-anywhere" key={index}>
-                      <p className="text-muted-foreground">
-                        {formatDateTime(event.at)} ·{" "}
-                        {event.actorUserId === "system"
-                          ? booking("history.system")
-                          : accounts.label(event.actorUserId)}
-                      </p>
-                      <p className="whitespace-pre-wrap">
-                        {event.note ?? event.operatorName ?? t("none")}
-                      </p>
-                      {event.choice && <p>{t(event.choice)}</p>}
-                      {event.appointment && (
-                        <p>
-                          {t("appointment")} ·{" "}
-                          {formatDateTime(event.appointment)}
-                        </p>
-                      )}
-                    </li>
-                  ))}
-                </ol>
-              </section>
             )}
             {update.isError && (
               <p role="alert" className="text-destructive">
@@ -457,16 +531,18 @@ export function CancellationCases({
                     />
                   </div>
                   {appointmentDate && (
-                    <label>
-                      {t("appointmentTime")} (GMT+7){" "}
-                      <span aria-hidden="true" className="text-destructive">
-                        *
+                    <label className="grid gap-2">
+                      <span>
+                        {t("appointmentTime")} (GMT+7){" "}
+                        <span aria-hidden="true" className="text-destructive">
+                          *
+                        </span>
                       </span>
                       <Input type="time" name="time" required />
                     </label>
                   )}
                 </div>
-                {current.status !== "awaiting_refund" && (
+                {!awaitingRefund && (
                   <FormCombobox
                     name="choice"
                     label={t("choice")}
@@ -488,16 +564,94 @@ export function CancellationCases({
                 )}
               </form>
             )}
+            {current.history.length > 0 && (
+              <details className="group rounded-lg border">
+                <summary className="flex cursor-pointer list-none items-center gap-2 px-3 py-2.5 font-medium [&::-webkit-details-marker]:hidden">
+                  <ChevronRight
+                    className="size-4 group-open:rotate-90"
+                    aria-hidden
+                  />
+                  {t("history")}
+                </summary>
+                <ol className="divide-y border-t px-3">
+                  {current.history.toReversed().map((event, index) => (
+                    <li className="grid gap-1 py-3 wrap-anywhere" key={index}>
+                      <p className="flex flex-wrap gap-x-3 text-sm text-muted-foreground">
+                        <time dateTime={event.at}>
+                          {formatDateTime(event.at)}
+                        </time>
+                        <span>
+                          {event.actorUserId === "system"
+                            ? booking("history.system")
+                            : accounts.label(event.actorUserId)}
+                        </span>
+                      </p>
+                      <p className="whitespace-pre-wrap">
+                        {event.note ?? event.operatorName ?? t("none")}
+                      </p>
+                      {event.choice && <p>{t(event.choice)}</p>}
+                      {event.appointment && (
+                        <p>
+                          {t("scheduledFollowUp", {
+                            date: formatDateTime(event.appointment),
+                          })}
+                        </p>
+                      )}
+                    </li>
+                  ))}
+                </ol>
+              </details>
+            )}
           </DashboardSheetBody>
           <DashboardSheetFooter
             onClose={closeContact}
             pending={update.isPending}
+            start={
+              canOpenRefund && canContact ? (
+                <Button
+                  type="submit"
+                  form={formId}
+                  variant="outline"
+                  disabled={update.isPending}
+                >
+                  {t("save")}
+                </Button>
+              ) : undefined
+            }
           >
-            {canContact && (
+            {!canOpenRefund && canContact && (
               <Button type="submit" form={formId} disabled={update.isPending}>
                 {t("save")}
               </Button>
             )}
+            {canOpenRefund &&
+              (openBooking ? (
+                <Button
+                  type="button"
+                  disabled={update.isPending}
+                  onClick={() => {
+                    closeContact();
+                    openBooking(current.bookingId, "payments");
+                  }}
+                >
+                  {t("openRefundBooking")}
+                </Button>
+              ) : (
+                <Button
+                  nativeButton={false}
+                  disabled={update.isPending}
+                  render={
+                    <Link
+                      href={{
+                        pathname: dashboardPath("bookings"),
+                        query: { record: current.bookingId, mode: "payments" },
+                      }}
+                    />
+                  }
+                >
+                  {t("openRefundBooking")}
+                </Button>
+              ))}
           </DashboardSheetFooter>
         </DashboardSheet>
       )}

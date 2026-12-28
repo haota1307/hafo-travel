@@ -145,10 +145,13 @@ test(
     ]);
     const page = await context.newPage();
 
-    await page.goto(`${origin}/en/dashboard/bookings?record=${booking.id}`, {
-      timeout: 180_000,
-      waitUntil: "domcontentloaded",
-    });
+    await page.goto(
+      `${origin}/en/dashboard/bookings?record=${booking.id}&mode=payments`,
+      {
+        timeout: 180_000,
+        waitUntil: "domcontentloaded",
+      },
+    );
     assert.equal(
       (
         await page.request.get(`${origin}/api/backend/bookings/${booking.id}`)
@@ -156,11 +159,8 @@ test(
       200,
     );
     await page
-      .getByRole("tab", { name: "Payment", exact: true })
-      .click({ timeout: 30_000 });
-    await page
       .getByRole("button", { name: "Record refund" })
-      .click({ timeout: 10_000 });
+      .click({ timeout: 30_000 });
     await page.getByLabel("Refund amount").fill("2000000");
 
     const adjusted = await fetch(`${api}/bookings/${booking.id}/adjust-price`, {

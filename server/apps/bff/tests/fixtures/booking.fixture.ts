@@ -36,6 +36,7 @@ type TestModule = Pick<ModuleMetadata, 'controllers' | 'providers'>;
 type BookingSetup = {
   now: () => Date;
   permissions: (request: Request) => string[];
+  roleName?: (request: Request) => string;
   runExpiryWorker?: boolean;
   rpc?: TestModule;
   http?: TestModule;
@@ -88,6 +89,7 @@ export function bookingFixture(
   async function start({
     now,
     permissions,
+    roleName,
     runExpiryWorker,
     rpc = {},
     http = {},
@@ -136,6 +138,7 @@ export function bookingFixture(
           userId: request.get('x-test-actor') ?? 'booking-staff',
           email: request.get('x-test-email'),
           permissions: permissions(request),
+          role: { id: 'test-role', name: roleName?.(request) ?? 'administrator' },
         });
       }
 

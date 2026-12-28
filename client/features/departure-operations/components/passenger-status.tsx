@@ -35,7 +35,7 @@ export function PassengerProgress({
 }: {
   complete: number;
   total: number;
-  label?: "booking" | "departureOperations";
+  label?: "booking" | "departureOperations" | "departureOperations.attendance";
 }) {
   const format = useFormatter();
   const t = useTranslations("dashboard");

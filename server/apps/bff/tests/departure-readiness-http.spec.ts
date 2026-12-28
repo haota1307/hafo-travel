@@ -117,6 +117,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
                     'booking.adjust_price',
                   ]),
             ],
+      roleName: (request) => request.get('x-test-role') ?? 'administrator',
     });
   }, 20_000);
 
@@ -276,7 +277,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     const confirmed: Booking[] = [];
 
     for (let i = 0; i < 3; i++) {
-      const booking = await create(id);
+      const booking = await create(id, { phoneNumber: '0901234567' });
 
       expect(
         (await post('/bookings/' + booking.id + '/confirm', {})).status,
@@ -330,6 +331,12 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
 
     expect(current).toMatchObject({ confirmed: 4, retainedVnd: 18800000 });
     expect((await cancel(current)).status).toBe(204);
+    await fixture.postgres.query(
+      `UPDATE departure_notifications
+       SET status='failed', recipient=$3, completed_at=$4
+       WHERE departure_id=$1 AND booking_id=$2 AND kind='departure_cancelled'`,
+      [id, confirmed[0].id, fixture.body.email, now],
+    );
 
     const list = async (headers = {}) =>
       (
@@ -351,6 +358,9 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
           bookingId: confirmed[0].id,
           status: 'awaiting_contact',
           retainedVnd: 3000000,
+          contactPhone: '0901234567',
+          contactEmail: fixture.body.email,
+          cancellationEmailFailed: true,
           overdue: false,
           escalation: false,
         }),
@@ -359,6 +369,14 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     expect(
       (await list({ 'x-test-operations-only': '1' }))[0],
     ).not.toHaveProperty('retainedVnd');
+    const restricted = await list({ 'x-test-operations-only': '1' });
+    const restrictedContact = restricted.find(
+      (item) => item.bookingId === confirmed[0].id,
+    );
+    expect(restrictedContact).toBeDefined();
+    expect(restrictedContact).not.toHaveProperty('contactPhone');
+    expect(restrictedContact).not.toHaveProperty('contactEmail');
+    expect(restrictedContact).not.toHaveProperty('cancellationEmailFailed');
     const cases = confirmed.map((booking) => ({
       bookingId: booking.id,
       departureId: id,
@@ -1438,6 +1456,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     };
     expect(summary.progress[departureId].open).toBeGreaterThan(0);
     expect(summary).toMatchObject({
+      canViewAll: true,
       items: expect.arrayContaining([
         expect.objectContaining({
           id: added?.id,
@@ -1449,6 +1468,51 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         }),
       ]),
     });
+    const staffHeaders = { 'x-test-role': 'operator' };
+    const ownHeaders = { ...staffHeaders, 'x-test-actor': task.operatorId };
+    const unassignedStaff = await (
+      await fetch(aggregateUrl, { headers: staffHeaders })
+    ).json();
+    expect(unassignedStaff).toEqual({
+      canViewAll: false,
+      items: [],
+      progress: {},
+    });
+    const ownSummary = await (
+      await fetch(aggregateUrl, { headers: ownHeaders })
+    ).json();
+    expect(ownSummary).toMatchObject({
+      canViewAll: false,
+      items: expect.arrayContaining([
+        expect.objectContaining({ id: added?.id, mine: true }),
+      ]),
+    });
+    const otherTasks = await (
+      await fetch(base + path + '/tasks', { headers: staffHeaders })
+    ).json();
+    expect(otherTasks).toMatchObject({ items: [] });
+    expect(
+      (await fetch(base + path + proofUrl, { headers: staffHeaders })).status,
+    ).toBe(404);
+    expect(
+      (await fetch(base + path + proofUrl, { headers: ownHeaders })).status,
+    ).toBe(200);
+    expect(
+      (
+        await post(
+          update,
+          {
+            taskId: added?.id,
+            revision: added?.revision,
+            status: 'processing',
+          },
+          staffHeaders,
+        )
+      ).status,
+    ).toBe(403);
+    const previous = (await (
+      await fetch(aggregateUrl, { headers: { 'x-test-operations-only': '1' } })
+    ).json()) as typeof summary;
     expect(
       (
         await post(update, {
@@ -1473,7 +1537,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       ]),
     });
     expect((refreshed as typeof summary).progress[departureId]?.open ?? 0).toBe(
-      summary.progress[departureId].open - 1,
+      previous.progress[departureId].open - 1,
     );
     expect((await post(path + '/complete', body)).status).toBe(409);
     expect(
