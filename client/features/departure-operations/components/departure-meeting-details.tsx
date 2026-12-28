@@ -3,9 +3,25 @@
 import { useTranslations } from "next-intl";
 
 import { DetailList } from "@/features/dashboard/components/dashboard-sheet";
-import { formatDateOnly } from "@/lib/format-date-time";
+import { formatDateTime } from "@/lib/format-date-time";
 
 import type { DepartureMeeting } from "../departure-meeting.schema";
+
+export function DepartureMeetingTime({
+  meeting,
+  departureDate,
+}: {
+  meeting: DepartureMeeting;
+  departureDate?: string;
+}) {
+  const dateTime = `${meeting.date}T${meeting.time}:00+07:00`;
+
+  return (
+    <time dateTime={dateTime}>
+      {meeting.date === departureDate ? meeting.time : formatDateTime(dateTime)}
+    </time>
+  );
+}
 
 export function DepartureMeetingDetails({
   meeting,
@@ -24,15 +40,7 @@ export function DepartureMeetingDetails({
           items={[
             {
               label: t("date"),
-              value: (
-                <time
-                  dateTime={meeting.date + "T" + meeting.time + ":00+07:00"}
-                >
-                  {formatDateOnly(meeting.date)}
-                  {" · "}
-                  {meeting.time}
-                </time>
-              ),
+              value: <DepartureMeetingTime meeting={meeting} />,
             },
             { label: t("locationName"), value: meeting.locationName },
             { label: t("address"), value: meeting.address },

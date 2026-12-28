@@ -30,12 +30,14 @@ import { normalizeSearch } from "@/features/dashboard/sections";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { vndFormatOptions } from "@/lib/utils";
 
 import type {
   DepartureManifestGroup,
   DeparturePassengerAction,
 } from "../departure-manifest.schema";
 import { useDepartureManifest } from "../departure-operations.queries";
+import { PassengerProgress } from "./passenger-status";
 import { DeparturePassengerDialog } from "./departure-passenger-dialog";
 
 type ManifestRow = DepartureManifestGroup["rows"][number] & {
@@ -146,8 +148,10 @@ function DepartureManifestTable({
           <div className="flex items-baseline gap-1.5 border-e pe-5">
             <dt>{booking("passengerTotal")}</dt>
             <dd className="font-semibold">
-              {format.number(rows.filter(({ name }) => name).length)}/
-              {format.number(rows.length)}
+              <PassengerProgress
+                complete={rows.filter(({ name }) => name).length}
+                total={rows.length}
+              />
             </dd>
           </div>
           {passengerGroups.map((group) => {
@@ -159,8 +163,10 @@ function DepartureManifestTable({
               <div key={group} className="flex items-baseline gap-1.5">
                 <dt className="text-muted-foreground">{booking(group)}</dt>
                 <dd className="font-semibold">
-                  {format.number(passengers.filter(({ name }) => name).length)}/
-                  {format.number(passengers.length)}
+                  <PassengerProgress
+                    complete={passengers.filter(({ name }) => name).length}
+                    total={passengers.length}
+                  />
                 </dd>
               </div>
             );
@@ -199,7 +205,7 @@ function DepartureManifestTable({
           />
         </div>
       </div>
-      <div className="flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:overflow-auto">
+      <div className="@container flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:overflow-auto">
         <Table className="min-w-3xl">
           <TableHeader className="sticky top-0 z-10 bg-popover">
             <TableRow>
@@ -232,7 +238,7 @@ function DepartureManifestTable({
                   colSpan={columnCount}
                   className="whitespace-normal"
                 >
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 py-1">
+                  <div className="sticky start-2 flex w-[calc(100cqw-1rem)] flex-wrap items-center gap-x-3 gap-y-1 py-2 wrap-anywhere">
                     <span className="font-semibold">{group.bookingCode}</span>
                     <span className="text-muted-foreground">
                       {[
@@ -244,12 +250,12 @@ function DepartureManifestTable({
                         .join(" · ")}
                     </span>
                     {group.remainingVnd > 0 && (
-                      <span className="text-amber-700 dark:text-amber-300">
+                      <span className="text-amber-700 max-sm:basis-full dark:text-amber-300">
                         {t("balance", {
-                          amount: format.number(group.remainingVnd, {
-                            style: "currency",
-                            currency: "VND",
-                          }),
+                          amount: format.number(
+                            group.remainingVnd,
+                            vndFormatOptions,
+                          ),
                         })}
                       </span>
                     )}
@@ -266,23 +272,15 @@ function DepartureManifestTable({
                   <TableCell className="text-center text-muted-foreground tabular-nums">
                     {format.number(index + 1)}
                   </TableCell>
-                  <TableCell
-                    className={
-                      row.name ? "font-medium" : "text-muted-foreground"
-                    }
-                  >
-                    {row.name ?? t("unfilled")}
-                  </TableCell>
+                  <TableCell className="font-medium">{row.name}</TableCell>
                   <TableCell>
-                    {row.dateOfBirth ? formatDateOnly(row.dateOfBirth) : "–"}
+                    {row.dateOfBirth && formatDateOnly(row.dateOfBirth)}
                   </TableCell>
                   <TableCell>{booking(row.ageGroup)}</TableCell>
-                  <TableCell>
-                    {row.gender ? booking(row.gender) : "–"}
-                  </TableCell>
-                  <TableCell>{row.phoneNumber || "–"}</TableCell>
+                  <TableCell>{row.gender && booking(row.gender)}</TableCell>
+                  <TableCell>{row.phoneNumber}</TableCell>
                   <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap wrap-anywhere">
-                    {row.note || "–"}
+                    {row.note}
                   </TableCell>
                   {canUpdate && (
                     <TableCell className="text-end">

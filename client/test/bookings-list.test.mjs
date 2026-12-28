@@ -145,6 +145,40 @@ test("the creator links to the staff record only with account access", async () 
   );
 });
 
+test("customer creators use the customer profile only with customer access", async () => {
+  const { BookingCreator } =
+    await import("../features/bookings/components/booking-creator.tsx");
+  const { customersQueryKeys } =
+    await import("../features/customers/customers.queries.ts");
+  const queryClient = new QueryClient();
+  const userId = "customer-id";
+  const access = {
+    actorId: reader.actorId,
+    canRead: false,
+    canOpen: false,
+    canReadCustomer: true,
+  };
+  queryClient.setQueryData(customersQueryKeys.detail(reader.actorId, userId), {
+    fullName: "Khách đặt tour",
+  });
+
+  const html = renderOverview(
+    BookingCreator,
+    { userId, customer: true, access },
+    { queryClient },
+  );
+  assert.match(html, /dashboard\/customers\?record=customer-id/);
+  assert.match(html, /Khách đặt tour/);
+  assert.equal(
+    renderOverview(
+      BookingCreator,
+      { userId, customer: true, access: { ...access, canReadCustomer: false } },
+      { queryClient },
+    ),
+    "—",
+  );
+});
+
 function render(locale, data, grants = permissions) {
   const queryClient = new QueryClient({
     defaultOptions: {
@@ -256,9 +290,25 @@ test("the dashboard opens the overview status filter and renders real bookings i
           ],
     );
     assert.doesNotMatch(html, /Ngày đặt từ|Booked from|Chọn ngày|Select date/);
-    assert.equal(
-      html.match(/<th\b[^>]*>.*?aria-haspopup="menu".*?<\/th>/gs)?.length,
-      7,
+    const header = html.match(/<thead.*?<\/thead>/s)?.[0] ?? "";
+    const sortable = Array.from(
+      header.matchAll(
+        /<button\b[^>]*aria-haspopup="menu"[^>]*><span>([^<]+)<\/span>/g,
+      ),
+      ([, label]) => label,
+    );
+
+    assert.deepEqual(
+      sortable,
+      locale === "vi"
+        ? ["Ngày khởi hành", "Tổng tiền"]
+        : ["Departure date", "Total"],
+    );
+    assert.match(
+      header,
+      locale === "vi"
+        ? /Tên người đặt.*Trạng thái.*Hành trình/s
+        : /Contact name.*Status.*Tour/s,
     );
 
     const grants = [...permissions, "UI:dashboard/payments", "payment.read"];

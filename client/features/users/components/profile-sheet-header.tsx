@@ -1,3 +1,4 @@
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import {
   SheetHeader,
   SheetTitle,
@@ -39,33 +40,37 @@ export function ProfileSheetHeader({
     <SheetHeader className="flex-row items-center gap-3 border-b p-5 pe-12">
       {onSelect && user ? (
         <div className="group/avatar relative shrink-0">
-          <button
-            type="button"
-            disabled={disabled}
-            aria-label={t("changeAvatar")}
-            title={t("changeAvatar") + " · " + images("requirements")}
-            onClick={() => picker.current?.click()}
-            className="group relative shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-wait"
+          <LabeledTooltip
+            label={t("changeAvatar") + " · " + images("requirements")}
           >
-            {avatar}
-            <span
-              aria-hidden="true"
-              className="pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
-            >
-              <Upload className="size-5" />
-            </span>
-          </button>
-          {(image || preview) && (
             <button
               type="button"
               disabled={disabled}
-              aria-label={t("removeAvatar")}
-              title={t("removeAvatar")}
-              onClick={() => onSelect(null)}
-              className="absolute -end-1 -bottom-1 grid size-7 place-items-center rounded-full border bg-background text-destructive opacity-0 shadow-sm transition-opacity group-hover/avatar:opacity-100 group-focus-within/avatar:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-100"
+              aria-label={t("changeAvatar")}
+              onClick={() => picker.current?.click()}
+              className="group relative shrink-0 cursor-pointer rounded-full focus-visible:outline-2 focus-visible:outline-ring disabled:cursor-wait"
             >
-              <Trash2 className="size-4" />
+              {avatar}
+              <span
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0 grid place-items-center rounded-full bg-black/50 text-white opacity-0 transition-opacity group-hover:opacity-100 group-focus-visible:opacity-100 [@media(hover:none)]:opacity-100"
+              >
+                <Upload className="size-5" />
+              </span>
             </button>
+          </LabeledTooltip>
+          {(image || preview) && (
+            <LabeledTooltip label={t("removeAvatar")}>
+              <button
+                type="button"
+                disabled={disabled}
+                aria-label={t("removeAvatar")}
+                onClick={() => onSelect(null)}
+                className="absolute -end-1 -bottom-1 grid size-7 place-items-center rounded-full border bg-background text-destructive opacity-0 shadow-sm transition-opacity group-hover/avatar:opacity-100 group-focus-within/avatar:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:opacity-100"
+              >
+                <Trash2 className="size-4" />
+              </button>
+            </LabeledTooltip>
           )}
           <input
             hidden

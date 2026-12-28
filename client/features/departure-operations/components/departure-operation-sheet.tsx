@@ -14,6 +14,7 @@ import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
+import { PassengerProgress } from "./passenger-status";
 import { CancellationCases } from "./cancellation-cases";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
@@ -218,17 +219,11 @@ export function DepartureOperationSheet({
                     {
                       label: t("passengerInformation"),
                       value: (
-                        <>
-                          {t("passengerProgress", {
-                            complete: operation.completePassengers,
-                            total: operation.confirmedSeats,
-                          })}
-                          <span className="block text-muted-foreground">
-                            {t("missingPassengerCount", {
-                              count: operation.missingPassengers,
-                            })}
-                          </span>
-                        </>
+                        <PassengerProgress
+                          label="departureOperations"
+                          complete={operation.completePassengers}
+                          total={operation.confirmedSeats}
+                        />
                       ),
                     },
                     {
@@ -337,6 +332,7 @@ export function DepartureOperationSheet({
             )}
             {section?.id === "cases" && (
               <CancellationCases
+                permissions={permissions}
                 reader={reader}
                 departureId={id}
                 canEdit={canEdit}
@@ -353,6 +349,7 @@ export function DepartureOperationSheet({
             )}
             {section?.id === "history" && (
               <DepartureOperationHistory
+                permissions={permissions}
                 reader={reader}
                 id={id}
                 locale={locale}
@@ -360,6 +357,7 @@ export function DepartureOperationSheet({
             )}
             {section?.id === "notifications" && (
               <DepartureNotifications
+                permissions={permissions}
                 reader={reader}
                 id={id}
                 canRetryCancellations={

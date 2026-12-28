@@ -127,7 +127,7 @@ export function PermissionMatrix({
                     ) && "bg-primary/10",
                   )}
                 >
-                  {permissions ? (
+                  {permissions && (
                     <div className="flex justify-center">
                       <PermissionCheckbox
                         label={t("matrix.checkbox", {
@@ -141,8 +141,6 @@ export function PermissionMatrix({
                         onChange={(value) => onChange(role, permissions, value)}
                       />
                     </div>
-                  ) : (
-                    <span className="text-muted-foreground">—</span>
                   )}
                 </TableCell>
               );
@@ -201,7 +199,7 @@ export function PermissionMatrix({
                 >
                   <div className="flex flex-col items-center gap-1.5">
                     {label}
-                    {permissions.length > 0 ? (
+                    {permissions.length > 0 && (
                       <PermissionCheckbox
                         label={t("matrix.columnCheckbox", {
                           role: name,
@@ -212,8 +210,6 @@ export function PermissionMatrix({
                         disabled={!canEdit}
                         onChange={(value) => onChange(role, permissions, value)}
                       />
-                    ) : (
-                      <span>—</span>
                     )}
                   </div>
                 </TableHead>

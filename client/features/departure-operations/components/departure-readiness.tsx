@@ -10,7 +10,8 @@ import { HttpError } from "@/lib/http";
 import { Button } from "@/components/ui/button";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
 
 import {
@@ -135,7 +136,18 @@ export function DepartureReadiness({
                   >
                     <div className="grid gap-1">
                       <span className="font-medium">
-                        {blocker.bookingCode} · {t(blocker.type)}
+                        <DashboardRecordLink
+                          href={
+                            canHandle
+                              ? dashboardPath("bookings", blocker.bookingId)
+                              : undefined
+                          }
+                          label={t("openBooking") + " " + blocker.bookingCode}
+                        >
+                          {blocker.bookingCode}
+                        </DashboardRecordLink>
+                        {" · "}
+                        {t(blocker.type)}
                       </span>
                       {blocker.holdExpiresAt && (
                         <span className="text-muted-foreground">
@@ -153,20 +165,6 @@ export function DepartureReadiness({
                         </span>
                       )}
                     </div>
-                    {canHandle && (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        nativeButton={false}
-                        render={
-                          <Link
-                            href={`/dashboard/bookings?record=${encodeURIComponent(blocker.bookingId)}`}
-                          />
-                        }
-                      >
-                        {t("openBooking")}
-                      </Button>
-                    )}
                   </li>
                 );
               })}

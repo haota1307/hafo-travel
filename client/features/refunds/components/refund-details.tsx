@@ -4,13 +4,14 @@ import { DetailList } from "@/features/dashboard/components/dashboard-sheet";
 import { useFormatter, useTranslations } from "next-intl";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { Link } from "@/i18n/navigation";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
+import { vndFormatOptions } from "@/lib/utils";
+
 import { RefundAttachmentTable } from "./refund-attachment-table";
-import { useRefundStaff } from "./refund-staff";
 import { type ReactNode } from "react";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
-import { formatDateTime } from "@/lib/format-date-time";
-import { vndFormatOptions } from "@/lib/utils";
 import type { Refund } from "../refunds.schema";
 
 export function RefundStatusBadge({ refund }: { refund: Refund }) {
@@ -40,7 +41,7 @@ export function RefundDetails({
   const format = useFormatter();
   const bookings = usePagePermissions("bookings", permissions);
   const payment = useTranslations("dashboard.payment");
-  const staff = useRefundStaff(reader.actorId, actorName, permissions, [
+  const staff = useAccountNames(reader.actorId, actorName, permissions, [
     refund.createdBy,
     ...(refund.voidedBy ? [refund.voidedBy] : []),
     ...refund.attachments.map((file) => file.uploadedBy),

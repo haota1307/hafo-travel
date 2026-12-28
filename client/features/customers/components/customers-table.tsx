@@ -143,7 +143,6 @@ export function CustomersTable({
             title={users("fields.phoneNumber")}
           />
         ),
-        cell: ({ row }) => row.original.phoneNumber || "—",
       },
       {
         id: "supportStaff",
@@ -157,10 +156,10 @@ export function CustomersTable({
           />
         ),
         cell: ({ row: { original } }) => {
-          const { supportStaff, supportStaffId } = original;
+          const { supportStaff } = original;
 
           if (!supportStaff) {
-            return supportStaffId ? t("unavailableSupportStaff") : "—";
+            return null;
           }
 
           const name = getUserName(supportStaff);

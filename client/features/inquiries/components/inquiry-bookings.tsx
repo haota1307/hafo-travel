@@ -7,7 +7,8 @@ import { PageError } from "@/components/shared/page-error";
 import { useInquiryBookings } from "@/features/bookings/bookings.queries";
 import { BookingSheet } from "@/features/bookings/components/booking-sheet";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
 import { HttpError } from "@/lib/http";
 import type { InquiryReader } from "../inquiries.queries";
 import type { Inquiry } from "../inquiries.schema";
@@ -62,13 +63,15 @@ export function InquiryBookings({
                 </p>
               )}
               {linked.data.items.map((booking) => (
-                <Link
-                  key={booking.id}
-                  className="text-primary underline"
-                  href={`/dashboard/bookings?record=${encodeURIComponent(booking.id)}`}
-                >
-                  {booking.code} · {t(booking.status)}
-                </Link>
+                <p key={booking.id}>
+                  <DashboardRecordLink
+                    href={dashboardPath("bookings", booking.id)}
+                  >
+                    {booking.code}
+                  </DashboardRecordLink>
+                  {" · "}
+                  {t(booking.status)}
+                </p>
               ))}
               {linked.data.total > 10 && (
                 <div className="flex gap-2">

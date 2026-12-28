@@ -29,9 +29,11 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
-import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+
 import {
   useBulkCancelPayments,
   usePayments,
@@ -271,7 +273,10 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
     bankCode: (row) => ("bankCode" in row ? row.bankCode : ""),
     referenceCode: (row) =>
       "referenceCode" in row ? (row.referenceCode ?? "") : "",
-    collectedBy: (row) => ("collectedBy" in row ? (row.collectedBy ?? "") : ""),
+    collectedBy: (row) =>
+      "collectedBy" in row && row.collectedBy
+        ? (accounts.names.get(row.collectedBy) ?? "")
+        : "",
     createdAt: (row) =>
       "createdAt" in row ? formatDateTime(row.createdAt) : "",
     expiresAt: (row) =>
@@ -280,10 +285,15 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
         : "",
     paidAt: (row) =>
       "paidAt" in row && row.paidAt ? formatDateTime(row.paidAt) : "",
-    createdBy: (row) => ("createdBy" in row ? (row.createdBy ?? "") : ""),
+    createdBy: (row) =>
+      "createdBy" in row && row.createdBy
+        ? row.createdBy === "system"
+          ? t("system")
+          : (accounts.names.get(row.createdBy) ?? "")
+        : "",
   };
   const dataCell: ColumnDef<PaymentRecord>["cell"] = ({ row, column }) =>
-    fields[column.id](row.original) || "—";
+    fields[column.id](row.original);
   const columns: ColumnDef<PaymentRecord>[] = [
     {
       accessorKey: "paymentCode",
@@ -292,9 +302,11 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
       cell: ({ row: { original } }) => {
         const code = (
           <>
-            <span className="shrink-0 font-medium">
-              {original.paymentCode ?? "—"}
-            </span>
+            {original.paymentCode && (
+              <span className="shrink-0 font-medium">
+                {original.paymentCode}
+              </span>
+            )}
             <span className="truncate text-muted-foreground">
               {original.bookingCode ?? original.referenceId}
             </span>
@@ -364,14 +376,15 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
       accessorKey: "transactionId",
       header,
       cell: ({ row: { original } }) => (
-        <button
-          type="button"
-          className="max-w-48 truncate font-medium hover:text-table-action focus-visible:text-table-action"
-          title={recordId(original)}
-          onClick={() => updateLocation(recordId(original))}
-        >
-          {recordId(original)}
-        </button>
+        <LabeledTooltip label={recordId(original)} portalContainer={container}>
+          <button
+            type="button"
+            className="max-w-48 truncate font-medium hover:text-table-action focus-visible:text-table-action"
+            onClick={() => updateLocation(recordId(original))}
+          >
+            {recordId(original)}
+          </button>
+        </LabeledTooltip>
       ),
     });
     columns.splice(
@@ -449,6 +462,21 @@ function PaymentList({ reader, permissions, kind }: PaymentsScreenProps) {
     },
     pagination: { state: pagination, onChange: setPagination },
   });
+
+  const showActors = table
+    .getColumn(receipts ? "collectedBy" : "createdBy")
+    ?.getIsVisible();
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    showActors
+      ? [...rows, ...selectedRows].map((row) =>
+          "transactionId" in row ? row.collectedBy : row.createdBy,
+        )
+      : [],
+    !receipts,
+  );
 
   function exportSelected() {
     const visible = table

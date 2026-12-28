@@ -1,5 +1,6 @@
 "use client";
 
+import { TooltipButton } from "@/components/shared/tooltip-button";
 import {
   ArrowDown,
   ArrowUp,
@@ -221,44 +222,38 @@ export function WebsiteContentOutline({
               </p>
             )}
             <div className="flex justify-center gap-1">
-              <Button
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={t("workspace.moveUp")}
                 aria-label={t("workspace.moveUp")}
                 disabled={busy || index === 0}
                 onClick={() => move(index, index - 1)}
               >
                 <ArrowUp />
-              </Button>
-              <Button
+              </TooltipButton>
+              <TooltipButton
                 size="icon-sm"
                 variant="ghost"
-                title={t("workspace.moveDown")}
                 aria-label={t("workspace.moveDown")}
                 disabled={busy || index === blocks.length - 1}
                 onClick={() => move(index, index + 1)}
               >
                 <ArrowDown />
-              </Button>
+              </TooltipButton>
               {!required && (
                 <>
-                  <Button
+                  <TooltipButton
                     size="icon-sm"
                     variant="ghost"
-                    title={t("workspace.duplicate")}
                     aria-label={t("workspace.duplicate")}
                     disabled={busy || blocks.length >= maxContentBlocks}
                     onClick={() => duplicate(current.id)}
                   >
                     <Copy />
-                  </Button>
-                  <Button
+                  </TooltipButton>
+                  <TooltipButton
                     size="icon-sm"
                     variant="ghost"
-                    title={t(
-                      current.hidden ? "workspace.show" : "workspace.hide",
-                    )}
                     aria-label={t(
                       current.hidden ? "workspace.show" : "workspace.hide",
                     )}
@@ -266,17 +261,16 @@ export function WebsiteContentOutline({
                     onClick={() => toggle(current.id)}
                   >
                     {current.hidden ? <Eye /> : <EyeOff />}
-                  </Button>
-                  <Button
+                  </TooltipButton>
+                  <TooltipButton
                     size="icon-sm"
                     variant="ghost"
-                    title={t("workspace.remove")}
                     aria-label={t("workspace.remove")}
                     disabled={busy}
                     onClick={() => remove(current.id)}
                   >
                     <Trash2 />
-                  </Button>
+                  </TooltipButton>
                 </>
               )}
             </div>

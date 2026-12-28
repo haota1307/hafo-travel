@@ -1,4 +1,5 @@
 "use client";
+
 import {
   DashboardSheet,
   DashboardSheetHeader,
@@ -7,7 +8,7 @@ import {
 } from "@/features/dashboard/components/dashboard-sheet";
 
 import { useId, useRef, useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -24,6 +25,8 @@ import {
 import { Textarea } from "@/components/ui/textarea";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
 
 import {
   useDepartureNotifications,
@@ -34,6 +37,7 @@ import {
 import type { ManualDepartureNotificationKind } from "../departure-notifications.schema";
 
 export function DepartureNotifications({
+  permissions,
   reader,
   id,
   canRetryCancellations,
@@ -42,6 +46,7 @@ export function DepartureNotifications({
   canComposeMissing,
 }: {
   reader: DepartureReader;
+  permissions: string[];
   id: string;
   canRetryCancellations: boolean;
   canNotify: boolean;
@@ -90,6 +95,7 @@ export function DepartureNotifications({
           </div>
         ))}
       <DepartureNotificationHistory
+        permissions={permissions}
         reader={reader}
         id={id}
         canRetryCancellations={canRetryCancellations}
@@ -326,19 +332,26 @@ export function DepartureNotificationForm({
 }
 
 function DepartureNotificationHistory({
+  permissions,
   reader,
   id,
   canRetryCancellations,
   canRetry,
 }: {
   reader: DepartureReader;
+  permissions: string[];
   id: string;
   canRetryCancellations: boolean;
   canRetry: boolean;
 }) {
   const t = useTranslations("dashboard.departureOperations");
-  const format = useFormatter();
   const history = useDepartureNotifications(reader, id);
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    history.data?.map((entry) => entry.actorUserId) ?? [],
+  );
   const retry = useRetryDepartureNotification(reader, id);
   const requestIds = useRef(new Map<string, string>());
   const retryConflict =
@@ -413,29 +426,16 @@ function DepartureNotificationHistory({
               <TableRow key={item.id}>
                 <TableCell>{item.bookingCode}</TableCell>
                 <TableCell>{t(`notifications.kind.${item.kind}`)}</TableCell>
+                <TableCell>{item.recipient}</TableCell>
                 <TableCell>
-                  {item.recipient ||
-                    (item.status === "failed"
-                      ? t("notifications.noAddress")
-                      : "—")}
-                </TableCell>
-                <TableCell>
-                  {item.actorUserId
-                    ? t("historyStaff", { id: item.actorUserId })
-                    : t("historySystem")}
+                  {item.actorUserId === "system"
+                    ? t("historySystem")
+                    : item.actorUserId && accounts.names.get(item.actorUserId)}
                 </TableCell>
                 {[item.requestedAt, item.completedAt].map((value, index) => (
                   <TableCell key={index}>
-                    {value ? (
-                      <time dateTime={value}>
-                        {format.dateTime(new Date(value), {
-                          dateStyle: "short",
-                          timeStyle: "short",
-                          timeZone: "Asia/Ho_Chi_Minh",
-                        })}
-                      </time>
-                    ) : (
-                      "—"
+                    {value && (
+                      <time dateTime={value}>{formatDateTime(value)}</time>
                     )}
                   </TableCell>
                 ))}

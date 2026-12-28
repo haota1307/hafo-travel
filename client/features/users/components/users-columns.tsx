@@ -98,7 +98,6 @@ export function useUsersColumns({
             title={headers.phoneNumber}
           />
         ),
-        cell: ({ row }) => row.original.phoneNumber || "—",
       },
       {
         id: "role",

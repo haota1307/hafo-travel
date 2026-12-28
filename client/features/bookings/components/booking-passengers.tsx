@@ -22,7 +22,10 @@ import {
   AlertDialogHeader,
   AlertDialogTitle,
 } from "@/components/ui/alert-dialog";
-import { Badge } from "@/components/ui/badge";
+import {
+  AttendanceBadge,
+  PassengerProgress,
+} from "@/features/departure-operations/components/passenger-status";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Field, FieldLabel } from "@/components/ui/field";
@@ -60,9 +63,6 @@ export function BookingPassengers({
 }) {
   const t = useTranslations("dashboard.booking");
   const common = useTranslations("dashboard");
-  const attendance = useTranslations(
-    "dashboard.departureOperations.attendance.statuses",
-  );
   const [original] = useState(booking.passengers);
   const [passengers, setPassengers] = useState(original);
   const [submitted, setSubmitted] = useState(false);
@@ -97,10 +97,11 @@ export function BookingPassengers({
 
   const progress = (
     <p role="status" className="text-sm text-muted-foreground">
-      {t("passengerProgress", {
-        entered: booking.passengers.length,
-        total,
-      })}
+      <PassengerProgress
+        label="booking"
+        complete={booking.passengers.length}
+        total={total}
+      />
     </p>
   );
 
@@ -117,9 +118,10 @@ export function BookingPassengers({
               <p className="font-medium">
                 {passenger.name} · {t(passenger.ageGroup)}
                 {passenger.attendanceStatus && (
-                  <Badge variant="secondary" className="ms-2">
-                    {attendance(passenger.attendanceStatus)}
-                  </Badge>
+                  <AttendanceBadge
+                    status={passenger.attendanceStatus}
+                    className="ms-2"
+                  />
                 )}
               </p>
               {passenger.dateOfBirth && (
@@ -304,7 +306,7 @@ export function BookingPassengers({
           <div className="flex items-baseline gap-1.5 border-e pe-5">
             <dt>{t("passengerTotal")}</dt>
             <dd className="font-semibold">
-              {passengers.length}/{total}
+              <PassengerProgress complete={passengers.length} total={total} />
             </dd>
           </div>
           {passengerGroups.map((group) => {
@@ -313,16 +315,11 @@ export function BookingPassengers({
             return (
               <div key={group} className="flex items-baseline gap-1.5">
                 <dt className="text-muted-foreground">{t(group)}</dt>
-                <dd
-                  className={
-                    remaining[group] < 0
-                      ? "font-semibold text-destructive"
-                      : count > 0 && remaining[group] === 0
-                        ? "font-semibold text-emerald-800 dark:text-emerald-300"
-                        : "font-semibold"
-                  }
-                >
-                  {count - remaining[group]}/{count}
+                <dd className="font-semibold">
+                  <PassengerProgress
+                    complete={count - remaining[group]}
+                    total={count}
+                  />
                 </dd>
               </div>
             );

@@ -1,4 +1,5 @@
 "use client";
+
 import {
   DashboardSheet,
   DashboardSheetHeader,
@@ -7,7 +8,9 @@ import {
 } from "@/features/dashboard/components/dashboard-sheet";
 
 import { useState } from "react";
-import { useFormatter, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
+import { formatDateTime } from "@/lib/format-date-time";
+
 import { DepartureReopen } from "./departure-reopen";
 import { TaskFields, ObligationSummary } from "./departure-tasks";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
@@ -531,7 +534,6 @@ export function DepartureCompletionForm({
 
 export function CompletionHistory({ detailsJson }: { detailsJson: string }) {
   const t = useTranslations("dashboard.departureOperations.completion");
-  const format = useFormatter();
   const details = DepartureCompletionHistorySchema.safeParse(
     JSON.parse(detailsJson),
   );
@@ -544,12 +546,7 @@ export function CompletionHistory({ detailsJson }: { detailsJson: string }) {
     <div className="space-y-1">
       <p>{t(details.data.outcome)}</p>
       <p>
-        {t("actual")} ·{" "}
-        {format.dateTime(new Date(details.data.actualReturnAt), {
-          dateStyle: "medium",
-          timeStyle: "short",
-          timeZone: "Asia/Ho_Chi_Minh",
-        })}
+        {t("actual")} · {formatDateTime(details.data.actualReturnAt)}
       </p>
       {(
         [...textFields, "shortageExplanation", "shortageResolution"] as const

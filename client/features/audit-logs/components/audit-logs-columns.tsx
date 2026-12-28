@@ -69,7 +69,8 @@ export function useAuditLogsColumns(
                       ? "roles"
                       : "accounts")),
               )
-            : t("actorTypes." + (row.original.actor.type ?? "unclassified")),
+            : row.original.actor.type &&
+              t("actorTypes." + row.original.actor.type),
       })),
       {
         id: "target",
@@ -119,7 +120,7 @@ export function useAuditLogsColumns(
       },
       {
         id: "actor",
-        accessorFn: (event) => getAuditActorName(event, t),
+        accessorFn: (event) => getAuditActorName(event, t, ""),
         header: ({ column }) => (
           <DataTableColumnHeader
             column={column}
@@ -127,10 +128,8 @@ export function useAuditLogsColumns(
             title={t("fields.actor")}
           />
         ),
-        cell: ({ row }) => (
-          <span className="block max-w-64 truncate">
-            {getAuditActorName(row.original, t)}
-          </span>
+        cell: ({ getValue }) => (
+          <span className="block max-w-64 truncate">{getValue<string>()}</span>
         ),
       },
       {

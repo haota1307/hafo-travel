@@ -11,12 +11,15 @@ import { StatusBadge } from "@/components/shared/status-badge";
 import { useFormatter, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import type { ReactNode } from "react";
 import { PageError } from "@/components/shared/page-error";
 import { toast } from "@/components/ui/toast";
-import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { formatDateTime } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
+
 import { usePaymentDetail, type PaymentReader } from "../payments.queries";
 import type { PaymentRecord, PaymentKind } from "../payments.schema";
 import { PaymentActivity } from "./payment-activity";
@@ -46,10 +49,7 @@ export function PaymentSheet({
   const record = detail.data;
   const title =
     record && "transactionId" in record
-      ? record.referenceCode ||
-        record.paymentCode ||
-        record.bookingCode ||
-        record.transactionId.slice(-8)
+      ? record.transactionId
       : record?.paymentCode;
 
   return (
@@ -135,12 +135,43 @@ export function PaymentDetails({
   ).canView;
   const canViewRequests = usePagePermissions("payments", permissions).canView;
   const links = paymentLinks(record, permissions);
-  const fields: [string, string | undefined][] = [
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    receipt
+      ? [record.collectedBy, record.reconciliation?.actorUserId]
+      : [record.createdBy],
+    !receipt && record.method !== "cash",
+  );
+  const creator = (id?: string) =>
+    id === "system" ? t("system") : accounts.label(id);
+  const paymentCode = record.paymentCode || (links.request && t("requests"));
+  const bookingCode = record.bookingCode || record.referenceId;
+  const fields: [string, ReactNode][] = [
     [
       t("paymentCode"),
-      [record.paymentCode, record.bookingCode ?? record.referenceId]
-        .filter(Boolean)
-        .join(" · "),
+      paymentCode || bookingCode ? (
+        <>
+          {paymentCode && (
+            <DashboardRecordLink
+              href={links.request}
+              label={t("viewRequest") + " " + paymentCode}
+            >
+              {paymentCode}
+            </DashboardRecordLink>
+          )}
+          {paymentCode && bookingCode && " · "}
+          {bookingCode && (
+            <DashboardRecordLink
+              href={links.booking}
+              label={t("viewBooking") + " " + bookingCode}
+            >
+              {bookingCode}
+            </DashboardRecordLink>
+          )}
+        </>
+      ) : null,
     ],
     [t("name"), record.customerName],
     [
@@ -162,7 +193,6 @@ export function PaymentDetails({
   ];
 
   if (receipt) {
-    fields.push([dashboard("transactionId"), record.transactionId]);
     fields.push([
       t("reconciliation"),
       t(record.cashVoided ? "cashVoided" : record.status),
@@ -171,7 +201,7 @@ export function PaymentDetails({
 
   if (receipt && record.method === "cash") {
     fields.push(
-      [t("collectedBy"), record.collectedBy],
+      [t("collectedBy"), creator(record.collectedBy)],
       [t("note"), record.note],
     );
   } else if (receipt) {
@@ -194,10 +224,10 @@ export function PaymentDetails({
     ]);
 
     if (record.method === "cash") {
-      fields.push([t("collectedBy"), record.createdBy]);
+      fields.push([t("collectedBy"), creator(record.createdBy)]);
     } else {
       fields.push(
-        [t("createdBy"), record.createdBy],
+        [t("createdBy"), creator(record.createdBy)],
         [t("description"), record.description],
         [t("expiresAt"), formatDateTime(record.expiresAt)],
         [t("bankCode"), record.bankTransfer?.bankCode],
@@ -210,16 +240,6 @@ export function PaymentDetails({
 
   const overview = (
     <div className="grid gap-4">
-      {links.booking && (
-        <Link className="text-primary underline" href={links.booking}>
-          {t("viewBooking")} · {record.bookingCode}
-        </Link>
-      )}
-      {links.request && (
-        <Link className="text-primary underline" href={links.request}>
-          {t("viewRequest")} · {record.paymentCode}
-        </Link>
-      )}
       {!receipt && <PaymentQr payment={record} />}
       <DetailList items={fields.map(([label, value]) => ({ label, value }))} />
       {record.method === "cash" &&
@@ -228,6 +248,7 @@ export function PaymentDetails({
         canViewReceipts &&
         (!receipt || record.cashVoided) && (
           <PaymentActivity
+            permissions={permissions}
             reader={reader}
             paymentId={record.paymentId}
             tab={receipt ? "void" : "cash"}
@@ -246,7 +267,7 @@ export function PaymentDetails({
               )}
             </p>
             <p className="text-muted-foreground">
-              {t("handledBy")} · {record.reconciliation.actorUserId}
+              {t("handledBy")} · {creator(record.reconciliation.actorUserId)}
             </p>
             <p className="text-muted-foreground">
               {t("handledAt")} ·{" "}
@@ -281,6 +302,7 @@ export function PaymentDetails({
               .map((tab) => (
                 <TabsContent key={tab} value={tab}>
                   <PaymentActivity
+                    permissions={permissions}
                     tab={tab}
                     reader={reader}
                     paymentId={record.paymentId}

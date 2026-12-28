@@ -58,11 +58,13 @@ export function BookingRefundHistory({
         >
           <button
             type="button"
-            className="grid min-w-0 flex-1 gap-1 rounded-lg p-3 text-start text-sm hover:bg-muted"
+            className="group grid min-w-0 flex-1 gap-1 rounded-lg p-3 text-start text-sm hover:bg-muted"
             onClick={() => setRefundId(item.refundId)}
           >
             <span className="flex flex-wrap justify-between gap-2 font-medium">
-              <span className="text-primary">{item.code}</span>
+              <span className="group-hover:text-table-action group-focus-visible:text-table-action">
+                {item.code}
+              </span>
               <span>{format.number(item.amount, vndFormatOptions)}</span>
             </span>
             <span className="flex flex-wrap justify-between gap-2 text-muted-foreground">

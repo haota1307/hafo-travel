@@ -163,6 +163,9 @@ test("both overview links open the list at page one with the matching date and a
     );
 
     assert.match(html, /KH-017/);
+    const body = html.match(/<tbody.*?<\/tbody>/s)?.[0] ?? "";
+
+    assert.doesNotMatch(body, /Unassigned|Meeting details missing|—/);
     assert.match(html, /Dec 23, 2029.*Dec 29, 2029/);
     assert.match(html, /Not yet departed/);
     assert.match(
@@ -200,12 +203,37 @@ test("departure operations keep four primary filters and open accessible records
           departureDate: "2029-12-23",
           capacity: 10,
           confirmedSeats: 4,
+          presentPassengers: 2,
           completePassengers: 1,
           missingPassengers: 3,
+          meeting: {
+            date: "2029-12-22",
+            time: "00:00",
+            locationName: "Main station",
+            address: "1 Main Street",
+          },
+          operationStatus: "preparing",
+        },
+        {
+          id: "ec2a5c1b-73b8-4ea3-96d4-9d916bc6be63",
+          code: "KH-018",
+          tourTitle: "Departure B",
+          departureDate: "2029-12-23",
+          capacity: 10,
+          confirmedSeats: 0,
+          presentPassengers: 0,
+          completePassengers: 0,
+          missingPassengers: 0,
+          meeting: {
+            date: "2029-12-23",
+            time: "06:30",
+            locationName: "Main station",
+            address: "1 Main Street",
+          },
           operationStatus: "preparing",
         },
       ],
-      total: 1,
+      total: 2,
     },
   );
   const html = renderOverview(
@@ -222,6 +250,22 @@ test("departure operations keep four primary filters and open accessible records
   );
   const header = html.match(/<thead.*?<\/thead>/s)?.[0] ?? "";
 
+  assert.match(header, /role="checkbox"/);
+  assert.deepEqual(
+    Array.from(header.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs), ([, cell]) =>
+      cell.replace(/<[^>]*>/g, "").trim(),
+    ).slice(1, -1),
+    [
+      "Departure code / Tour",
+      "Seats",
+      "Attendance",
+      "Guest details",
+      "Operator",
+      "Meeting",
+      "Departure",
+      "Status",
+    ],
+  );
   assert.deepEqual(
     Array.from(
       header.matchAll(
@@ -229,9 +273,15 @@ test("departure operations keep four primary filters and open accessible records
       ),
       ([, label]) => label,
     ),
-    ["Departure date"],
+    ["Departure"],
   );
 
+  assert.match(html, /text-destructive">2<\/span>\/4<\/td>/);
+  assert.match(html, /text-destructive">1<\/span>\/4<\/td>/);
+  assert.match(html, />00:00 22\/12\/2029<\/time>/);
+  assert.match(html, />06:30<\/time>/);
+  assert.doesNotMatch(html, /text-destructive">0<\/span>\/0/);
+  assert.doesNotMatch(html, /3 missing/);
   assert.match(html, /Tasks across departures \(0\)/);
   assert.doesNotMatch(html, /My tasks|<details/);
   const listOnly = renderOverview(
@@ -242,10 +292,10 @@ test("departure operations keep four primary filters and open accessible records
   assert.doesNotMatch(listOnly, /Tasks across departures/);
 
   assert.deepEqual(filters, [
-    "Operations status",
-    "Assigned operator",
+    "Status",
+    "Operator",
     "Needs attention",
-    "Departure date",
+    "Departure",
   ]);
   assert.match(html, /<button[^>]*><span[^>]*>KH-017<\/span>/);
   assert.equal(
@@ -330,8 +380,19 @@ test("both cancellation views show overdue contact independently of booking stat
         destinations: ["departure-operations", "bookings"],
       },
     );
-    assert.match(html, /Overdue <strong>1/);
-    assert.match(html, /Pending <strong>1/);
+
+    if (departureId) {
+      assert.match(html, /Overdue <strong>1/);
+      assert.match(html, /Pending <strong>1/);
+    } else {
+      assert.doesNotMatch(html, /Overdue <strong>|Pending <strong>/);
+    }
+
+    assert.match(html, /aria-label="View contact · DT-025"/);
+    assert.doesNotMatch(html, /Unassigned|—/);
+    assert.doesNotMatch(html, /role="checkbox"/);
+    assert.match(html, /Booking code \/ Departure code/);
+    assert.match(html, /<td[^>]*sticky end-0[^>]*>.*View contact/s);
     assert.match(html, /DT-025/);
     assert.match(html, /Confirmed/);
     assert.match(html, /Awaiting response/);

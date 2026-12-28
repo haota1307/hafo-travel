@@ -1,7 +1,8 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
 
 export function BookingInquiryLink({
   inquiryId,
@@ -17,11 +18,8 @@ export function BookingInquiryLink({
   }
 
   return (
-    <Link
-      className="text-primary underline"
-      href={`/dashboard/inquiries?record=${encodeURIComponent(inquiryId)}`}
-    >
+    <DashboardRecordLink href={dashboardPath("inquiries", inquiryId)}>
       {t("sourceInquiry")}
-    </Link>
+    </DashboardRecordLink>
   );
 }

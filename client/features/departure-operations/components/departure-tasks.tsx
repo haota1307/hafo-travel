@@ -1,4 +1,5 @@
 "use client";
+
 import {
   DashboardSheet,
   DashboardSheetHeader,
@@ -6,7 +7,8 @@ import {
   DashboardEditFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
 
-import { Link } from "@/i18n/navigation";
+import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
+import { dashboardPath } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useState } from "react";
 import { Button } from "@/components/ui/button";
@@ -18,6 +20,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import type { DepartureReader } from "@/features/departures/departures.queries";
+import { useAccountNames } from "@/features/users/use-account-names";
+import { vndFormatOptions } from "@/lib/utils";
+import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
+
 import {
   useDepartureTasks,
   useAddTask,
@@ -178,8 +184,7 @@ export function ObligationSummary({
   }
 
   const debts = obligations.filter((item) => item.kind === "debt");
-  const money = (value: number) =>
-    format.number(value, { style: "currency", currency: "VND" });
+  const money = (value: number) => format.number(value, vndFormatOptions);
   const total = (kind: string) =>
     money(
       obligations
@@ -202,8 +207,17 @@ export function ObligationSummary({
               key={transactionId}
               className="flex flex-wrap items-center gap-2"
             >
-              {bookingCode} · {t("cashReceipt")} · {money(amountVnd)} ·{" "}
-              {holderId}
+              <DashboardRecordLink
+                href={
+                  bookings.canView
+                    ? dashboardPath("bookings", bookingId)
+                    : undefined
+                }
+              >
+                {bookingCode}
+              </DashboardRecordLink>
+              {" · "}
+              {t("cashReceipt")} · {money(amountVnd)} · {holderId}
               <Button
                 type="button"
                 variant="outline"
@@ -239,23 +253,21 @@ export function ObligationSummary({
               className="flex flex-wrap items-center gap-2"
               key={transactionId ?? bookingId}
             >
-              {bookings.canView ? (
-                <Link
-                  className="underline"
-                  href={`/dashboard/bookings?record=${bookingId}`}
-                >
-                  {bookingCode}
-                </Link>
-              ) : (
-                bookingCode
-              )}
+              <DashboardRecordLink
+                href={
+                  bookings.canView
+                    ? dashboardPath("bookings", bookingId)
+                    : undefined
+                }
+              >
+                {bookingCode}
+              </DashboardRecordLink>
               {transactionId && transactions.canView && (
-                <Link
-                  className="underline"
-                  href={`/dashboard/transactions?record=${transactionId}`}
+                <DashboardRecordLink
+                  href={dashboardPath("transactions", transactionId)}
                 >
                   {transactionId}
-                </Link>
+                </DashboardRecordLink>
               )}
               {t(kind)} · {money(amountVnd)}
               {assign && !assigned && (
@@ -301,6 +313,7 @@ export function TaskFields({
   const t = useTranslations("dashboard.departureOperations.tasks");
   const manifest = useDepartureManifest(reader, id, useLocale());
   const tasks = useDepartureTasks(reader, id);
+  const format = useFormatter();
   const name = "task-" + index;
   const change = (patch: Partial<InputTask>) =>
     onChange({ ...value, ...patch });
@@ -309,7 +322,9 @@ export function TaskFields({
     <div className="grid gap-3 sm:grid-cols-2">
       {automatic(value.kind) || value.kind === "remittance" ? (
         <p className="sm:col-span-2">
-          {t(value.kind)} · {value.amountVnd?.toLocaleString()} VND{" "}
+          {t(value.kind)} ·{" "}
+          {value.amountVnd !== undefined &&
+            format.number(value.amountVnd, vndFormatOptions)}{" "}
           {value.transactionId}
         </p>
       ) : (
@@ -694,6 +709,15 @@ export function DepartureTasks({
   const transactions = usePagePermissions("transactions", permissions ?? []);
   const query = useDepartureTasks(reader, id);
   const tasks = query.data?.items ?? [];
+  const accounts = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions ?? [],
+    tasks.flatMap((task) => [
+      task.holderId,
+      ...task.history.map((entry) => entry.actorUserId),
+    ]),
+  );
   const download = useDownloadProof(id);
   const resultText = (kind: InputTask["kind"], result?: string) => {
     if (kind === "remittance" && result === "receipt_voided") {
@@ -702,8 +726,7 @@ export function DepartureTasks({
 
     return result && automatic(kind) ? t("settled") : result;
   };
-  const money = (value: number) =>
-    format.number(value, { style: "currency", currency: "VND" });
+  const money = (value: number) => format.number(value, vndFormatOptions);
 
   if (query.isError) {
     return <p role="alert">{t("error")}</p>;
@@ -764,37 +787,35 @@ export function DepartureTasks({
           )}
           {task.holderId && (
             <p>
-              {t("cashReceipt")} · {task.holderId}
+              {t("cashReceipt")} · {accounts.label(task.holderId)}
             </p>
           )}
           <p>{task.content}</p>
           <p>
-            {task.operatorName} · {task.dueDate}{" "}
+            {task.operatorName} · {formatDateOnly(task.dueDate)}{" "}
             {task.amountVnd !== undefined && money(task.amountVnd)}
           </p>
           {task.bookingId && (
             <p>
               {t("booking")} ·{" "}
-              {bookings.canView ? (
-                <Link
-                  className="underline"
-                  href={`/dashboard/bookings?record=${task.bookingId}`}
-                >
-                  {task.bookingId}
-                </Link>
-              ) : (
-                task.bookingId
-              )}
+              <DashboardRecordLink
+                href={
+                  bookings.canView
+                    ? dashboardPath("bookings", task.bookingId)
+                    : undefined
+                }
+              >
+                {task.bookingId}
+              </DashboardRecordLink>
               {task.transactionId && transactions.canView && (
                 <>
                   {" "}
                   ·{" "}
-                  <Link
-                    className="underline"
-                    href={`/dashboard/transactions?record=${task.transactionId}`}
+                  <DashboardRecordLink
+                    href={dashboardPath("transactions", task.transactionId)}
                   >
                     {task.transactionId}
-                  </Link>
+                  </DashboardRecordLink>
                 </>
               )}
             </p>
@@ -808,13 +829,9 @@ export function DepartureTasks({
             <summary>{t("history")}</summary>
             {task.history.map((entry, index) => (
               <p key={index} className="py-1 text-sm">
-                {format.dateTime(new Date(entry.occurredAt), {
-                  dateStyle: "short",
-                  timeStyle: "short",
-                  timeZone: "Asia/Ho_Chi_Minh",
-                })}{" "}
-                · {entry.actorUserId} · {t(entry.status)} · {entry.operatorName}{" "}
-                · {entry.dueDate}{" "}
+                {formatDateTime(entry.occurredAt)} ·{" "}
+                {accounts.label(entry.actorUserId)} · {t(entry.status)} ·{" "}
+                {entry.operatorName} · {formatDateOnly(entry.dueDate)}{" "}
                 {entry.amountVnd !== undefined && money(entry.amountVnd)}{" "}
                 {entry.reason} {resultText(task.kind, entry.result)}
                 {entry.proofId && (

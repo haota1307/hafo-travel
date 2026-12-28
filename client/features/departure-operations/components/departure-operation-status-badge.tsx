@@ -1,15 +1,15 @@
 ﻿"use client";
 
 import { useTranslations } from "next-intl";
-import { Badge } from "@/components/ui/badge";
+import { StatusBadge } from "@/components/shared/status-badge";
 import type { DepartureOperationStatus } from "../departure-operations.schema";
 
-const variants = {
-  preparing: "secondary",
-  gathering: "outline",
-  completed: "default",
-  departed: "default",
-  cancelled: "destructive",
+const tones = {
+  preparing: "neutral",
+  gathering: "warning",
+  departed: "info",
+  completed: "success",
+  cancelled: "error",
 } as const;
 
 export function DepartureOperationStatusBadge({
@@ -19,5 +19,5 @@ export function DepartureOperationStatusBadge({
 }) {
   const t = useTranslations("dashboard.departureOperations.statuses");
 
-  return <Badge variant={variants[status]}>{t(status)}</Badge>;
+  return <StatusBadge tone={tones[status]}>{t(status)}</StatusBadge>;
 }

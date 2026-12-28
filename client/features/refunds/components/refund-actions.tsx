@@ -16,6 +16,8 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { PaymentCancellationDialog } from "@/features/payments/components/payment-actions";
 import { HttpError } from "@/lib/http";
+import { useAccountNames } from "@/features/users/use-account-names";
+
 import { useAppendRefundAttachments, useVoidRefund } from "../refunds.queries";
 import { refundAttachmentLimit, type Refund } from "../refunds.schema";
 import {
@@ -23,7 +25,6 @@ import {
   useRefundAttachmentUploads,
 } from "./refund-attachment-picker";
 import { RefundAttachmentTable } from "./refund-attachment-table";
-import { useRefundStaff } from "./refund-staff";
 
 export function RefundActions({
   actorName,
@@ -148,7 +149,7 @@ function RefundAttachmentsSheet({
 }) {
   const t = useTranslations("dashboard.refund");
   const limit = refundAttachmentLimit - refund.attachments.length;
-  const staff = useRefundStaff(
+  const staff = useAccountNames(
     reader.actorId,
     actorName,
     permissions,

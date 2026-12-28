@@ -5,10 +5,10 @@ import { Plus } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
 
 import { PageError } from "@/components/shared/page-error";
-import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { HttpError } from "@/lib/http";
+import { vndFormatOptions } from "@/lib/utils";
 
 import { DepartureAttendanceStatusSchema } from "../departure-attendance.schema";
 import type { DepartureManifestGroup } from "../departure-manifest.schema";
@@ -16,6 +16,7 @@ import {
   useDepartureManifest,
   useUpdateDepartureAttendance,
 } from "../departure-operations.queries";
+import { AttendanceBadge } from "./passenger-status";
 import { DeparturePassengerDialog } from "./departure-passenger-dialog";
 
 export function DepartureAttendance({
@@ -90,10 +91,10 @@ export function DepartureAttendance({
               {group.remainingVnd > 0 && (
                 <p className="text-sm text-amber-700 dark:text-amber-300">
                   {t("manifest.balance", {
-                    amount: formatter.number(group.remainingVnd, {
-                      style: "currency",
-                      currency: "VND",
-                    }),
+                    amount: formatter.number(
+                      group.remainingVnd,
+                      vndFormatOptions,
+                    ),
                   })}
                 </p>
               )}
@@ -186,9 +187,7 @@ export function DepartureAttendance({
                         ))}
                       </div>
                     ) : (
-                      <Badge variant="secondary">
-                        {t(`attendance.statuses.${row.attendanceStatus}`)}
-                      </Badge>
+                      <AttendanceBadge status={row.attendanceStatus} />
                     )}
                     {canUpdate &&
                       row.slotKey &&

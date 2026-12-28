@@ -41,6 +41,7 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { CancellationCases } from "@/features/departure-operations/components/cancellation-cases";
 import { canViewBookingCancellations } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
+import { useIsMobile } from "@/hooks/use-mobile";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateTime, formatDateOnly } from "@/lib/format-date-time";
@@ -111,6 +112,7 @@ export function BookingsScreen({
   const t = useTranslations("dashboard.booking");
 
   const access = usePagePermissions("bookings", permissions);
+  const customers = usePagePermissions("customers", permissions);
   const accounts = usePagePermissions("users", permissions);
   const inquiries = usePagePermissions("inquiries", permissions);
 
@@ -127,6 +129,7 @@ export function BookingsScreen({
     actorName,
     canRead: permissions.includes("user.get_by_id"),
     canOpen: accounts.canView,
+    canReadCustomer: customers.canViewDetails,
   };
   const editPermissions = {
     canConfirm: access.can("booking.confirm"),
@@ -168,6 +171,7 @@ export function BookingsScreen({
             description={dashboard("descriptions.booking-cancellations")}
           />
           <CancellationCases
+            permissions={permissions}
             reader={reader}
             canEdit={operations.can("departure_operation.update")}
             openBooking={openRecord}
@@ -261,6 +265,7 @@ function BookingList({
   const locale = useLocale();
   const format = useFormatter();
   const { container } = useDashboardLayout();
+  const mobile = useIsMobile();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -346,57 +351,61 @@ function BookingList({
     />
   );
 
+  function renderPayment(original: Booking) {
+    if (
+      !original.paymentStatus ||
+      original.paidVnd === undefined ||
+      original.remainingVnd === undefined
+    ) {
+      return null;
+    }
+
+    const paid = format.number(original.paidVnd, vndFormatOptions);
+    const due = format.number(original.remainingVnd, vndFormatOptions);
+    const balance = [
+      `${t("paidVnd")} ${paid}`,
+      original.refundedVnd !== undefined &&
+        `${dashboard("payment.refundedVnd")} ${format.number(original.refundedVnd, vndFormatOptions)}`,
+      `${t("remainingVnd")} ${due}`,
+    ]
+      .filter(Boolean)
+      .join(" · ");
+    const badge =
+      original.refundStatus === "fully_refunded"
+        ? { tone: "neutral" as const, label: dashboard("statuses.refunded") }
+        : original.refundStatus === "partially_refunded"
+          ? {
+              tone: "info" as const,
+              label: refundLabels(original.refundStatus),
+            }
+          : {
+              tone: paymentTones[original.paymentStatus],
+              label: t(original.paymentStatus),
+            };
+
+    return (
+      <div className="grid justify-items-start gap-1">
+        <LabeledTooltip label={balance} portalContainer={container}>
+          <span tabIndex={0} aria-description={balance}>
+            <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
+          </span>
+        </LabeledTooltip>
+        {isBookingPaymentOverdue(original, now) && (
+          <span className="text-xs font-medium text-destructive">
+            {t("paymentOverdue")}
+          </span>
+        )}
+      </div>
+    );
+  }
+
   const paymentColumn: ColumnDef<Booking> = {
     accessorKey: "paymentStatus",
     header,
-    cell: ({ row: { original } }) => {
-      if (
-        !original.paymentStatus ||
-        original.paidVnd === undefined ||
-        original.remainingVnd === undefined
-      ) {
-        return null;
-      }
-
-      const paid = format.number(original.paidVnd, vndFormatOptions);
-      const due = format.number(original.remainingVnd, vndFormatOptions);
-      const balance = [
-        `${t("paidVnd")} ${paid}`,
-        original.refundedVnd !== undefined &&
-          `${dashboard("payment.refundedVnd")} ${format.number(original.refundedVnd, vndFormatOptions)}`,
-        `${t("remainingVnd")} ${due}`,
-      ]
-        .filter(Boolean)
-        .join(" · ");
-      const badge =
-        original.refundStatus === "fully_refunded"
-          ? { tone: "neutral" as const, label: dashboard("statuses.refunded") }
-          : original.refundStatus === "partially_refunded"
-            ? {
-                tone: "info" as const,
-                label: refundLabels(original.refundStatus),
-              }
-            : {
-                tone: paymentTones[original.paymentStatus],
-                label: t(original.paymentStatus),
-              };
-
-      return (
-        <div className="grid justify-items-start gap-1">
-          <LabeledTooltip label={balance} portalContainer={container}>
-            <span tabIndex={0} aria-description={balance}>
-              <StatusBadge tone={badge.tone}>{badge.label}</StatusBadge>
-            </span>
-          </LabeledTooltip>
-          {isBookingPaymentOverdue(original, now) && (
-            <span className="text-xs font-medium text-destructive">
-              {t("paymentOverdue")}
-            </span>
-          )}
-        </div>
-      );
-    },
+    meta: { className: "max-md:hidden" },
+    cell: ({ row }) => (mobile ? null : renderPayment(row.original)),
   };
+
   const columns: ColumnDef<Booking>[] = [
     createSelectionColumn<Booking>(
       common("selectAll"),
@@ -406,21 +415,67 @@ function BookingList({
       accessorKey: "code",
       enableHiding: false,
       header,
-      cell: ({ row }) => (
-        <button
-          type="button"
-          className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
-          onClick={() => openRecord(row.original.id)}
-        >
-          <span className="shrink-0 font-medium">{row.original.code}</span>
-          <span className="truncate text-muted-foreground">
-            {row.original.departureCode}
-          </span>
-        </button>
+      cell: ({ row, table }) => (
+        <div className="grid gap-1.5 max-md:w-[min(20rem,calc(100vw-8rem))]">
+          <button
+            type="button"
+            className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
+            onClick={() => openRecord(row.original.id)}
+          >
+            <span className="shrink-0 font-medium">{row.original.code}</span>
+            <span className="truncate text-muted-foreground">
+              {row.original.departureCode}
+            </span>
+          </button>
+          {mobile && table.getColumn("name")?.getIsVisible() && (
+            <span className="whitespace-normal wrap-anywhere">
+              {row.original.name}
+            </span>
+          )}
+          {mobile && (
+            <div className="flex flex-wrap items-center gap-1.5">
+              {table.getColumn("status")?.getIsVisible() && (
+                <BookingStatusBadge
+                  status={row.original.status}
+                  holdExpiresAt={row.original.holdExpiresAt}
+                />
+              )}
+              {canReadPayments &&
+                table.getColumn("paymentStatus")?.getIsVisible() &&
+                renderPayment(row.original)}
+            </div>
+          )}
+        </div>
       ),
     },
-    { accessorKey: "name", header },
-    { accessorKey: "tourTitle", header },
+    {
+      accessorKey: "name",
+      header,
+      meta: {
+        className:
+          "min-w-36 max-w-56 whitespace-normal wrap-anywhere max-md:hidden",
+      },
+    },
+    {
+      accessorKey: "status",
+      header,
+      meta: { className: "max-md:hidden" },
+      cell: ({ row }) =>
+        mobile ? null : (
+          <BookingStatusBadge
+            status={row.original.status}
+            holdExpiresAt={row.original.holdExpiresAt}
+          />
+        ),
+    },
+    ...(canReadPayments
+      ? [paymentColumn, { accessorKey: "refundStatus", enableHiding: false }]
+      : []),
+    {
+      accessorKey: "tourTitle",
+      header,
+      meta: { className: "min-w-40 max-w-64 whitespace-normal wrap-anywhere" },
+    },
     {
       accessorKey: "departureDate",
       enableSorting: true,
@@ -439,19 +494,6 @@ function BookingList({
       header,
       cell: ({ row }) => format.number(row.original.totalVnd, vndFormatOptions),
     },
-    {
-      accessorKey: "status",
-      header,
-      cell: ({ row }) => (
-        <BookingStatusBadge
-          status={row.original.status}
-          holdExpiresAt={row.original.holdExpiresAt}
-        />
-      ),
-    },
-    ...(canReadPayments
-      ? [paymentColumn, { accessorKey: "refundStatus", enableHiding: false }]
-      : []),
     {
       id: "customerRequest",
       accessorFn: (booking) => booking.customerRequest?.status,
@@ -479,7 +521,9 @@ function BookingList({
       header,
       cell: ({ row }) => (
         <BookingCreator
+          fallback=""
           userId={row.original.createdBy}
+          customer={row.original.createdBy === row.original.customerUserId}
           access={creatorAccess}
         />
       ),
