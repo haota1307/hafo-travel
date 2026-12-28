@@ -20,6 +20,7 @@ const booking = {
   passengers: Array.from({ length: 12 }, (_, index) => ({
     name: `Guest ${index + 1}`,
     ageGroup: "adult",
+    attendanceStatus: "unmarked",
   })),
 };
 const props = {
@@ -41,7 +42,7 @@ test("Vietnamese and English dashboards show passenger progress and editing only
       { locale },
     );
 
-    assert.match(html, /12\/20/);
+    assert.match(html, /12<\/span>\/20/);
     assert.match(html, /<form.*value="Guest 12"/s);
     assert.match(html, /<table.*<thead.*<tbody/s);
     assert.equal(
@@ -77,9 +78,19 @@ test("Vietnamese and English dashboards show passenger progress and editing only
         { locale },
       );
 
-      assert.match(locked, /12\/20/);
+      assert.match(locked, /12<\/span>\/20/);
       assert.match(locked, /Guest 12/);
-      assert.doesNotMatch(locked, /<form|<table/);
+      assert.match(locked, /<table.*<thead.*<tbody/s);
+      const rows = locked
+        .match(/<tbody.*?<\/tbody>/s)[0]
+        .match(/<tr\b.*?<\/tr>/gs);
+      const cells = rows[0].match(/<td\b.*?<\/td>/gs);
+
+      assert.equal(rows.length, 12);
+      assert.equal(cells.length, 8);
+      assert.match(cells[1], />Guest 1<\/td>/);
+      assert.match(cells[6], locale === "vi" ? /Chưa điểm danh/ : /Unmarked/);
+      assert.doesNotMatch(locked, /<form|<input/);
       assert.ok(!locked.includes(add));
     }
   }

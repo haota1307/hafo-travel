@@ -9,18 +9,12 @@ import type { DepartureMeeting } from "../departure-meeting.schema";
 
 export function DepartureMeetingTime({
   meeting,
-  departureDate,
 }: {
   meeting: DepartureMeeting;
-  departureDate?: string;
 }) {
   const dateTime = `${meeting.date}T${meeting.time}:00+07:00`;
 
-  return (
-    <time dateTime={dateTime}>
-      {meeting.date === departureDate ? meeting.time : formatDateTime(dateTime)}
-    </time>
-  );
+  return <time dateTime={dateTime}>{formatDateTime(dateTime)}</time>;
 }
 
 export function DepartureMeetingDetails({
@@ -53,7 +47,7 @@ export function DepartureMeetingDetails({
                         href={meeting.mapsUrl}
                         target="_blank"
                         rel="noopener noreferrer"
-                        className="underline underline-offset-4"
+                        className="hover:text-table-action focus-visible:text-table-action"
                       >
                         {t("openMaps")}
                       </a>
@@ -70,7 +64,7 @@ export function DepartureMeetingDetails({
                         href={
                           "tel:" + meeting.contactPhone.replace(/[^+\d]/g, "")
                         }
-                        className="underline underline-offset-4"
+                        className="hover:text-table-action focus-visible:text-table-action"
                       >
                         {meeting.contactPhone}
                       </a>

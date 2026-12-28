@@ -2,117 +2,179 @@
 
 import { useState } from "react";
 import { useTranslations } from "next-intl";
-import { FormCombobox } from "@/features/dashboard/components/form-combobox";
-import { Checkbox } from "@/components/ui/checkbox";
+import { Cross2Icon } from "@radix-ui/react-icons";
+import type { ColumnFiltersState } from "@tanstack/react-table";
+import { Button } from "@/components/ui/button";
+import { DataTableFacetedFilter } from "@/components/shared/data-table/faceted-filter";
+import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { FilterToolbar } from "@/components/shared/data-table/toolbar";
+import { useDataTable } from "@/components/shared/data-table/use-data-table";
+import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { formatDateOnly } from "@/lib/format-date-time";
 import type { TaskSummary } from "../departure-operations.schema";
 
+const columns: ColumnDef<TaskSummary>[] = [
+  {
+    accessorKey: "status",
+    filterFn: ({ original }, _, values: string[]) =>
+      values.some(
+        (value) =>
+          value === original.status ||
+          (value === "open" && original.status !== "completed"),
+      ),
+  },
+  {
+    id: "due",
+    accessorFn: ({ overdue, dueToday }) =>
+      overdue ? "overdue" : dueToday ? "dueToday" : "",
+    filterFn: (row, id, values: string[]) => values.includes(row.getValue(id)),
+  },
+  {
+    accessorKey: "kind",
+    filterFn: (row, id, values: string[]) => values.includes(row.getValue(id)),
+  },
+  {
+    accessorKey: "operatorId",
+    filterFn: ({ original }, _, values: string[]) =>
+      values.some(
+        (value) =>
+          value === original.operatorId || (value === "mine" && original.mine),
+      ),
+  },
+  {
+    accessorKey: "departureId",
+    filterFn: (row, id, values: string[]) => values.includes(row.getValue(id)),
+  },
+];
+
 export function TaskOverview({
   items,
+  canViewAll,
   onView,
 }: {
   items: TaskSummary[];
+  canViewAll: boolean;
   onView: (id: string) => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
-  const [filters, setFilters] = useState({
-    mine: false,
-    open: false,
-    dueToday: false,
-    overdue: false,
-    kind: "",
-    operator: "",
-    departure: "",
+  const dashboard = useTranslations("template");
+  const { container } = useDashboardLayout();
+  const [filters, setFilters] = useState<ColumnFiltersState>([]);
+  const table = useDataTable({
+    data: items,
+    columns,
+    manualPagination: true,
+    columnFilters: { state: filters, onChange: setFilters },
   });
-  const matches = items.filter(
-    (item) =>
-      (!filters.mine || item.mine) &&
-      (!filters.open || item.status !== "completed") &&
-      (!filters.dueToday || item.dueToday) &&
-      (!filters.overdue || item.overdue) &&
-      (!filters.kind || filters.kind === item.kind) &&
-      (!filters.operator || filters.operator === item.operatorId) &&
-      (!filters.departure || filters.departure === item.departureId),
-  );
-  const choices = {
-    kind: new Map(items.map((item) => [item.kind, t(item.kind)])),
-    operator: new Map(
-      items
-        .filter((item) => item.operatorId)
-        .map((item) => [item.operatorId, item.operatorName]),
-    ),
-    departure: new Map(
-      items.map((item) => [item.departureId, item.departureCode]),
-    ),
-  };
+  const matches = table.getRowModel().rows;
+  const openCount = matches.filter(
+    ({ original }) => original.status !== "completed",
+  ).length;
+  const choices = [
+    {
+      id: "status",
+      title: t("status"),
+      options: (["open", "pending", "processing", "completed"] as const).map(
+        (value) => ({ value, label: t(value) }),
+      ),
+    },
+    {
+      id: "due",
+      title: t("due"),
+      options: (["dueToday", "overdue"] as const).map((value) => ({
+        value,
+        label: t(value),
+      })),
+    },
+    {
+      id: "kind",
+      title: t("kind"),
+      options: Array.from(new Set(items.map((item) => item.kind)), (value) => ({
+        value,
+        label: t(value),
+      })),
+    },
+    ...(canViewAll
+      ? [
+          {
+            id: "operatorId",
+            title: t("operator"),
+            options: [
+              { value: "mine", label: t("mine") },
+              ...Array.from(
+                new Map(
+                  items
+                    .filter((item) => item.operatorId)
+                    .map((item) => [item.operatorId, item.operatorName]),
+                ),
+                ([value, label]) => ({ value, label }),
+              ),
+            ],
+          },
+        ]
+      : []),
+    {
+      id: "departureId",
+      title: t("departure"),
+      options: Array.from(
+        new Map(items.map((item) => [item.departureId, item.departureCode])),
+        ([value, label]) => ({ value, label }),
+      ),
+    },
+  ];
 
   return (
     <>
-      <FilterToolbar label={t("overview")} className="flex-none gap-4">
-        {(["mine", "open", "dueToday", "overdue"] as const).map((key) => (
-          <label key={key} className="flex items-center gap-2 text-sm">
-            <Checkbox
-              checked={filters[key]}
-              onCheckedChange={(checked) =>
-                setFilters({
-                  ...filters,
-                  [key]: checked,
-                  ...(key === "dueToday"
-                    ? { overdue: false }
-                    : key === "overdue"
-                      ? { dueToday: false }
-                      : {}),
-                })
-              }
-            />
-            {t(key)}
-          </label>
+      <FilterToolbar label={t("overview")} className="flex-none">
+        {choices.map(({ id, title, options }) => (
+          <DataTableFacetedFilter
+            key={id}
+            column={table.getColumn(id)}
+            container={container}
+            title={title}
+            options={options}
+            maxSelections={1}
+          />
         ))}
-        <div className="grid w-full gap-3 sm:grid-cols-3">
-          {(["kind", "operator", "departure"] as const).map((key) => (
-            <FormCombobox
-              key={key}
-              name={"filter-" + key}
-              label={t(key)}
-              options={[
-                { value: "", label: t("all") },
-                ...Array.from(choices[key], ([value, label]) => ({
-                  value,
-                  label,
-                })),
-              ]}
-              selection={{
-                value: filters[key],
-                onChange: (value) => setFilters({ ...filters, [key]: value }),
-                onBlur: () => undefined,
-                invalid: false,
-              }}
-            />
-          ))}
-        </div>
+        {filters.length > 0 && (
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            onClick={() => setFilters([])}
+          >
+            {dashboard("reset")}
+            <Cross2Icon aria-hidden />
+          </Button>
+        )}
       </FilterToolbar>
       <div className="divide-y rounded-lg border text-sm">
+        <p role="status" className="px-4 py-2 text-muted-foreground">
+          {t.rich("openCount", {
+            count: openCount,
+            number: (value) => (
+              <span className="text-destructive">{value}</span>
+            ),
+          })}
+        </p>
         {!matches.length && (
           <p role="status" className="p-6 text-center text-muted-foreground">
             {t(items.length ? "noMatches" : "empty")}
           </p>
         )}
-        {matches.length > 0 && (
-          <p role="status" className="px-4 py-2 text-muted-foreground">
-            {t("overview")} · {matches.length}
-          </p>
-        )}
-        {matches.map((item) => (
+        {matches.map(({ original: item }) => (
           <button
             type="button"
-            key={item.id}
+            key={`${item.id}-${item.kind}`}
             onClick={() => onView(item.departureId)}
             className="grid w-full cursor-pointer gap-2 px-4 py-3 text-start [overflow-wrap:anywhere] hover:bg-muted/50 sm:grid-cols-[1fr_auto]"
           >
             <span>
               <strong>
-                {item.departureCode} · {t(item.kind)}
+                {t("taskForDeparture", {
+                  task: t(item.kind),
+                  code: item.departureCode,
+                })}
               </strong>
               <span className="block">{item.content}</span>
               <span className="block text-muted-foreground">

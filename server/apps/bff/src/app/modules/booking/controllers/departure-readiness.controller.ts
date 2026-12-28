@@ -19,7 +19,7 @@ import { ApiOperation, ApiTags } from '@nestjs/swagger';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { canReadPayments } from '@bff/booking/controllers/booking-payment-access';
 import { RESTRICTED_DEPARTURE_TASK_KINDS } from '@common/constants/departure-operation.constants';
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import { Permissions } from '@common/decorators/permission.decorator';
 import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
@@ -181,23 +181,36 @@ export class DepartureReadinessController implements OnModuleInit {
     @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
-    const { items, progress } = await requestGrpcData(
+    const canViewAll = actor.role.name === ROLE.ADMINISTRATOR;
+    const { items } = await requestGrpcData(
       this.readiness.listDepartureTaskSummaries,
       { canReadPayments: canReadPayments(actor) },
       context,
     );
 
-    return {
-      progress: Object.fromEntries(
-        (progress ?? []).map(({ departureId, open, overdue }) => [
-          departureId,
-          { open, overdue },
-        ]),
-      ),
-      items: (items ?? []).map((item) => ({
+    const visible = (items ?? [])
+      .filter((item) => canViewAll || item.operatorId === actor.userId)
+      .map((item) => ({
         ...item,
         mine: item.operatorId === actor.userId,
-      })),
+      }));
+    const progress = new Map<string, { open: number; overdue: number }>();
+
+    for (const item of visible) {
+      if (item.status === 'completed') {
+        continue;
+      }
+
+      const counts = progress.get(item.departureId) ?? { open: 0, overdue: 0 };
+      counts.open += 1;
+      counts.overdue += Number(item.overdue);
+      progress.set(item.departureId, counts);
+    }
+
+    return {
+      canViewAll,
+      progress: Object.fromEntries(progress),
+      items: visible,
     };
   }
 
@@ -246,21 +259,63 @@ export class DepartureReadinessController implements OnModuleInit {
       context,
     );
 
-    if (!canReadPayments(actor)) {
+    const canViewAll = actor.role.name === ROLE.ADMINISTRATOR;
+    const canViewPayments = canReadPayments(actor);
+    const visible = (items ?? []).filter(
+      (item) =>
+        (canViewAll || item.operatorId === actor.userId) &&
+        (canViewPayments ||
+          !RESTRICTED_DEPARTURE_TASK_KINDS.includes(item.kind)),
+    );
+
+    if (!canViewPayments) {
       return {
         ...(completionRevision && { completionRevision, needsHandover }),
-        items: (items ?? []).filter(
-          (item) => !RESTRICTED_DEPARTURE_TASK_KINDS.includes(item.kind),
-        ),
+        items: visible,
       };
     }
 
     return {
       completionRevision,
       needsHandover,
-      items: items ?? [],
-      obligations: obligations ?? [],
-      cashReceipts: cashReceipts ?? [],
+      items: visible,
+      obligations: (obligations ?? []).filter((obligation) => {
+        if (canViewAll) {
+          return true;
+        }
+
+        const related = (items ?? []).filter(
+          (item) =>
+            item.kind === obligation.kind &&
+            item.bookingId === obligation.bookingId &&
+            item.transactionId === obligation.transactionId,
+        );
+
+        return (
+          related.some((item) => item.operatorId === actor.userId) ||
+          (!!completionRevision &&
+            !related.some(
+              (item) =>
+                item.status !== 'completed' &&
+                item.amountVnd === obligation.amountVnd,
+            ))
+        );
+      }),
+      cashReceipts: (cashReceipts ?? []).filter((receipt) => {
+        if (canViewAll) {
+          return true;
+        }
+
+        const related = (items ?? []).find(
+          (item) =>
+            item.kind === 'remittance' &&
+            item.transactionId === receipt.transactionId,
+        );
+
+        return related
+          ? related.operatorId === actor.userId
+          : !!completionRevision;
+      }),
     };
   }
 
@@ -275,7 +330,14 @@ export class DepartureReadinessController implements OnModuleInit {
   ) {
     return requestGrpcData(
       this.readiness.getDepartureTaskProof,
-      { id, proofId, canReadPayments: canReadPayments(actor) },
+      {
+        id,
+        proofId,
+        canReadPayments: canReadPayments(actor),
+        ...(actor.role.name !== ROLE.ADMINISTRATOR && {
+          operatorId: actor.userId,
+        }),
+      },
       context,
     );
   }
@@ -300,6 +362,7 @@ export class DepartureReadinessController implements OnModuleInit {
         id,
         actorUserId: actor.userId,
         canReadPayments: canReadPayments(actor),
+        restrictToAssignee: actor.role.name !== ROLE.ADMINISTRATOR,
         canConfirmCosts:
           actor.permissions.includes(PERMISSION.UI_DASHBOARD_TRANSACTIONS) &&
           actor.permissions.includes(PERMISSION.PAYMENT_RECONCILE),

@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import type { ColumnFiltersState } from "@tanstack/react-table";
 import { Ellipsis, Pencil, Plus, Repeat2, Trash2 } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -36,12 +36,17 @@ import type {
   DepartureManifestGroup,
   DeparturePassengerAction,
 } from "../departure-manifest.schema";
-import { useDepartureManifest } from "../departure-operations.queries";
-import { PassengerProgress } from "./passenger-status";
+import {
+  useDepartureManifest,
+  useUpdateDepartureAttendance,
+} from "../departure-operations.queries";
+import { AttendanceBadge, PassengerProgress } from "./passenger-status";
+import { DepartureAttendanceMenu } from "./departure-attendance";
 import { DeparturePassengerDialog } from "./departure-passenger-dialog";
 
 type ManifestRow = DepartureManifestGroup["rows"][number] & {
   booking: DepartureManifestGroup;
+  isBooker: boolean;
 };
 
 type DepartureManifestProps = {
@@ -50,6 +55,9 @@ type DepartureManifestProps = {
   locale: string;
   departureDate: string;
   canUpdate: boolean;
+  showAttendance?: boolean;
+  canMark?: boolean;
+  actions?: ReactNode;
 };
 
 const columns: ColumnDef<ManifestRow>[] = [
@@ -68,28 +76,89 @@ const columns: ColumnDef<ManifestRow>[] = [
   },
 ];
 
+function findBooker({
+  contactName,
+  contactPhone,
+  rows,
+}: DepartureManifestGroup) {
+  const nameKey = (value: string) =>
+    value.normalize().trim().replace(/\s+/g, " ").toLowerCase();
+  const phoneKey = (value?: string) => value?.replace(/\D/g, "") ?? "";
+  const name = nameKey(contactName);
+  const phone = phoneKey(contactPhone);
+  const nameMatches = rows.filter(
+    (row) => row.name && nameKey(row.name) === name,
+  );
+
+  if (phone) {
+    const phoneMatches = nameMatches.filter(
+      ({ phoneNumber }) => phoneKey(phoneNumber) === phone,
+    );
+
+    if (phoneMatches.length === 1) {
+      return phoneMatches[0];
+    }
+  }
+
+  const [match] = nameMatches;
+
+  if (nameMatches.length === 1 && (!phone || !phoneKey(match.phoneNumber))) {
+    return match;
+  }
+}
+
 export function DepartureManifest(props: DepartureManifestProps) {
-  const { reader, id, locale } = props;
+  const { reader, id, locale, canMark, actions } = props;
   const t = useTranslations("dashboard.departureOperations");
   const query = useDepartureManifest(reader, id, locale);
+  const update = useUpdateDepartureAttendance(reader, id, locale);
+  const [editingAttendance, setEditingAttendance] = useState(false);
+  const marking = Boolean(canMark && editingAttendance);
 
-  if (query.isError) {
-    return (
-      <PageError
-        status={
-          query.error instanceof HttpError ? query.error.status : undefined
-        }
-        onRetry={() => void query.refetch()}
-        retrying={query.isFetching}
-      />
-    );
-  }
-
-  if (query.isPending) {
-    return <p role="status">{t("manifest.loading")}</p>;
-  }
-
-  return <DepartureManifestTable {...props} groups={query.data} />;
+  return (
+    <>
+      {(canMark || actions) && (
+        <div className="flex flex-wrap items-center gap-2">
+          {canMark && (
+            <Button
+              variant="outline"
+              size="sm"
+              disabled={update.isPending || !query.data?.length}
+              onClick={() => setEditingAttendance(!editingAttendance)}
+            >
+              {t(marking ? "finishAttendance" : "markAttendance")}
+            </Button>
+          )}
+          {actions && (
+            <div className="ms-auto flex flex-wrap gap-2">{actions}</div>
+          )}
+        </div>
+      )}
+      {update.isError && (
+        <p role="alert" className="text-sm text-destructive">
+          {t("attendance.saveFailed")}
+        </p>
+      )}
+      {query.isError ? (
+        <PageError
+          status={
+            query.error instanceof HttpError ? query.error.status : undefined
+          }
+          onRetry={() => void query.refetch()}
+          retrying={query.isFetching}
+        />
+      ) : query.isPending ? (
+        <p role="status">{t("manifest.loading")}</p>
+      ) : (
+        <DepartureManifestTable
+          {...props}
+          groups={query.data}
+          marking={marking}
+          update={update}
+        />
+      )}
+    </>
+  );
 }
 
 function DepartureManifestTable({
@@ -99,8 +168,18 @@ function DepartureManifestTable({
   locale,
   departureDate,
   canUpdate,
-}: DepartureManifestProps & { groups: DepartureManifestGroup[] }) {
+  showAttendance,
+  marking,
+  update,
+}: DepartureManifestProps & {
+  groups: DepartureManifestGroup[];
+  marking: boolean;
+  update: ReturnType<typeof useUpdateDepartureAttendance>;
+}) {
   const t = useTranslations("dashboard.departureOperations.manifest");
+  const attendance = useTranslations(
+    "dashboard.departureOperations.attendance",
+  );
   const booking = useTranslations("dashboard.booking");
   const format = useFormatter();
   const { container } = useDashboardLayout();
@@ -109,9 +188,15 @@ function DepartureManifestTable({
     row: ManifestRow;
     action: DeparturePassengerAction;
   }>();
-  const rows = groups.flatMap((group) =>
-    group.rows.map((row) => ({ ...row, booking: group })),
-  );
+  const rows = groups.flatMap((group) => {
+    const booker = findBooker(group);
+
+    return group.rows.map((row) => ({
+      ...row,
+      booking: group,
+      isBooker: row === booker,
+    }));
+  });
   const table = useDataTable({
     columns,
     data: rows,
@@ -129,7 +214,8 @@ function DepartureManifestTable({
   });
   const visibleRows = table.getRowModel().rows;
   const visibleGroups = new Map<DepartureManifestGroup, typeof visibleRows>();
-  const columnCount = canUpdate ? 8 : 7;
+  const columnCount =
+    7 + Number(Boolean(canUpdate)) + Number(Boolean(showAttendance));
 
   for (const row of visibleRows) {
     const passengers = visibleGroups.get(row.original.booking);
@@ -144,34 +230,6 @@ function DepartureManifestTable({
   return (
     <div className="grid min-w-0 gap-4">
       <div className="flex flex-wrap items-center justify-between gap-x-5 gap-y-3">
-        <dl className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums">
-          <div className="flex items-baseline gap-1.5 border-e pe-5">
-            <dt>{booking("passengerTotal")}</dt>
-            <dd className="font-semibold">
-              <PassengerProgress
-                complete={rows.filter(({ name }) => name).length}
-                total={rows.length}
-              />
-            </dd>
-          </div>
-          {passengerGroups.map((group) => {
-            const passengers = rows.filter(
-              ({ ageGroup }) => ageGroup === group,
-            );
-
-            return (
-              <div key={group} className="flex items-baseline gap-1.5">
-                <dt className="text-muted-foreground">{booking(group)}</dt>
-                <dd className="font-semibold">
-                  <PassengerProgress
-                    complete={passengers.filter(({ name }) => name).length}
-                    total={passengers.length}
-                  />
-                </dd>
-              </div>
-            );
-          })}
-        </dl>
         <div className="min-w-0 max-sm:w-full">
           <DataTableToolbar
             table={table}
@@ -204,6 +262,50 @@ function DepartureManifestTable({
             ]}
           />
         </div>
+        <dl className="ms-auto flex flex-wrap justify-end gap-x-5 gap-y-1 tabular-nums">
+          <div className="flex items-baseline gap-1.5 border-e pe-5">
+            <dt>{booking("passengerTotal")}</dt>
+            <dd className="font-semibold">
+              <PassengerProgress
+                complete={rows.filter(({ name }) => name).length}
+                total={rows.length}
+              />
+            </dd>
+          </div>
+          {passengerGroups.map((group) => {
+            const passengers = rows.filter(
+              ({ ageGroup }) => ageGroup === group,
+            );
+
+            return (
+              <div key={group} className="flex items-baseline gap-1.5">
+                <dt className="text-muted-foreground">{booking(group)}</dt>
+                <dd className="font-semibold">
+                  <PassengerProgress
+                    complete={passengers.filter(({ name }) => name).length}
+                    total={passengers.length}
+                  />
+                </dd>
+              </div>
+            );
+          })}
+          {showAttendance && (
+            <div className="flex items-baseline gap-1.5 border-s ps-5">
+              <dt className="text-muted-foreground">{attendance("tab")}</dt>
+              <dd className="font-semibold" aria-live="polite">
+                <PassengerProgress
+                  label="departureOperations.attendance"
+                  complete={
+                    rows.filter(
+                      ({ attendanceStatus }) => attendanceStatus === "present",
+                    ).length
+                  }
+                  total={rows.length}
+                />
+              </dd>
+            </div>
+          )}
+        </dl>
       </div>
       <div className="@container flex max-h-[60dvh] min-w-0 overflow-hidden rounded-lg border [&>[data-slot=table-container]]:overflow-auto">
         <Table className="min-w-3xl">
@@ -215,6 +317,9 @@ function DepartureManifestTable({
               <TableHead scope="col" className="min-w-40">
                 {booking("passengerName")}
               </TableHead>
+              {showAttendance && (
+                <TableHead scope="col">{attendance("tab")}</TableHead>
+              )}
               <TableHead scope="col">{booking("dateOfBirth")}</TableHead>
               <TableHead scope="col">{booking("ageGroup")}</TableHead>
               <TableHead scope="col">{booking("gender")}</TableHead>
@@ -227,120 +332,176 @@ function DepartureManifestTable({
               )}
             </TableRow>
           </TableHeader>
-          {Array.from(visibleGroups, ([group, rows]) => (
-            <TableBody
-              key={group.bookingId}
-              className="border-b last:border-b-0"
-            >
-              <TableRow className="bg-muted/50">
-                <TableHead
-                  scope="rowgroup"
-                  colSpan={columnCount}
-                  className="whitespace-normal"
-                >
-                  <div className="sticky start-2 flex w-[calc(100cqw-1rem)] flex-wrap items-center gap-x-3 gap-y-1 py-2 wrap-anywhere">
-                    <span className="font-semibold">{group.bookingCode}</span>
-                    <span className="text-muted-foreground">
-                      {[
-                        group.contactName,
-                        group.contactPhone,
-                        group.contactEmail,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </span>
-                    {group.remainingVnd > 0 && (
-                      <span className="text-amber-700 max-sm:basis-full dark:text-amber-300">
-                        {t("balance", {
-                          amount: format.number(
-                            group.remainingVnd,
-                            vndFormatOptions,
-                          ),
-                        })}
-                      </span>
-                    )}
-                    {group.pendingRequest && (
-                      <span className="text-amber-700 dark:text-amber-300">
-                        {t(`pendingRequests.${group.pendingRequest.type}`)}
-                      </span>
-                    )}
-                  </div>
-                </TableHead>
-              </TableRow>
-              {rows.map(({ original: row, index }) => (
-                <TableRow key={row.key}>
-                  <TableCell className="text-center text-muted-foreground tabular-nums">
-                    {format.number(index + 1)}
-                  </TableCell>
-                  <TableCell className="font-medium">{row.name}</TableCell>
-                  <TableCell>
-                    {row.dateOfBirth && formatDateOnly(row.dateOfBirth)}
-                  </TableCell>
-                  <TableCell>{booking(row.ageGroup)}</TableCell>
-                  <TableCell>{row.gender && booking(row.gender)}</TableCell>
-                  <TableCell>{row.phoneNumber}</TableCell>
-                  <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap wrap-anywhere">
-                    {row.note}
-                  </TableCell>
-                  {canUpdate && (
-                    <TableCell className="text-end">
-                      {row.passengerId ? (
-                        <DropdownMenu>
-                          <DropdownMenuTrigger
-                            aria-label={t("passengerActions", {
-                              name: row.name ?? "",
+          {Array.from(visibleGroups, ([group, rows]) => {
+            const canMarkGroup = marking && rows.length === group.rows.length;
+            const missing = group.rows.filter(({ slotKey }) => slotKey).length;
+
+            return (
+              <TableBody
+                key={group.bookingId}
+                className="border-b last:border-b-0"
+              >
+                {(canMarkGroup ||
+                  group.remainingVnd > 0 ||
+                  group.pendingRequest) && (
+                  <TableRow className="bg-muted/50">
+                    <TableCell
+                      colSpan={columnCount}
+                      className="whitespace-normal"
+                    >
+                      {canMarkGroup && (
+                        <div className="sticky start-2 flex w-[calc(100cqw-1rem)] flex-wrap items-center gap-2 py-1">
+                          <DepartureAttendanceMenu
+                            label={attendance("group", {
+                              code: group.bookingCode,
                             })}
-                            render={<Button variant="ghost" size="icon-sm" />}
-                          >
-                            <Ellipsis />
-                          </DropdownMenuTrigger>
-                          <DropdownMenuContent
-                            align="end"
-                            portalContainer={container}
-                          >
-                            <DropdownMenuItem
-                              onClick={() =>
-                                setSelection({ row, action: "edit" })
-                              }
-                            >
-                              <Pencil />
-                              {t("actionsByType.edit")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              onClick={() =>
-                                setSelection({ row, action: "replace" })
-                              }
-                            >
-                              <Repeat2 />
-                              {t("actionsByType.replace")}
-                            </DropdownMenuItem>
-                            <DropdownMenuItem
-                              variant="destructive"
-                              onClick={() =>
-                                setSelection({ row, action: "remove" })
-                              }
-                            >
-                              <Trash2 />
-                              {t("actionsByType.remove")}
-                            </DropdownMenuItem>
-                          </DropdownMenuContent>
-                        </DropdownMenu>
-                      ) : (
-                        <Button
-                          variant="outline"
-                          size="sm"
-                          onClick={() => setSelection({ row, action: "add" })}
-                        >
-                          <Plus />
-                          {t("actionsByType.add")}
-                        </Button>
+                            pending={update.isPending}
+                            canMarkPresent={missing < group.rows.length}
+                            onMark={(status) =>
+                              update.mutate({
+                                bookingId: group.bookingId,
+                                status,
+                              })
+                            }
+                          />
+                          {missing > 0 && (
+                            <span className="text-xs text-muted-foreground">
+                              {attendance("missing", { count: missing })}
+                            </span>
+                          )}
+                        </div>
+                      )}
+                      {(group.remainingVnd > 0 || group.pendingRequest) && (
+                        <div className="sticky start-2 flex w-[calc(100cqw-1rem)] flex-wrap items-center gap-x-3 gap-y-1 py-2 wrap-anywhere text-amber-700 dark:text-amber-300">
+                          {group.remainingVnd > 0 && (
+                            <span>
+                              {t("balance", {
+                                amount: format.number(
+                                  group.remainingVnd,
+                                  vndFormatOptions,
+                                ),
+                              })}
+                            </span>
+                          )}
+                          {group.pendingRequest && (
+                            <span>
+                              {t(
+                                `pendingRequests.${group.pendingRequest.type}`,
+                              )}
+                            </span>
+                          )}
+                        </div>
                       )}
                     </TableCell>
-                  )}
-                </TableRow>
-              ))}
-            </TableBody>
-          ))}
+                  </TableRow>
+                )}
+                {rows.map(({ original: row, index }) => (
+                  <TableRow key={row.key}>
+                    <TableCell className="text-center text-muted-foreground tabular-nums">
+                      {format.number(index + 1)}
+                    </TableCell>
+                    <TableCell className="font-medium">
+                      {row.isBooker ? (
+                        <strong className="font-semibold text-table-action">
+                          {row.name}
+                        </strong>
+                      ) : (
+                        row.name
+                      )}
+                    </TableCell>
+                    {showAttendance && (
+                      <TableCell>
+                        {marking ? (
+                          <DepartureAttendanceMenu
+                            label={attendance("individual", {
+                              name: row.name ?? t("unfilled"),
+                            })}
+                            current={row.attendanceStatus}
+                            pending={update.isPending}
+                            canMarkPresent={Boolean(row.passengerId)}
+                            onMark={(status) =>
+                              update.mutate({
+                                bookingId: group.bookingId,
+                                rowKey: row.key,
+                                status,
+                              })
+                            }
+                          />
+                        ) : (
+                          <AttendanceBadge status={row.attendanceStatus} />
+                        )}
+                      </TableCell>
+                    )}
+                    <TableCell>
+                      {row.dateOfBirth && formatDateOnly(row.dateOfBirth)}
+                    </TableCell>
+                    <TableCell>{booking(row.ageGroup)}</TableCell>
+                    <TableCell>{row.gender && booking(row.gender)}</TableCell>
+                    <TableCell>{row.phoneNumber}</TableCell>
+                    <TableCell className="min-w-32 max-w-96 whitespace-pre-wrap wrap-anywhere">
+                      {row.note}
+                    </TableCell>
+                    {canUpdate && (
+                      <TableCell className="text-end">
+                        {row.passengerId ? (
+                          <DropdownMenu>
+                            <DropdownMenuTrigger
+                              aria-label={t("passengerActions", {
+                                name: row.name ?? "",
+                              })}
+                              render={<Button variant="ghost" size="icon-sm" />}
+                            >
+                              <Ellipsis />
+                            </DropdownMenuTrigger>
+                            <DropdownMenuContent
+                              align="end"
+                              portalContainer={container}
+                              className="w-max whitespace-nowrap"
+                            >
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  setSelection({ row, action: "edit" })
+                                }
+                              >
+                                <Pencil />
+                                {t("actionsByType.edit")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  setSelection({ row, action: "replace" })
+                                }
+                              >
+                                <Repeat2 />
+                                {t("actionsByType.replace")}
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                variant="destructive"
+                                onClick={() =>
+                                  setSelection({ row, action: "remove" })
+                                }
+                              >
+                                <Trash2 />
+                                {t("actionsByType.remove")}
+                              </DropdownMenuItem>
+                            </DropdownMenuContent>
+                          </DropdownMenu>
+                        ) : (
+                          <Button
+                            variant="outline"
+                            size="sm"
+                            onClick={() => setSelection({ row, action: "add" })}
+                          >
+                            <Plus />
+                            {t("actionsByType.add")}
+                          </Button>
+                        )}
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            );
+          })}
           {visibleGroups.size === 0 && (
             <TableBody>
               <TableRow>
@@ -364,6 +525,7 @@ function DepartureManifestTable({
           group={selection.row.booking}
           row={selection.row}
           action={selection.action}
+          quickAdd={marking && selection.action === "add"}
           onClose={() => setSelection(undefined)}
         />
       )}

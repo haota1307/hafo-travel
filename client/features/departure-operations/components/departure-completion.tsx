@@ -328,7 +328,7 @@ export function DepartureCompletionForm({
           />
           {tooLarge && (
             <p role="alert" className="text-destructive">
-              {taskText("proof")}
+              {taskText("proofTotalLimit")}
             </p>
           )}
           {tasks.fields.map((task, index) => (
@@ -343,6 +343,7 @@ export function DepartureCompletionForm({
                     index={index}
                     value={field.value ?? task}
                     onChange={field.onChange}
+                    disabled={mutation.isPending}
                   />
                 )}
               />

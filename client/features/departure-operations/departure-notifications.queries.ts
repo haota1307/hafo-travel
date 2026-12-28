@@ -1,6 +1,11 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  keepPreviousData,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 
 import { departureNotificationsApi } from "./departure-notifications.api";
@@ -19,10 +24,26 @@ export function useDepartureNotifications(reader: DepartureReader, id: string) {
   });
 }
 
-export function usePreviewDepartureNotifications(id: string) {
-  return useMutation({
-    mutationFn: (input: PreviewDepartureNotifications) =>
-      departureNotificationsApi.preview(id, input),
+export function usePreviewDepartureNotifications(
+  reader: DepartureReader,
+  id: string,
+  input: PreviewDepartureNotifications,
+) {
+  return useQuery({
+    queryKey: [
+      "departure-operations",
+      reader,
+      "notification-preview",
+      id,
+      input,
+    ],
+    queryFn: ({ signal }) =>
+      departureNotificationsApi.preview(id, input, signal),
+    placeholderData: keepPreviousData,
+    gcTime: 0,
+    refetchOnReconnect: false,
+    refetchOnWindowFocus: false,
+    retry: false,
   });
 }
 

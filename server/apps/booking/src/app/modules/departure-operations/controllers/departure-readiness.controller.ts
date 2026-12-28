@@ -73,12 +73,18 @@ export class DepartureReadinessRpcController {
     DEPARTURE_READINESS_SERVICE_NAME,
     DEPARTURE_READINESS_SERVICE_METHODS.GET_DEPARTURE_TASK_PROOF,
   )
-  proof({ id, proofId, canReadPayments }: DepartureTaskProofRequest) {
+  proof({
+    id,
+    proofId,
+    canReadPayments,
+    operatorId,
+  }: DepartureTaskProofRequest) {
     return readTaskProof(
       this.dataSource.manager,
       requireBookingId(id),
       requireBookingId(proofId),
       canReadPayments,
+      operatorId,
     );
   }
 

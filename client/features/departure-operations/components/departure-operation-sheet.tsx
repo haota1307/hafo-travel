@@ -8,8 +8,6 @@ import {
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
-import { useMutation } from "@tanstack/react-query";
-import { Download } from "lucide-react";
 import { useFormatter, useLocale, useNow, useTranslations } from "next-intl";
 
 import { PageError } from "@/components/shared/page-error";
@@ -21,7 +19,6 @@ import type { DepartureReader } from "@/features/departures/departures.queries";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 
-import { departureOperationsApi } from "../departure-operations.api";
 import {
   departureOperationSections,
   type DepartureOperationMode,
@@ -30,14 +27,13 @@ import {
   useDepartureOperation,
   useStartDepartureGathering,
 } from "../departure-operations.queries";
-import { DepartureAttendance } from "./departure-attendance";
 import { DepartureManifest } from "./departure-manifest";
 import {
   DepartureMeetingSection,
   DepartureOperationForm,
   type NoticeStep,
 } from "./departure-meeting-section";
-import { DepartureNotifications } from "./departure-notifications";
+import { DepartureNotificationActions } from "./departure-notifications";
 import { DepartureTasks } from "./departure-tasks";
 import { DepartureCompletion } from "./departure-completion";
 import { DepartureOperationHistory } from "./departure-operation-history";
@@ -51,6 +47,7 @@ export function DepartureOperationSheet({
   permissions,
   id,
   mode,
+  showNotificationHistory,
   onClose,
   onModeChange,
 }: {
@@ -58,6 +55,7 @@ export function DepartureOperationSheet({
   permissions: string[];
   id: string;
   mode: DepartureOperationMode;
+  showNotificationHistory?: boolean;
   onClose: () => void;
   onModeChange: (mode: DepartureOperationMode) => void;
 }) {
@@ -74,14 +72,12 @@ export function DepartureOperationSheet({
     access.canViewDetails,
   );
   const gathering = useStartDepartureGathering(reader, id);
-  const exportManifest = useMutation({
-    mutationFn: () => departureOperationsApi.exportManifest(id, locale),
-  });
 
   const operation = access.canViewDetails ? query.data : undefined;
   const [saving, setSaving] = useState(false);
   const [noticeStep, setNoticeStep] = useState<NoticeStep>("idle");
   const canEdit = access.can("departure_operation.update");
+  const canManageAttendance = access.can("departure_operation.attendance");
   const showEditor = operation && canEdit && mode === "edit";
   const section = departureOperationSections.find(
     ({ id }) =>
@@ -89,10 +85,6 @@ export function DepartureOperationSheet({
       (id !== "cases" || operation?.operationStatus === "cancelled"),
   );
   const showOverview = !showEditor && !section;
-  const canExport =
-    operation &&
-    (showOverview || section?.id === "passengers") &&
-    access.can("departure_operation.export");
   const canEditMeeting =
     !!operation &&
     operation.operationStatus !== "completed" &&
@@ -109,6 +101,16 @@ export function DepartureOperationSheet({
     permissions.includes("booking.update") &&
     canEditMeeting &&
     operation.departureDate >= today;
+  const startGathering = canManageAttendance &&
+    operation?.canStartGathering && (
+      <Button
+        size="sm"
+        onClick={() => gathering.mutate()}
+        disabled={gathering.isPending}
+      >
+        {t("startGathering")}
+      </Button>
+    );
 
   return (
     <DashboardSheet
@@ -118,38 +120,13 @@ export function DepartureOperationSheet({
     >
       <DashboardSheetHeader
         description={nav("departure-operations")}
-        action={
-          canExport && (
-            <div className="max-sm:basis-full">
-              <Button
-                variant="outline"
-                disabled={exportManifest.isPending}
-                onClick={() => exportManifest.mutate()}
-              >
-                <Download />
-                {t(
-                  exportManifest.isPending
-                    ? "exportingManifest"
-                    : "exportManifest",
-                )}
-              </Button>
-            </div>
-          )
-        }
         title={
-          operation ? (
-            section ? (
-              <>
-                {t(section.label)}
-                {" · "}
-                <span className="whitespace-nowrap">{operation.code}</span>
-              </>
-            ) : (
-              [operation.code, operation.tourTitle].join(" · ")
-            )
-          ) : (
-            t(section?.label ?? "detail")
-          )
+          operation
+            ? t(`sheetTitles.${section?.id ?? "detail"}`, {
+                code: operation.code,
+                tour: operation.tourTitle,
+              })
+            : t(section?.label ?? "detail")
         }
         badge={
           operation && (
@@ -188,11 +165,6 @@ export function DepartureOperationSheet({
           />
         ) : operation ? (
           <>
-            {exportManifest.isError && canExport && (
-              <p role="alert" className="text-sm text-destructive">
-                {t("exportManifestFailed")}
-              </p>
-            )}
             {showOverview && (
               <>
                 <DetailList
@@ -230,31 +202,15 @@ export function DepartureOperationSheet({
                       label: t("attendance.tab"),
                       value: (
                         <>
-                          {t("attendance.presentCount", {
-                            count: operation.presentPassengers,
-                            total: operation.confirmedSeats,
-                          })}
-                          <span className="block text-muted-foreground">
-                            {t("attendance.unmarkedCount", {
-                              count: operation.unmarkedPassengers,
-                            })}
-                            {" · "}
-                            {t("attendance.absentCount", {
-                              count: operation.absentPassengers,
-                            })}
-                          </span>
+                          <PassengerProgress
+                            label="departureOperations.attendance"
+                            complete={operation.presentPassengers}
+                            total={operation.confirmedSeats}
+                          />
 
-                          {access.can("departure_operation.attendance") &&
-                            operation.canStartGathering && (
-                              <Button
-                                size="sm"
-                                className="mt-2 flex"
-                                onClick={() => gathering.mutate()}
-                                disabled={gathering.isPending}
-                              >
-                                {t("startGathering")}
-                              </Button>
-                            )}
+                          {startGathering && (
+                            <div className="mt-2">{startGathering}</div>
+                          )}
                           {gathering.isError && (
                             <p role="alert" className="mt-2 text-destructive">
                               {t("startGatheringFailed")}
@@ -312,21 +268,28 @@ export function DepartureOperationSheet({
                 locale={locale}
                 departureDate={operation.departureDate}
                 canUpdate={canUpdatePassengers}
-              />
-            )}
-            {section?.id === "attendance" && (
-              <DepartureAttendance
-                reader={reader}
-                id={id}
-                locale={locale}
-                departureDate={operation.departureDate}
+                showAttendance={
+                  operation.operationStatus === "gathering" ||
+                  operation.operationStatus === "departed" ||
+                  operation.operationStatus === "completed" ||
+                  operation.presentPassengers > 0 ||
+                  operation.absentPassengers > 0
+                }
                 canMark={
-                  access.can("departure_operation.attendance") &&
+                  canManageAttendance &&
                   operation.operationStatus === "gathering"
                 }
-                canUpdate={
-                  canUpdatePassengers &&
-                  operation.operationStatus === "gathering"
+                actions={
+                  (startGathering || gathering.isError) && (
+                    <>
+                      {startGathering}
+                      {gathering.isError && (
+                        <p role="alert" className="text-sm text-destructive">
+                          {t("startGatheringFailed")}
+                        </p>
+                      )}
+                    </>
+                  )
                 }
               />
             )}
@@ -355,29 +318,6 @@ export function DepartureOperationSheet({
                 locale={locale}
               />
             )}
-            {section?.id === "notifications" && (
-              <DepartureNotifications
-                permissions={permissions}
-                reader={reader}
-                id={id}
-                canRetryCancellations={
-                  operation.operationStatus === "cancelled" &&
-                  access.can("departure_operation.update")
-                }
-                canNotify={access.can("departure_operation.notify")}
-                canCompose={
-                  Boolean(operation.meeting) &&
-                  operation.operationStatus !== "completed" &&
-                  operation.operationStatus !== "departed" &&
-                  operation.operationStatus !== "cancelled"
-                }
-                canComposeMissing={
-                  operation.operationStatus !== "completed" &&
-                  operation.operationStatus !== "departed" &&
-                  operation.operationStatus !== "cancelled"
-                }
-              />
-            )}
           </>
         ) : (
           <p role="status">{t("loading")}</p>
@@ -388,9 +328,26 @@ export function DepartureOperationSheet({
           onClose={onClose}
           pending={gathering.isPending}
           start={
-            showOverview &&
-            operation?.canCancel &&
-            canEdit && <DepartureCancellation reader={reader} id={id} />
+            section?.id === "passengers" && operation && !query.isError ? (
+              <DepartureNotificationActions
+                key={showNotificationHistory ? "history" : "crew"}
+                permissions={permissions}
+                reader={reader}
+                id={id}
+                departureCode={operation.code}
+                canRetryCancellations={
+                  operation.operationStatus === "cancelled" && canEdit
+                }
+                canNotify={access.can("departure_operation.notify")}
+                canCompose={Boolean(operation.meeting) && canEditMeeting}
+                canComposeMissing={canEditMeeting}
+                initialHistoryOpen={showNotificationHistory}
+              />
+            ) : (
+              showOverview &&
+              operation?.canCancel &&
+              canEdit && <DepartureCancellation reader={reader} id={id} />
+            )
           }
         >
           {showOverview && operation && !query.isError && canEdit && (

@@ -117,11 +117,14 @@ export function DepartureOperationsScreen({
   ).data;
 
   const requestedMode = params?.get("mode");
+  const showNotificationHistory = requestedMode === "notifications";
   const mode =
-    requestedMode === "edit"
-      ? requestedMode
-      : (departureOperationSections.find(({ id }) => id === requestedMode)
-          ?.id ?? "view");
+    requestedMode === "attendance" || showNotificationHistory
+      ? "passengers"
+      : requestedMode === "edit"
+        ? requestedMode
+        : (departureOperationSections.find(({ id }) => id === requestedMode)
+            ?.id ?? "view");
 
   function openRecord(id?: string, mode: DepartureOperationMode = "view") {
     const url = new URL(window.location.href);
@@ -151,7 +154,8 @@ export function DepartureOperationsScreen({
             <Button aria-haspopup="dialog" onClick={() => setTasksOpen(true)}>
               <ListChecks />
               {taskTitle}
-              {summaries.data && ` (${summaries.data.items.length})`}
+              {summaries.data &&
+                ` (${summaries.data.items.filter((item) => item.status !== "completed").length})`}
             </Button>
           )
         }
@@ -159,7 +163,7 @@ export function DepartureOperationsScreen({
       {access.canView ? (
         <DepartureOperationList
           reader={reader}
-          progress={summaries.data?.progress}
+          taskSummaries={summaries.data}
           canEdit={access.can("departure_operation.update")}
           onView={access.canViewDetails ? openRecord : undefined}
           initialFilters={initialFilters}
@@ -192,6 +196,7 @@ export function DepartureOperationsScreen({
             {summaries.data && (
               <TaskOverview
                 items={summaries.data.items}
+                canViewAll={summaries.data.canViewAll}
                 onView={(id) => openRecord(id, "tasks")}
               />
             )}
@@ -206,6 +211,7 @@ export function DepartureOperationsScreen({
           id={record}
           reader={reader}
           permissions={permissions}
+          showNotificationHistory={showNotificationHistory}
           onClose={() => openRecord()}
           onModeChange={(nextMode) => openRecord(record, nextMode)}
         />
@@ -216,16 +222,14 @@ export function DepartureOperationsScreen({
 
 function DepartureOperationList({
   reader,
-  progress,
+  taskSummaries,
   onView,
   canEdit,
   initialFilters = {},
 }: {
   reader: DepartureReader;
   canEdit: boolean;
-  progress?: NonNullable<
-    ReturnType<typeof useTaskSummaries>["data"]
-  >["progress"];
+  taskSummaries?: ReturnType<typeof useTaskSummaries>["data"];
   onView?: (id: string, mode?: DepartureOperationMode) => void;
   initialFilters?: DepartureOperationLinkFilters;
 }) {
@@ -414,12 +418,7 @@ function DepartureOperationList({
       accessorFn: (item) => item.meeting?.time,
       header,
       cell: ({ row: { original } }) =>
-        original.meeting && (
-          <DepartureMeetingTime
-            meeting={original.meeting}
-            departureDate={original.departureDate}
-          />
-        ),
+        original.meeting && <DepartureMeetingTime meeting={original.meeting} />,
     },
     {
       accessorKey: "departureDate",
@@ -434,28 +433,40 @@ function DepartureOperationList({
     {
       accessorKey: "operationStatus",
       header,
-      cell: ({ row: { original } }) => (
-        <div className="space-y-1">
-          <DepartureOperationStatusBadge status={original.operationStatus} />
-          {onView && progress && original.operationStatus === "completed" && (
-            <button
-              className={
-                progress[original.id]?.overdue
-                  ? "block text-destructive"
-                  : "block text-muted-foreground"
-              }
-              onClick={() => onView(original.id, "tasks")}
-            >
-              {progress[original.id]
-                ? t("tasks.progress", progress[original.id])
-                : t("tasks.resolved")}
-            </button>
-          )}
-          {original.returnOverdue && (
-            <p className="text-destructive">{t("completion.overdue")}</p>
-          )}
-        </div>
-      ),
+      cell: ({ row: { original } }) => {
+        const progress = taskSummaries?.progress[original.id];
+
+        return (
+          <div className="space-y-1">
+            <DepartureOperationStatusBadge status={original.operationStatus} />
+            {onView &&
+              original.operationStatus === "completed" &&
+              (progress || taskSummaries?.canViewAll) && (
+                <button
+                  type="button"
+                  className={
+                    progress?.overdue
+                      ? "block text-destructive"
+                      : "block text-muted-foreground"
+                  }
+                  onClick={() => onView(original.id, "tasks")}
+                >
+                  {progress
+                    ? t(
+                        taskSummaries?.canViewAll
+                          ? "tasks.progress"
+                          : "tasks.myProgress",
+                        progress,
+                      )
+                    : t("tasks.resolved")}
+                </button>
+              )}
+            {original.returnOverdue && (
+              <p className="text-destructive">{t("completion.overdue")}</p>
+            )}
+          </div>
+        );
+      },
     },
     { id: "attention", accessorFn: () => null, enableHiding: false },
     { id: "mine", accessorFn: () => null, enableHiding: false },

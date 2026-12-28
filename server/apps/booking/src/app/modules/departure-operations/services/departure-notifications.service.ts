@@ -44,6 +44,24 @@ function validateNote(value = '') {
   return value.trim();
 }
 
+function validateEmailEdit(subject?: string, text?: string) {
+  if (
+    subject !== undefined &&
+    (!subject.trim() || subject.length > 250 || /[\r\n\0]/.test(subject))
+  ) {
+    throw new BadRequestException('Invalid departure notification subject');
+  }
+
+  if (
+    text !== undefined &&
+    (!text.trim() || text.length > 12000 || text.includes('\0'))
+  ) {
+    throw new BadRequestException('Invalid departure notification content');
+  }
+
+  return { subject: subject?.trim(), text: text?.trim() };
+}
+
 @Injectable()
 export class DepartureNotificationsService {
   constructor(
@@ -80,9 +98,10 @@ export class DepartureNotificationsService {
     const kind = validateKind(request.kind);
     const note = validateNote(request.note);
     const selections = (request.selections ?? [])
-      .map(({ bookingId, previewKey }) => ({
+      .map(({ bookingId, previewKey, subject, text }) => ({
         bookingId: requireBookingId(bookingId),
         previewKey,
+        ...validateEmailEdit(subject, text),
       }))
       .sort((left, right) => left.bookingId.localeCompare(right.bookingId));
     const bookingIds = selections.map(({ bookingId }) => bookingId);
@@ -99,6 +118,8 @@ export class DepartureNotificationsService {
       );
     }
 
+    const selected = new Map(selections.map((item) => [item.bookingId, item]));
+
     return this.repository.command(
       id,
       actorUserId,
@@ -112,17 +133,15 @@ export class DepartureNotificationsService {
           note,
           context,
           bookingIds,
-        );
-        const selected = new Map(
-          selections.map(({ bookingId, previewKey }) => [
-            bookingId,
-            previewKey,
-          ]),
+          selected,
         );
 
         if (
           items.length !== selections.length ||
-          items.some((item) => item.previewKey !== selected.get(item.bookingId))
+          items.some(
+            (item) =>
+              item.previewKey !== selected.get(item.bookingId)?.previewKey,
+          )
         ) {
           throw new ConflictException('DEPARTURE_NOTIFICATION_PREVIEW_CHANGED');
         }
@@ -254,9 +273,17 @@ export class DepartureNotificationsService {
         const {
           departure,
           items: [item],
-        } = await this.prepare(manager, id, notice.kind, notice.note, context, [
-          notice.bookingId,
-        ]);
+        } = await this.prepare(
+          manager,
+          id,
+          notice.kind,
+          notice.note,
+          context,
+          [notice.bookingId],
+          new Map([
+            [notice.bookingId, { subject: notice.subject, text: notice.text }],
+          ]),
+        );
 
         if (
           item?.state !== 'ready' ||
@@ -286,6 +313,7 @@ export class DepartureNotificationsService {
     note: string,
     context: GrpcCallContext,
     bookingIds?: string[],
+    edits?: ReadonlyMap<string, { subject?: string; text?: string }>,
   ) {
     const departure = await this.repository.getDeparture(manager, id);
 
@@ -320,7 +348,9 @@ export class DepartureNotificationsService {
             !departureNoticeUsesMeeting(kind) ||
             entry.meetingRevision === departure.meetingRevision,
         )
-        .map((entry) => entry.bookingId + ':' + entry.fingerprint),
+        .map(({ bookingId, fingerprint, subject, text }) =>
+          JSON.stringify([bookingId, fingerprint, subject, text]),
+        ),
     );
     const items = [];
 
@@ -338,9 +368,16 @@ export class DepartureNotificationsService {
           continue;
         }
 
-        const duplicate = active.has(item.bookingId + ':' + item.fingerprint);
+        const edit = edits?.get(item.bookingId);
+        const subject = edit?.subject ?? item.subject;
+        const text = edit?.text ?? item.text;
+        const duplicate = active.has(
+          JSON.stringify([item.bookingId, item.fingerprint, subject, text]),
+        );
         items.push({
           ...item,
+          subject,
+          text,
           state: !item.recipient
             ? 'missing_email'
             : duplicate

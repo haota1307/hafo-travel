@@ -223,10 +223,15 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
     return manager.query<
       Pick<
         NoticeRecord,
-        'bookingId' | 'fingerprint' | 'status' | 'meetingRevision'
+        | 'bookingId'
+        | 'fingerprint'
+        | 'status'
+        | 'meetingRevision'
+        | 'subject'
+        | 'text'
       >[]
     >(
-      `SELECT booking_id AS "bookingId", fingerprint, status, meeting_revision AS "meetingRevision"
+      `SELECT booking_id AS "bookingId", fingerprint, status, meeting_revision AS "meetingRevision", subject, body AS text
        FROM departure_notifications
        WHERE departure_id = $1 AND booking_id = ANY($3::uuid[])
          AND (kind = $2 OR ($2 = 'manual_reminder' AND kind = 'automatic_reminder'))

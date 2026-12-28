@@ -10,13 +10,24 @@ import {
 import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import { dashboardPath } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
-import { useState } from "react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { ChevronRight, Download, FileText, Plus } from "lucide-react";
+import { FileDropzone } from "@/components/shared/file-dropzone";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { useLocale, useTranslations, useFormatter } from "next-intl";
 import type { z } from "zod";
-import { FieldLabel } from "@/components/ui/field";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@/components/ui/table";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import type { DepartureReader } from "@/features/departures/departures.queries";
@@ -41,54 +52,125 @@ import {
 
 type InputTask = z.infer<typeof taskInput>;
 
+const proofTypes = ["image/png", "image/jpeg", "application/pdf"];
+const proofMaxBytes = 2 * 1024 * 1024;
+
+const taskStatusTone = {
+  pending: "neutral",
+  processing: "info",
+  completed: "success",
+} as const;
+
 function ProofField({
+  name,
   change,
   required,
+  disabled,
+  supplement,
 }: {
+  name: string;
   required?: boolean;
+  disabled?: boolean;
+  supplement?: boolean;
   change: (proof?: string) => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
+  const [file, setFile] = useState<File>();
+  const [error, setError] = useState<"proofType" | "proofSize" | "proofRead">();
+  const reader = useRef<FileReader>(null);
+  const applyProof = useRef(change);
+
+  useLayoutEffect(() => {
+    applyProof.current = change;
+  }, [change]);
+
+  useLayoutEffect(() => {
+    return () => reader.current?.abort();
+  }, []);
+
+  function select([selected]: File[]) {
+    reader.current?.abort();
+    setFile(selected);
+
+    if (!proofTypes.includes(selected.type)) {
+      setError("proofType");
+      change("invalid");
+
+      return;
+    }
+    if (!selected.size || selected.size > proofMaxBytes) {
+      setError("proofSize");
+      change("invalid");
+
+      return;
+    }
+
+    setError(undefined);
+    change("loading");
+
+    const pending = new FileReader();
+    reader.current = pending;
+    pending.onload = () => {
+      applyProof.current(String(pending.result));
+    };
+    pending.onerror = () => {
+      setError("proofRead");
+      applyProof.current("invalid");
+    };
+    pending.readAsDataURL(selected);
+  }
+
+  function remove() {
+    reader.current?.abort();
+    setFile(undefined);
+    setError(undefined);
+    change();
+  }
 
   return (
-    <FieldLabel className="flex-col items-start">
-      <span>
-        {t("proof")}{" "}
+    <Field className="min-w-0 sm:col-span-2">
+      <FieldLabel htmlFor={name}>
+        {t(supplement ? "addProof" : "proof")}{" "}
         {required && (
           <span aria-hidden="true" className="text-destructive">
             *
           </span>
         )}
-      </span>
-      <Input
-        type="file"
+      </FieldLabel>
+      <FileDropzone
+        id={name}
+        title={t("proofDrop")}
+        description={t("proofRules")}
+        selectLabel={t("proofSelect")}
+        accept={proofTypes.join(",")}
         required={required}
-        accept="image/png,image/jpeg,application/pdf"
-        onChange={(event) => {
-          const file = event.target.files?.[0];
-
-          if (!file) {
-            change();
-
-            return;
-          }
-          if (
-            file.size > 2097152 ||
-            !["image/png", "image/jpeg", "application/pdf"].includes(file.type)
-          ) {
-            change("invalid");
-
-            return;
-          }
-
-          const reader = new FileReader();
-          change("loading");
-          reader.onload = () => change(String(reader.result));
-          reader.onerror = () => change("invalid");
-          reader.readAsDataURL(file);
-        }}
+        disabled={disabled}
+        onFiles={select}
       />
-    </FieldLabel>
+      {file && (
+        <div className="flex min-w-0 items-center justify-between gap-2 rounded-md border p-2 text-sm">
+          <div className="flex min-w-0 items-center gap-2">
+            <FileText
+              className="size-5 shrink-0 text-muted-foreground"
+              aria-hidden
+            />
+            <div className="min-w-0">
+              <p className="wrap-anywhere font-medium">{file.name}</p>
+              {error && <FieldError>{t(error)}</FieldError>}
+            </div>
+          </div>
+          <Button
+            type="button"
+            size="sm"
+            variant="ghost"
+            disabled={disabled}
+            onClick={remove}
+          >
+            {t("proofRemove")}
+          </Button>
+        </div>
+      )}
+    </Field>
   );
 }
 
@@ -125,8 +207,8 @@ function Assignment({
           invalid: !operatorId,
         }}
       />
-      <div>
-        <FieldLabel htmlFor={name + "-date"}>
+      <Field className="min-w-0 gap-1.5">
+        <FieldLabel className="leading-5" htmlFor={name + "-date"}>
           {t("due")}{" "}
           <span aria-hidden="true" className="text-destructive">
             *
@@ -142,8 +224,10 @@ function Assignment({
           invalid={!dueDate}
           disabled={false}
         />
-      </div>
-      {operators.isError && <p role="alert">{t("error")}</p>}
+      </Field>
+      {operators.isError && (
+        <FieldError className="sm:col-span-2">{t("error")}</FieldError>
+      )}
     </>
   );
 }
@@ -162,9 +246,11 @@ export function ObligationSummary({
   permissions = [],
   assign,
   drafts = [],
+  collapsed = false,
 }: TaskProps & {
   assign?: (task: InputTask) => void;
   drafts?: Partial<InputTask>[];
+  collapsed?: boolean;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
   const format = useFormatter();
@@ -178,122 +264,155 @@ export function ObligationSummary({
         (task) => task.transactionId === receipt.transactionId,
       ),
   );
+  const holders = useAccountNames(
+    reader.actorId,
+    undefined,
+    permissions,
+    assign ? receipts.map((receipt) => receipt.holderId) : [],
+  );
 
   if (!obligations.length && (!assign || !receipts.length)) {
     return null;
   }
 
   const debts = obligations.filter((item) => item.kind === "debt");
+  const refunds = obligations.filter((item) => item.kind === "refund");
   const money = (value: number) => format.number(value, vndFormatOptions);
-  const total = (kind: string) =>
-    money(
-      obligations
-        .filter((item) => item.kind === kind)
-        .reduce((sum, item) => sum + item.amountVnd, 0),
-    );
 
   return (
-    <section className="space-y-2 rounded-lg border p-3">
-      <h4 className="font-medium">
-        {t("owed", { count: debts.length })} · {total("debt")}
-      </h4>
-      <p>
-        {t("refund")} · {total("refund")}
-      </p>
-      {assign &&
-        receipts.map(
-          ({ transactionId, bookingCode, bookingId, holderId, amountVnd }) => (
-            <div
-              key={transactionId}
-              className="flex flex-wrap items-center gap-2"
-            >
-              <DashboardRecordLink
-                href={
-                  bookings.canView
-                    ? dashboardPath("bookings", bookingId)
-                    : undefined
-                }
-              >
-                {bookingCode}
-              </DashboardRecordLink>
-              {" · "}
-              {t("cashReceipt")} · {money(amountVnd)} · {holderId}
-              <Button
-                type="button"
-                variant="outline"
-                onClick={() =>
-                  assign({
-                    kind: "remittance",
-                    transactionId,
-                    bookingId,
-                    operatorId: holderId,
-                    amountVnd,
-                    party: holderId,
-                    dueDate: "",
-                    content: bookingCode + " · " + t("remittance"),
-                  })
-                }
-              >
-                {t("remittance")}
-              </Button>
-            </div>
-          ),
+    <details open={!collapsed} className="group rounded-lg border text-sm">
+      <summary className="flex cursor-pointer list-none flex-wrap items-center gap-x-3 gap-y-1 rounded-lg px-3 py-2.5 hover:bg-muted/50 [&::-webkit-details-marker]:hidden">
+        <span className="flex items-center gap-1.5 font-medium">
+          <ChevronRight className="size-4 group-open:rotate-90" aria-hidden />
+          {t("financialSummary")}
+        </span>
+        {debts.length > 0 && (
+          <span className="text-muted-foreground">
+            {t("owed", { count: debts.length })}{" "}
+            <strong className="font-medium text-foreground">
+              {money(debts.reduce((sum, item) => sum + item.amountVnd, 0))}
+            </strong>
+          </span>
         )}
-      {obligations.map(
-        ({ bookingId, bookingCode, kind, amountVnd, transactionId }) => {
-          const assigned = [...(tasks.data?.items ?? []), ...drafts].some(
-            (task) =>
-              task.kind === kind &&
-              task.bookingId === bookingId &&
-              task.transactionId === transactionId,
-          );
-
-          return (
-            <div
-              className="flex flex-wrap items-center gap-2"
-              key={transactionId ?? bookingId}
-            >
-              <DashboardRecordLink
-                href={
-                  bookings.canView
-                    ? dashboardPath("bookings", bookingId)
-                    : undefined
-                }
+        {refunds.length > 0 && (
+          <span className="text-muted-foreground">
+            {t("refund")}{" "}
+            <strong className="font-medium text-foreground">
+              {money(refunds.reduce((sum, item) => sum + item.amountVnd, 0))}
+            </strong>
+          </span>
+        )}
+      </summary>
+      <ul className="divide-y border-t">
+        {assign &&
+          receipts.map(
+            ({
+              transactionId,
+              bookingCode,
+              bookingId,
+              holderId,
+              amountVnd,
+            }) => (
+              <li
+                key={transactionId}
+                className="flex flex-wrap items-center gap-2 px-3 py-2"
               >
-                {bookingCode}
-              </DashboardRecordLink>
-              {transactionId && transactions.canView && (
                 <DashboardRecordLink
-                  href={dashboardPath("transactions", transactionId)}
+                  href={
+                    bookings.canView
+                      ? dashboardPath("bookings", bookingId)
+                      : undefined
+                  }
                 >
-                  {transactionId}
+                  {bookingCode}
                 </DashboardRecordLink>
-              )}
-              {t(kind)} · {money(amountVnd)}
-              {assign && !assigned && (
+                <span className="text-muted-foreground">
+                  {t("cashReceiptLabel")}
+                </span>
+                <span className="tabular-nums">{money(amountVnd)}</span>
+                <span className="text-muted-foreground">
+                  {holders.label(holderId)}
+                </span>
                 <Button
-                  variant="outline"
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() =>
                     assign({
-                      kind,
+                      kind: "remittance",
                       transactionId,
                       bookingId,
+                      operatorId: holderId,
                       amountVnd,
-                      operatorId: "",
+                      party: holderId,
                       dueDate: "",
-                      content: bookingCode + " · " + t(kind),
+                      content: bookingCode + " · " + t("remittance"),
                     })
                   }
                 >
-                  {t("assign")}
+                  {t("remittance")}
                 </Button>
-              )}
-            </div>
-          );
-        },
-      )}
-    </section>
+              </li>
+            ),
+          )}
+        {obligations.map(
+          ({ bookingId, bookingCode, kind, amountVnd, transactionId }) => {
+            const assigned = [...(tasks.data?.items ?? []), ...drafts].some(
+              (task) =>
+                task.kind === kind &&
+                task.bookingId === bookingId &&
+                task.transactionId === transactionId,
+            );
+
+            return (
+              <li
+                className="flex flex-wrap items-center gap-2 px-3 py-2"
+                key={[bookingId, kind, transactionId].join("-")}
+              >
+                <DashboardRecordLink
+                  href={
+                    bookings.canView
+                      ? dashboardPath("bookings", bookingId)
+                      : undefined
+                  }
+                >
+                  {bookingCode}
+                </DashboardRecordLink>
+                <span className="text-muted-foreground">{t(kind)}</span>
+                <span className="tabular-nums">{money(amountVnd)}</span>
+                {transactionId && transactions.canView && (
+                  <DashboardRecordLink
+                    href={dashboardPath("transactions", transactionId)}
+                  >
+                    {t("transaction")}
+                  </DashboardRecordLink>
+                )}
+                {assign && !assigned && (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    type="button"
+                    onClick={() =>
+                      assign({
+                        kind,
+                        transactionId,
+                        bookingId,
+                        amountVnd,
+                        operatorId: "",
+                        dueDate: "",
+                        content: bookingCode + " · " + t(kind),
+                      })
+                    }
+                  >
+                    {t("assign")}
+                  </Button>
+                )}
+              </li>
+            );
+          },
+        )}
+      </ul>
+    </details>
   );
 }
 
@@ -303,12 +422,14 @@ export function TaskFields({
   index,
   value,
   onChange,
+  disabled,
 }: {
   reader: DepartureReader;
   id: string;
   index: number;
   value: InputTask;
   onChange: (value: InputTask) => void;
+  disabled?: boolean;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
   const manifest = useDepartureManifest(reader, id, useLocale());
@@ -319,7 +440,7 @@ export function TaskFields({
     onChange({ ...value, ...patch });
 
   return (
-    <div className="grid gap-3 sm:grid-cols-2">
+    <div className="grid items-start gap-3 sm:grid-cols-2">
       {automatic(value.kind) || value.kind === "remittance" ? (
         <p className="sm:col-span-2">
           {t(value.kind)} ·{" "}
@@ -382,40 +503,30 @@ export function TaskFields({
         dueDate={value.dueDate}
         change={change}
       />
-      <FieldLabel className="flex-col items-start">
-        <span>
-          {t("content")}{" "}
-          <span aria-hidden="true" className="text-destructive">
-            *
-          </span>
-        </span>
-        <Textarea
-          required
-          maxLength={1000}
-          value={value.content}
-          onChange={(event) => change({ content: event.target.value })}
-        />
-      </FieldLabel>
       {internal(value.kind) && (
-        <FieldLabel className="flex-col items-start">
-          <span>
+        <Field className="min-w-0 gap-1.5">
+          <FieldLabel className="leading-5" htmlFor={name + "-party"}>
             {t("party")}{" "}
             <span aria-hidden="true" className="text-destructive">
               *
             </span>
-          </span>
+          </FieldLabel>
           <Input
+            id={name + "-party"}
             required
             maxLength={200}
             value={value.party ?? ""}
             onChange={(event) => change({ party: event.target.value })}
           />
-        </FieldLabel>
+        </Field>
       )}
       {!automatic(value.kind) && value.kind !== "remittance" && (
-        <FieldLabel className="flex-col items-start">
-          {t("amount")}
+        <Field className="min-w-0 gap-1.5">
+          <FieldLabel className="leading-5" htmlFor={name + "-amount"}>
+            {t("amount")}
+          </FieldLabel>
           <Input
+            id={name + "-amount"}
             type="number"
             min={internal(value.kind) ? 1 : 0}
             value={value.amountVnd ?? ""}
@@ -427,9 +538,28 @@ export function TaskFields({
               })
             }
           />
-        </FieldLabel>
+        </Field>
       )}
-      <ProofField change={(proof) => change({ proof })} />
+      <Field className="min-w-0 sm:col-span-2">
+        <FieldLabel htmlFor={name + "-content"}>
+          {t("content")}{" "}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </FieldLabel>
+        <Textarea
+          id={name + "-content"}
+          required
+          maxLength={1000}
+          value={value.content}
+          onChange={(event) => change({ content: event.target.value })}
+        />
+      </Field>
+      <ProofField
+        name={name + "-proof"}
+        change={(proof) => change({ proof })}
+        disabled={disabled}
+      />
     </div>
   );
 }
@@ -440,14 +570,24 @@ type TaskProps = {
   reader: DepartureReader;
 };
 
-function EditTask(props: TaskProps & { task: DepartureTask }) {
+type TaskEditProps = TaskProps & {
+  task: DepartureTask;
+  accountLabel: (id: string) => string;
+};
+
+function EditTask(props: TaskEditProps) {
   const [editing, setEditing] = useState(false);
   const t = useTranslations("dashboard.departureOperations");
 
   return editing ? (
     <TaskForm {...props} onCancel={() => setEditing(false)} />
   ) : (
-    <Button variant="outline" onClick={() => setEditing(true)}>
+    <Button
+      type="button"
+      variant="ghost"
+      size="sm"
+      onClick={() => setEditing(true)}
+    >
       {t("edit")}
     </Button>
   );
@@ -459,7 +599,8 @@ function TaskForm({
   id,
   task,
   permissions,
-}: TaskProps & { task: DepartureTask; onCancel: () => void }) {
+  accountLabel,
+}: TaskEditProps & { onCancel: () => void }) {
   const nav = useTranslations("dashboard.nav");
   const t = useTranslations("dashboard.departureOperations.tasks");
   const transactions = usePagePermissions("transactions", permissions ?? []);
@@ -471,6 +612,7 @@ function TaskForm({
         task.holderId !== reader.actorId &&
         (task.kind !== "remittance" || task.operatorId !== reader.actorId)));
   const mutation = useUpdateTask(reader, id);
+  const download = useDownloadProof(id);
   const [draft, setDraft] = useState<TaskUpdate>({
     taskId: task.id,
     revision: task.revision,
@@ -485,6 +627,20 @@ function TaskForm({
     draft.operatorId !== task.operatorId || draft.dueDate !== task.dueDate;
   const finishing = draft.status === "completed";
   const invalid = draft.proof !== undefined && !draft.proof.startsWith("data:");
+  const savedProofs = task.history.flatMap((entry) =>
+    entry.proofId ? [{ ...entry, proofId: entry.proofId }] : [],
+  );
+  const cannotSave =
+    invalid ||
+    !draft.operatorId ||
+    !draft.dueDate ||
+    (changed && !draft.reason?.trim()) ||
+    (finishing &&
+      cost &&
+      (!draft.proof ||
+        !canComplete ||
+        (task.kind === "remittance" && draft.operatorId === reader.actorId))) ||
+    (finishing && !draft.result?.trim());
 
   return (
     <DashboardSheet onClose={onCancel} pending={mutation.isPending}>
@@ -497,6 +653,11 @@ function TaskForm({
           className="flex grow shrink-0 flex-col gap-4"
           onSubmit={(event) => {
             event.preventDefault();
+
+            if (cannotSave || mutation.isPending) {
+              return;
+            }
+
             mutation.mutate(
               {
                 ...draft,
@@ -509,7 +670,7 @@ function TaskForm({
             );
           }}
         >
-          <div className="grid gap-3 sm:grid-cols-2">
+          <div className="grid items-start gap-3 sm:grid-cols-2">
             <Assignment
               reader={reader}
               name={task.id}
@@ -535,16 +696,17 @@ function TaskForm({
               }}
             />
             {cost && task.kind !== "remittance" && (
-              <FieldLabel className="flex-col items-start">
-                <span>
+              <Field className="min-w-0 gap-1.5">
+                <FieldLabel className="leading-5" htmlFor={task.id + "-amount"}>
                   {t("amount")}{" "}
                   {finishing && (
                     <span aria-hidden="true" className="text-destructive">
                       *
                     </span>
                   )}
-                </span>
+                </FieldLabel>
                 <Input
+                  id={task.id + "-amount"}
                   type="number"
                   min={1}
                   required={finishing}
@@ -557,64 +719,116 @@ function TaskForm({
                     })
                   }
                 />
-              </FieldLabel>
+              </Field>
             )}
             {changed && (
-              <FieldLabel className="flex-col items-start">
-                <span>
+              <Field className="min-w-0 sm:col-span-2">
+                <FieldLabel htmlFor={task.id + "-reason"}>
                   {t("reason")}{" "}
                   <span aria-hidden="true" className="text-destructive">
                     *
                   </span>
-                </span>
+                </FieldLabel>
                 <Textarea
+                  id={task.id + "-reason"}
                   required
                   maxLength={1000}
                   value={draft.reason ?? ""}
                   onChange={(event) => change({ reason: event.target.value })}
                 />
-              </FieldLabel>
+              </Field>
             )}
             {finishing && (
-              <FieldLabel className="flex-col items-start">
-                <span>
+              <Field className="min-w-0 sm:col-span-2">
+                <FieldLabel htmlFor={task.id + "-result"}>
                   {t("result")}{" "}
                   <span aria-hidden="true" className="text-destructive">
                     *
                   </span>
-                </span>
+                </FieldLabel>
                 <Textarea
+                  id={task.id + "-result"}
                   required
                   maxLength={1000}
                   value={draft.result ?? ""}
                   onChange={(event) => change({ result: event.target.value })}
                 />
-              </FieldLabel>
+              </Field>
+            )}
+            {savedProofs.length > 0 && (
+              <section className="grid min-w-0 gap-2 sm:col-span-2">
+                <h3 className="text-sm font-semibold">{t("savedProofs")}</h3>
+                <div className="overflow-hidden rounded-lg border">
+                  <Table>
+                    <TableHeader>
+                      <TableRow>
+                        <TableHead>{t("proofFile")}</TableHead>
+                        <TableHead>{t("proofUploader")}</TableHead>
+                        <TableHead>{t("proofTime")}</TableHead>
+                        <TableHead className="w-10" />
+                      </TableRow>
+                    </TableHeader>
+                    <TableBody>
+                      {savedProofs.map((entry, index) => {
+                        const label = t("proofNumber", { number: index + 1 });
+
+                        return (
+                          <TableRow key={entry.proofId}>
+                            <TableCell>
+                              <span className="flex items-center gap-2 font-medium">
+                                <FileText
+                                  className="size-4 text-muted-foreground"
+                                  aria-hidden
+                                />
+                                {label}
+                              </span>
+                            </TableCell>
+                            <TableCell>
+                              {accountLabel(entry.actorUserId)}
+                            </TableCell>
+                            <TableCell>
+                              <time dateTime={entry.occurredAt}>
+                                {formatDateTime(entry.occurredAt)}
+                              </time>
+                            </TableCell>
+                            <TableCell>
+                              <Button
+                                type="button"
+                                size="icon-sm"
+                                variant="ghost"
+                                aria-label={t("downloadProof", { name: label })}
+                                disabled={download.isPending}
+                                onClick={() => download.mutate(entry.proofId)}
+                              >
+                                <Download aria-hidden />
+                              </Button>
+                            </TableCell>
+                          </TableRow>
+                        );
+                      })}
+                    </TableBody>
+                  </Table>
+                </div>
+                {download.isError && (
+                  <FieldError>{t("proofDownloadError")}</FieldError>
+                )}
+              </section>
             )}
             <ProofField
+              name={task.id + "-proof"}
               required={cost && finishing}
+              disabled={mutation.isPending}
+              supplement
               change={(proof) => change({ proof })}
             />
-            {(mutation.isError || draft.proof === "invalid") && (
-              <p role="alert">{t("error")}</p>
+            {mutation.isError && (
+              <FieldError className="sm:col-span-2">{t("error")}</FieldError>
             )}
           </div>
           <DashboardEditFooter
             onCancel={onCancel}
             pending={mutation.isPending}
-            disabled={
-              invalid ||
-              !draft.operatorId ||
-              !draft.dueDate ||
-              (changed && !draft.reason?.trim()) ||
-              (finishing &&
-                cost &&
-                (!draft.proof ||
-                  !canComplete ||
-                  (task.kind === "remittance" &&
-                    draft.operatorId === reader.actorId))) ||
-              (finishing && !draft.result?.trim())
-            }
+            disabled={cannotSave}
           />
         </form>
       </DashboardSheetBody>
@@ -622,46 +836,23 @@ function TaskForm({
   );
 }
 
-function AddTask({ reader, id, permissions }: TaskProps) {
+function AddTask({
+  reader,
+  id,
+  draft,
+  onChange,
+  onClose,
+}: TaskProps & {
+  draft: InputTask;
+  onChange: (draft: InputTask) => void;
+  onClose: () => void;
+}) {
   const t = useTranslations("dashboard.departureOperations.tasks");
-  const [draft, setDraft] = useState<InputTask>();
   const save = useAddTask(reader, id);
   const nav = useTranslations("dashboard.nav");
 
-  function cancel() {
-    save.reset();
-    setDraft(undefined);
-  }
-
-  if (!draft) {
-    return (
-      <>
-        <Button
-          type="button"
-          variant="outline"
-          onClick={() =>
-            setDraft({
-              kind: "complaint",
-              operatorId: "",
-              dueDate: "",
-              content: "",
-            })
-          }
-        >
-          {t("add")}
-        </Button>
-        <ObligationSummary
-          reader={reader}
-          id={id}
-          permissions={permissions}
-          assign={setDraft}
-        />
-      </>
-    );
-  }
-
   return (
-    <DashboardSheet onClose={cancel} pending={save.isPending}>
+    <DashboardSheet onClose={onClose} pending={save.isPending}>
       <DashboardSheetHeader
         description={nav("departure-operations")}
         title={t("add")}
@@ -673,7 +864,7 @@ function AddTask({ reader, id, permissions }: TaskProps) {
             event.preventDefault();
 
             if (!save.isPending && taskInput.safeParse(draft).success) {
-              save.mutate(draft, { onSuccess: () => setDraft(undefined) });
+              save.mutate(draft, { onSuccess: onClose });
             }
           }}
         >
@@ -682,13 +873,14 @@ function AddTask({ reader, id, permissions }: TaskProps) {
             id={id}
             index={0}
             value={draft}
-            onChange={setDraft}
+            onChange={onChange}
+            disabled={save.isPending}
           />
           {save.isError && <p role="alert">{t("error")}</p>}
           <DashboardEditFooter
             pending={save.isPending}
             disabled={!taskInput.safeParse(draft).success}
-            onCancel={cancel}
+            onCancel={onClose}
           />
         </form>
       </DashboardSheetBody>
@@ -705,10 +897,29 @@ export function DepartureTasks({
 }: TaskProps & { canEdit: boolean; completed: boolean }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
   const format = useFormatter();
+  const locale = useLocale();
+  const [draft, setDraft] = useState<InputTask>();
   const bookings = usePagePermissions("bookings", permissions ?? []);
   const transactions = usePagePermissions("transactions", permissions ?? []);
   const query = useDepartureTasks(reader, id);
   const tasks = query.data?.items ?? [];
+  const bookingCodes = new Map(
+    [
+      ...(query.data?.obligations ?? []),
+      ...(query.data?.cashReceipts ?? []),
+    ].map(({ bookingId, bookingCode }) => [bookingId, bookingCode]),
+  );
+  const manifest = useDepartureManifest(
+    reader,
+    id,
+    locale,
+    tasks.some((task) => task.bookingId && !bookingCodes.has(task.bookingId)),
+  );
+
+  for (const { bookingId, bookingCode } of manifest.data ?? []) {
+    bookingCodes.set(bookingId, bookingCode);
+  }
+
   const accounts = useAccountNames(
     reader.actorId,
     undefined,
@@ -738,130 +949,233 @@ export function DepartureTasks({
     return <p>{query.isPending ? t("loading") : t("empty")}</p>;
   }
 
-  return (
-    <section className="space-y-3">
-      {completed && canEdit ? (
-        <AddTask reader={reader} id={id} permissions={permissions} />
-      ) : (
-        <ObligationSummary reader={reader} id={id} permissions={permissions} />
-      )}
-      <h3 className="font-semibold">
-        {t("title")} ·{" "}
-        {tasks.filter((task) => task.status === "completed").length}/
-        {tasks.length}
-      </h3>
-      {taskInput.shape.kind.options
-        .filter((kind) => !automatic(kind))
-        .map((kind) => {
-          const amounts = tasks.filter(
-            (item) => item.kind === kind && item.amountVnd !== undefined,
-          );
+  const canAdd = completed && canEdit;
+  const doneCount = tasks.filter((task) => task.status === "completed").length;
+  const orderedTasks = tasks.toSorted(
+    (a, b) =>
+      Number(a.status === "completed") - Number(b.status === "completed") ||
+      Number(b.overdue) - Number(a.overdue) ||
+      a.dueDate.localeCompare(b.dueDate),
+  );
+  const totals = new Map<InputTask["kind"], number>();
 
-          return (
-            amounts.length > 0 && (
-              <p key={kind}>
-                {t(kind)} ·{" "}
-                {money(
-                  amounts.reduce((sum, item) => sum + (item.amountVnd ?? 0), 0),
-                )}
-              </p>
-            )
-          );
-        })}
-      {download.isError && <p role="alert">{t("error")}</p>}
-      {tasks.map((task) => (
-        <article
-          className="space-y-3 rounded-lg border p-4 break-words"
-          key={task.id}
-        >
-          <h4 className="font-medium">
-            {t(task.kind)} · {t(task.status)}{" "}
-            {task.overdue && (
-              <span className="text-destructive">{t("overdue")}</span>
-            )}
-          </h4>
-          {task.party && (
-            <p>
-              {t("party")} · {task.party}
-            </p>
-          )}
-          {task.holderId && (
-            <p>
-              {t("cashReceipt")} · {accounts.label(task.holderId)}
-            </p>
-          )}
-          <p>{task.content}</p>
-          <p>
-            {task.operatorName} · {formatDateOnly(task.dueDate)}{" "}
-            {task.amountVnd !== undefined && money(task.amountVnd)}
-          </p>
-          {task.bookingId && (
-            <p>
-              {t("booking")} ·{" "}
-              <DashboardRecordLink
-                href={
-                  bookings.canView
-                    ? dashboardPath("bookings", task.bookingId)
-                    : undefined
-                }
-              >
-                {task.bookingId}
-              </DashboardRecordLink>
-              {task.transactionId && transactions.canView && (
-                <>
-                  {" "}
-                  ·{" "}
-                  <DashboardRecordLink
-                    href={dashboardPath("transactions", task.transactionId)}
+  for (const task of tasks) {
+    if (!automatic(task.kind) && task.amountVnd !== undefined) {
+      totals.set(task.kind, (totals.get(task.kind) ?? 0) + task.amountVnd);
+    }
+  }
+
+  return (
+    <section className="space-y-4" aria-label={t("title")}>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <p className="text-sm text-muted-foreground">
+          {t(tasks.length ? "completedCount" : "empty", {
+            done: doneCount,
+            total: tasks.length,
+          })}
+        </p>
+        {canAdd && (
+          <Button
+            type="button"
+            variant="outline"
+            onClick={() =>
+              setDraft({
+                kind: "complaint",
+                operatorId: "",
+                dueDate: "",
+                content: "",
+              })
+            }
+          >
+            <Plus aria-hidden />
+            {t("add")}
+          </Button>
+        )}
+      </div>
+      {canAdd && draft && (
+        <AddTask
+          reader={reader}
+          id={id}
+          draft={draft}
+          onChange={setDraft}
+          onClose={() => setDraft(undefined)}
+        />
+      )}
+      {orderedTasks.length > 0 && (
+        <ul className="divide-y rounded-lg border">
+          {orderedTasks.map((task) => {
+            const bookingCode =
+              task.bookingId && bookingCodes.get(task.bookingId);
+
+            return (
+              <li key={task.id} className="space-y-2 px-3 py-3 text-sm sm:px-4">
+                <div className="flex items-start justify-between gap-2">
+                  <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+                    <h3 className="font-semibold">{t(task.kind)}</h3>
+                    <StatusBadge tone={taskStatusTone[task.status]}>
+                      {t(task.status)}
+                    </StatusBadge>
+                  </div>
+                  {canEdit && task.status !== "completed" && (
+                    <EditTask
+                      permissions={permissions}
+                      key={task.revision}
+                      task={task}
+                      id={id}
+                      reader={reader}
+                      accountLabel={accounts.label}
+                    />
+                  )}
+                </div>
+                <p className="whitespace-pre-line wrap-anywhere">
+                  {task.content}
+                </p>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-muted-foreground">
+                  <span>{task.operatorName || t("awaitingAssignment")}</span>
+                  <span
+                    className={
+                      task.overdue ? "font-medium text-destructive" : undefined
+                    }
                   >
-                    {task.transactionId}
-                  </DashboardRecordLink>
-                </>
-              )}
-            </p>
-          )}
-          {task.result && (
-            <p>
-              {t("result")} · {resultText(task.kind, task.result)}
-            </p>
-          )}
-          <details>
-            <summary>{t("history")}</summary>
-            {task.history.map((entry, index) => (
-              <p key={index} className="py-1 text-sm">
-                {formatDateTime(entry.occurredAt)} ·{" "}
-                {accounts.label(entry.actorUserId)} · {t(entry.status)} ·{" "}
-                {entry.operatorName} · {formatDateOnly(entry.dueDate)}{" "}
-                {entry.amountVnd !== undefined && money(entry.amountVnd)}{" "}
-                {entry.reason} {resultText(task.kind, entry.result)}
-                {entry.proofId && (
-                  <Button
-                    type="button"
-                    variant="link"
-                    disabled={download.isPending}
-                    onClick={() => {
-                      if (entry.proofId) {
-                        download.mutate(entry.proofId);
+                    {t(task.overdue ? "overdueSince" : "dueOn", {
+                      date: formatDateOnly(task.dueDate),
+                    })}
+                  </span>
+                  {task.amountVnd !== undefined && (
+                    <span className="font-medium text-foreground tabular-nums">
+                      {money(task.amountVnd)}
+                    </span>
+                  )}
+                  {task.bookingId && (bookingCode || bookings.canView) && (
+                    <DashboardRecordLink
+                      href={
+                        bookings.canView
+                          ? dashboardPath("bookings", task.bookingId)
+                          : undefined
                       }
-                    }}
-                  >
-                    {t("download")}
-                  </Button>
+                    >
+                      {bookingCode || t("openBooking")}
+                    </DashboardRecordLink>
+                  )}
+                  {task.transactionId && transactions.canView && (
+                    <DashboardRecordLink
+                      href={dashboardPath("transactions", task.transactionId)}
+                    >
+                      {t("transaction")}
+                    </DashboardRecordLink>
+                  )}
+                </div>
+                <dl className="grid gap-1 text-muted-foreground empty:hidden">
+                  {task.party && (
+                    <div className="flex flex-wrap gap-x-2">
+                      <dt>{t("party")}</dt>
+                      <dd className="wrap-anywhere text-foreground">
+                        {task.party}
+                      </dd>
+                    </div>
+                  )}
+                  {task.holderId && (
+                    <div className="flex flex-wrap gap-x-2">
+                      <dt>{t("cashHolder")}</dt>
+                      <dd className="wrap-anywhere text-foreground">
+                        {accounts.label(task.holderId)}
+                      </dd>
+                    </div>
+                  )}
+                  {task.result && (
+                    <div className="flex flex-wrap gap-x-2">
+                      <dt>{t("result")}</dt>
+                      <dd className="wrap-anywhere text-foreground">
+                        {resultText(task.kind, task.result)}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                {task.history.length > 0 && (
+                  <details className="group text-muted-foreground">
+                    <summary className="flex w-fit cursor-pointer list-none items-center gap-1 hover:text-foreground [&::-webkit-details-marker]:hidden">
+                      <ChevronRight
+                        className="size-4 group-open:rotate-90"
+                        aria-hidden
+                      />
+                      {t("history")}
+                    </summary>
+                    <ul className="ms-2 mt-2 space-y-2 border-s ps-3">
+                      {task.history.map((entry, index) => (
+                        <li key={index} className="space-y-1 wrap-anywhere">
+                          <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+                            <time dateTime={entry.occurredAt}>
+                              {formatDateTime(entry.occurredAt)}
+                            </time>
+                            <span>{accounts.label(entry.actorUserId)}</span>
+                            <StatusBadge tone={taskStatusTone[entry.status]}>
+                              {t(entry.status)}
+                            </StatusBadge>
+                          </div>
+                          <div className="flex flex-wrap gap-x-3 gap-y-1">
+                            <span>{entry.operatorName}</span>
+                            <span>
+                              {t("dueOn", {
+                                date: formatDateOnly(entry.dueDate),
+                              })}
+                            </span>
+                            {entry.amountVnd !== undefined && (
+                              <span>{money(entry.amountVnd)}</span>
+                            )}
+                          </div>
+                          {entry.reason && <p>{entry.reason}</p>}
+                          {entry.result && (
+                            <p>{resultText(task.kind, entry.result)}</p>
+                          )}
+                          {entry.proofId && (
+                            <Button
+                              type="button"
+                              size="sm"
+                              variant="outline"
+                              disabled={download.isPending}
+                              onClick={() => {
+                                if (entry.proofId) {
+                                  download.mutate(entry.proofId);
+                                }
+                              }}
+                            >
+                              <Download aria-hidden />
+                              {t("download")}
+                            </Button>
+                          )}
+                        </li>
+                      ))}
+                    </ul>
+                  </details>
                 )}
-              </p>
-            ))}
-          </details>
-          {canEdit && task.status !== "completed" && (
-            <EditTask
-              permissions={permissions}
-              key={task.revision}
-              task={task}
-              id={id}
-              reader={reader}
-            />
-          )}
-        </article>
-      ))}
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {download.isError && <FieldError>{t("proofDownloadError")}</FieldError>}
+      <ObligationSummary
+        reader={reader}
+        id={id}
+        permissions={permissions}
+        assign={canAdd ? setDraft : undefined}
+        collapsed={tasks.length > 0}
+      />
+      {totals.size > 0 && (
+        <dl
+          className="flex flex-wrap gap-x-5 gap-y-2 text-sm text-muted-foreground"
+          aria-label={t("totalsByKind")}
+        >
+          {Array.from(totals, ([kind, amount]) => (
+            <div key={kind} className="flex flex-wrap gap-x-2">
+              <dt>{t(kind)}</dt>
+              <dd className="font-medium text-foreground tabular-nums">
+                {money(amount)}
+              </dd>
+            </div>
+          ))}
+        </dl>
+      )}
     </section>
   );
 }

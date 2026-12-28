@@ -2,8 +2,6 @@
 
 export const departureOperationSections = [
   { id: "passengers", label: "manifest.tab" },
-  { id: "attendance", label: "attendance.tab" },
-  { id: "notifications", label: "notifications.tab" },
   { id: "cases", label: "cases.title" },
   { id: "tasks", label: "tasks.title" },
   { id: "history", label: "history" },

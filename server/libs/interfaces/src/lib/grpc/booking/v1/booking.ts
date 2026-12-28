@@ -42,6 +42,9 @@ export interface CancellationCase {
   bookingStatus: string;
   outcome?: string | undefined;
   reconciliationRequired: boolean;
+  contactPhone?: string | undefined;
+  contactEmail?: string | undefined;
+  cancellationEmailFailed?: boolean | undefined;
 }
 
 export interface CancellationCases {
@@ -102,6 +105,8 @@ export interface DepartureNotificationPreview {
 export interface DepartureNotificationSelection {
   bookingId: string;
   previewKey: string;
+  subject?: string | undefined;
+  text?: string | undefined;
 }
 
 export interface QueueDepartureNotificationsRequest {
@@ -1517,6 +1522,7 @@ export interface UpdateDepartureTaskRequest {
   canReadPayments: boolean;
   canConfirmCosts: boolean;
   amountVnd?: number | undefined;
+  restrictToAssignee: boolean;
 }
 
 export interface DepartureTask {
@@ -1569,6 +1575,7 @@ export interface DepartureTaskProofRequest {
   id: string;
   proofId: string;
   canReadPayments: boolean;
+  operatorId?: string | undefined;
 }
 
 export interface DepartureTaskProof {

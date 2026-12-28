@@ -69,11 +69,13 @@ export function useDepartureManifest(
   reader: DepartureReader,
   id: string,
   locale: string,
+  enabled = true,
 ) {
   return useQuery({
     queryKey: [...departureOperationQueryKeys.manifest(reader, id), locale],
     queryFn: ({ signal }) =>
       departureOperationsApi.manifest(id, locale, signal),
+    enabled,
   });
 }
 

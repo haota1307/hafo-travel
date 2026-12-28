@@ -144,19 +144,21 @@ export function DeparturePassengerDialog({
       >
         <DialogHeader>
           <DialogTitle>{t(`actionsByType.${action}`)}</DialogTitle>
-          <DialogDescription>
-            {isRemove
-              ? t("removeDescription", {
-                  name: row.name ?? "",
-                  code: group.bookingCode,
-                })
-              : action === "replace"
-                ? t("replaceDescription", {
-                    name: row.name ?? "",
-                    code: group.bookingCode,
-                  })
-                : group.bookingCode}
-          </DialogDescription>
+          {action !== "add" && (
+            <DialogDescription>
+              {action === "edit"
+                ? group.bookingCode
+                : t(
+                    action === "remove"
+                      ? "removeDescription"
+                      : "replaceDescription",
+                    {
+                      name: row.name ?? "",
+                      code: group.bookingCode,
+                    },
+                  )}
+            </DialogDescription>
+          )}
         </DialogHeader>
         <form
           className="grid gap-4"

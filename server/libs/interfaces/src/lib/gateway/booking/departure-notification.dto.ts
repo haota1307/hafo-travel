@@ -41,6 +41,16 @@ class DepartureNotificationSelectionDto {
 
   @Matches(/^[a-f0-9]{64}$/)
   previewKey: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  subject?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(12000)
+  text?: string;
 }
 
 export class QueueDepartureNotificationsDto extends PreviewDepartureNotificationsDto {

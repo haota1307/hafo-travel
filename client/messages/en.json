@@ -379,6 +379,13 @@
     },
     "departureOperations": {
       "actionsFor": "Actions for departure {code}",
+      "sheetTitles": {
+        "detail": "Departure {code} for {tour}",
+        "passengers": "Passenger manifest for departure {code}",
+        "cases": "Cancellation cases for departure {code}",
+        "tasks": "Post-trip tasks for departure {code}",
+        "history": "Operations history for departure {code}"
+      },
       "tasks": {
         "title": "Post-trip tasks",
         "add": "Add task",
@@ -389,7 +396,32 @@
         "amount": "Amount (VND)",
         "booking": "Booking",
         "none": "No booking",
-        "proof": "Attachment (PNG, JPEG, PDF, 2 MB total)",
+        "openBooking": "View booking",
+        "transaction": "Transaction",
+        "completedCount": "{done}/{total} tasks completed",
+        "dueOn": "Due {date}",
+        "overdueSince": "Overdue since {date}",
+        "financialSummary": "Collections, refunds and reconciliation",
+        "totalsByKind": "Totals by task type",
+        "cashReceiptLabel": "Cash receipt",
+        "cashHolder": "Cash holder",
+        "proof": "Attachment",
+        "addProof": "Add attachment",
+        "savedProofs": "Saved attachments",
+        "proofDrop": "Drag and drop a file here",
+        "proofRules": "Choose one JPG, PNG, or PDF file up to 2 MB.",
+        "proofTotalLimit": "Attachments must be 2 MB or less in total.",
+        "proofSelect": "Choose file",
+        "proofRemove": "Remove file",
+        "proofType": "Choose a JPG, PNG, or PDF file.",
+        "proofSize": "Choose a non-empty file up to 2 MB.",
+        "proofRead": "Could not read the file. Choose it again.",
+        "proofFile": "File",
+        "proofUploader": "Uploaded by",
+        "proofTime": "Uploaded at",
+        "proofNumber": "Attachment {number}",
+        "downloadProof": "Download {name}",
+        "proofDownloadError": "Could not download the attachment. Please try again.",
         "content": "Details",
         "complaint": "Service complaint",
         "incident": "Incident or lost luggage",
@@ -403,12 +435,15 @@
         "remittance": "Remit cash",
         "party": "Related party",
         "overview": "Tasks across departures",
+        "openCount": "{count, plural, one {<number>#</number> task to handle} other {<number>#</number> tasks to handle}}",
+        "taskForDeparture": "{task} for departure {code}",
         "mine": "My tasks",
         "open": "Incomplete",
         "dueToday": "Due today",
         "departure": "Departure",
         "resolved": "All tasks resolved",
         "progress": "{open} open · {overdue} overdue",
+        "myProgress": "You have {open} open tasks, {overdue} overdue",
         "noMatches": "No matching tasks",
         "all": "All",
         "cashReceipt": "Cash receipt · Collector",
@@ -438,13 +473,22 @@
         "title": "Cancelled departures",
         "code": "Booking",
         "name": "Booker",
+        "contact": "Contact",
+        "noEmail": "No email",
+        "emailFailed": "Send failed",
         "money": "Retained",
         "operator": "Assignee",
         "none": "Unassigned",
         "status": "Progress",
+        "bookingStatus": "Booking status",
         "due": "Due",
-        "history": "Contact",
+        "refundDue": "Refund deadline",
+        "history": "Contact history",
         "view": "View contact",
+        "viewCase": "View contact for booking {code}",
+        "caseTitle": "Handle booking {code}",
+        "openRefundBooking": "Open booking to handle refund",
+        "needsAction": "Needs action",
         "total": "Total",
         "pending": "Pending",
         "awaiting_contact": "Awaiting contact",
@@ -470,6 +514,7 @@
         "search": "Search booking, departure, booker, assignee",
         "assign": "Assign",
         "appointment": "Follow up",
+        "scheduledFollowUp": "Follow up on {date}",
         "appointmentTime": "Follow-up time",
         "close": "Close",
         "note": "Contact notes",
@@ -482,34 +527,44 @@
       },
       "detail": "Departure details",
       "attention": "Needs attention",
-      "exportManifest": "Export Excel",
-      "exportingManifest": "Exporting Excel…",
-      "exportManifestFailed": "The passenger manifest could not be downloaded. Try again.",
       "notifications": {
-        "tab": "Notifications",
+        "sendNotification": "Send notification",
         "compose": "Send departure reminders",
-        "unavailable": "Reminders require a meeting date, time, location and address, and an active departure.",
-        "note": "Extra message for the booker",
-        "preview": "Preview emails",
-        "loadingPreview": "Loading preview…",
-        "previewError": "Could not preview the emails. Check the meeting details and try again.",
+        "composeTitles": {
+          "manual_reminder": "Send a departure reminder for {code}",
+          "missing_passengers": "Send a passenger details reminder for departure {code}",
+          "meeting_change": "Send a meeting change email for departure {code}"
+        },
+        "emailContent": "Email content",
+        "emailSubject": "Subject",
+        "emailBody": "Message",
+        "editEmail": "Edit email",
+        "editBooking": "Edit email for booking {code}",
+        "resetEmail": "Restore template",
+        "edited": "Edited",
+        "invalidEmail": "Enter a subject and message for the selected emails.",
+        "loadingPreview": "Loading email template…",
+        "previewError": "Could not load the email template. Please try again.",
+        "retryPreview": "Reload email template",
+        "noPreview": "There is no email to compose.",
+        "loadingRecipients": "Loading recipients…",
+        "recipientsUnavailable": "Could not load recipients.",
         "noBookings": "There are no confirmed bookings.",
-        "selectAll": "Select all confirmed bookings",
-        "counts": "{ready, number} ready · {missing, number} missing email · {duplicates, number} already queued or sent",
+        "noMissingBookings": "No bookings need passenger details.",
+        "selectAll": "Select all eligible bookings",
+        "selectedBookings": "{count, plural, one {# booking selected} other {# bookings selected}}",
         "previewState": {
-          "ready": "Ready",
           "missing_email": "Missing email",
-          "duplicate": "Same message already queued or sent"
+          "duplicate": "Already sent or awaiting delivery"
         },
         "call": "Call {phone}",
         "callWithoutNumber": "Contact the booker by phone.",
-        "previewMessage": "View email",
-        "send": "Queue selected emails",
-        "queuing": "Queuing…",
-        "queued": "Emails queued: {count, number}.",
+        "send": "{count, plural, =0 {Send email} one {Send # email} other {Send # emails}}",
+        "queuing": "Sending…",
+        "queued": "{count, plural, =0 {There are no new emails to send.} one {Request received for # email. Check notification history for delivery status.} other {Request received for # emails. Check notification history for delivery status.}}",
         "selectionLimit": "Select up to 1,000 bookings per send.",
         "previewChanged": "Booking or meeting details changed. Preview the emails again before sending.",
-        "sendError": "Could not confirm queuing. Try sending again with the same selection.",
+        "sendError": "Could not confirm the send request. Try again with the same bookings.",
         "history": "Notification history",
         "historyError": "Could not load notification history.",
         "reload": "Reload",
@@ -518,7 +573,7 @@
         "kindLabel": "Email type",
         "recipient": "Recipient",
         "actor": "Sent by",
-        "requestedAt": "Queued at",
+        "requestedAt": "Requested at",
         "completedAt": "Completed at",
         "retry": "Retry failed email",
         "noAddress": "Email unavailable",
@@ -545,9 +600,7 @@
         "tab": "Attendance",
         "group": "Attendance for booking {code}",
         "individual": "Attendance for {name}",
-        "presentCount": "{count, number}/{total, number} present",
-        "absentCount": "{count, number} absent",
-        "unmarkedCount": "{count, number} unmarked",
+        "passengerProgress": "<count>{complete, number}</count>/{total, number} present",
         "missing": "Add a name and age group for each of the {count, plural, one {# remaining seat} other {# remaining seats}} before marking attendance as present.",
         "saveFailed": "Attendance could not be saved. Check the passenger list and try again.",
         "statuses": {
@@ -654,7 +707,7 @@
       "passengerProgress": "<count>{complete, number}</count>/{total, number} complete",
       "hasMissingPassengers": "Has missing information",
       "manifest": {
-        "tab": "Passengers",
+        "tab": "Passenger manifest",
         "loading": "Loading passengers…",
         "search": "Search passengers or booking codes",
         "information": "Information status",
@@ -680,7 +733,7 @@
         "noMatches": "No passengers match the filters.",
         "empty": "No confirmed passengers."
       },
-      "meetingTime": "Meeting time",
+      "meetingTime": "Meeting date and time",
       "meetingNotSet": "Meeting details missing",
       "notDeparted": "Not yet departed",
       "hasConfirmedBookings": "Has confirmed bookings",
@@ -1237,6 +1290,52 @@
       "overpaid": "Overpaid",
       "paymentOverdue": "Payment is overdue",
       "noAutomaticRefund": "No refund will be issued automatically.",
+      "listStatus": {
+        "confirmed": {
+          "paid": {
+            "label": "Paid in full",
+            "description": "Confirmed and paid in full"
+          },
+          "due": {
+            "label": "Payment due",
+            "description": "Confirmed with payment due"
+          },
+          "overdue": {
+            "label": "Payment overdue",
+            "description": "Confirmed with overdue payment"
+          },
+          "overpaid": {
+            "label": "Overpaid",
+            "description": "Confirmed with overpayment"
+          },
+          "fully_refunded": {
+            "label": "Refunded",
+            "description": "Confirmed and refunded"
+          },
+          "partially_refunded": {
+            "label": "Partial refund",
+            "description": "Confirmed and partially refunded"
+          }
+        },
+        "cancelled": {
+          "paid": {
+            "label": "Cancelled, funds held",
+            "description": "Cancelled after payment"
+          },
+          "partial": {
+            "label": "Cancelled, funds held",
+            "description": "Cancelled after partial payment"
+          },
+          "fully_refunded": {
+            "label": "Cancelled, refunded",
+            "description": "Cancelled and refunded"
+          },
+          "partially_refunded": {
+            "label": "Cancelled, part refund",
+            "description": "Cancelled and partially refunded"
+          }
+        }
+      },
       "cancelExcessRequests": "If pending requests exceed the new balance, the newest QR codes will be cancelled first.",
       "paidVnd": "Amount paid",
       "remainingVnd": "Balance due",
@@ -1287,6 +1386,21 @@
       "description": "Create bookings and track contact, trip and reservation details.",
       "overview": "Overview",
       "contactSection": "Booking contact",
+      "actionsFor": "Actions for booking {code}",
+      "sheetTitles": {
+        "detail": "Booking {code}",
+        "passengers": "Passenger list for booking {code}",
+        "payments": "Payment for booking {code}",
+        "history": "History of booking {code}",
+        "customer-requests": "Customer requests for booking {code}",
+        "adjust-price": "Adjust the price of booking {code}",
+        "confirm": "Confirm booking {code}",
+        "cancel": "Cancel booking {code}"
+      },
+      "detailSections": {
+        "charges": "Charges and payment",
+        "record": "Booking information"
+      },
       "trip": "Trip",
       "totalGuests": "Total",
       "lineTotal": "Amount (VND)",

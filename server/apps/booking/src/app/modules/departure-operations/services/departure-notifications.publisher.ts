@@ -176,8 +176,9 @@ export class DepartureNotificationsPublisher
         this.notification.sendEmail,
         {
           to: prepared.recipient,
-          subject: prepared.subject,
-          text: prepared.text,
+          subject:
+            resolveAtDelivery || automatic ? prepared.subject : entry.subject,
+          text: resolveAtDelivery || automatic ? prepared.text : entry.text,
           idempotencyKey: 'departure-notification/' + entry.id,
         },
         context,

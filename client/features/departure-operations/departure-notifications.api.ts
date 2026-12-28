@@ -17,10 +17,15 @@ function notificationPath(departureId: string) {
 }
 
 export const departureNotificationsApi = {
-  async preview(id: string, input: PreviewDepartureNotifications) {
+  async preview(
+    id: string,
+    input: PreviewDepartureNotifications,
+    signal: AbortSignal,
+  ) {
     const { payload } = await http.post(
       notificationPath(id) + "/preview",
       input,
+      { signal },
     );
 
     return DepartureNotificationPreviewSchema.parse(payload).items;
