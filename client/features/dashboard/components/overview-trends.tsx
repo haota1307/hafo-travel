@@ -65,7 +65,10 @@ export function OverviewTrends({
 }) {
   const t = useTranslations("dashboard.overview");
   const titleId = useId();
+  const [selectedMetric, setSelectedMetric] = useState<TrendMetric>();
   const metrics = trendMetrics.filter((metric) => trends[metric]);
+  const activeMetric =
+    metrics.find((metric) => metric === selectedMetric) ?? metrics[0] ?? null;
 
   return (
     <Card role="region" aria-labelledby={titleId} className="min-w-0">
@@ -75,7 +78,16 @@ export function OverviewTrends({
         </CardTitle>
       </CardHeader>
       <CardContent>
-        <Tabs defaultValue={metrics[0]}>
+        <Tabs
+          value={activeMetric}
+          onValueChange={(value) => {
+            const metric = metrics.find((item) => item === value);
+
+            if (metric) {
+              setSelectedMetric(metric);
+            }
+          }}
+        >
           <TabsList
             aria-labelledby={titleId}
             className="max-w-full flex-wrap group-data-horizontal/tabs:h-auto"
