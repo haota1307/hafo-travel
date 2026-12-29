@@ -16,6 +16,8 @@ import {
   type ListInternalUsersResponse,
   type ListInquiryOwnersRequest,
   type ListInquiryOwnersResponse,
+  type ListStaffPermissionsRequest,
+  type ListStaffPermissionsResponse,
   type SetAccountsStatusRequest,
   type SetInternalUserRoleRequest,
   type SetInternalUserStatusRequest,
@@ -33,6 +35,16 @@ export class InternalUserController {
     private readonly profiles: AccountProfileService,
     private readonly users: ManagedAccountService,
   ) {}
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.LIST_STAFF_PERMISSIONS,
+  )
+  async listStaffPermissions(
+    request: ListStaffPermissionsRequest,
+  ): Promise<ListStaffPermissionsResponse> {
+    return { items: await this.users.listStaffPermissions(request) };
+  }
 
   @GrpcMethod(
     IDENTITY_SERVICE_NAME,

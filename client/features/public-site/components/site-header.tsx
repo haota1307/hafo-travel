@@ -7,6 +7,7 @@ import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { useGetSession } from "@/features/auth/auth.queries";
 import type { MediaImage } from "@/features/media/media.schema";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import {
   Sheet,
   SheetClose,
@@ -136,6 +137,12 @@ export function SiteHeader({
               <div className="header__dec header__dec--3" />
             </div>
           </div>
+          {session && (
+            <NotificationBell
+              key={session.user.userId}
+              userId={session.user.userId}
+            />
+          )}
           <LanguageSwitcher />
           <div className="header__burger">
             <Sheet

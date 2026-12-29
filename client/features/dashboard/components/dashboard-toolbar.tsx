@@ -1,24 +1,20 @@
 import { useLocale, useTranslations } from "next-intl";
-import { Bell, Languages, Moon, Sun } from "lucide-react";
+import { Languages, Moon, Sun } from "lucide-react";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
-import {
-  Popover,
-  PopoverContent,
-  PopoverDescription,
-  PopoverTitle,
-  PopoverTrigger,
-} from "@/components/ui/popover";
 import { Separator } from "@/components/ui/separator";
 import { SidebarTrigger } from "@/components/ui/sidebar";
+import { NotificationBell } from "@/features/notifications/components/notification-bell";
 import { usePathname, useRouter } from "@/i18n/navigation";
 import { useDashboardLayout } from "./dashboard-layout-context";
 import { DashboardPageSearch } from "./dashboard-page-search";
 
 export function DashboardToolbar({
+  userId,
   dark,
   toggleTheme,
 }: {
+  userId: string;
   dark: boolean;
   toggleTheme: () => void;
 }) {
@@ -48,26 +44,7 @@ export function DashboardToolbar({
       />
       <DashboardPageSearch />
       <div className="ms-auto flex items-center gap-1 sm:gap-2">
-        <Popover>
-          <LabeledTooltip
-            label={t("notifications")}
-            side="bottom"
-            portalContainer={container}
-          >
-            <PopoverTrigger
-              render={<Button variant="ghost" size="icon" />}
-              aria-label={t("notifications")}
-            >
-              <Bell />
-            </PopoverTrigger>
-          </LabeledTooltip>
-          {container && (
-            <PopoverContent align="end" portalContainer={container}>
-              <PopoverTitle>{t("notifications")}</PopoverTitle>
-              <PopoverDescription>{t("noNotifications")}</PopoverDescription>
-            </PopoverContent>
-          )}
-        </Popover>
+        <NotificationBell key={userId} userId={userId} dashboard />
         <LabeledTooltip
           label={dark ? t("light") : t("dark")}
           side="bottom"

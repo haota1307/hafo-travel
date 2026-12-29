@@ -45,6 +45,9 @@ export class User extends BaseSchema {
   @Prop({ type: String, select: false })
   supportStaffId?: string;
 
+  @Prop({ type: Number, select: false })
+  supportAssignmentRevision?: number;
+
   @Prop({ type: String, required: true, unique: true })
   email: string;
 

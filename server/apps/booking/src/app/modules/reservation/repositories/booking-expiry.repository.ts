@@ -1,9 +1,14 @@
+import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
 import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { getProcessId } from '@common/utils/string.util';
+import {
+  notifyBookingOwner,
+  notifyBookingRequest,
+} from '@booking/reservation/repositories/booking-notification';
 
 import { recordBookingAudit } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
@@ -108,6 +113,15 @@ export class BookingExpiryRepository {
       for (const request of expired) {
         const booking = await getBooking(manager, request.bookingId, 'vi');
 
+        await notifyBookingRequest(
+          manager,
+          booking,
+          { ...request, status: 'expired' },
+          now,
+          undefined,
+          context.processId,
+        );
+
         await enqueueBookingEmail(
           manager,
           booking,
@@ -145,7 +159,21 @@ export class BookingExpiryRepository {
       cancellationReason: 'hold_expired',
     };
 
+    if ((current.retainedVnd ?? 0) > 0) {
+      await syncRefundWork(
+        manager,
+        { ...saved, refundableVnd: current.retainedVnd },
+        now,
+        processId,
+      );
+    }
+
     await recordHistory(manager, 'expired', 'system', now, current, saved);
+    await notifyBookingOwner(manager, current, {
+      type: 'BOOKING_HOLD_EXPIRED',
+      occurredAt: now,
+      processId,
+    });
 
     await enqueueBookingEmail(
       manager,

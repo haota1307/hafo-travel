@@ -34,6 +34,7 @@ export type ManagedAccountRecord = AccountProfile &
     | 'email'
     | 'createdAt'
     | 'updatedAt'
+    | 'supportAssignmentRevision'
     | 'invitationDelivery'
     | 'invitationResendAt'
   > & {
@@ -147,7 +148,13 @@ export class ManagedAccountRepository {
     return this.users
       .updateOne(
         { userId, roles: [roleId], deletedAt: null },
-        { $set: set, $unset: unset },
+        {
+          $set: set,
+          $unset: unset,
+          ...(profile.supportStaffId !== undefined && {
+            $inc: { supportAssignmentRevision: 1 },
+          }),
+        },
         { session },
       )
       .exec();
@@ -373,6 +380,7 @@ export class ManagedAccountRepository {
             ...(audience === 'customer' &&
               typeof userId === 'string' && {
                 supportStaffId: 1,
+                supportAssignmentRevision: 1,
                 supportStaff: { $first: '$supportStaff' },
               }),
             email: 1,

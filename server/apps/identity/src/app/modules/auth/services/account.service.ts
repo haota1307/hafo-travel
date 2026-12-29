@@ -44,6 +44,7 @@ import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
+import { NotificationOutboxRepository } from '@identity/notification-outbox/repositories/notification-outbox.repository';
 import { RoleService } from '@identity/role/services/role.service';
 import {
   type AccountInvitation,
@@ -67,6 +68,7 @@ export class AccountService {
     configuration: ConfigService,
     private readonly outbox: EmailOutboxService,
     private readonly audit: AuditOutboxService,
+    private readonly notifications: NotificationOutboxRepository,
   ) {
     this.config = configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
   }
@@ -253,6 +255,12 @@ export class AccountService {
         processId,
         auditMutation('password.reset', { type: 'user', id: updated.userId }),
       );
+      await this.notifyAccount(
+        session,
+        updated.userId,
+        'PASSWORD_CHANGED',
+        processId,
+      );
     };
 
     if (deliveryId) {
@@ -267,6 +275,27 @@ export class AccountService {
     }
 
     return {};
+  }
+
+  private notifyAccount(
+    session: ClientSession,
+    userId: string,
+    type: 'PASSWORD_CHANGED' | 'GOOGLE_LINKED',
+    processId?: string,
+  ) {
+    return this.notifications.enqueue(
+      session,
+      {
+        type,
+        priority: 'NORMAL',
+        occurredAt: new Date().toISOString(),
+        occurrenceId: randomUUID(),
+        recipientUserId: userId,
+        target: { kind: 'ACCOUNT', id: userId },
+        data: {},
+      },
+      processId,
+    );
   }
 
   async googleLogin(
@@ -431,6 +460,15 @@ export class AccountService {
         id: user.userId,
       }),
     );
+
+    if (registered) {
+      await this.notifyAccount(
+        session,
+        user.userId,
+        'GOOGLE_LINKED',
+        processId,
+      );
+    }
 
     return user;
   }

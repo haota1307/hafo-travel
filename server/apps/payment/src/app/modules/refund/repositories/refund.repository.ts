@@ -348,6 +348,7 @@ export class RefundRepository {
         this.events.refundChanged,
         bookingId,
         {
+          actorUserId,
           refundId: row.refundId,
           bookingId,
           amount,
@@ -582,6 +583,7 @@ export class RefundRepository {
         this.events.refundChanged,
         bookingId,
         {
+          actorUserId,
           refundId: refund.refundId,
           bookingId,
           amount: refund.amount,

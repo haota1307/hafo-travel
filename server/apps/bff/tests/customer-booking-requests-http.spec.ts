@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { of } from 'rxjs';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 
 import type {
   Booking,
@@ -14,16 +16,46 @@ import {
 
 describePostgres('customer cancellation requests over BFF HTTP', () => {
   const fixture = bookingFixture();
+  const view = ['UI:dashboard/bookings', 'booking.get_all'];
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture({
+        getService: () => ({
+          listStaffPermissions: () =>
+            of({
+              items: [
+                {
+                  userId: 'booking-staff',
+                  permissions: [...view, 'booking.confirm'],
+                },
+                {
+                  userId: 'handler',
+                  permissions: [...view, 'booking.confirm', 'booking.cancel'],
+                },
+                { userId: 'viewer', permissions: view },
+              ],
+            }),
+        }),
+      })
+    : undefined;
   const owner = 'customer-owner';
   let base: string;
   let now: Date;
 
   beforeAll(async () => {
     await fixture.initialize();
+    const notifications = await inbox?.initialize();
+    await inbox?.serve();
+    await inbox?.publishFrom(fixture.postgres);
     base = await fixture.start({
       now: () => now,
       runExpiryWorker: true,
-      http: { controllers: [CustomerBookingsController] },
+      http: {
+        ...notifications,
+        controllers: [
+          ...(notifications?.controllers ?? []),
+          CustomerBookingsController,
+        ],
+      },
       permissions: (request) =>
         request.get('x-test-actor')
           ? []
@@ -41,7 +73,10 @@ describePostgres('customer cancellation requests over BFF HTTP', () => {
     now = new Date('2029-12-01T03:00:00.000Z');
   });
 
-  afterAll(fixture.close, 20_000);
+  afterAll(async () => {
+    await inbox?.close();
+    await fixture.close();
+  }, 20_000);
 
   async function createConfirmed() {
     const departureId = await fixture.departure(4);
@@ -104,6 +139,60 @@ describePostgres('customer cancellation requests over BFF HTTP', () => {
       { decision, reason: 'Reviewed customer request' },
       headers,
     );
+  }
+
+  if (inbox) {
+    it('routes each request to eligible staff and delivers a single decision to the owner', async () => {
+      const { id } = await createConfirmed();
+      await inbox.waitForCount(base, 'handler', 1);
+      expect((await inbox.list(base, 'booking-staff')).items).toHaveLength(0);
+      expect((await submit(id)).status).toBe(201);
+      const requestId = (await detail(id)).customerRequest?.id;
+      assert(requestId);
+      const open = await inbox.waitForCount(base, 'handler', 2);
+      expect(open.items).toContainEqual(
+        expect.objectContaining({
+          type: 'BOOKING_CANCELLATION_REQUESTED',
+          target: { kind: 'BOOKING_CANCELLATION', id },
+          data: expect.objectContaining({ requestId }),
+        }),
+      );
+      expect((await inbox.list(base, 'viewer')).items).toHaveLength(0);
+      expect((await resolve(id, requestId, 'rejected')).status).toBe(201);
+      const closed = await inbox.waitForCount(base, 'handler', 1);
+      expect(
+        closed.items.find((item) => item.data.requestId === requestId)?.data
+          .workStatus,
+      ).toBe('PROCESSED');
+      expect(
+        (await inbox.waitForCount(base, owner, 3)).items.map(
+          (item) => item.type,
+        ),
+      ).toContain('BOOKING_CANCELLATION_REJECTED');
+      expect((await submit(id)).status).toBe(201);
+      const next = (await detail(id)).customerRequest?.id;
+      assert(next);
+      const staff = await fetch(base + '/bookings/' + id);
+      expect(((await staff.json()) as Booking).requestHistory?.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({ id: requestId, status: 'rejected' }),
+          expect.objectContaining({ id: next, status: 'pending' }),
+        ]),
+      );
+      expect(
+        (await inbox.waitForCount(base, 'handler', 2)).items.some(
+          (item) => item.data.requestId === next,
+        ),
+      ).toBe(true);
+      expect((await resolve(id, next, 'approved')).status).toBe(201);
+      const final = await inbox.waitForCount(base, owner, 4);
+      expect(
+        final.items.filter((item) => item.type === 'BOOKING_CANCELLED'),
+      ).toHaveLength(1);
+      expect((await inbox.waitForCount(base, 'handler', 1)).items).toHaveLength(
+        3,
+      );
+    }, 45000);
   }
 
   it('locks customer edits while a request is pending and reopens them after rejection', async () => {

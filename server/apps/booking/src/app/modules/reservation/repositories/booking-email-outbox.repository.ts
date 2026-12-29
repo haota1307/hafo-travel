@@ -21,8 +21,12 @@ import {
   bookingPaymentReminderEmail,
   type BookingPaymentReminder,
 } from '@booking/reservation/domain/booking-payment-reminder';
-import { bookingPaymentReminderSchedule } from '@booking/reservation/repositories/booking-payment-reminder-query';
+import {
+  bookingInAppReminderSchedule,
+  bookingPaymentReminderSchedule,
+} from '@booking/reservation/repositories/booking-payment-reminder-query';
 import { bookingCode } from '@booking/reservation/repositories/booking-query';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 
 type BookingEmailMessage = { subject: string; text: string };
 
@@ -144,6 +148,98 @@ export class BookingEmailOutboxRepository {
         );
       }
     });
+  }
+
+  async scheduleInAppReminders(
+    readPayment: (
+      id: string,
+      processId: string,
+    ) => Promise<{
+      paidVnd: number;
+      retainedVnd?: number;
+      depositPaid: boolean;
+    }>,
+  ) {
+    const candidates = await this.database.query<
+      (BookingReminderSchedule & { hasCollections: boolean })[]
+    >(
+      `SELECT booking.id,booking.departure_id AS "departureId",reminder.kind,reminder.due_at AS "dueAt",
+       EXISTS (SELECT 1 FROM booking_collections c WHERE c.booking_id=booking.id) AS "hasCollections"
+       ${bookingInAppReminderSchedule}
+       AND NOT EXISTS (SELECT 1 FROM booking_payment_notifications n WHERE n.booking_id=booking.id
+         AND n.kind=reminder.kind AND n.due_at=reminder.due_at AND n.departure_id=booking.departure_id)
+       ORDER BY reminder.due_at,booking.id LIMIT 100`,
+      [this.clock.now()],
+    );
+
+    for (const candidate of candidates) {
+      const processId = getProcessId();
+      const payment = candidate.hasCollections
+        ? await readPayment(candidate.id, processId)
+        : undefined;
+
+      await this.database.transaction(async (manager) => {
+        await manager.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [
+          candidate.id,
+        ]);
+        const now = this.clock.now();
+        const [reminder] = await manager.query<
+          (BookingReminderSchedule & {
+            totalVnd: number;
+            hasCollections: boolean;
+          })[]
+        >(
+          `SELECT booking.id,${bookingCode} AS code,booking.data->>'customerUserId' AS "customerUserId",
+            (booking.data->>'totalVnd')::float8 AS "totalVnd",reminder.kind,reminder.deadline,
+            EXISTS (SELECT 1 FROM booking_collections c WHERE c.booking_id=booking.id) AS "hasCollections"
+            ${bookingInAppReminderSchedule}
+            AND booking.id=$2 AND booking.departure_id=$3 AND reminder.due_at=$4 AND reminder.kind=$5`,
+          [
+            now,
+            candidate.id,
+            candidate.departureId,
+            candidate.dueAt,
+            candidate.kind,
+          ],
+        );
+
+        if (
+          !reminder ||
+          (reminder.hasCollections && !payment) ||
+          (payment &&
+            ((payment.retainedVnd ?? payment.paidVnd) >= reminder.totalVnd ||
+              (reminder.kind === 'hold' && payment.depositPaid)))
+        ) {
+          return;
+        }
+
+        const [claimed] = await manager.query(
+          'INSERT INTO booking_payment_notifications(booking_id,kind,due_at,departure_id) VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING RETURNING booking_id',
+          [
+            candidate.id,
+            candidate.kind,
+            candidate.dueAt,
+            candidate.departureId,
+          ],
+        );
+
+        if (claimed) {
+          await notifyBookingOwner(manager, reminder, {
+            type: `PAYMENT_${candidate.kind.toUpperCase()}_REMINDER`,
+            occurrenceId: [
+              candidate.id,
+              candidate.departureId,
+              candidate.dueAt.toISOString(),
+            ].join(':'),
+            priority: 'ATTENTION',
+            payment: true,
+            occurredAt: now,
+            processId,
+            data: { deadline: reminder.deadline.toISOString() },
+          });
+        }
+      });
+    }
   }
 
   async claim(now: Date, lease: OutboxLease) {

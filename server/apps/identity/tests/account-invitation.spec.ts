@@ -10,6 +10,7 @@ import { AccountService } from '@identity/auth/services/account.service';
 import type { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import type { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
+import type { NotificationOutboxRepository } from '@identity/notification-outbox/repositories/notification-outbox.repository';
 import type { RoleService } from '@identity/role/services/role.service';
 import type { AccountInvitationService } from '@identity/user/services/account-invitation.service';
 import type { UserService } from '@identity/user/services/user.service';
@@ -38,6 +39,7 @@ describe('legacy invitation links', () => {
     configuration,
     {} as EmailOutboxService,
     {} as AuditOutboxService,
+    {} as NotificationOutboxRepository,
   );
 
   afterEach(() => {

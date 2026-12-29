@@ -108,7 +108,10 @@ export function CustomerBookingCancellation({
   return (
     <>
       {affected && (
-        <section className="grid gap-2 rounded-lg border p-4">
+        <section
+          id={"cancelled-" + booking.departureId}
+          className="grid scroll-mt-28 gap-2 rounded-lg border p-4"
+        >
           <h2 className="font-semibold">{requests("cancelledDeparture")}</h2>
           <p>{booking.departureCancellation}</p>
           {booking.rebookRequired ? (

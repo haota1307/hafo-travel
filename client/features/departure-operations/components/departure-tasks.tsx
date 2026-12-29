@@ -10,6 +10,7 @@ import {
 import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import { dashboardPath } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
+import { useSearchParams } from "next/navigation";
 import { useLayoutEffect, useRef, useState } from "react";
 import { ChevronRight, Download, FileText, Plus } from "lucide-react";
 import { FileDropzone } from "@/components/shared/file-dropzone";
@@ -903,6 +904,16 @@ export function DepartureTasks({
   const transactions = usePagePermissions("transactions", permissions ?? []);
   const query = useDepartureTasks(reader, id);
   const tasks = query.data?.items ?? [];
+  const selected = useSearchParams()?.get("task");
+  const selectedTask = tasks.find((task) => task.id === selected)?.id;
+  const active = useRef<HTMLLIElement>(null);
+
+  useLayoutEffect(() => {
+    if (selectedTask) {
+      active.current?.scrollIntoView({ block: "nearest" });
+    }
+  }, [selectedTask]);
+
   const bookingCodes = new Map(
     [
       ...(query.data?.obligations ?? []),
@@ -1008,7 +1019,12 @@ export function DepartureTasks({
               task.bookingId && bookingCodes.get(task.bookingId);
 
             return (
-              <li key={task.id} className="space-y-2 px-3 py-3 text-sm sm:px-4">
+              <li
+                key={task.id}
+                ref={task.id === selectedTask ? active : undefined}
+                aria-current={task.id === selectedTask ? true : undefined}
+                className="space-y-2 px-3 py-3 text-sm aria-current:bg-accent sm:px-4"
+              >
                 <div className="flex items-start justify-between gap-2">
                   <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
                     <h3 className="font-semibold">{t(task.kind)}</h3>

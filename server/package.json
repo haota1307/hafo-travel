@@ -15,6 +15,7 @@
     "typecheck": "node tools/typecheck.cjs",
     "proto:generate": "node tools/generate-proto.cjs",
     "booking:migrate": "node tools/booking-db.cjs",
+    "notification:migrate": "node tools/notification-db.cjs",
     "payment:migrate": "node tools/payment-db.cjs",
     "kafka:init": "node tools/kafka-init.cjs",
     "generate:permissions": "node tools/permissions.mjs --write",

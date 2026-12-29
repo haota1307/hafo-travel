@@ -1,4 +1,5 @@
 {
+  "notification.command.create-in-app.v1": ["notification"],
   "audit.event.submitted.v1": ["audit"],
   "audit.event.receipt.v1": ["identity", "booking", "media", "payment"],
   "payment.command.capture.v1": ["payment"],

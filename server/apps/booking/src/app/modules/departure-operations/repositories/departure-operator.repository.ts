@@ -1,3 +1,9 @@
+import { randomUUID } from 'node:crypto';
+import type { EntityManager } from 'typeorm';
+import {
+  enqueueNotification,
+  nextNotificationVersion,
+} from '@common/notification-delivery/postgres';
 import { Injectable, NotFoundException } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
@@ -53,6 +59,16 @@ export class DepartureOperatorRepository {
         'UPDATE departures SET operator_id = $2, operator_name = $3 WHERE id = $1',
         [id, operator?.id ?? null, operator?.name ?? null],
       );
+      await notifyDepartureAssignment(
+        manager,
+        id,
+        current.code,
+        occurredAt,
+        actorUserId,
+        operator ? 'ASSIGN' : 'UNASSIGN',
+        processId,
+        operator?.id,
+      );
       await appendDepartureOperationHistory(manager, {
         departureId: id,
         actorUserId,
@@ -80,4 +96,40 @@ export class DepartureOperatorRepository {
       );
     });
   }
+}
+
+export async function notifyDepartureAssignment(
+  manager: EntityManager,
+  id: string,
+  code: string,
+  now: Date,
+  actorUserId: string,
+  action: 'ASSIGN' | 'UNASSIGN' | 'COMPLETE',
+  processId?: string,
+  assigneeUserId?: string,
+) {
+  await enqueueNotification(
+    manager,
+    {
+      type:
+        action === 'ASSIGN'
+          ? 'DEPARTURE_ASSIGNED'
+          : action === 'UNASSIGN'
+            ? 'DEPARTURE_UNASSIGNED'
+            : 'DEPARTURE_COMPLETED',
+      priority: 'NORMAL',
+      occurredAt: now.toISOString(),
+      occurrenceId: randomUUID(),
+      actorUserId,
+      assigneeUserId,
+      target: { kind: 'DEPARTURE', id },
+      data: { departureCode: code },
+      work: {
+        key: 'departure:' + id,
+        version: await nextNotificationVersion(manager),
+        action,
+      },
+    },
+    processId,
+  );
 }

@@ -227,6 +227,21 @@ export interface ListDepartureOperatorsResponse {
   items: DepartureOperator[];
 }
 
+export interface ListStaffPermissionsRequest {
+  userId?: string | undefined;
+  permissions: string[];
+}
+
+export interface StaffPermissions {
+  userId: string;
+  permissions: string[];
+  administrator: boolean;
+}
+
+export interface ListStaffPermissionsResponse {
+  items: StaffPermissions[];
+}
+
 export interface ListInquiryOwnersRequest {
   userId?: string | undefined;
 }
@@ -781,6 +796,10 @@ export interface IdentityServiceClient {
     request: ListDepartureOperatorsRequest,
     metadata?: Metadata,
   ): Observable<ListDepartureOperatorsResponse>;
+  listStaffPermissions(
+    request: ListStaffPermissionsRequest,
+    metadata?: Metadata,
+  ): Observable<ListStaffPermissionsResponse>;
   listInquiryOwners(
     request: ListInquiryOwnersRequest,
     metadata?: Metadata,
@@ -989,6 +1008,13 @@ export interface IdentityServiceController {
     | Promise<ListDepartureOperatorsResponse>
     | Observable<ListDepartureOperatorsResponse>
     | ListDepartureOperatorsResponse;
+  listStaffPermissions(
+    request: ListStaffPermissionsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListStaffPermissionsResponse>
+    | Observable<ListStaffPermissionsResponse>
+    | ListStaffPermissionsResponse;
   listInquiryOwners(
     request: ListInquiryOwnersRequest,
     metadata?: Metadata,
@@ -1190,6 +1216,7 @@ export const IDENTITY_SERVICE_METHODS = {
   GET_CUSTOMER_OVERVIEW: 'GetCustomerOverview',
   LIST_INTERNAL_USERS: 'ListInternalUsers',
   LIST_DEPARTURE_OPERATORS: 'ListDepartureOperators',
+  LIST_STAFF_PERMISSIONS: 'ListStaffPermissions',
   LIST_INQUIRY_OWNERS: 'ListInquiryOwners',
   GET_INTERNAL_USER: 'GetInternalUser',
   UPDATE_INTERNAL_USER: 'UpdateInternalUser',

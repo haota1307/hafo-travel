@@ -1,3 +1,5 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
 import { Injectable } from '@nestjs/common';
 import { DataSource } from 'typeorm';
 
@@ -14,6 +16,7 @@ import { BookingClock } from '@booking/common/booking-clock';
 import { bookingPaidEmail } from '@booking/reservation/domain/booking-email';
 import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
 import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import { wasCustomerRequestPending } from '@booking/reservation/repositories/booking-customer-request-query';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import {
@@ -99,6 +102,7 @@ export class BookingReceiptRepository {
         return;
       }
 
+      await setNotificationProcessId(manager, processId);
       await manager.query('SELECT id FROM bookings WHERE id = $1 FOR UPDATE', [
         referenceId,
       ]);
@@ -147,6 +151,14 @@ export class BookingReceiptRepository {
         const updated = await getBooking(manager, referenceId, 'vi');
 
         await capCancellationRefunds(manager, updated);
+        await syncRefundWork(
+          manager,
+          updated,
+          this.clock.now(),
+          processId,
+          undefined,
+          false,
+        );
 
         return;
       }
@@ -212,6 +224,18 @@ export class BookingReceiptRepository {
         ],
       );
 
+      if (
+        receipt &&
+        (current.status === 'cancelled' || amount > current.remainingVnd)
+      ) {
+        await syncRefundWork(
+          manager,
+          await getBooking(manager, referenceId, 'vi'),
+          now,
+          processId,
+        );
+      }
+
       if (receipt && event.cancelledDepartureId) {
         const target = Math.max(
           0,
@@ -257,7 +281,18 @@ export class BookingReceiptRepository {
           current,
           { actor: { type: 'system' }, occurredAt: now, processId },
           'vi',
+          '',
+          { id: collectionId, amount, paidInFull },
         );
+      } else if (paidInFull || isDeposit) {
+        await notifyBookingOwner(manager, current, {
+          type: paidInFull ? 'BOOKING_PAID' : 'BOOKING_DEPOSIT',
+          occurredAt: now,
+          occurrenceId: collectionId,
+          data: { amountVnd: String(amount) },
+          payment: true,
+          processId,
+        });
       }
 
       if (paidInFull || isDeposit) {

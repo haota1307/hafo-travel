@@ -56,6 +56,7 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   id: true,
   code: true,
   tourTitle: true,
+  departureId: true,
   departureDate: true,
   totalVnd: true,
   status: true,

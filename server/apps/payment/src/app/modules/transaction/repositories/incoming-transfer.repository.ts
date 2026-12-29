@@ -1,3 +1,4 @@
+import { enqueueNotification } from '@common/notification-delivery/postgres';
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
@@ -215,6 +216,29 @@ export class IncomingTransferRepository {
       reconciliationReason: reason,
       candidatePaymentId,
     });
+
+    await enqueueNotification(
+      transaction,
+      {
+        type: 'TRANSACTION_RECONCILIATION_REQUIRED',
+        priority: 'ATTENTION',
+        occurredAt: new Date().toISOString(),
+        occurrenceId: transfer.id,
+        actorUserId,
+        target: { kind: 'TRANSACTION', id: transfer.id },
+        work: {
+          key: 'reconciliation:' + transfer.id,
+          version: 1,
+          action: 'OPEN',
+        },
+        data: {
+          amountVnd: String(transfer.amount),
+          linked: String(Boolean(candidate?.bookingCode)),
+        },
+      },
+      processId,
+    );
+
     await enqueuePaymentEvent(
       transaction,
       this.events.reconciliationRequired,

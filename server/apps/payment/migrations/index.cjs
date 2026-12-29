@@ -93,4 +93,6 @@ module.exports = [
   RemoveRefundAttachments1797292800058,
   require('./1797292800059-cancelled-departure.cjs')
     .CancelledDeparture1797292800059,
+  require('./1797292800060-notification-outbox.cjs')
+    .NotificationOutbox1797292800060,
 ];

@@ -35,6 +35,11 @@ export class AccountWriteService {
       after: ManagedAccountRecord,
     ) => AuditMutation | undefined,
     audience: AccountAudience = 'internal',
+    afterWrite?: (
+      session: ClientSession,
+      before: ManagedAccountRecord,
+      after: ManagedAccountRecord,
+    ) => Promise<void>,
   ) {
     return this.audit.transact(context, async (session) => {
       const before = await this.managedAccounts.getRequired(
@@ -58,6 +63,8 @@ export class AccountWriteService {
         audience,
         session,
       );
+
+      await afterWrite?.(session, before, after);
 
       return {
         value: internalUserProfileMapper(after, context.actorUserId ?? ''),

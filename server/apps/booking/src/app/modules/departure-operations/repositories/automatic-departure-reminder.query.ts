@@ -1,3 +1,4 @@
+import { bookingCode } from '@booking/reservation/repositories/booking-query';
 import { hasPendingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
 
 const meetingAt = `(NULLIF(departure.meeting_details->>'date', '')::date +
@@ -17,6 +18,21 @@ const automaticReminderDue = `
   AND NULLIF(btrim(departure.meeting_details->>'address'), '') IS NOT NULL
   AND schedule.meeting_at - interval '24 hours' <= $1
   AND $1 < schedule.meeting_at
+`;
+
+export const eligibleMeetingReminders = `
+  ${automaticReminderCandidates}
+  WHERE ${automaticReminderDue}
+    AND NULLIF(booking.data->>'customerUserId','') IS NOT NULL
+    AND NOT ${hasPendingCustomerRequest}
+`;
+
+export const dueMeetingReminders = `
+  SELECT booking.id,${bookingCode} AS code,booking.departure_id AS "departureId", booking.data->>'customerUserId' AS "customerUserId",
+  departure.meeting_details AS meeting
+  ${eligibleMeetingReminders}
+    AND NOT EXISTS (SELECT 1 FROM booking_meeting_reminders notice WHERE notice.booking_id=booking.id AND notice.departure_id=departure.id)
+  ORDER BY schedule.meeting_at,booking.id LIMIT $2 FOR UPDATE OF departure,booking SKIP LOCKED
 `;
 
 const sentReminder = `

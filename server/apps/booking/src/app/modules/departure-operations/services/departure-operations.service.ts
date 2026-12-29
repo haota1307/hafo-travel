@@ -46,6 +46,7 @@ export class DepartureOperationsService {
 
   updateCases(
     input: AssignCancellationCasesRequest | RecordCancellationContactRequest,
+    processId?: string,
   ) {
     if (
       !input.actorUserId?.trim() ||
@@ -63,7 +64,7 @@ export class DepartureOperationsService {
       throw new BadRequestException('Invalid cancellation case');
     }
 
-    return this.operations.updateCases(input);
+    return this.operations.updateCases(input, processId);
   }
 
   async cases(id?: string): Promise<CancellationCases> {

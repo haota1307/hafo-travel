@@ -1,3 +1,4 @@
+import { NotificationOutboxModule } from '@common/notification-delivery/postgres.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
@@ -19,6 +20,7 @@ import { TransactionModule } from '@payment/transaction/transaction.module';
       startPosition: 'EARLIEST',
     }),
     PostgresAuditModule.forRoot('payment'),
+    NotificationOutboxModule,
     RefundModule,
     TransactionModule,
   ],

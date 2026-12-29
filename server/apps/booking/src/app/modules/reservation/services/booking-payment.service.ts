@@ -226,17 +226,20 @@ export class BookingPaymentService implements OnModuleInit {
   createRefund(refund: RefundInput, context: GrpcCallContext) {
     const bookingId = requireBookingId(refund.bookingId);
 
-    return this.bookings.createRefund(bookingId, ({ code, status, totalVnd }) =>
-      requestGrpcData(
-        this.payments.createRefund,
-        {
-          refund: { ...refund, bookingId },
-          bookingCode: code,
-          bookingStatus: status,
-          totalVnd,
-        },
-        { ...context, retryOwned: true },
-      ),
+    return this.bookings.createRefund(
+      bookingId,
+      ({ code, status, totalVnd }) =>
+        requestGrpcData(
+          this.payments.createRefund,
+          {
+            refund: { ...refund, bookingId },
+            bookingCode: code,
+            bookingStatus: status,
+            totalVnd,
+          },
+          { ...context, retryOwned: true },
+        ),
+      context.processId,
     );
   }
 

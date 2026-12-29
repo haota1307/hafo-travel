@@ -1,3 +1,6 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import type { EntityManager } from 'typeorm';
 
 import type {
@@ -71,6 +74,11 @@ export async function cancelBooking(
           customerRequest.id,
           expired ? 'expired' : resolution,
           now,
+          {
+            booking: current,
+            actorUserId: request.actorUserId,
+            processId: context.processId,
+          },
           expired ? undefined : request.note || undefined,
         );
       }
@@ -176,6 +184,7 @@ export async function saveCancellation(
   const updated = await getBooking(manager, request.id, request.locale);
 
   if (current.departureOperationStatus === 'cancelled') {
+    await setNotificationProcessId(manager, processId);
     await manager.query(
       `UPDATE departure_cancellation_bookings SET progress=$3,refund_target_vnd=$4,refund_confirmed_at=$5
       WHERE departure_id=$1 AND booking_id=$2`,
@@ -206,9 +215,19 @@ export async function saveCancellation(
     [{ name: 'status', before: current.status, after: updated.status }],
   );
 
+  await syncRefundWork(manager, updated, occurredAt, processId, actor.userId);
+
   if (!notify) {
     return updated;
   }
+
+  await notifyBookingOwner(manager, updated, {
+    type: 'BOOKING_CANCELLED',
+    occurredAt,
+    actorUserId: actor.userId,
+    data: { reason: request.reason },
+    processId,
+  });
 
   const { customerRequest } = updated;
   const resolutionReason =

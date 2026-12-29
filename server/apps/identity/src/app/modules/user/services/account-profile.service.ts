@@ -1,3 +1,5 @@
+import { randomUUID } from 'node:crypto';
+
 import {
   BadRequestException,
   ConflictException,
@@ -27,6 +29,7 @@ import {
 } from '@common/utils/rpc.util';
 
 import { auditUserUpdated } from '@identity/audit-outbox/mappers/audit-changes.mapper';
+import { NotificationOutboxRepository } from '@identity/notification-outbox/repositories/notification-outbox.repository';
 import { ManagedAccountRepository } from '@identity/user/repositories/managed-account.repository';
 import { AccountWriteService } from '@identity/user/services/account-write.service';
 import type { AccountAudience } from '@identity/user/user-access';
@@ -41,6 +44,7 @@ export class AccountProfileService implements OnModuleInit {
   constructor(
     private readonly writes: AccountWriteService,
     private readonly managedAccounts: ManagedAccountRepository,
+    private readonly notifications: NotificationOutboxRepository,
     @Inject(GRPC_SERVICES.MEDIA_SERVICE)
     private readonly mediaClient: ClientGrpc,
   ) {}
@@ -88,6 +92,37 @@ export class AccountProfileService implements OnModuleInit {
           },
           auditUserUpdated,
           audience,
+          async (session, before, after) => {
+            if (
+              audience !== 'customer' ||
+              before.supportStaffId === after.supportStaffId ||
+              !after.supportAssignmentRevision
+            ) {
+              return;
+            }
+
+            await this.notifications.enqueue(
+              session,
+              {
+                type: after.supportStaffId
+                  ? 'CUSTOMER_SUPPORT_ASSIGNED'
+                  : 'CUSTOMER_SUPPORT_UNASSIGNED',
+                priority: 'NORMAL',
+                occurrenceId: randomUUID(),
+                occurredAt: after.updatedAt.toISOString(),
+                actorUserId: input.actorUserId,
+                assigneeUserId: after.supportStaffId,
+                target: { kind: 'CUSTOMER', id: after.userId },
+                data: { name: after.fullName },
+                work: {
+                  action: after.supportStaffId ? 'ASSIGN' : 'UNASSIGN',
+                  key: 'support:' + after.userId,
+                  version: after.supportAssignmentRevision,
+                },
+              },
+              processId,
+            );
+          },
         ),
       audience,
     );

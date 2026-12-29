@@ -1051,6 +1051,7 @@ export interface CustomerBookingDetail {
   departureCancellation?: string | undefined;
   rebookRequired?: boolean | undefined;
   tripPhase?: string | undefined;
+  departureId?: string | undefined;
 }
 
 export interface PaymentBookingOption {
@@ -1387,6 +1388,34 @@ export interface Booking {
   refundStatus?: string | undefined;
   meeting?: DepartureMeeting | undefined;
   departureOperationStatus?: string | undefined;
+  requestHistory?: BookingRequestHistory | undefined;
+}
+
+export interface BookingReminderCheck {
+  bookingId: string;
+  customerUserId: string;
+  occurrenceId: string;
+  type: string;
+  deadline: string;
+  meetingDate: string;
+  meetingTime: string;
+  locationName: string;
+}
+
+export interface BookingReminderEligibility {
+  eligible: boolean;
+}
+
+export interface ReconciliationAssigneeRequest {
+  transactionId: string;
+}
+
+export interface ReconciliationAssignee {
+  userId?: string | undefined;
+}
+
+export interface BookingRequestHistory {
+  items: BookingCustomerRequest[];
 }
 
 export interface BookingListResponse {
@@ -2306,6 +2335,14 @@ export interface BookingServiceClient {
     request: UpdateCustomerBookingPassengersRequest,
     metadata?: Metadata,
   ): Observable<CustomerBookingDetail>;
+  getReconciliationAssignee(
+    request: ReconciliationAssigneeRequest,
+    metadata?: Metadata,
+  ): Observable<ReconciliationAssignee>;
+  checkBookingReminder(
+    request: BookingReminderCheck,
+    metadata?: Metadata,
+  ): Observable<BookingReminderEligibility>;
   getBooking(
     request: BookingIdRequest,
     metadata?: Metadata,
@@ -2493,6 +2530,20 @@ export interface BookingServiceController {
     | Promise<CustomerBookingDetail>
     | Observable<CustomerBookingDetail>
     | CustomerBookingDetail;
+  getReconciliationAssignee(
+    request: ReconciliationAssigneeRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ReconciliationAssignee>
+    | Observable<ReconciliationAssignee>
+    | ReconciliationAssignee;
+  checkBookingReminder(
+    request: BookingReminderCheck,
+    metadata?: Metadata,
+  ):
+    | Promise<BookingReminderEligibility>
+    | Observable<BookingReminderEligibility>
+    | BookingReminderEligibility;
   getBooking(
     request: BookingIdRequest,
     metadata?: Metadata,
@@ -2769,6 +2820,8 @@ export const BOOKING_SERVICE_METHODS = {
   GET_CUSTOMER_BOOKING: 'GetCustomerBooking',
   UPDATE_CUSTOMER_BOOKING_CONTACT: 'UpdateCustomerBookingContact',
   UPDATE_CUSTOMER_BOOKING_PASSENGERS: 'UpdateCustomerBookingPassengers',
+  GET_RECONCILIATION_ASSIGNEE: 'GetReconciliationAssignee',
+  CHECK_BOOKING_REMINDER: 'CheckBookingReminder',
   GET_BOOKING: 'GetBooking',
   LIST_REFUND_BOOKING_SUMMARIES: 'ListRefundBookingSummaries',
   SEARCH_REFUND_BOOKING_IDS: 'SearchRefundBookingIds',

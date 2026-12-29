@@ -6,6 +6,10 @@ import { MongoProvider } from '@common/configuration/mongo.config';
 
 import { AuthModule } from '@identity/auth/auth.module';
 import { CONFIGURATION, TConfiguration } from '@identity/config';
+import {
+  NotificationOutboxModule,
+  NotificationOutboxPublisher,
+} from '@identity/notification-outbox/notification-outbox.module';
 import { RoleModule } from '@identity/role/role.module';
 import { SiteSettingsModule } from '@identity/site-settings/site-settings.module';
 import { UserModule } from '@identity/user/user.module';
@@ -20,13 +24,14 @@ import { WebsiteContentModule } from '@identity/website-content/website-content.
     }),
     MongoProvider,
     AuthModule,
+    NotificationOutboxModule,
     RoleModule,
     SiteSettingsModule,
     UserModule,
     WebsiteContentModule,
   ],
   controllers: [],
-  providers: [],
+  providers: [NotificationOutboxPublisher],
 })
 export class AppModule {
   static CONFIGURATION: TConfiguration = CONFIGURATION;

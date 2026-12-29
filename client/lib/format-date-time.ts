@@ -20,6 +20,10 @@ export function formatDateOnly(isoDate: string) {
   return `${day}/${month}/${year}`;
 }
 
+export function formatTime(value: string) {
+  return time.format(new Date(value));
+}
+
 export function formatDateTime(value: string) {
   const timestamp = new Date(value);
 

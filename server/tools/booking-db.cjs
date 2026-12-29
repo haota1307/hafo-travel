@@ -1,3 +1,12 @@
+const {
+  CancellationNotifications1796256000069,
+} = require('../apps/booking/migrations/1796256000069-cancellation-notifications.cjs');
+const {
+  TaskNotifications1796256000068,
+} = require('../apps/booking/migrations/1796256000068-task-notifications.cjs');
+const {
+  MeetingNotifications1796256000067,
+} = require('../apps/booking/migrations/1796256000067-meeting-notifications.cjs');
 const { migratePostgres } = require('./postgres-db.cjs');
 
 const {
@@ -125,6 +134,19 @@ const {
   CompletionNotices1796256000062,
 } = require('../apps/booking/migrations/1796256000062-completion-notices.cjs');
 
+const {
+  NotificationOutbox1796256000063,
+} = require('../apps/booking/migrations/1796256000063-notification-outbox.cjs');
+const {
+  InquiryFollowUp1796256000064,
+} = require('../apps/booking/migrations/1796256000064-inquiry-follow-up.cjs');
+const {
+  PaymentReminderNotifications1796256000065,
+} = require('../apps/booking/migrations/1796256000065-payment-reminder-notifications.cjs');
+const {
+  RefundNotifications1796256000066,
+} = require('../apps/booking/migrations/1796256000066-refund-notifications.cjs');
+
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
   SoftDeleteInquiries1796169600000,
@@ -165,4 +187,11 @@ migratePostgres('Booking', [
   DepartureObligations1796256000060,
   InternalCosts1796256000061,
   CompletionNotices1796256000062,
+  NotificationOutbox1796256000063,
+  InquiryFollowUp1796256000064,
+  PaymentReminderNotifications1796256000065,
+  RefundNotifications1796256000066,
+  MeetingNotifications1796256000067,
+  TaskNotifications1796256000068,
+  CancellationNotifications1796256000069,
 ]);

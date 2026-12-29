@@ -1,3 +1,5 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
@@ -231,6 +233,7 @@ export async function saveDepartureChange(
         .join(' · '),
     };
 
+    await setNotificationProcessId(manager, context.processId);
     const target = await capCancellationRefunds(manager, updated);
 
     const [, count] = await manager.query(
@@ -276,6 +279,18 @@ export async function saveDepartureChange(
     context.processId,
   );
 
+  await notifyBookingOwner(manager, updated, {
+    type: 'BOOKING_DEPARTURE_CHANGED',
+    occurredAt: now,
+    occurrenceId: historyId,
+    data: {
+      departureDate: updated.departureDate,
+      priceDifferenceVnd: String(quote.priceDifferenceVnd),
+    },
+    actorUserId: request.actorUserId,
+    processId: context.processId,
+  });
+
   await enqueueBookingEmail(
     manager,
     updated,
@@ -285,7 +300,13 @@ export async function saveDepartureChange(
     context.processId,
   );
 
-  return bookings.applyBookingLimits(manager, current, updated, context);
+  return bookings.applyBookingLimits(
+    manager,
+    current,
+    updated,
+    context,
+    request.actorUserId,
+  );
 }
 
 export function changeBookingDeparture(

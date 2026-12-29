@@ -1,3 +1,5 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import { notifyBookingRequest } from '@booking/reservation/repositories/booking-notification';
 import { randomUUID } from 'node:crypto';
 
 import { ConflictException } from '@nestjs/common';
@@ -67,6 +69,7 @@ export async function createBookingCustomerRequest(
   );
 
   if (booking.departureOperationStatus === 'cancelled') {
+    await setNotificationProcessId(manager, context.processId);
     const [, count] = await manager.query<[unknown[], number]>(
       `UPDATE departure_cancellation_bookings SET request_id=$1,progress=$2
        WHERE departure_id=$3 AND booking_id=$4 AND request_id IS NULL
@@ -85,6 +88,15 @@ export async function createBookingCustomerRequest(
 
     return;
   }
+
+  await notifyBookingRequest(
+    manager,
+    booking,
+    { id, type, status: 'pending' },
+    now,
+    booking.customerUserId,
+    context.processId,
+  );
 
   await enqueuePaymentRevision(
     manager,
@@ -200,6 +212,11 @@ export async function rejectBookingCustomerRequest(
     request.requestId,
     'rejected',
     now,
+    {
+      booking: booking,
+      actorUserId: request.actorUserId,
+      processId: context.processId,
+    },
     request.reason,
   );
 
@@ -249,6 +266,11 @@ export function withdrawBookingCustomerRequest(
         request.requestId,
         'withdrawn',
         now,
+        {
+          booking: current,
+          actorUserId: current.customerUserId,
+          processId: context.processId,
+        },
       );
 
       return current;
@@ -303,6 +325,11 @@ export function resolveBookingCancellationRequest(
         request.requestId,
         request.decision,
         now,
+        {
+          booking: current,
+          actorUserId: request.actorUserId,
+          processId: context.processId,
+        },
         request.reason,
       );
 
@@ -402,6 +429,11 @@ export function resolveBookingDepartureRequest(
         request.requestId,
         request.decision,
         now,
+        {
+          booking: current,
+          actorUserId: request.actorUserId,
+          processId: context.processId,
+        },
         request.reason,
       );
 

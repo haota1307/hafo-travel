@@ -64,13 +64,30 @@ export class BookingEmailPublisher
     this.worker = new OutboxWorker({
       name: 'booking email',
       logger: this.logger,
-      prepare: () =>
-        this.repository.scheduleReminders().catch((error: unknown) => {
-          this.logger.error(
-            'Could not schedule booking payment reminders',
-            error,
-          );
-        }),
+      prepare: async () => {
+        await Promise.all([
+          this.repository
+            .scheduleInAppReminders((referenceId, processId) =>
+              requestGrpcData(
+                this.payments.getBookingCollections,
+                { referenceId },
+                { processId },
+              ),
+            )
+            .catch((error: unknown) =>
+              this.logger.error(
+                'Could not schedule payment notifications',
+                error,
+              ),
+            ),
+          this.repository.scheduleReminders().catch((error: unknown) => {
+            this.logger.error(
+              'Could not schedule booking payment reminders',
+              error,
+            );
+          }),
+        ]);
+      },
       claim: (now, lease) => this.repository.claim(now, lease),
       deliver: (entry) => this.deliver(entry),
       complete: (entry, result) => {

@@ -11,6 +11,7 @@ import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
 import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox.service';
+import { NotificationOutboxRepository } from '@identity/notification-outbox/repositories/notification-outbox.repository';
 import { RoleService } from '@identity/role/services/role.service';
 import { AccountInvitationService } from '@identity/user/services/account-invitation.service';
 import { UserService } from '@identity/user/services/user.service';
@@ -55,6 +56,10 @@ describe('Google sign-in', () => {
         { provide: AccountRepository, useValue: accounts },
         { provide: AuthService, useValue: { startSession } },
         { provide: EmailOutboxService, useValue: { enqueue } },
+        {
+          provide: NotificationOutboxRepository,
+          useValue: { enqueue: jest.fn() },
+        },
         { provide: AccountInvitationService, useValue: {} },
         { provide: UserService, useValue: {} },
         {

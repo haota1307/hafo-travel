@@ -13,6 +13,10 @@ import {
 } from 'class-validator';
 
 export class RefundChangedDto {
+  @IsOptional()
+  @IsString()
+  actorUserId?: string;
+
   @IsUUID()
   refundId: string;
 

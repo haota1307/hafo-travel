@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
 
 import { PostgresAuditModule } from '@common/audit-delivery/postgres.module';
+import { NotificationOutboxModule } from '@common/notification-delivery/postgres.module';
 import { KafkaModule } from '@common/kafka';
 import { TypeOrmProviders } from '@common/configuration/type-orm.config';
 
@@ -22,6 +23,7 @@ import { ReservationModule } from '@booking/reservation/reservation.module';
       startPosition: 'EARLIEST',
     }),
     PostgresAuditModule.forRoot('booking'),
+    NotificationOutboxModule,
     CatalogModule,
     CheckoutModule,
     DepartureModule,

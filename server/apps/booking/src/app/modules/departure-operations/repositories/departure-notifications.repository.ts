@@ -1,3 +1,5 @@
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
+import type { DepartureMeeting } from '@common/interfaces/grpc/booking/v1/booking';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -23,6 +25,7 @@ import {
   type DepartureNoticeDetails,
 } from '@booking/departure-operations/domain/departure-notification';
 import {
+  dueMeetingReminders,
   findAutomaticReminderCandidates,
   getAutomaticReminderState,
 } from '@booking/departure-operations/repositories/automatic-departure-reminder.query';
@@ -191,6 +194,42 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
        ORDER BY booking.code_number, booking.id`,
       [departureId, bookingIds ?? null],
     );
+  }
+
+  async scheduleMeetingReminders(limit: number) {
+    return this.database.transaction(async (manager) => {
+      const now = this.clock.now();
+      const candidates = await manager.query<
+        {
+          id: string;
+          code: string;
+          customerUserId: string;
+          departureId: string;
+          meeting: DepartureMeeting;
+        }[]
+      >(dueMeetingReminders, [now, limit]);
+
+      for (const booking of candidates) {
+        const [claimed] = await manager.query(
+          'INSERT INTO booking_meeting_reminders(booking_id,departure_id) VALUES($1,$2) ON CONFLICT DO NOTHING RETURNING booking_id',
+          [booking.id, booking.departureId],
+        );
+
+        if (claimed) {
+          await notifyBookingOwner(manager, booking, {
+            type: 'DEPARTURE_REMINDER',
+            occurredAt: now,
+            occurrenceId: booking.id + ':' + booking.departureId,
+            targetKind: 'CUSTOMER_MEETING',
+            data: {
+              meetingDate: booking.meeting.date,
+              meetingTime: booking.meeting.time,
+              locationName: booking.meeting.locationName,
+            },
+          });
+        }
+      }
+    });
   }
 
   automaticReminderCandidates(after: string | null, limit: number) {

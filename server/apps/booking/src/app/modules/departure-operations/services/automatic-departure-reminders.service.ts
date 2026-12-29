@@ -55,6 +55,13 @@ export class AutomaticDepartureRemindersService
   }
 
   private async queueDue() {
+    await Promise.all([
+      this.repository.scheduleMeetingReminders(batchSize),
+      this.queueEmails(),
+    ]);
+  }
+
+  private async queueEmails() {
     const candidates = await this.repository.automaticReminderCandidates(
       this.cursor,
       batchSize,

@@ -12,6 +12,7 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
 import { PaymentReadController } from '@bff/payment/controllers/payment-read.controller';
 import { PaymentReconciliationController } from '@bff/payment/controllers/payment-reconciliation.controller';
 import { bookingFixture } from '@bff/test/fixtures/booking.fixture';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
@@ -55,6 +56,9 @@ const describeCustomerPayment = process.env['BOOKING_TEST_DATABASE_URL']
 
 describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   const booking = bookingFixture();
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture()
+    : undefined;
   const bank = new PaymentHttpFixture();
   const secret = randomUUID();
   const payment = new PaymentFixture(
@@ -92,6 +96,9 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       [booking.tourId],
     );
     await startBookingConsumer(booking.postgres, () => now);
+    const notifications = await inbox?.initialize();
+    await inbox?.serve();
+    await inbox?.publishFrom(booking.postgres);
 
     base = await booking.start({
       now: () => now,
@@ -114,6 +121,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
           : [],
       http: {
         controllers: [
+          ...(notifications?.controllers ?? []),
           CustomerBookingsController,
           CustomerBookingPaymentsController,
           CustomerPaymentEventsController,
@@ -122,6 +130,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
           PaymentReconciliationController,
         ],
         providers: [
+          ...(notifications?.providers ?? []),
           { provide: GRPC_SERVICES.PAYMENT_SERVICE, useValue: payment.client },
           CustomerPaymentEventsService,
           {
@@ -168,17 +177,18 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   });
 
   afterAll(async () => {
+    await inbox?.close();
     await bank.close();
     await payment.close();
     await kafka.close();
     await booking.close();
   }, 20_000);
 
-  async function createBooking(actor = 'customer-a') {
+  async function createBooking(actor = 'customer-a', price = 10_000_000) {
     const departureId = await booking.departure();
     await booking.postgres.query(
       'UPDATE departures SET price_vnd = $1 WHERE id = $2',
-      [10_000_000, departureId],
+      [price, departureId],
     );
     const response = await fetch(`${base}/account/bookings?locale=en`, {
       method: 'POST',
@@ -194,7 +204,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         childCount: 0,
         infantCount: 0,
         phoneNumber: '0901234567',
-        expectedAdultPriceVnd: 10_000_000,
+        expectedAdultPriceVnd: price,
       }),
     });
 
@@ -208,6 +218,65 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
     }
 
     return created;
+  }
+
+  if (inbox) {
+    it('combines full payment with confirmation and keeps individual receipts separate', async () => {
+      const actor = 'receipts-customer';
+      const order = await createBooking(actor);
+      const pay = async (
+        id: string,
+        choice: 'full' | 'deposit',
+        transaction: number,
+      ) => {
+        const { payment } = await issued(
+          await createQr(id, choice, randomUUID(), actor),
+        );
+        await transfer(
+          bank.base,
+          secret,
+          transaction,
+          payment.transfer.content,
+          payment.amountVnd,
+          now.toISOString(),
+        );
+
+        return payment;
+      };
+      const paid = await pay(order.id, 'full', 8101);
+      const first = await inbox.waitForCount(base, actor, 2);
+      expect(first.items).toEqual(
+        expect.arrayContaining([
+          expect.objectContaining({
+            type: 'BOOKING_PAID_CONFIRMED',
+            target: { kind: 'CUSTOMER_PAYMENT', id: order.id },
+            data: { bookingCode: order.code, amountVnd: '10000000' },
+          }),
+        ]),
+      );
+      await replayPayment(paid.id);
+      const staged = await createBooking(actor);
+      await pay(staged.id, 'deposit', 8102);
+      await inbox.waitForCount(base, actor, 4);
+      await pay(staged.id, 'full', 8103);
+      const payments = await inbox.waitForCount(base, actor, 5);
+      expect(
+        payments.items
+          .filter((item) => item.target?.id === staged.id)
+          .map((item) => item.type)
+          .sort(),
+      ).toEqual(['BOOKING_DEPOSIT_CONFIRMED', 'BOOKING_HELD', 'BOOKING_PAID']);
+      const free = await createBooking(actor, 0);
+      const all = await inbox.waitForCount(base, actor, 6);
+      expect(
+        all.items.find((item) => item.target?.id === free.id),
+      ).toMatchObject({
+        type: 'BOOKING_CONFIRMED',
+        data: { bookingCode: free.code },
+      });
+      expect((await inbox.list(base, 'staff')).total).toBe(0);
+      expect((await inbox.list(base, 'stranger')).total).toBe(0);
+    }, 60000);
   }
 
   function createQr(

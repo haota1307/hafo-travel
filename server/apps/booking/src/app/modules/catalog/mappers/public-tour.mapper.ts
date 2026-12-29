@@ -95,3 +95,23 @@ export function mapPublicTour(
     ...mapDepartures(tour.departures),
   };
 }
+
+export function bookingItinerary(source: TourPage | null) {
+  const page = source ? publicTourPage(source) : undefined;
+  const days = page?.layout
+    ? page.layout.blocks.flatMap(({ kind, days }) => {
+        if (kind === 'full-program') {
+          return page.itinerary ?? [];
+        }
+
+        return kind === 'itinerary' ? days : [];
+      })
+    : (page?.itinerary ?? []);
+
+  return days
+    .filter(({ title, description }) => title?.trim() || description?.trim())
+    .map(({ title, description }) => ({
+      title: title ?? '',
+      description: description ?? '',
+    }));
+}

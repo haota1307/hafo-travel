@@ -1,3 +1,5 @@
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
+import { of as staffList } from 'rxjs';
 import { randomBytes, randomUUID } from 'node:crypto';
 
 import { execFile } from 'node:child_process';
@@ -75,6 +77,25 @@ const testRefundBrowser = refundBrowserEnabled ? it : it.skip;
 
 describeBookingPayment('Collect booking payments over BFF HTTP', () => {
   const booking = bookingFixture();
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture({
+        getService: () => ({
+          listStaffPermissions: () =>
+            staffList({
+              items: ['refund-handler', 'booking-staff'].map((userId) => ({
+                userId,
+                permissions: [
+                  'UI:dashboard/bookings',
+                  'booking.get_all',
+                  'UI:dashboard/payments',
+                  'payment.read',
+                  'refund.create',
+                ],
+              })),
+            }),
+        }),
+      })
+    : undefined;
   const mailer = bookingEmailFixture(true);
   const mongoUri = process.env['OUTBOX_TEST_MONGODB_URL'];
   const audit = mongoUri ? new AuditHistoryFixture(mongoUri) : undefined;
@@ -118,6 +139,9 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       await payment.start();
       await bank.start(payment);
       await booking.initialize();
+      const notifications = await inbox?.initialize();
+      await inbox?.serve();
+      await inbox?.publishFrom(booking.postgres);
 
       if (audit) {
         delivery = await createBookingDelivery(booking.postgres);
@@ -192,6 +216,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         },
         http: {
           controllers: [
+            ...(notifications?.controllers ?? []),
             ...(auditClient ? [AuditController] : []),
             CustomerBookingsController,
             RefundController,
@@ -203,6 +228,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           ],
           providers: [
             payments,
+            ...(notifications?.providers ?? []),
             ...mailer.providers.filter(
               (provider) =>
                 'provide' in provider &&
@@ -229,6 +255,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
   });
 
   afterAll(async () => {
+    await inbox?.close();
     await bank.close();
     await payment.close();
     await kafka.close();
@@ -531,6 +558,23 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       'departure-operations/' + departureId + '/tasks',
     );
     expect((await adjust(adjustment)).status).toBe(201);
+
+    if (inbox) {
+      const refundWork = async (userId: string) =>
+        (
+          await inbox.list(base, userId, {
+            type: 'REFUND_REQUIRED',
+            limit: '100',
+          })
+        ).items.filter((item) => item.target?.id === saved.id);
+      await waitForKafka(
+        async () => (await refundWork('refund-handler')).length === 1,
+        15000,
+      );
+
+      expect(await refundWork('booking-staff')).toHaveLength(0);
+    }
+
     expect(await read(path)).toMatchObject({
       totalVnd: 4_500_000,
       refundableVnd: 500_000,
@@ -2154,6 +2198,59 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     },
     240_000,
   );
+
+  if (inbox) {
+    it('keeps refund work open until paid, reopens on correction and notifies the linked owner per receipt', async () => {
+      now = new Date('2029-12-01T03:20:00.000Z');
+      issuedAt = now;
+      const owner = 'refund-customer';
+      const { id, code } = await makeCancelledRefundOrder(owner);
+      const staff = async () =>
+        (await inbox.list(base, 'refund-handler')).items.filter(
+          (item) => item.target?.id === id && item.type === 'REFUND_REQUIRED',
+        );
+      const receipts = async () =>
+        (await inbox.list(base, owner)).items.filter(
+          (item) => item.type === 'REFUND_RECORDED',
+        );
+      await waitForKafka(async () => (await staff()).length === 1, 15000);
+      expect((await staff())[0]).toMatchObject({
+        target: { kind: 'BOOKING_REFUND', id },
+        data: { bookingCode: code },
+      });
+      issuedAt = new Date('2029-12-01T03:22:00.000Z');
+      expect((await recordRefundForEmail(id, 1000000)).status).toBe(201);
+      await waitForKafka(async () => (await receipts()).length === 1);
+      expect((await staff())[0].readAt).toBeNull();
+      const result = await recordRefundForEmail(id, 2000000);
+      expect(result.status).toBe(201);
+      const refund = (await result.json()) as Refund;
+      await waitForKafka(
+        async () =>
+          (await receipts()).length === 2 &&
+          (await staff())[0].data.workStatus === 'PROCESSED',
+      );
+      expect(
+        (await receipts()).map((item) => item.data.amountVnd).sort(),
+      ).toEqual(['1000000', '2000000']);
+      expect((await voidRefundForEmail(refund.refundId)).status).toBe(200);
+      expect((await voidRefundForEmail(refund.refundId)).status).toBe(409);
+      const corrections = async () =>
+        (await inbox.list(base, owner)).items.filter(
+          (item) => item.type === 'REFUND_VOIDED',
+        );
+      await waitForKafka(
+        async () =>
+          (await corrections()).length === 1 && (await staff()).length === 2,
+      );
+      expect((await corrections())[0].data).toMatchObject({
+        bookingCode: code,
+        refundId: refund.refundId,
+        amountVnd: '2000000',
+      });
+      expect((await staff()).filter((item) => !item.readAt)).toHaveLength(1);
+    }, 45000);
+  }
 
   it('notifies the linked owner once for a recorded refund and once for its correction', async () => {
     now = new Date('2029-12-01T03:20:00.000Z');

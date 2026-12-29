@@ -1,3 +1,4 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
 import type { CancellationCase } from '@common/interfaces/grpc/booking/v1/booking';
 import type {
   AssignCancellationCasesRequest,
@@ -130,6 +131,7 @@ export class DepartureOperationsRepository {
 
   updateCases(
     input: AssignCancellationCasesRequest | RecordCancellationContactRequest,
+    processId?: string,
   ) {
     return this.dataSource.transaction(async (manager) => {
       const event = {
@@ -144,6 +146,7 @@ export class DepartureOperationsRepository {
             }),
       };
       const history = JSON.stringify([event]);
+      await setNotificationProcessId(manager, processId);
 
       if ('cases' in input) {
         const [, count] = await manager.query<[unknown[], number]>(

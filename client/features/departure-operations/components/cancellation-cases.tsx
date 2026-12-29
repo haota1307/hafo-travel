@@ -1,5 +1,6 @@
 "use client";
 
+import { useSearchParams } from "next/navigation";
 import { useId, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnFiltersState } from "@tanstack/react-table";
@@ -97,7 +98,10 @@ export function CancellationCases({
   const { list, update } = useCancellationCases(reader, departureId);
   const operators = useDepartureOperators(reader, canEdit);
   const [operator, setOperator] = useState("");
-  const [active, setActive] = useState("");
+  const bookingId = useSearchParams()?.get("booking");
+  const [active, setActive] = useState(() =>
+    departureId && bookingId ? departureId + bookingId : "",
+  );
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const dateId = useId();
   const formId = useId();

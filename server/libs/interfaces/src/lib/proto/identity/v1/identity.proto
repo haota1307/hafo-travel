@@ -178,6 +178,7 @@ service IdentityService {
   rpc GetCustomerOverview(CustomerOverviewQuery) returns (CustomerOverview);
   rpc ListInternalUsers(ListInternalUsersRequest) returns (ListInternalUsersResponse);
   rpc ListDepartureOperators(ListDepartureOperatorsRequest) returns (ListDepartureOperatorsResponse);
+  rpc ListStaffPermissions(ListStaffPermissionsRequest) returns (ListStaffPermissionsResponse);
   rpc ListInquiryOwners(ListInquiryOwnersRequest) returns (ListInquiryOwnersResponse);
   rpc GetInternalUser(InternalUserTarget) returns (InternalUserResponse);
   rpc UpdateInternalUser(UpdateInternalUserRequest) returns (InternalUserResponse);
@@ -258,6 +259,21 @@ message DepartureOperator {
 
 message ListDepartureOperatorsResponse {
   repeated DepartureOperator items = 1;
+}
+
+message ListStaffPermissionsRequest {
+  optional string user_id = 1;
+  repeated string permissions = 2;
+}
+
+message StaffPermissions {
+  string user_id = 1;
+  repeated string permissions = 2;
+  bool administrator = 3;
+}
+
+message ListStaffPermissionsResponse {
+  repeated StaffPermissions items = 1;
 }
 
 message ListInquiryOwnersRequest {

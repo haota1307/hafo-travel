@@ -17,6 +17,7 @@ import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { REFUND_BANK_REFERENCE_MAX_LENGTH } from '@common/constants/refund.constants';
 import type {
   BookingDuplicateRequest,
+  BookingReminderCheck,
   UpdateBookingContactRequest,
   BookingIdRequest,
   RefundBookingSummariesRequest,
@@ -270,6 +271,18 @@ export class ReservationService {
       ),
       context,
     );
+  }
+
+  reconciliationAssignee(transactionId: string) {
+    return this.queries.reconciliationAssignee(requireBookingId(transactionId));
+  }
+
+  checkReminder(request: BookingReminderCheck) {
+    return this.queries.checkReminder({
+      ...request,
+      bookingId: requireBookingId(request.bookingId),
+      customerUserId: requireCustomerUserId(request.customerUserId),
+    });
   }
 
   get({ id, locale }: BookingIdRequest, context: GrpcCallContext) {

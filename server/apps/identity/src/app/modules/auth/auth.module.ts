@@ -12,6 +12,7 @@ import { AccountRepository } from '@identity/auth/repositories/account.repositor
 import { AccountService } from '@identity/auth/services/account.service';
 import { AuthService } from '@identity/auth/services/auth.service';
 import { EmailOutboxModule } from '@identity/email-outbox/email-outbox.module';
+import { NotificationOutboxModule } from '@identity/notification-outbox/notification-outbox.module';
 import { RoleModule } from '@identity/role/role.module';
 import { UserModule } from '@identity/user/user.module';
 
@@ -21,6 +22,7 @@ import { UserModule } from '@identity/user/user.module';
     AuditOutboxModule,
     AuthSessionModule,
     EmailOutboxModule,
+    NotificationOutboxModule,
     MongooseModule.forFeature([UserDestination]),
     RoleModule,
     UserModule,
