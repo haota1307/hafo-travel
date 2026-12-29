@@ -18,6 +18,7 @@ import type { BookingClock } from '@booking/common/booking-clock';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
 import { enqueueDepartureNotice } from '@booking/departure-operations/repositories/departure-notifications.repository';
 import { bookingCode } from '@booking/reservation/repositories/booking-query';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import {
   handoverTasks,
   listDepartureTasks,
@@ -149,15 +150,26 @@ export async function completeDeparture(
     throw new ConflictException('DEPARTURE_HANDOVER_REQUIRED');
   }
 
+  await manager.query(
+    `UPDATE departures SET operation_status='completed',status='closed',operation_revision=operation_revision+1 WHERE id=$1`,
+    [id],
+  );
+
   if (firstCompletion) {
-    const attendees = await manager.query<{ id: string; code: string }[]>(
-      `SELECT booking.id,${bookingCode} AS code FROM bookings booking
+    const attendees = await manager.query<
+      { id: string; code: string; customerUserId: string | null }[]
+    >(
+      `SELECT booking.id,${bookingCode} AS code, eligible.customer_user_id AS "customerUserId"
+      FROM bookings booking
+      LEFT JOIN review_eligible_bookings eligible ON eligible.booking_id=booking.id
       WHERE booking.departure_id=$1 AND booking.status='confirmed' AND EXISTS (
         SELECT 1 FROM departure_attendance a WHERE a.departure_id=$1 AND a.booking_id=booking.id
           AND a.invalidated_at IS NULL AND a.status='present'
-      )`,
+      ) ORDER BY booking.code_number, booking.id`,
       [id],
     );
+
+    const invitedOwners = new Set<string>();
 
     for (const booking of attendees) {
       await enqueueDepartureNotice(
@@ -168,6 +180,7 @@ export async function completeDeparture(
           bookingId: booking.id,
           bookingCode: booking.code,
           kind: 'thank_you',
+          reviewInvited: Boolean(booking.customerUserId),
           meetingRevision: 0,
           note: '',
           recipient: '',
@@ -179,13 +192,25 @@ export async function completeDeparture(
         },
         occurredAt,
       );
+
+      const { customerUserId } = booking;
+
+      if (customerUserId && !invitedOwners.has(customerUserId)) {
+        await notifyBookingOwner(
+          manager,
+          { ...booking, customerUserId },
+          {
+            type: 'TOUR_REVIEW_INVITATION',
+            occurredAt,
+            actorUserId,
+            processId,
+          },
+        );
+        invitedOwners.add(customerUserId);
+      }
     }
   }
 
-  await manager.query(
-    `UPDATE departures SET operation_status='completed',status='closed',operation_revision=operation_revision+1 WHERE id=$1`,
-    [id],
-  );
   await notifyDepartureAssignment(
     manager,
     id,

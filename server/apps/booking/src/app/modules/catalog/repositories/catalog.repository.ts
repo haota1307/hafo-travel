@@ -5,6 +5,7 @@ import { bookingCode } from '@booking/reservation/repositories/booking-query';
 import { randomUUID } from 'node:crypto';
 
 import {
+  BadRequestException,
   ConflictException,
   Injectable,
   NotFoundException,
@@ -19,6 +20,10 @@ import {
   TOUR_PAGE_LIMITS,
 } from '@common/constants/tour.constants';
 import type {
+  PublicTourFilters,
+  PublicTourReviewsResponse,
+  PublicTourReviewsQuery,
+  PublicTourSearchOptions,
   TourGuestAgeRules,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
@@ -50,6 +55,36 @@ const tourSummaries = `
   LEFT JOIN tour_locales AS en ON en.tour_id = tour.id AND en.locale = 'en'`;
 
 const requestedPage = `CASE WHEN $1 = 'en' THEN en.draft_page ELSE vi.draft_page END`;
+
+const publishedTours = `
+  SELECT tour.id, tour.slug, tour.public_id, tour.sort_order, content.published_page
+  FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
+  WHERE content.locale = $1 AND content.published_page IS NOT NULL AND tour.deleted_at IS NULL`;
+
+function foldText(field: string) {
+  return String.raw`lower(translate(regexp_replace(normalize(${field}, NFD), U&'[\0300-\036F]', '', 'g'), 'Đđ', 'dd'))`;
+}
+
+const activeDestinations = `
+  SELECT link.tour_id,d.id,CASE WHEN $1='en' THEN d.name_en ELSE d.name_vi END AS name
+  FROM tour_destinations link JOIN destinations d ON d.id=link.destination_id
+  WHERE link.locale=$1 AND link.published AND d.active`;
+
+const tourNames = `
+  SELECT published_page->>'title' AS label, true AS title
+  UNION ALL SELECT string_agg(line, ' '), true
+    FROM jsonb_array_elements_text(NULLIF(published_page->'cardTitle','null'::jsonb)) AS line
+  UNION ALL SELECT published_page->>'locationLabel', false
+  UNION ALL SELECT name, false FROM active WHERE tour_id=published.id`;
+
+function linkedPage(page: string, published: boolean) {
+  return `(${page}) || jsonb_build_object('destinationIds', ARRAY(
+    SELECT destination_id FROM tour_destinations
+    WHERE tour_id = tour.id AND locale = $1 AND published = ${published}
+    ORDER BY position
+  ))`;
+}
+
 const summaryTitle = `COALESCE(NULLIF((${requestedPage})->>'title', ''), vi.draft_page->>'title', tour.slug)`;
 const summaryLocation = `COALESCE(NULLIF((${requestedPage})->>'locationLabel', ''), vi.draft_page->>'locationLabel', '')`;
 const summaryFields = `
@@ -152,12 +187,17 @@ export type PublicTourCardRow = {
     TourPage,
     | 'title'
     | 'locationLabel'
+    | 'durationDays'
     | 'cardTitle'
     | 'cardProperties'
     | 'images'
     | 'coverImage'
   >;
   fromPriceVnd: string | null;
+  departureId: string | null;
+  departureDate: string | null;
+  averageRating: number | null;
+  reviewCount: number;
 };
 
 export type PublicTourRow = GuestAgeRow & {
@@ -174,6 +214,38 @@ export class CatalogRepository {
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
   ) {}
+
+  async publicReviews(
+    { slug, rating, sort, after, hasImages }: PublicTourReviewsQuery,
+    locale: TourLocale,
+    limit: number,
+  ) {
+    const [result] = await this.dataSource.query<PublicTourReviewsResponse[]>(
+      `WITH published AS (${publishedTours}), reviews AS (
+        SELECT r.id, r.customer_user_id AS "customerUserId", r.rating, r.comment, r.images, r.reply, r.created_at AS "createdAt",
+          CASE $4::text WHEN 'highest' THEN r.rating WHEN 'lowest' THEN -r.rating ELSE 0 END AS priority
+        FROM public_tour_reviews r JOIN published p ON p.id=r.tour_id WHERE p.slug=$2
+      )
+      SELECT jsonb_build_object(
+        'total',count(*),'average',avg(rating),
+        'distribution',ARRAY[count(*) FILTER (WHERE rating=1),count(*) FILTER (WHERE rating=2),
+          count(*) FILTER (WHERE rating=3),count(*) FILTER (WHERE rating=4),count(*) FILTER (WHERE rating=5)]
+      ) AS summary,
+      (SELECT coalesce(jsonb_agg(item),'[]') FROM (
+        SELECT id,"customerUserId",rating,comment,images,reply,"createdAt" FROM reviews
+        WHERE ($3::int IS NULL OR rating=$3)
+          AND (NOT $7::boolean OR images <> '[]')
+          AND ($5::uuid IS NULL OR (priority,"createdAt",id) < (
+            SELECT priority,"createdAt",id FROM reviews WHERE id=$5
+          ))
+        ORDER BY priority DESC,"createdAt" DESC,id DESC LIMIT $6
+      ) item) AS items
+      FROM reviews HAVING EXISTS (SELECT 1 FROM published WHERE slug=$2)`,
+      [locale, slug, rating, sort, after, limit, hasImages ?? false],
+    );
+
+    return result;
+  }
 
   async list({
     locale,
@@ -230,7 +302,7 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, (${requestedPage}) AS "draftPage", ${guestAgeFields}, ${upcomingDepartures()},
+      `SELECT ${summaryFields}, ${linkedPage(requestedPage, false)} AS "draftPage", ${guestAgeFields}, ${upcomingDepartures()},
         tour.public_id AS "publicId",
         (CASE WHEN $1 = 'en' THEN en.published_page ELSE vi.published_page END)->>'title' AS "publishedTitle"
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
@@ -301,6 +373,11 @@ export class CatalogRepository {
         });
       }
 
+      await manager.query(
+        'DELETE FROM tour_destinations WHERE tour_id = ANY($1::uuid[])',
+        [ids],
+      );
+
       return result.affected ?? 0;
     });
   }
@@ -315,6 +392,44 @@ export class CatalogRepository {
     }
 
     return runIdempotentCreate(this.dataSource.manager, scope, input, create);
+  }
+
+  private async setDestinations(
+    manager: EntityManager,
+    id: string,
+    locale: TourLocale,
+    destinationIds: string[],
+    publish: boolean,
+  ) {
+    if (destinationIds.length) {
+      const available = await manager.query<{ id: string }[]>(
+        `SELECT id FROM destinations
+          WHERE id = ANY($1::uuid[]) AND (active OR EXISTS (
+            SELECT 1 FROM tour_destinations
+            WHERE tour_id = $2 AND locale = $3 AND destination_id = destinations.id
+          )) FOR SHARE`,
+        [destinationIds, id, locale],
+      );
+
+      if (available.length !== destinationIds.length) {
+        throw new BadRequestException('TOUR_DESTINATION_INVALID');
+      }
+    }
+
+    await manager.query(
+      'DELETE FROM tour_destinations WHERE tour_id = $1 AND locale = $2 AND ($3 OR NOT published)',
+      [id, locale, publish],
+    );
+
+    if (destinationIds.length) {
+      await manager.query(
+        `INSERT INTO tour_destinations (tour_id, locale, published, destination_id, position)
+         SELECT $1, $2, state, destination, ordinal
+         FROM unnest($3::uuid[]) WITH ORDINALITY AS stops(destination, ordinal)
+         CROSS JOIN unnest($4::boolean[]) AS state`,
+        [id, locale, destinationIds, publish ? [false, true] : [false]],
+      );
+    }
   }
 
   async create(baseSlug: string, draftPage: TourPage, manager: EntityManager) {
@@ -347,6 +462,14 @@ export class CatalogRepository {
         version: '1',
         draftPage,
       });
+
+      await this.setDestinations(
+        manager,
+        id,
+        'vi',
+        draftPage.destinationIds,
+        false,
+      );
 
       return this.get(id, 'vi', manager);
     }
@@ -423,6 +546,14 @@ export class CatalogRepository {
         throw new ConflictException('TOUR_PAGE_CHANGED');
       }
 
+      await this.setDestinations(
+        manager,
+        id,
+        locale,
+        draftPage.destinationIds,
+        publish,
+      );
+
       if (
         publish &&
         !isDeepStrictEqual(
@@ -472,30 +603,146 @@ export class CatalogRepository {
     });
   }
 
-  listPublic(locale: TourLocale) {
-    return this.dataSource.query<PublicTourCardRow[]>(
-      `SELECT tour.slug, tour.public_id AS "publicId", jsonb_build_object(
-         'title', content.published_page->'title',
-         'locationLabel', content.published_page->'locationLabel',
-         'cardTitle', content.published_page->'cardTitle',
-         'cardProperties', content.published_page->'cardProperties',
-         'images', content.published_page->'images',
-         'coverImage', content.published_page->'coverImage'
-       ) AS page, (
-         SELECT min(departure.price_vnd) FROM departures AS departure
-         WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
-       ) AS "fromPriceVnd"
-       FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
-       WHERE content.locale = $1 AND content.published_page IS NOT NULL AND tour.deleted_at IS NULL
-       ORDER BY tour.sort_order`,
+  async listPublic(
+    locale: TourLocale,
+    page?: number,
+    filters?: PublicTourFilters,
+  ) {
+    const limit = 12;
+    const order =
+      filters?.sort === 'price-asc'
+        ? '"fromPriceVnd" ASC NULLS LAST'
+        : filters?.sort === 'price-desc'
+          ? '"fromPriceVnd" DESC NULLS LAST'
+          : filters?.sort === 'soonest'
+            ? 'nearest ASC NULLS LAST'
+            : filters?.sort === 'rating-desc'
+              ? '"averageRating" DESC NULLS LAST'
+              : 'available DESC NULLS LAST, featured, nearest';
+    const requireTrip =
+      filters?.departureFrom !== undefined ||
+      filters?.departureTo !== undefined ||
+      filters?.minPrice !== undefined ||
+      filters?.maxPrice !== undefined ||
+      filters?.availableOnly;
+    const [result] = await this.dataSource.query<
+      { items: PublicTourCardRow[]; total: number }[]
+    >(
+      `WITH published AS (${publishedTours}), active AS (${activeDestinations}), matched AS (
+         SELECT * FROM published
+         WHERE ($4::text = '' OR EXISTS (
+           SELECT 1 FROM (${tourNames}) AS names
+           WHERE strpos(${foldText('label')}, ${foldText('$4')}) > 0
+         ))
+         AND (cardinality($5::uuid[]) = 0 OR EXISTS (
+           SELECT 1 FROM active WHERE tour_id=published.id AND id=ANY($5)
+         ))
+         AND ($6::int IS NULL OR (published_page->>'durationDays')::int = $6)
+       ), ratings AS (
+         SELECT tour_id, avg(rating) AS "averageRating", count(*) AS "reviewCount"
+         FROM public_tour_reviews GROUP BY tour_id
+       ), results AS (
+         SELECT tour.*, trip.*, ratings."averageRating", COALESCE(ratings."reviewCount", 0) AS "reviewCount",
+           CASE WHEN trip.available THEN array_position($13::text[], tour.slug) END AS featured
+         FROM matched AS tour
+         LEFT JOIN ratings ON ratings.tour_id=tour.id
+         ${requireTrip ? 'INNER' : 'LEFT'} JOIN LATERAL (
+           SELECT min(departure.price_vnd) OVER () AS "fromPriceVnd",
+             min(departure.departure_date) OVER () AS nearest,
+             bool_or(stock.available) OVER () AS available, departure.id AS "departureId",
+             ${departureDateText} AS "departureDate"
+           FROM departures AS departure
+           CROSS JOIN LATERAL (${departureSeatsAt('$11::timestamptz')}) AS seats
+           CROSS JOIN LATERAL (
+             SELECT departure.capacity > seats."heldSeats" + seats."confirmedSeats" AS available
+           ) AS stock
+           WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
+             AND ($7::date IS NULL OR departure.departure_date >= $7)
+             AND ($8::date IS NULL OR departure.departure_date <= $8)
+             AND ($9::bigint IS NULL OR departure.price_vnd >= $9)
+             AND ($10::bigint IS NULL OR departure.price_vnd <= $10)
+             AND (NOT $12::boolean OR stock.available)
+           ORDER BY ${filters?.sort === 'soonest' ? 'departure.departure_date,' : ''}
+             departure.price_vnd, stock.available DESC, departure.departure_date, departure.code_number
+           LIMIT 1
+         ) AS trip ON true
+         WHERE ($14::int IS NULL OR ratings."averageRating" >= $14)
+       ), cards AS (
+         SELECT row_number() OVER (ORDER BY ${order}, sort_order, id) AS position,
+           tour.slug, tour.public_id AS "publicId", jsonb_build_object(
+           'title', tour.published_page->'title',
+           'locationLabel', tour.published_page->'locationLabel',
+           'durationDays', tour.published_page->'durationDays',
+           'cardTitle', tour.published_page->'cardTitle',
+           'cardProperties', tour.published_page->'cardProperties',
+           'images', tour.published_page->'images',
+           'coverImage', tour.published_page->'coverImage'
+         ) AS page, "fromPriceVnd"::text, "departureId", "departureDate", "averageRating", "reviewCount"
+         FROM results AS tour ORDER BY position LIMIT $2 OFFSET $3
+       )
+       SELECT (SELECT count(*)::int FROM results) AS total,
+         COALESCE(jsonb_agg(cards ORDER BY position), '[]'::jsonb) AS items
+       FROM cards`,
+      [
+        locale,
+        page ? limit : null,
+        page ? (page - 1) * limit : 0,
+        filters?.q ?? '',
+        filters?.destinationIds ?? [],
+        filters?.durationDays ?? null,
+        filters?.departureFrom ?? null,
+        filters?.departureTo ?? null,
+        filters?.minPrice ?? null,
+        filters?.maxPrice ?? null,
+        this.clock.now(),
+        filters?.availableOnly ?? false,
+        filters?.featuredSlugs ?? [],
+        filters?.minRating ?? null,
+      ],
+    );
+
+    return result;
+  }
+
+  async searchOptions(
+    locale: TourLocale,
+    q?: string,
+  ): Promise<PublicTourSearchOptions> {
+    if (q) {
+      const [suggestions] = await this.dataSource.query<
+        Pick<PublicTourSearchOptions, 'titles' | 'locations'>[]
+      >(
+        `WITH published AS (${publishedTours}), active AS (${activeDestinations}), suggestions AS (
+           SELECT DISTINCT label,title FROM published CROSS JOIN LATERAL (${tourNames}) AS names
+           WHERE strpos(${foldText('label')},${foldText('$2::text')}) > 0
+         )
+         SELECT ARRAY(SELECT label FROM suggestions WHERE title ORDER BY label LIMIT 5) AS titles,
+           ARRAY(SELECT label FROM suggestions WHERE NOT title ORDER BY label LIMIT 5) AS locations`,
+        [locale, q],
+      );
+
+      return { ...suggestions, destinations: [], durations: [] };
+    }
+
+    const [options] = await this.dataSource.query<
+      Pick<PublicTourSearchOptions, 'destinations' | 'durations'>[]
+    >(
+      `WITH published AS (${publishedTours}), active AS (${activeDestinations})
+       SELECT ARRAY(
+         SELECT DISTINCT (published_page->>'durationDays')::int FROM published
+         WHERE published_page->>'durationDays' IS NOT NULL ORDER BY 1
+       ) AS durations, COALESCE(jsonb_agg(options ORDER BY name,id),'[]'::jsonb) AS destinations
+       FROM (SELECT DISTINCT active.id, name FROM active JOIN published ON published.id=active.tour_id) AS options`,
       [locale],
     );
+
+    return { ...options, titles: [], locations: [] };
   }
 
   async getPublic(identifier: string | number, locale: TourLocale) {
     const field = typeof identifier === 'number' ? 'public_id' : 'slug';
     const [tour] = await this.dataSource.query<PublicTourRow[]>(
-      `SELECT tour.slug, tour.public_id AS "publicId", content.published_page AS page, ${guestAgeFields},
+      `SELECT tour.slug, tour.public_id AS "publicId", ${linkedPage('content.published_page', true)} AS page, ${guestAgeFields},
         (SELECT jsonb_object_agg(locale, published_page->>'title')
          FROM tour_locales WHERE tour_id = tour.id AND published_page IS NOT NULL) AS "publishedTitles",
         ${upcomingDepartures(true)}

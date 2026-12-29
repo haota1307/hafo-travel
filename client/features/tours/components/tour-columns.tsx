@@ -11,7 +11,7 @@ import {
 } from "@/components/shared/status-badge";
 import type { TourLocaleState, TourSummary } from "../tours.schema";
 
-export type TourRowAction = "view" | "edit" | "delete";
+export type TourRowAction = "view" | "information" | "edit" | "delete";
 
 const versionTones = {
   published: "success",
@@ -148,7 +148,12 @@ export function useTourColumns({
           label={t("actionsFor", { name: row.original.title })}
           actions={[
             { id: "view", label: dashboard("viewDetails") },
-            ...(canEdit ? [{ id: "edit" as const, label: t("edit") }] : []),
+            ...(canEdit
+              ? [
+                  { id: "information" as const, label: t("editInformation") },
+                  { id: "edit" as const, label: t("edit") },
+                ]
+              : []),
             ...(canDelete
               ? [
                   {

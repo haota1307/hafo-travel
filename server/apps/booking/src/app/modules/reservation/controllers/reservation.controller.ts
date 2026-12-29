@@ -16,7 +16,11 @@ import {
   type RefundBookingSearch,
   type AdjustBookingPriceRequest,
   type BookingListQuery,
+  type TourReviewListQuery,
+  type ReplyToTourReviewRequest,
+  type ModerateTourReviewRequest,
   type CustomerBookingIdRequest,
+  type SubmitTourReviewRequest,
   type CustomerBookingsQuery,
   type UpdateCustomerBookingContactRequest,
   type UpdateCustomerBookingPassengersRequest,
@@ -72,6 +76,27 @@ export class ReservationController {
     );
   }
 
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_TOUR_REVIEWS)
+  listTourReviews(request: TourReviewListQuery) {
+    return this.bookings.listTourReviews(request);
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.REPLY_TO_TOUR_REVIEW,
+  )
+  replyToTourReview(request: ReplyToTourReviewRequest) {
+    return this.bookings.replyToTourReview(request);
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.MODERATE_TOUR_REVIEW,
+  )
+  moderateTourReview(request: ModerateTourReviewRequest) {
+    return this.bookings.moderateTourReview(request);
+  }
+
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_BOOKINGS)
   listBookings(
     request: BookingListQuery,
@@ -106,6 +131,42 @@ export class ReservationController {
     call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
   ) {
     return this.bookings.getCustomerBooking(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.SUBMIT_TOUR_REVIEW)
+  submitTourReview(
+    request: SubmitTourReviewRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<SubmitTourReviewRequest, unknown>,
+  ) {
+    return this.bookings.submitTourReview(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.UPDATE_TOUR_REVIEW)
+  updateTourReview(
+    request: SubmitTourReviewRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<SubmitTourReviewRequest, unknown>,
+  ) {
+    return this.bookings.updateTourReview(
+      request,
+      grpcCallContext(metadata, call),
+    );
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.DELETE_TOUR_REVIEW)
+  deleteTourReview(
+    request: CustomerBookingIdRequest,
+    metadata: Metadata,
+    call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
+  ) {
+    return this.bookings.deleteTourReview(
       request,
       grpcCallContext(metadata, call),
     );

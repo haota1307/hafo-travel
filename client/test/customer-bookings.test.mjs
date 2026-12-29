@@ -68,6 +68,24 @@ test("the account renders localized tour cards and detail links", () => {
   }
 });
 
+test("only verified bookings link directly to the review form", () => {
+  for (const [locale, action] of [
+    ["vi", "Đánh giá hành trình"],
+    ["en", "Review your trip"],
+  ]) {
+    const trip = { ...item, tripPhase: "completed" };
+    const html = render(locale, "completed", {
+      items: [{ ...trip, canReview: true }],
+    });
+
+    assert.ok(html.includes(action));
+    assert.ok(
+      html.includes(`href="/${locale}/account/bookings/${trip.id}#review"`),
+    );
+    assert.ok(!render(locale, "completed", { items: [trip] }).includes(action));
+  }
+});
+
 test("the account filters select matching orders in both languages", () => {
   const items = [
     item,

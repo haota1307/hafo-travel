@@ -7,6 +7,8 @@ import {
   CustomerBookingDetailSchema,
   CustomerBookingPaymentSchema,
   CustomerBookingsSchema,
+  CustomerTourReviewSchema,
+  type TourReviewInput,
   CurrentCustomerBookingPaymentSchema,
   type CreateCustomerBooking,
   type CustomerBookingCancellationReason,
@@ -16,6 +18,10 @@ import {
 } from "./customer-bookings.schema";
 
 const bookingsPath = "/account/bookings";
+
+function reviewPath(id: string, locale: string) {
+  return `${bookingsPath}/${encodeURIComponent(id)}/review?${new URLSearchParams({ locale })}`;
+}
 
 function paymentsPath(bookingId: string) {
   return `${bookingsPath}/${encodeURIComponent(bookingId)}/payments`;
@@ -42,6 +48,22 @@ export const customerBookingsApi = {
     );
 
     return CustomerBookingDetailSchema.parse(payload);
+  },
+
+  async saveReview(
+    id: string,
+    locale: string,
+    input: TourReviewInput & { mediaIds: string[] },
+    mode: "create" | "edit",
+  ) {
+    const save = mode === "edit" ? http.patch : http.post;
+    const { payload } = await save(reviewPath(id, locale), input);
+
+    return CustomerTourReviewSchema.parse(payload);
+  },
+
+  async deleteReview(id: string, locale: string) {
+    await http.delete(reviewPath(id, locale));
   },
 
   async cancel(

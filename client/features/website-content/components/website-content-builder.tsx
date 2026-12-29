@@ -51,6 +51,7 @@ import {
 import {
   experienceItems,
   maxContentBlocks,
+  moveContentItem,
   type ContentBlock,
   type ContentData,
   type ContentLocale,
@@ -389,20 +390,11 @@ export function WebsiteContentBuilder({
   }
 
   function move(from: number, to: number) {
-    if (
-      from === to ||
-      from < 0 ||
-      to < 0 ||
-      from >= page.blocks.length ||
-      to >= page.blocks.length
-    ) {
-      return;
-    }
+    const blocks = moveContentItem(page.blocks, from, to);
 
-    const blocks = page.blocks.slice();
-    const [moved] = blocks.splice(from, 1);
-    blocks.splice(to, 0, moved);
-    edit({ ...page, blocks });
+    if (blocks !== page.blocks) {
+      edit({ ...page, blocks });
+    }
   }
 
   function add(type: string) {
@@ -721,6 +713,8 @@ export function WebsiteContentBuilder({
         page={page}
         kind={summary.kind}
         block={block}
+        tours={tours.data}
+        retryTours={tours.isError ? () => void tours.refetch() : undefined}
         links={linkMap}
         options={options.data?.items ?? []}
         changePage={edit}

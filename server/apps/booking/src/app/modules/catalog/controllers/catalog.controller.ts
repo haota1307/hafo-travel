@@ -10,6 +10,8 @@ import {
   type CreateTourRequest,
   type PublicTourListQuery,
   type PublicTourRequest,
+  type PublicTourReviewsQuery,
+  type PublicTourSearchQuery,
   type TourDetail,
   type TourListQuery,
   type TourLocaleRequest,
@@ -82,6 +84,22 @@ export class CatalogController {
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.LIST_PUBLIC_TOURS)
   listPublicTours(request: PublicTourListQuery) {
     return this.catalog.listPublic(request);
+  }
+
+  @GrpcMethod(
+    CATALOG_SERVICE_NAME,
+    CATALOG_SERVICE_METHODS.GET_PUBLIC_TOUR_SEARCH_OPTIONS,
+  )
+  getPublicTourSearchOptions(request: PublicTourSearchQuery) {
+    return this.catalog.searchOptions(request);
+  }
+
+  @GrpcMethod(
+    CATALOG_SERVICE_NAME,
+    CATALOG_SERVICE_METHODS.LIST_PUBLIC_TOUR_REVIEWS,
+  )
+  listPublicTourReviews(request: PublicTourReviewsQuery) {
+    return this.catalog.publicReviews(request);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.GET_PUBLIC_TOUR)

@@ -8,7 +8,10 @@ import { WebsiteContentController } from '@bff/website-content/controllers/websi
 
 @Module({
   imports: [
-    ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE)]),
+    ClientsModule.registerAsync([
+      GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
+      GrpcProvider(GRPC_SERVICES.BOOKING_SERVICE),
+    ]),
   ],
   controllers: [WebsiteContentController, PublicWebsiteContentController],
 })

@@ -327,7 +327,13 @@ function validatedCommand(
           };
         }
 
-        if (['BOOKING_CONFIRMED', 'BOOKING_HOLD_EXPIRED'].includes(type)) {
+        if (
+          [
+            'BOOKING_CONFIRMED',
+            'BOOKING_HOLD_EXPIRED',
+            'TOUR_REVIEW_INVITATION',
+          ].includes(type)
+        ) {
           return { ...command, data: { bookingCode } };
         }
 

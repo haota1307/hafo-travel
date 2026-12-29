@@ -16,6 +16,7 @@ export type DepartureNoticeBooking = {
   contactEmail: string | null;
   contactPhone: string | null;
   customerUserId: string | null;
+  reviewInvited?: boolean;
   locale: string | null;
   outcome?:
     | 'hold_cancelled'
@@ -104,6 +105,14 @@ export function composeDepartureMeetingNotice(
   return { subject, text: lines.join('\n\n') };
 }
 
+function escapeEmailHtml(value: string) {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;');
+}
+
 export function composeDepartureOutcomeNotice(
   kind: 'departure_cancelled' | 'thank_you',
   departure: DepartureNoticeDetails,
@@ -182,22 +191,41 @@ export function composeDepartureOutcomeNotice(
   }
 
   if (URL.canParse('/' + locale, origin)) {
+    const contactUrl = new URL('/' + locale + '/contacts', origin).href;
+    const contactLabel = en ? 'Contact us' : 'Liên hệ';
+
     if (booking.customerUserId) {
-      lines.push(
-        (en
-          ? 'Sign in to view your booking: '
-          : 'Đăng nhập để xem chi tiết đơn: ') +
-          new URL(
-            '/' + locale + '/account/bookings/' + booking.bookingId,
-            origin,
-          ).href,
-      );
+      const detailUrl = new URL(
+        '/' + locale + '/account/bookings/' + booking.bookingId,
+        origin,
+      ).href;
+      const detailLabel = en
+        ? 'Sign in to view your booking'
+        : 'Đăng nhập để xem chi tiết đơn';
+
+      if (thankYou && booking.reviewInvited) {
+        const reviewLabel = en ? 'Review your trip' : 'Đánh giá hành trình';
+        const reviewUrl = detailUrl + '#review';
+        const html = [
+          ...lines.map((line) => `<p>${escapeEmailHtml(line)}</p>`),
+          `<p><a href="${escapeEmailHtml(detailUrl)}">${detailLabel}</a></p>`,
+          `<p><a href="${escapeEmailHtml(reviewUrl)}" style="display:inline-block;padding:12px 20px;border-radius:6px;background:#176153;color:#fff;text-decoration:none;font-weight:600">${reviewLabel}</a></p>`,
+          `<p><a href="${escapeEmailHtml(contactUrl)}">${contactLabel}</a></p>`,
+        ].join('');
+
+        lines.push(
+          `${detailLabel}: ${detailUrl}`,
+          `${reviewLabel}: ${reviewUrl}`,
+          `${contactLabel}: ${contactUrl}`,
+        );
+
+        return { subject, text: lines.join('\n\n'), html };
+      }
+
+      lines.push(`${detailLabel}: ${detailUrl}`);
     }
 
-    lines.push(
-      (en ? 'Contact us: ' : 'Liên hệ: ') +
-        new URL('/' + locale + '/contacts', origin).href,
-    );
+    lines.push(`${contactLabel}: ${contactUrl}`);
   } else {
     lines.push(
       en

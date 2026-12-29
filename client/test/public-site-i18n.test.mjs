@@ -100,6 +100,12 @@ test("Public messages have complete matching structures and valid ICU/rich text"
   ]);
   const values = {
     name: "Hafo Travel",
+    organizer: "Hafo Travel",
+    label: "Huế",
+    days: 3,
+    price: "3.000.000 ₫",
+    page: 1,
+    pages: 2,
     number: 2,
     count: 2,
     year: 2026,

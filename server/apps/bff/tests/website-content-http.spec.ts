@@ -81,6 +81,10 @@ describe('Website content HTTP', () => {
       controllers: [WebsiteContentController, PublicWebsiteContentController],
       providers: [
         {
+          provide: GRPC_SERVICES.BOOKING_SERVICE,
+          useValue: { getService: () => ({}) },
+        },
+        {
           provide: GRPC_SERVICES.IDENTITY_SERVICE,
           useValue: {
             getService: () => ({

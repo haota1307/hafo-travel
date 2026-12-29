@@ -182,6 +182,9 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/tour-create-http.spec.ts'],
     [
+      '@booking/catalog/controllers/destination.controller',
+      '@booking/catalog/repositories/destination.repository',
+      '@booking/catalog/services/destination.service',
       '@booking/catalog/controllers/catalog.controller',
       '@booking/catalog/repositories/catalog.repository',
       '@booking/catalog/services/catalog.service',
@@ -193,6 +196,7 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/fixtures/booking.fixture.ts'],
     [
+      '@booking/catalog/services/tour-media.service',
       '@booking/common/booking-clock',
       '@booking/reservation/repositories/booking-expiry.repository',
       '@booking/reservation/repositories/reservation-read.repository',
@@ -210,6 +214,19 @@ export default [
       '@booking/catalog/repositories/catalog.repository',
       '@booking/catalog/services/catalog.service',
       '@booking/catalog/services/tour-media.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/customer-bookings-http.spec.ts'],
+    [
+      '@booking/catalog/controllers/catalog.controller',
+      '@booking/catalog/repositories/catalog.repository',
+      '@booking/catalog/services/catalog.service',
+      '@booking/departure-operations/controllers/departure-operations.controller',
+      '@booking/departure-operations/controllers/departure-readiness.controller',
+      '@booking/departure-operations/repositories/departure-operations.repository',
+      '@booking/departure-operations/repositories/departure-operator.repository',
+      '@booking/departure-operations/services/departure-operations.service',
     ],
   ),
   createTestBoundaryRule(

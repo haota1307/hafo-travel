@@ -52,6 +52,10 @@ export function mapPublicTourCard({
   publicId,
   page,
   fromPriceVnd,
+  departureDate,
+  departureId,
+  averageRating,
+  reviewCount,
 }: PublicTourCardRow) {
   return {
     slug,
@@ -63,6 +67,12 @@ export function mapPublicTourCard({
       ? page.cardProperties
       : [{ label: page.locationLabel, detail: '' }],
     image: page.coverImage ?? page.images?.[0],
+    locationLabel: page.locationLabel ?? undefined,
+    durationDays: page.durationDays ?? undefined,
+    departureDate: departureDate ?? undefined,
+    departureId: departureId ?? undefined,
+    averageRating: averageRating ?? undefined,
+    reviewCount,
     fromPriceVnd: fromPriceVnd === null ? undefined : Number(fromPriceVnd),
   };
 }

@@ -8,7 +8,7 @@ import { listen, startNext } from "./support/dashboard-browser.mjs";
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
 
 test(
-  "a customer reads a translated hold and opens its booking from the bell",
+  "a customer opens a booking and a post-trip review from the translated bell",
   { skip: !playwrightModule },
   async (t) => {
     const notice = {
@@ -264,6 +264,30 @@ test(
     await page
       .locator("#cancelled-" + booking.departureId)
       .getByText("Storm forecast")
+      .waitFor();
+
+    delete booking.departureCancellation;
+    booking.canReview = false;
+    booking.tripPhase = "completed";
+    notice.type = "TOUR_REVIEW_INVITATION";
+    notice.priority = "NORMAL";
+    notice.target.kind = "CUSTOMER_BOOKING";
+    notice.readAt = null;
+    notice.data = { bookingCode: booking.code };
+
+    await page.reload();
+    await page.getByRole("heading", { name: /DT-031.*Da Lat/ }).waitFor();
+    booking.canReview = true;
+    await page.getByRole("button", { name: /Notifications.*1 unread/ }).click();
+    await english
+      .getByRole("button", { name: /Review your trip.*DT-031/ })
+      .click();
+    await page.waitForURL(
+      origin + "/en/account/bookings/" + booking.id + "#review",
+    );
+    await page
+      .locator("#review")
+      .getByRole("button", { name: "Submit review" })
       .waitFor();
   },
 );

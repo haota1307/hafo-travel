@@ -36,6 +36,7 @@ import {
 import { TourRichContent } from "../components/tour-rich-content";
 import { TourRichEditor } from "../components/tour-rich-editor";
 import { photoAssetsBySource } from "../data/image-assets";
+import { TourReviews } from "../sections/tour-reviews";
 import { FeaturedRetreats } from "../sections/featured-retreats";
 
 const inclusionIcons: Record<string, LucideIcon> = {
@@ -322,12 +323,14 @@ function RetreatItinerary({
 
 export function RetreatPage({
   tour,
+  organizer,
   related,
   preview,
   canSubmitInquiry = true,
   booking,
 }: {
   tour: TourPageContent;
+  organizer?: string;
   related: PublicTourCard[];
   preview?: TourPreview;
   canSubmitInquiry?: boolean;
@@ -828,6 +831,9 @@ export function RetreatPage({
           </div>
         </div>
       </div>
+      {!preview && (
+        <TourReviews key={tour.slug} slug={tour.slug} organizer={organizer} />
+      )}
       {((related.length > 0 && !layout.relatedHidden) || preview) && (
         <div
           data-tour-section="related"

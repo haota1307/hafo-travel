@@ -81,6 +81,25 @@ export class MediaController implements OnModuleInit {
     return this.createUpload(body, actor, processId);
   }
 
+  @Post('reviews/uploads')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Create a customer review image upload' })
+  createReviewUpload(
+    @Body() body: CreateMediaUploadRequestDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    if (actor.role.name !== ROLE.CLIENT) {
+      throw new ForbiddenException();
+    }
+
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(body.mimeType)) {
+      throw new BadRequestException('Unsupported review photo format');
+    }
+
+    return this.createUpload(body, actor, processId);
+  }
+
   @Post('uploads')
   @Header('Cache-Control', 'no-store')
   @Permissions([PERMISSION.MEDIA_UPLOAD])

@@ -37,6 +37,8 @@ import {
 import {
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
+  DESTINATION_SERVICE_NAME,
+  type DestinationServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import {
   requestGrpc,
@@ -52,6 +54,7 @@ import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator
 @Controller('tours')
 export class ToursController implements OnModuleInit {
   private catalog: CatalogServiceClient;
+  private destinations: DestinationServiceClient;
 
   constructor(
     @Inject(GRPC_SERVICES.BOOKING_SERVICE)
@@ -61,6 +64,9 @@ export class ToursController implements OnModuleInit {
   onModuleInit() {
     this.catalog =
       this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+    this.destinations = this.bookingClient.getService<DestinationServiceClient>(
+      DESTINATION_SERVICE_NAME,
+    );
   }
 
   @Patch(':id/guest-age-rules')
@@ -113,6 +119,27 @@ export class ToursController implements OnModuleInit {
     );
   }
 
+  @Get('destinations')
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_GET_ALL])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List destination choices for tour editors' })
+  destinationOptions(@ReadGrpcContext() context: GrpcReadContext) {
+    return requestGrpcRead(
+      this.destinations.listDestinations,
+      {},
+      context,
+    ).pipe(
+      map(({ items }) => ({
+        items: items.map(({ id, nameVi, nameEn, active }) => ({
+          id,
+          nameVi,
+          nameEn,
+          active,
+        })),
+      })),
+    );
+  }
+
   @Get(':id')
   @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_GET_ALL])
   @Header('Cache-Control', 'no-store')
@@ -133,7 +160,8 @@ export class ToursController implements OnModuleInit {
   @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_CREATE])
   @ApiOperation({ summary: 'Create a tour with a Vietnamese draft' })
   create(
-    @Body() { title, locationLabel, durationDays }: CreateTourDto,
+    @Body()
+    { title, locationLabel, durationDays, destinationIds }: CreateTourDto,
     @UserData() actor: AuthenticatedActor,
     @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
@@ -143,6 +171,7 @@ export class ToursController implements OnModuleInit {
       {
         title,
         locationLabel,
+        destinationIds,
         durationDays,
         actorUserId: actor.userId,
         idempotencyKey,

@@ -2,6 +2,7 @@ import {
   Controller,
   Get,
   Header,
+  HttpException,
   Inject,
   type OnModuleInit,
   Param,
@@ -16,33 +17,90 @@ import { Authorization } from '@common/decorators/authorization.decorator';
 import {
   CatalogLocaleQueryDto,
   PublicTourIdPathDto,
+  PublicTourListQueryDto,
+  PublicTourSearchQueryDto,
+  PublicTourReviewsQueryDto,
   PublicTourPathDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { requestGrpcRead, type GrpcReadContext } from '@common/utils/rpc.util';
+import {
+  IDENTITY_SERVICE_NAME,
+  type IdentityServiceClient,
+  WEBSITE_CONTENT_SERVICE_NAME,
+  type WebsiteContentServiceClient,
+} from '@common/interfaces/grpc/identity/v1/identity';
+import {
+  requestGrpcRead,
+  requestGrpcReadData,
+  type GrpcReadContext,
+} from '@common/utils/rpc.util';
 import { ReadGrpcContext } from '@common/decorators/read-grpc-context.decorator';
 import {
   mapPublicTourDetail,
   mapPublicTourList,
 } from '@bff/booking/mappers/tour.mapper';
 
+function maskAuthorName(name: string) {
+  const parts = name.trim().normalize('NFC').split(/\s+/);
+
+  if (!parts.every((part) => /^[\p{L}][\p{L}\p{M}'’-]*$/u.test(part))) {
+    return undefined;
+  }
+
+  const last = parts.pop();
+  const initial = last && Array.from(last)[0];
+
+  return initial ? [...parts, initial + '.'].join(' ') : undefined;
+}
+
 @ApiTags('Public tours')
 @Authorization({ secured: false })
 @Controller('public/tours')
 export class PublicToursController implements OnModuleInit {
   private catalog: CatalogServiceClient;
+  private identity: IdentityServiceClient;
+  private content: WebsiteContentServiceClient;
 
   constructor(
     @Inject(GRPC_SERVICES.BOOKING_SERVICE)
     private readonly bookingClient: ClientGrpc,
+    @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
+    private readonly identityClient: ClientGrpc,
   ) {}
 
   onModuleInit() {
     this.catalog =
       this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+    this.identity = this.identityClient.getService<IdentityServiceClient>(
+      IDENTITY_SERVICE_NAME,
+    );
+    this.content = this.identityClient.getService<WebsiteContentServiceClient>(
+      WEBSITE_CONTENT_SERVICE_NAME,
+    );
+  }
+
+  private async featuredSlugs(locale: string, context: GrpcReadContext) {
+    try {
+      const { page } = await requestGrpcReadData(
+        this.content.getPublicWebsitePage,
+        { key: 'home', kind: 'builtin', locale },
+        context,
+      );
+      const block = page?.blocks.find(
+        ({ type, hidden }) => type === 'featured-retreats' && !hidden,
+      );
+
+      return block?.items.map(({ values }) => values.slug) ?? [];
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 404) {
+        return [];
+      }
+
+      throw error;
+    }
   }
 
   @Get()
@@ -50,15 +108,84 @@ export class PublicToursController implements OnModuleInit {
   @ApiOperation({
     summary: 'List published tour cards in the requested language',
   })
-  list(
-    @Query() { locale }: CatalogLocaleQueryDto,
+  async list(
+    @Query()
+    { locale, page, destinationIds = [], ...filters }: PublicTourListQueryDto,
+    @ReadGrpcContext() grpcContext: GrpcReadContext,
+  ) {
+    const featuredSlugs =
+      page && !filters.sort
+        ? await this.featuredSlugs(locale, grpcContext)
+        : [];
+    const result = await requestGrpcReadData(
+      this.catalog.listPublicTours,
+      { locale, page, filters: { ...filters, destinationIds, featuredSlugs } },
+      grpcContext,
+    );
+
+    return mapPublicTourList(result);
+  }
+
+  @Get('search/options')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Get published tour filters or matching names' })
+  searchOptions(
+    @Query() { locale, q }: PublicTourSearchQueryDto,
     @ReadGrpcContext() grpcContext: GrpcReadContext,
   ) {
     return requestGrpcRead(
-      this.catalog.listPublicTours,
-      { locale },
+      this.catalog.getPublicTourSearchOptions,
+      { locale, q },
       grpcContext,
-    ).pipe(map(mapPublicTourList));
+    );
+  }
+
+  @Get(':slug/reviews')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'Read verified reviews on a published tour' })
+  async reviews(
+    @Param() { slug }: PublicTourPathDto,
+    @Query()
+    { locale, sort, rating, after, hasImages }: PublicTourReviewsQueryDto,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    const { summary, items, nextCursor } = await requestGrpcReadData(
+      this.catalog.listPublicTourReviews,
+      { slug, locale, rating, sort, after, hasImages },
+      context,
+    );
+    const userIds = [...new Set(items.map((item) => item.customerUserId))];
+    const authors = userIds.length
+      ? (
+          await requestGrpcReadData(
+            this.identity.listReviewAuthors,
+            { userIds },
+            context,
+          )
+        ).items
+      : [];
+    const byId = new Map(authors.map((author) => [author.userId, author]));
+
+    return {
+      summary,
+      nextCursor,
+      items: items.map(
+        ({ id, customerUserId, rating, comment, createdAt, images, reply }) => {
+          const author = byId.get(customerUserId);
+
+          return {
+            id,
+            rating,
+            comment,
+            reply,
+            images: images.map(({ url }) => ({ url })),
+            createdAt: new Date(createdAt).toISOString(),
+            authorName: maskAuthorName(author?.fullName ?? ''),
+            avatarUrl: author?.avatarUrl,
+          };
+        },
+      ),
+    };
   }
 
   @Get(':slug')

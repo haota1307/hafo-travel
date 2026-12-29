@@ -192,6 +192,20 @@ export interface CreateUserResponse {
   message: string;
 }
 
+export interface ListReviewAuthorsRequest {
+  userIds: string[];
+}
+
+export interface ReviewAuthor {
+  userId: string;
+  fullName: string;
+  avatarUrl?: string | undefined;
+}
+
+export interface ListReviewAuthorsResponse {
+  items: ReviewAuthor[];
+}
+
 export interface GetUserByIdRequest {
   userId: string;
   includePhoneNumber?: boolean | undefined;
@@ -744,6 +758,10 @@ export interface IdentityServiceClient {
     request: CreateUserRequest,
     metadata?: Metadata,
   ): Observable<CreateUserResponse>;
+  listReviewAuthors(
+    request: ListReviewAuthorsRequest,
+    metadata?: Metadata,
+  ): Observable<ListReviewAuthorsResponse>;
   getUserById(
     request: GetUserByIdRequest,
     metadata?: Metadata,
@@ -919,6 +937,13 @@ export interface IdentityServiceController {
     | Promise<CreateUserResponse>
     | Observable<CreateUserResponse>
     | CreateUserResponse;
+  listReviewAuthors(
+    request: ListReviewAuthorsRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<ListReviewAuthorsResponse>
+    | Observable<ListReviewAuthorsResponse>
+    | ListReviewAuthorsResponse;
   getUserById(
     request: GetUserByIdRequest,
     metadata?: Metadata,
@@ -1203,6 +1228,7 @@ export const WEBSITE_CONTENT_SERVICE_METHODS = {
 
 export const IDENTITY_SERVICE_METHODS = {
   CREATE_USER: 'CreateUser',
+  LIST_REVIEW_AUTHORS: 'ListReviewAuthors',
   GET_USER_BY_ID: 'GetUserById',
   SET_USER_ROLES: 'SetUserRoles',
   GET_CUSTOMER: 'GetCustomer',

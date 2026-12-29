@@ -12,6 +12,7 @@ import { Reflector } from '@nestjs/core';
 import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
 import type { RequestHandler } from 'express';
+import { of } from 'rxjs';
 import { DataSource } from 'typeorm';
 
 import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
@@ -25,6 +26,8 @@ import { PERMISSION } from '@common/constants/enum/role.enum';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import type {
+  Destination,
+  DestinationList,
   TourDetail,
   TourListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
@@ -32,6 +35,11 @@ import { TourEntity } from '@common/entities/tour.entity';
 import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 
 import { ToursController } from '@bff/booking/controllers/tours.controller';
+import { PublicToursController } from '@bff/booking/controllers/public-tours.controller';
+import { DestinationsController } from '@bff/booking/controllers/destinations.controller';
+import { DestinationController } from '@booking/catalog/controllers/destination.controller';
+import { DestinationRepository } from '@booking/catalog/repositories/destination.repository';
+import { DestinationService } from '@booking/catalog/services/destination.service';
 import { CatalogController } from '@booking/catalog/controllers/catalog.controller';
 import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { CatalogService } from '@booking/catalog/services/catalog.service';
@@ -92,8 +100,10 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
       port: await freePort(),
     });
     const rpcModule = await Test.createTestingModule({
-      controllers: [CatalogController],
+      controllers: [CatalogController, DestinationController],
       providers: [
+        DestinationRepository,
+        DestinationService,
         CatalogService,
         CatalogRepository,
         TourMediaService,
@@ -101,7 +111,16 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
         { provide: DataSource, useValue: postgres },
         {
           provide: GRPC_SERVICES.MEDIA_SERVICE,
-          useValue: { getService: () => ({}) },
+          useValue: {
+            getService: () => ({
+              getMediaById: () =>
+                of({
+                  url: 'https://example.org/image.jpg',
+                  width: 800,
+                  height: 600,
+                }),
+            }),
+          },
         },
       ],
     }).compile();
@@ -115,25 +134,48 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
 
     bookingClient = new ClientGrpcProxy(options.options);
     const httpModule = await Test.createTestingModule({
-      controllers: [ToursController],
+      controllers: [
+        ToursController,
+        DestinationsController,
+        PublicToursController,
+      ],
       providers: [
         { provide: GRPC_SERVICES.BOOKING_SERVICE, useValue: bookingClient },
+        {
+          provide: GRPC_SERVICES.IDENTITY_SERVICE,
+          useValue: {
+            getService: () => ({
+              getPublicWebsitePage: () => of({ page: { blocks: [] } }),
+            }),
+          },
+        },
       ],
     }).compile();
 
     bff = httpModule.createNestApplication({ logger: false });
     const authenticate: RequestHandler = (request, response, next) => {
+      const action = request.get('x-test-destination-action');
+
       Reflect.set(request, MetadataKeys.USER_DATA, {
         userId: request.get('x-test-actor') ?? 'tour-staff-a',
         permissions: [
           PERMISSION.UI_DASHBOARD_TOURS,
           PERMISSION.TOUR_GET_ALL,
+          ...(action
+            ? [
+                'UI:dashboard/catalogs',
+                'destination.get_all',
+                'destination.' + action,
+              ]
+            : []),
           ...(request.get('x-test-read-only')
             ? []
             : [
                 PERMISSION.TOUR_CREATE,
                 PERMISSION.TOUR_UPDATE,
-                PERMISSION.TOUR_PUBLISH,
+                ...(request.get('x-test-editor-only')
+                  ? []
+                  : [PERMISSION.TOUR_PUBLISH]),
                 PERMISSION.TOUR_DELETE,
               ]),
         ],
@@ -165,6 +207,83 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
       await root.destroy();
     }
   }, 60_000);
+
+  const destination = {
+    nameVi: 'Đà Lạt',
+    nameEn: 'Da Lat',
+    description: 'Cao nguyên',
+    active: true,
+  };
+
+  function destinations(method: string, action = '', body?: object, id = '') {
+    return fetch(`${base}/destinations${id ? '/' + id : ''}`, {
+      method,
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-destination-action': action,
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  it('creates and reloads a bilingual destination for authorized staff', async () => {
+    expect((await destinations('GET')).status).toBe(403);
+    expect((await destinations('POST', 'view', destination)).status).toBe(403);
+    const created = await destinations('POST', 'create', destination);
+
+    expect(created.status).toBe(201);
+    const saved = await created.json();
+
+    expect(saved).toMatchObject({ ...destination, id: expect.any(String) });
+    expect(await (await destinations('GET', 'view')).json()).toMatchObject({
+      items: expect.arrayContaining([saved]),
+    });
+  });
+
+  it('allows only the appropriate destination action and keeps the same id on edit', async () => {
+    const input = {
+      ...destination,
+      nameVi: 'Huế',
+      nameEn: 'Hue',
+      mediaId: randomUUID(),
+    };
+    const created = await destinations('POST', 'create', input);
+    const original = (await created.json()) as Destination;
+    const id = original.id;
+    const changed = { ...input, nameEn: 'Hue City', active: false };
+
+    expect(original.image).toMatchObject({
+      mediaId: input.mediaId,
+      url: 'https://example.org/image.jpg',
+    });
+    expect((await destinations('PUT', 'create', changed, id)).status).toBe(403);
+    expect((await destinations('DELETE', 'update', undefined, id)).status).toBe(
+      403,
+    );
+    expect(
+      (await destinations('PUT', 'update', { ...changed, nameEn: ' ' }, id))
+        .status,
+    ).toBe(400);
+    const list = async () => {
+      const response = await destinations('GET', 'view');
+
+      return ((await response.json()) as DestinationList).items;
+    };
+
+    expect(await list()).toContainEqual(original);
+    const updated = await destinations('PUT', 'update', changed, id);
+
+    expect(updated.status).toBe(200);
+    expect(await list()).toContainEqual({
+      ...original,
+      nameEn: 'Hue City',
+      active: false,
+    });
+    expect((await destinations('DELETE', 'delete', undefined, id)).status).toBe(
+      200,
+    );
+    expect(await list()).not.toContainEqual(expect.objectContaining({ id }));
+  });
 
   function create(
     key: string | undefined,
@@ -437,16 +556,205 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     return rows.map(({ event }) => event);
   }
 
-  function change(path: string, body: object, method = 'PATCH') {
+  function change(
+    path: string,
+    body: object,
+    method = 'PATCH',
+    editorOnly = false,
+  ) {
     return fetch(base + '/tours/' + path, {
       method,
       headers: {
         'Content-Type': 'application/json',
         'x-test-actor': 'editor-b',
+        ...(editorOnly ? { 'x-test-editor-only': 'true' } : {}),
       },
       body: JSON.stringify(body),
     });
   }
+
+  it('keeps draft and published destination links independent until an authorized publication', async () => {
+    const stops = await Promise.all(
+      [
+        ['Đà Nẵng', 'Da Nang'],
+        ['Hội An', 'Hoi An'],
+        ['Huế', 'Hue City'],
+      ].map(async ([nameVi, nameEn]) => {
+        const response = await destinations('POST', 'create', {
+          ...destination,
+          nameVi,
+          nameEn,
+        });
+
+        return (await response.json()) as Destination;
+      }),
+    );
+    const destinationIds = stops.map(({ id }) => id);
+    const options = await fetch(base + '/tours/destinations');
+
+    expect(options.status).toBe(200);
+    expect(await options.json()).toMatchObject({
+      items: expect.arrayContaining(
+        stops.map(({ id, nameVi, nameEn }) =>
+          expect.objectContaining({ id, nameVi, nameEn }),
+        ),
+      ),
+    });
+    const created = await change(
+      '',
+      {
+        title: 'Central Vietnam',
+        locationLabel: 'Miền Trung',
+        durationDays: 3,
+        destinationIds,
+      },
+      'POST',
+    );
+
+    expect(created.status).toBe(201);
+    const tour = (await created.json()) as TourDetail;
+    const id = tour.tour?.id;
+    const reload = async () =>
+      (await fetch(base + '/tours/' + id + '?locale=vi')).json();
+
+    expect(await reload()).toMatchObject({ page: { destinationIds } });
+    const page = {
+      ...tour.page,
+      images: [{ asset: '/public-site/images/am-thuc-da-lat-01.webp' }],
+    };
+    const publish = id + '/publish/vi';
+
+    expect((await change(publish, { version: 1, page }, 'POST')).status).toBe(
+      200,
+    );
+    const revision = { ...page, destinationIds: destinationIds.slice(1) };
+
+    expect(
+      (
+        await change(id + '/drafts/vi', {
+          version: 2,
+          page: { ...page, destinationIds: [randomUUID()] },
+        })
+      ).status,
+    ).toBe(400);
+    expect(
+      (
+        await change(
+          id + '/drafts/vi',
+          { version: 2, page: revision },
+          'PATCH',
+          true,
+        )
+      ).status,
+    ).toBe(200);
+    expect(
+      (await change(publish, { version: 3, page: revision }, 'POST', true))
+        .status,
+    ).toBe(403);
+    const publicTour = async () =>
+      (await fetch(base + '/public/tours/central-vietnam?locale=vi')).json();
+
+    expect(await publicTour()).toMatchObject({ page: { destinationIds } });
+    const remove = () =>
+      destinations('DELETE', 'delete', undefined, destinationIds[0]);
+    const blocked = await remove();
+
+    expect(blocked.status).toBe(409);
+    expect(await blocked.json()).toMatchObject({
+      message: 'DESTINATION_IN_USE',
+    });
+    expect(await reload()).toMatchObject({
+      version: 3,
+      page: {
+        locationLabel: 'Miền Trung',
+        destinationIds: revision.destinationIds,
+      },
+    });
+    expect(
+      (await change(publish, { version: 3, page: revision }, 'POST')).status,
+    ).toBe(200);
+    expect(await publicTour()).toMatchObject({
+      page: { destinationIds: revision.destinationIds },
+    });
+    expect((await remove()).status).toBe(200);
+    expect((await change('bulk-delete', { ids: [id] }, 'POST')).status).toBe(
+      200,
+    );
+    expect(
+      (await destinations('DELETE', 'delete', undefined, destinationIds[1]))
+        .status,
+    ).toBe(200);
+  });
+
+  it('links only unique legacy labels without replacing the editor text or changing the public path', async () => {
+    for (const nameEn of ['Old Market', 'New Market']) {
+      await destinations('POST', 'create', {
+        ...destination,
+        nameVi: 'Chợ',
+        nameEn,
+      });
+    }
+
+    const id = randomUUID();
+    const [{ publicId }] = await postgres.query<{ publicId: number }[]>(
+      'INSERT INTO tours(id,slug) VALUES ($1,\'old-route\') RETURNING public_id AS "publicId"',
+      [id],
+    );
+    await postgres.query(
+      `INSERT INTO tour_locales(tour_id, locale, version, draft_page, published_page, published_at)
+       VALUES ($1,'vi',7,$2,$3,now()), ($1,'en',4,$4,$5,now())`,
+      [
+        id,
+        { title: 'Bản nháp', locationLabel: 'Hà Giang, Việt Nam' },
+        { title: 'Đã đăng', locationLabel: 'Chợ' },
+        { title: 'Draft', locationLabel: 'Unknown' },
+        { title: 'Published', locationLabel: 'Ha Giang' },
+      ],
+    );
+    const reload = async (locale: string) =>
+      (await fetch(base + '/tours/' + id + '?locale=' + locale)).json();
+    const created = await destinations('POST', 'create', {
+      ...destination,
+      nameVi: 'Hà Giang',
+      nameEn: 'Ha Giang',
+    });
+    const stop = (await created.json()) as Destination;
+
+    expect(await reload('vi')).toMatchObject({
+      version: 7,
+      publicPath: '/retreats/da-dang-' + publicId,
+      page: {
+        title: 'Bản nháp',
+        locationLabel: 'Hà Giang, Việt Nam',
+        destinationIds: [stop.id],
+      },
+    });
+    expect(await reload('en')).toMatchObject({
+      version: 4,
+      publicPath: '/retreats/published-' + publicId,
+      page: { title: 'Draft', locationLabel: 'Unknown', destinationIds: [] },
+    });
+    const published = async (locale: string) =>
+      (
+        await fetch(
+          base + '/public/tours/by-id/' + publicId + '?locale=' + locale,
+        )
+      ).json();
+
+    expect(await published('vi')).toMatchObject({
+      page: { title: 'Đã đăng', locationLabel: 'Chợ', destinationIds: [] },
+    });
+    expect(await published('en')).toMatchObject({
+      page: {
+        title: 'Published',
+        locationLabel: 'Ha Giang',
+        destinationIds: [stop.id],
+      },
+    });
+    expect(
+      (await destinations('DELETE', 'delete', undefined, stop.id)).status,
+    ).toBe(409);
+  });
 
   it('records only changed drafts and publication with the editor and locale version', async () => {
     const { id, page: initial } = await createForAudit('Private title');

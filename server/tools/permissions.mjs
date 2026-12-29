@@ -115,7 +115,7 @@ for (const file of readdirSync(join(root, directory), { recursive: true })) {
     errors.push(`${path}: expected destination="${page}"`);
   }
 
-  if (segments.length < 2) {
+  if (segments.length < 2 && page !== 'notifications') {
     routes.add(page);
   }
 }

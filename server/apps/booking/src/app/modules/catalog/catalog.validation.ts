@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { isUUID, maxLength as isWithinLength } from 'class-validator';
+import { requireDistinctBookingIds } from '@booking/common/booking.validation';
 
 import {
   TOUR_BLOCK_KINDS,
@@ -44,6 +45,10 @@ export function normalizeTourPage(page: TourPage): TourPage {
     description: trim(page.description),
     headline: textItems(page.headline, TOUR_PAGE_LIMITS.title),
     locationLabel: normalizeTitle(page.locationLabel),
+    destinationIds: requireDistinctBookingIds(
+      page.destinationIds ?? [],
+      'Duplicate destination IDs',
+    ),
     durationDays: page.durationDays,
     dates: trim(page.dates, TOUR_PAGE_LIMITS.title),
     guests: trim(page.guests, TOUR_PAGE_LIMITS.title),

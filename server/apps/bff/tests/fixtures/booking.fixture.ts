@@ -25,6 +25,7 @@ import { BookingExpiryRepository } from '@booking/reservation/repositories/booki
 import { ReservationReadRepository } from '@booking/reservation/repositories/reservation-read.repository';
 import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
+import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
@@ -103,6 +104,11 @@ export function bookingFixture(
       providers: [
         { provide: BookingClock, useValue: { now: () => new Date(now()) } },
         ReservationService,
+        TourMediaService,
+        {
+          provide: GRPC_SERVICES.MEDIA_SERVICE,
+          useValue: { getService: () => ({}) },
+        },
         ReservationRepository,
         ReservationReadRepository,
         BookingExpiryRepository,

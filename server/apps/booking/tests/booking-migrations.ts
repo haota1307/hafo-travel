@@ -47,6 +47,14 @@ export const bookingCreateMigrations = [
   require('@booking/migrations/1796256000067-meeting-notifications.cjs'),
   require('@booking/migrations/1796256000068-task-notifications.cjs'),
   require('@booking/migrations/1796256000069-cancellation-notifications.cjs'),
+  require('@booking/migrations/1796256000070-create-destinations.cjs'),
+  require('@booking/migrations/1796256000071-create-tour-reviews.cjs'),
+  require('@booking/migrations/1796256000072-link-tour-destinations.cjs'),
+  require('@booking/migrations/1796256000073-delete-tour-reviews.cjs'),
+  require('@booking/migrations/1796256000074-tour-review-images.cjs'),
+  require('@booking/migrations/1796256000075-review-invitations.cjs'),
+  require('@booking/migrations/1796256000076-tour-review-replies.cjs'),
+  require('@booking/migrations/1796256000077-tour-review-moderation.cjs'),
 ].flatMap((migration) => Object.values(migration)) as BookingMigration[];
 
 export const bookingInquiryMigrations = [

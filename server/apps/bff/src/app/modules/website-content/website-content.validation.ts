@@ -1,5 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
 
+import {
+  TOUR_PAGE_LIMITS,
+  TOUR_SLUG_PATTERN,
+} from '@common/constants/tour.constants';
 import type { ContentData } from '@common/interfaces/website-content/website-content';
 
 function isText(value: unknown, max: number): value is string {
@@ -43,6 +47,7 @@ export function validateContentData({
   }
 
   const ids = new Set<string>();
+  let hasFeatured = false;
   const validated = blocks.map((block) => {
     if (
       !block ||
@@ -66,6 +71,25 @@ export function validateContentData({
     }
 
     ids.add(block.id);
+
+    if (block.type === 'featured-retreats') {
+      const slugs = block.items.map(({ slug }) => slug);
+
+      if (
+        hasFeatured ||
+        slugs.length > 3 ||
+        new Set(slugs).size !== slugs.length ||
+        slugs.some(
+          (slug) =>
+            !isText(slug, TOUR_PAGE_LIMITS.slug) ||
+            !TOUR_SLUG_PATTERN.test(slug),
+        )
+      ) {
+        throw new BadRequestException('Invalid featured journeys');
+      }
+
+      hasFeatured = true;
+    }
 
     const links = block.links.map((link) => {
       if (

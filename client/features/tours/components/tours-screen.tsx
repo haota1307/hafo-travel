@@ -1,7 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { zodResolver } from "@hookform/resolvers/zod";
 import type {
   ColumnFiltersState,
   PaginationState,
@@ -10,7 +9,6 @@ import type {
 import { Download, Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
-import { Controller, useForm } from "react-hook-form";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
@@ -18,39 +16,22 @@ import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
-import { IntegerInput } from "@/components/shared/integer-input";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
-import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { Input } from "@/components/ui/input";
-import {
-  SheetDescription,
-  SheetHeader,
-  SheetTitle,
-} from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
-import { isCreateInProgress } from "@/lib/create-idempotency";
 import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
+import { useDeleteTours, useTours, type TourReader } from "../tours.queries";
 import {
-  useCreateTour,
-  useDeleteTours,
-  useTours,
-  type TourReader,
-} from "../tours.queries";
-import {
-  CreateTourSchema,
   TOUR_BULK_DELETE_LIMIT,
   TourListSortSchema,
   TourStatusSchema,
-  type CreateTourInput,
   type TourLocale,
   type TourSummary,
 } from "../tours.schema";
@@ -59,6 +40,7 @@ import {
   useTourColumns,
   type TourRowAction,
 } from "./tour-columns";
+import { CreateTourSheet, EditTourSheet } from "./tour-information-sheet";
 
 const emptyTours: TourSummary[] = [];
 
@@ -78,6 +60,10 @@ export function ToursScreen({
   const { container } = useDashboardLayout();
   const { search, debouncedSearch, setSearch } = useDebounceSearch();
   const [create, setCreate] = useState(false);
+  const [editing, setEditing] = useState<{
+    tour: TourSummary;
+    language: TourLocale;
+  }>();
   const [deletion, setDeletion] = useState<TourSummary[]>([]);
   const [pagination, setPagination] = useState<PaginationState>({
     pageIndex: 0,
@@ -145,6 +131,12 @@ export function ToursScreen({
     )
       ? locale
       : "vi";
+
+    if (action === "information") {
+      setEditing({ tour, language });
+
+      return;
+    }
 
     router.push({
       pathname: `/dashboard/tours/${tour.id}`,
@@ -246,6 +238,11 @@ export function ToursScreen({
               Object.entries(current).filter(([id]) => !removed.has(id)),
             ),
           );
+
+          if (editing && removed.has(editing.tour.id)) {
+            setEditing(undefined);
+          }
+
           setDeletion([]);
           toast.add({
             type: "success",
@@ -376,6 +373,15 @@ export function ToursScreen({
       {create && (
         <CreateTourSheet reader={reader} onClose={() => setCreate(false)} />
       )}
+      {canEdit && editing && (
+        <EditTourSheet
+          reader={reader}
+          tour={editing.tour}
+          initialLanguage={editing.language}
+          onClose={() => setEditing(undefined)}
+          onDelete={canDelete ? () => requestDelete([editing.tour]) : undefined}
+        />
+      )}
       {canDelete && deletion.length > 0 && (
         <ConfirmDialog
           portalContainer={container}
@@ -391,117 +397,5 @@ export function ToursScreen({
         />
       )}
     </>
-  );
-}
-
-function CreateTourSheet({
-  reader,
-  onClose,
-}: {
-  reader: TourReader;
-  onClose: () => void;
-}) {
-  const t = useTranslations("tourManagement");
-  const dashboard = useTranslations("dashboard");
-  const create = useCreateTour(reader);
-  const {
-    control,
-    formState: { errors },
-    handleSubmit,
-    register,
-  } = useForm<CreateTourInput>({
-    resolver: zodResolver(CreateTourSchema),
-    defaultValues: { title: "", locationLabel: "", durationDays: Number.NaN },
-  });
-
-  const fields = ["title", "locationLabel", "durationDays"] as const;
-
-  function discard() {
-    create.discardKey();
-    onClose();
-  }
-
-  return (
-    <DashboardSheet pending={create.isPending} onClose={discard}>
-      <SheetHeader className="gap-1 border-b p-5 pe-12">
-        <SheetTitle>{t("create")}</SheetTitle>
-        <SheetDescription>{t("createDescription")}</SheetDescription>
-      </SheetHeader>
-      <form
-        noValidate
-        className="grid gap-4 px-5 pb-5"
-        onSubmit={handleSubmit((values) =>
-          create.mutate(values, {
-            onSuccess: () => {
-              toast.add({ type: "success", title: t("draftSaved") });
-              onClose();
-            },
-            onError: (error) =>
-              toast.add({
-                type: "error",
-                title: t(
-                  isCreateInProgress(error) ? "createPending" : "createFailed",
-                ),
-              }),
-          }),
-        )}
-      >
-        {fields.map((name) => {
-          const id = `create-tour-${name}`;
-          const invalid = Boolean(errors[name]);
-          const inputProps = {
-            id,
-            required: true,
-            disabled: create.isPending,
-            "aria-invalid": invalid,
-            "aria-describedby": invalid ? `${id}-error` : undefined,
-          };
-
-          return (
-            <Field key={name} data-invalid={invalid}>
-              <FieldLabel htmlFor={id}>
-                {t(name)}
-                <span aria-hidden="true" className="text-destructive">
-                  *
-                </span>
-              </FieldLabel>
-              {name === "durationDays" ? (
-                <Controller
-                  name={name}
-                  control={control}
-                  render={({ field: { onChange, ...field } }) => (
-                    <IntegerInput
-                      {...inputProps}
-                      {...field}
-                      onValueChange={(value) => onChange(value ?? Number.NaN)}
-                    />
-                  )}
-                />
-              ) : (
-                <Input {...inputProps} {...register(name)} maxLength={256} />
-              )}
-              {invalid && (
-                <FieldError id={`${id}-error`}>
-                  {t(name === "durationDays" ? "fieldInvalid" : "required")}
-                </FieldError>
-              )}
-            </Field>
-          );
-        })}
-        <div className="flex justify-end gap-2 pt-4">
-          <Button
-            type="button"
-            variant="outline"
-            disabled={create.isPending}
-            onClick={discard}
-          >
-            {dashboard("cancel")}
-          </Button>
-          <Button type="submit" disabled={create.isPending}>
-            {t("create")}
-          </Button>
-        </div>
-      </form>
-    </DashboardSheet>
   );
 }

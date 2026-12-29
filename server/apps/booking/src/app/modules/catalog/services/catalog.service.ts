@@ -20,6 +20,8 @@ import type {
   PublicTourListQuery,
   PublicTourListResponse,
   PublicTourRequest,
+  PublicTourReviewsQuery,
+  PublicTourSearchQuery,
   TourDetail,
   TourListQuery,
   TourLocaleRequest,
@@ -169,6 +171,7 @@ export class CatalogService {
     {
       title: name,
       locationLabel: destination,
+      destinationIds = [],
       durationDays,
       actorUserId,
       idempotencyKey,
@@ -194,6 +197,10 @@ export class CatalogService {
       description: introduction,
       headline: [title],
       locationLabel,
+      destinationIds: requireDistinctBookingIds(
+        destinationIds,
+        'Duplicate destination IDs',
+      ),
       durationDays: days,
       dates: 'Thời gian trao đổi khi tư vấn',
       guests: '',
@@ -219,7 +226,12 @@ export class CatalogService {
 
     return this.catalog.withCreateKey(
       { operation: 'tour.create', actorId: actorUserId, key: idempotencyKey },
-      { title: name, locationLabel: destination, durationDays },
+      {
+        title: name,
+        locationLabel: destination,
+        durationDays,
+        ...(destinationIds.length ? { destinationIds } : {}),
+      },
       async (manager) => {
         const tour = await this.catalog.create(baseSlug, draft, manager);
 
@@ -303,10 +315,41 @@ export class CatalogService {
 
   async listPublic({
     locale,
+    page,
+    filters,
   }: PublicTourListQuery): Promise<PublicTourListResponse> {
-    const items = await this.catalog.listPublic(requireTourLocale(locale));
+    const { items, total } = await this.catalog.listPublic(
+      requireTourLocale(locale),
+      page,
+      filters,
+    );
 
-    return { items: items.map(mapPublicTourCard) };
+    return { items: items.map(mapPublicTourCard), total };
+  }
+
+  searchOptions({ locale, q }: PublicTourSearchQuery) {
+    return this.catalog.searchOptions(requireTourLocale(locale), q);
+  }
+
+  async publicReviews(query: PublicTourReviewsQuery) {
+    const pageSize = 5;
+    const result = await this.catalog.publicReviews(
+      query,
+      requireTourLocale(query.locale),
+      pageSize + 1,
+    );
+
+    if (!result) {
+      throw new NotFoundException('Tour not found');
+    }
+
+    const items = result.items.slice(0, pageSize);
+
+    return {
+      summary: result.summary,
+      items,
+      nextCursor: result.items.length > pageSize ? items.at(-1)?.id : undefined,
+    };
   }
 
   async getPublic({
