@@ -110,6 +110,24 @@ export type ContentListParams = {
   includeDeleted?: boolean;
 } & Partial<z.infer<typeof ContentSortSchema>>;
 
+export function moveContentItem<T>(items: T[], from: number, to: number) {
+  if (
+    from === to ||
+    from < 0 ||
+    to < 0 ||
+    from >= items.length ||
+    to >= items.length
+  ) {
+    return items;
+  }
+
+  const next = items.slice();
+  const [moved] = next.splice(from, 1);
+  next.splice(to, 0, moved);
+
+  return next;
+}
+
 export function experienceItems(
   block?: ContentBlock,
 ): Experience[] | undefined {

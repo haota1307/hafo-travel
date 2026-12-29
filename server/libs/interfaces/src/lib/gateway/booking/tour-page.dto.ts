@@ -3,6 +3,7 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import {
   ArrayMaxSize,
+  ArrayUnique,
   IsArray,
   IsBoolean,
   IsIn,
@@ -325,6 +326,12 @@ class TourLayoutDto {
 }
 
 export class TourPageDto implements TourPage {
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  destinationIds: string[] = [];
+
   @ApiProperty()
   @IsString()
   @MaxLength(TOUR_PAGE_LIMITS.title)

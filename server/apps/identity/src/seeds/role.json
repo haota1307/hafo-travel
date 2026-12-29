@@ -82,7 +82,16 @@
         "departure_operation.notify",
         "departure_operation.confirm",
         "departure_operation.export",
-        "departure_operation.reopen"
+        "departure_operation.reopen",
+        "UI:dashboard/catalogs",
+        "destination.get_all",
+        "destination.create",
+        "destination.update",
+        "destination.delete",
+        "UI:dashboard/reviews",
+        "review.get_all",
+        "review.reply",
+        "review.moderate"
       ]
     },
     {

@@ -42,6 +42,7 @@ export function mapPublicTourList(
   tours: PublicTourListResponse,
 ): PublicTourListResponse {
   return {
+    total: tours.total,
     items: tours.items.map((tour) => ({
       ...tour,
       image: tour.image ?? undefined,

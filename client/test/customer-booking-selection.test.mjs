@@ -36,7 +36,49 @@ test("the public tour carries its booking selection through sign-in", async (t) 
         break;
       }
       case "/public/tours": {
-        reply(200, { items: [] });
+        const q = url.searchParams.get("q");
+
+        if (q === "empty") {
+          reply(200, { items: [], total: 0 });
+          break;
+        }
+
+        if (q === "error") {
+          reply(503, null);
+          break;
+        }
+
+        const items =
+          url.searchParams.get("page") === "2" &&
+          (!q ||
+            (q === "ha giang" &&
+              url.searchParams.get("departureFrom") === "2099-01-01" &&
+              url.searchParams.get("departureTo") === "2099-01-31" &&
+              url.searchParams.get("minPrice") === "0" &&
+              url.searchParams.get("maxPrice") === "7400000" &&
+              url.searchParams.get("availableOnly") === "true" &&
+              url.searchParams.get("minRating") === "4" &&
+              url.searchParams.get("sort") === "price-asc" &&
+              url.searchParams.get("durationDays") === "3" &&
+              url.searchParams.get("destinationIds") ===
+                "e791fcdb-ef03-41aa-8bda-f3c359080cb0"))
+            ? [
+                {
+                  slug: "mountain-tour",
+                  publicPath: paths[locale],
+                  title: [locale === "vi" ? "Tour núi" : "Mountain tour"],
+                  locationLabel: "Hà Giang",
+                  durationDays: 3,
+                  departureDate: "2099-01-12",
+                  departureId,
+                  fromPriceVnd: 7200000,
+                  averageRating: q ? 4.5 : undefined,
+                  reviewCount: q ? 2 : 0,
+                },
+              ]
+            : [];
+
+        reply(200, { items, total: 13 });
         break;
       }
       case "/public/tours/by-id/12": {
@@ -120,6 +162,76 @@ test("the public tour carries its booking selection through sign-in", async (t) 
   for (const [locale, path] of Object.entries(paths)) {
     departures = scheduledDepartures;
     const tour = `/${locale}${path}`;
+    const listing = await open(`/${locale}/retreats?page=2`);
+    assert.equal(listing.status, 200);
+    const cards = await listing.text();
+    assert.ok(cards.includes(`href="${tour}`));
+    assert.match(cards, /Hà Giang/);
+    assert.match(cards, /12\/01\/2099/);
+    assert.match(cards, /7[.,]200[.,]000/);
+    assert.match(cards, locale === "vi" ? /3 ngày/ : /3 days/);
+    assert.match(
+      cards,
+      locale === "vi" ? /Chưa có đánh giá/ : /No reviews yet/,
+    );
+
+    const filters =
+      "q=ha+giang&destinationIds=e791fcdb-ef03-41aa-8bda-f3c359080cb0&durationDays=3&departureFrom=2099-01-01&departureTo=2099-01-31&minPrice=0&maxPrice=7400000&availableOnly=true&minRating=4&sort=price-asc";
+    const filtered = await (
+      await open(`/${locale}/retreats?${filters}&page=2`)
+    ).text();
+    assert.ok(filtered.includes(`href="${tour}`));
+    assert.ok(
+      filtered.includes(
+        `href="/${locale}/retreats?${filters.replaceAll("&", "&amp;")}"`,
+      ),
+    );
+    assert.match(filtered, /value="ha giang"/);
+    assert.match(filtered, locale === "vi" ? /4,5/ : /4\.5/);
+    assert.match(filtered, locale === "vi" ? /2 đánh giá/ : /2 reviews/);
+    assert.match(filtered, locale === "vi" ? /Xóa tất cả/ : /Clear all/);
+
+    for (const condition of [
+      "departureFrom",
+      "departureTo",
+      "minPrice",
+      "maxPrice",
+      "availableOnly",
+      "minRating",
+    ]) {
+      const remaining = new URLSearchParams(filters);
+      remaining.delete(condition);
+      assert.ok(
+        filtered.includes(
+          `href="/${locale}/retreats?${remaining.toString().replaceAll("&", "&amp;")}"`,
+        ),
+      );
+    }
+
+    const cardLink = filtered.match(
+      /href="([^"]*\/retreats\/[^"]*\?departureId=[^"]+)"/,
+    )?.[1];
+    assert.ok(cardLink);
+    departures = [
+      {
+        ...scheduledDepartures[0],
+        id: "c590fc50-2a47-4c75-bbab-d44b60665dee",
+        code: "KH-011",
+        priceVnd: 8100000,
+      },
+      { ...scheduledDepartures[0], priceVnd: 7350000 },
+    ];
+    const chosen = await (await open(cardLink.replaceAll("&amp;", "&"))).text();
+    assert.ok(chosen.includes(`href="${tour}/book?departureId=${departureId}`));
+    assert.match(chosen, /7[.,]350[.,]000/);
+    departures = scheduledDepartures;
+
+    const noMatch = await (await open(`/${locale}/retreats?q=empty`)).text();
+    assert.match(noMatch, locale === "vi" ? /bớt bộ lọc/ : /fewer filters/);
+    const error = await (await open(`/${locale}/retreats?q=error`)).text();
+    assert.match(error, /value="error"/);
+    assert.match(error, locale === "vi" ? /Thử lại/ : /Try again/);
+
     const firstStep = await open(tour);
     assert.equal(firstStep.status, 200);
     const firstStepHtml = await firstStep.text();

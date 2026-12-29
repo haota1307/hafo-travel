@@ -39,6 +39,18 @@ const pages = {
     edit: ['tour.update', 'tour.publish'],
     delete: ['tour.delete'],
   },
+  reviews: {
+    group: 'tourManagement',
+    read: ['review.get_all'],
+    edit: ['review.reply', 'review.moderate'],
+  },
+  catalogs: {
+    group: 'tourManagement',
+    read: ['destination.get_all'],
+    create: ['destination.create'],
+    edit: ['destination.update'],
+    delete: ['destination.delete'],
+  },
   departures: {
     group: 'tourManagement',
     read: ['departure.get_all'],
@@ -138,6 +150,9 @@ export function pageActions(page: Destination) {
 }
 
 export const requiredPermissions = new Map<string, string[]>([
+  ['destination.create', ['media.upload']],
+  ['destination.update', ['media.upload']],
+  ['site-settings.update', ['media.upload']],
   ['tour.publish', ['tour.update']],
   ['website-content.publish', ['website-content.update']],
   ['user.assign_roles', ['role.get_all']],
@@ -215,6 +230,10 @@ export function applyPermissionChanges(
   const retained = new Set(
     [...next].flatMap((code) => requiredPermissions.get(code) ?? []),
   );
+
+  if (retained.has('media.upload') && permissions.includes('media.upload')) {
+    next.add('media.upload');
+  }
 
   for (const code of removed) {
     if (!retained.has(code)) {

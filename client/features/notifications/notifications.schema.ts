@@ -55,7 +55,11 @@ const BookingHeldSchema = NotificationBaseSchema.extend({
 });
 
 const BookingConfirmedSchema = BookingHeldSchema.extend({
-  type: z.enum(["BOOKING_CONFIRMED", "BOOKING_HOLD_EXPIRED"]),
+  type: z.enum([
+    "BOOKING_CONFIRMED",
+    "BOOKING_HOLD_EXPIRED",
+    "TOUR_REVIEW_INVITATION",
+  ]),
   data: z.object({ bookingCode: z.string().min(1) }),
 });
 

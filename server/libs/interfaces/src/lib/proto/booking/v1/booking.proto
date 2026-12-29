@@ -17,6 +17,41 @@ service InquiryService {
   rpc GetInquiryOverview(GetInquiryOverviewRequest) returns (InquiryOverview);
 }
 
+service DestinationService {
+  rpc ListDestinations(DestinationListQuery) returns (DestinationList);
+  rpc SaveDestination(WriteDestinationRequest) returns (Destination);
+  rpc DeleteDestination(DeleteDestinationRequest) returns (DestinationId);
+}
+
+message DestinationId { string id = 1; }
+
+message DeleteDestinationRequest {
+  string id = 1;
+  string actor_user_id = 2;
+}
+
+message DestinationListQuery {}
+message DestinationList { repeated Destination items = 1; }
+
+message Destination {
+  string id = 1;
+  string name_vi = 2;
+  string name_en = 3;
+  string description = 4;
+  bool active = 5;
+  optional TourImage image = 6;
+}
+
+message WriteDestinationRequest {
+  string actor_user_id = 1;
+  string name_vi = 2;
+  string name_en = 3;
+  string description = 4;
+  bool active = 5;
+  optional string media_id = 6;
+  optional string id = 7;
+}
+
 service CatalogService {
   rpc ListTours(TourListQuery) returns (TourListResponse);
   rpc GetTour(TourLocaleRequest) returns (TourDetail);
@@ -26,6 +61,8 @@ service CatalogService {
   rpc UpdateTourGuestAgeRules(UpdateTourGuestAgeRulesRequest) returns (TourGuestAgeRulesResponse);
   rpc BulkDeleteTours(BulkDeleteToursRequest) returns (BulkDeleteToursResponse);
   rpc ListPublicTours(PublicTourListQuery) returns (PublicTourListResponse);
+  rpc GetPublicTourSearchOptions(PublicTourSearchQuery) returns (PublicTourSearchOptions);
+  rpc ListPublicTourReviews(PublicTourReviewsQuery) returns (PublicTourReviewsResponse);
   rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
 }
 
@@ -318,6 +355,7 @@ message TourPage {
   repeated TourTextColumn excluded = 22;
   repeated string related_slugs = 23;
   TourLayout layout = 24;
+  repeated string destination_ids = 25;
 }
 
 message TourLocaleState {
@@ -404,6 +442,7 @@ message CreateTourRequest {
   uint32 duration_days = 3;
   optional string actor_user_id = 4;
   optional string idempotency_key = 5;
+  repeated string destination_ids = 6;
 }
 
 message WriteTourPageRequest {
@@ -416,6 +455,75 @@ message WriteTourPageRequest {
 
 message PublicTourListQuery {
   string locale = 1;
+  optional uint32 page = 2;
+  PublicTourFilters filters = 3;
+}
+
+message PublicTourFilters {
+  optional string q = 1;
+  repeated string destination_ids = 2;
+  optional uint32 duration_days = 3;
+  optional string departure_from = 4;
+  optional string departure_to = 5;
+  optional uint32 min_price = 6;
+  optional uint32 max_price = 7;
+  optional bool available_only = 8;
+  optional string sort = 9;
+  repeated string featured_slugs = 10;
+  optional uint32 min_rating = 11;
+}
+
+message PublicTourSearchQuery {
+  string locale = 1;
+  optional string q = 2;
+}
+
+message PublicTourDestination {
+  string id = 1;
+  string name = 2;
+}
+
+message PublicTourSearchOptions {
+  repeated PublicTourDestination destinations = 1;
+  repeated uint32 durations = 2;
+  repeated string titles = 3;
+  repeated string locations = 4;
+}
+
+message PublicTourReviewsQuery {
+  string slug = 1;
+  string locale = 2;
+  optional uint32 rating = 3;
+  string sort = 4;
+  optional string after = 5;
+  optional bool has_images = 6;
+}
+
+message ReviewImage {
+  string media_id = 1;
+  string url = 2;
+}
+
+message PublicTourReview {
+  string id = 1;
+  string customer_user_id = 2;
+  uint32 rating = 3;
+  string comment = 4;
+  string created_at = 5;
+  repeated ReviewImage images = 6;
+  optional string reply = 7;
+}
+
+message TourReviewSummary {
+  optional double average = 1;
+  uint32 total = 2;
+  repeated uint32 distribution = 3;
+}
+
+message PublicTourReviewsResponse {
+  TourReviewSummary summary = 1;
+  repeated PublicTourReview items = 2;
+  optional string next_cursor = 3;
 }
 
 message PublicTourRequest {
@@ -431,10 +539,17 @@ message PublicTourCard {
   TourImage image = 4;
   optional uint32 from_price_vnd = 5;
   optional string public_path = 6;
+  optional string location_label = 7;
+  optional uint32 duration_days = 8;
+  optional string departure_date = 9;
+  optional string departure_id = 10;
+  optional double average_rating = 11;
+  uint32 review_count = 12;
 }
 
 message PublicTourListResponse {
   repeated PublicTourCard items = 1;
+  uint32 total = 2;
 }
 
 message PublicTourDeparture {
@@ -848,9 +963,15 @@ service BookingService {
   rpc CreateBookingRefund(payment.v1.RefundInput) returns (payment.v1.CreateRefundResponse);
   rpc GetTourRevenue(BookingOverviewQuery) returns (TourRevenueRanking);
   rpc ReissueBookingPayment(ReissueBookingPaymentRequest) returns (payment.v1.Payment);
+  rpc ListTourReviews(TourReviewListQuery) returns (TourReviewListResponse);
+  rpc ReplyToTourReview(ReplyToTourReviewRequest) returns (TourReviewReply);
+  rpc ModerateTourReview(ModerateTourReviewRequest) returns (TourReviewModeration);
   rpc ListBookings(BookingListQuery) returns (BookingListResponse);
   rpc ListCustomerBookings(CustomerBookingsQuery) returns (CustomerBookingsList);
   rpc GetCustomerBooking(CustomerBookingIdRequest) returns (CustomerBookingDetail);
+  rpc SubmitTourReview(SubmitTourReviewRequest) returns (CustomerTourReview);
+  rpc UpdateTourReview(SubmitTourReviewRequest) returns (CustomerTourReview);
+  rpc DeleteTourReview(CustomerBookingIdRequest) returns (DeleteTourReviewResponse);
   rpc UpdateCustomerBookingContact(UpdateCustomerBookingContactRequest) returns (CustomerBookingDetail);
   rpc UpdateCustomerBookingPassengers(UpdateCustomerBookingPassengersRequest) returns (CustomerBookingDetail);
   rpc GetReconciliationAssignee(ReconciliationAssigneeRequest) returns (ReconciliationAssignee);
@@ -944,6 +1065,63 @@ message BookingLocaleRequest {
   optional bool can_confirm = 2;
 }
 
+message TourReviewListQuery {
+  string locale = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string search = 4;
+  optional string status = 5;
+  optional string tour_id = 6;
+  optional uint32 rating = 7;
+  optional string created_from = 8;
+  optional string created_to = 9;
+  optional string sort_by = 10;
+  optional string sort_order = 11;
+}
+
+message DashboardTourReview {
+  string id = 1;
+  string customer_user_id = 2;
+  uint32 rating = 3;
+  string comment = 4;
+  string created_at = 5;
+  repeated ReviewImage images = 6;
+  string booking_id = 7;
+  string booking_code = 8;
+  string tour_id = 9;
+  string tour_title = 10;
+  string status = 11;
+  optional string reply = 12;
+  optional string moderation_reason = 13;
+}
+
+message ModerateTourReviewRequest {
+  string id = 1;
+  string action = 2;
+  string reason = 3;
+}
+
+message TourReviewModeration {
+  string action = 1;
+  string reason = 2;
+}
+
+message ReplyToTourReviewRequest {
+  string id = 1;
+  string reply = 2;
+}
+
+message TourReviewReply {
+  string reply = 1;
+}
+
+message TourReviewListResponse {
+  uint32 total = 1;
+  TourReviewSummary summary = 2;
+  repeated DashboardTourReview items = 3;
+  repeated DepartureTourOption tours = 4;
+}
+
 message BookingListQuery {
   string locale = 1;
   optional uint32 page = 2;
@@ -984,6 +1162,29 @@ message CustomerBookingCard {
   TourImage image = 8;
   optional string trip_phase = 9;
   optional string departure_id = 10;
+  bool can_review = 11;
+}
+
+message SubmitTourReviewRequest {
+  string id = 1;
+  string locale = 2;
+  string customer_user_id = 3;
+  uint32 rating = 4;
+  optional string comment = 5;
+  repeated string media_ids = 6;
+}
+
+message DeleteTourReviewResponse {}
+
+message CustomerTourReview {
+  string id = 1;
+  uint32 rating = 2;
+  string comment = 3;
+  string status = 4;
+  string created_at = 5;
+  repeated ReviewImage images = 6;
+  optional string moderation_reason = 7;
+  optional bool suspended = 8;
 }
 
 message CustomerBookingsList {
@@ -1150,6 +1351,8 @@ message CustomerBookingDetail {
   optional bool rebook_required = 63;
   optional string trip_phase = 64;
   optional string departure_id = 65;
+  bool can_review = 66;
+  optional CustomerTourReview review = 67;
 }
 
 message PaymentBookingOption {

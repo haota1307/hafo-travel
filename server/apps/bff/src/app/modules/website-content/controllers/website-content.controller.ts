@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   Body,
   Controller,
   Get,
@@ -31,6 +32,10 @@ import {
   WriteContentDto,
 } from '@common/interfaces/gateway/website-content/website-content-request.dto';
 import {
+  CATALOG_SERVICE_NAME,
+  type CatalogServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
+import {
   WEBSITE_CONTENT_SERVICE_NAME,
   type WebsiteContentServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
@@ -41,7 +46,9 @@ import {
 } from '@common/interfaces/website-content/website-content.transport';
 import {
   requestGrpc,
+  requestGrpcData,
   requestGrpcRead,
+  requestGrpcReadData,
   type GrpcReadContext,
 } from '@common/utils/rpc.util';
 
@@ -53,15 +60,20 @@ import { validateContentData } from '@bff/website-content/website-content.valida
 @Controller('website-content')
 export class WebsiteContentController implements OnModuleInit {
   private content!: WebsiteContentServiceClient;
+  private catalog!: CatalogServiceClient;
 
   constructor(
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE) private readonly client: ClientGrpc,
+    @Inject(GRPC_SERVICES.BOOKING_SERVICE)
+    private readonly bookingClient: ClientGrpc,
   ) {}
 
   onModuleInit() {
     this.content = this.client.getService<WebsiteContentServiceClient>(
       WEBSITE_CONTENT_SERVICE_NAME,
     );
+    this.catalog =
+      this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
   }
 
   @Get()
@@ -237,7 +249,7 @@ export class WebsiteContentController implements OnModuleInit {
     );
   }
 
-  private write(
+  private async write(
     id: string,
     locale: ContentLocaleDto['locale'],
     { version, page }: WriteContentDto,
@@ -245,17 +257,37 @@ export class WebsiteContentController implements OnModuleInit {
     actorUserId: string,
     processId: string,
   ) {
-    return requestGrpc(
+    const validated = validateContentData(page);
+    const selected = validated.blocks.find(
+      ({ type }) => type === 'featured-retreats',
+    )?.items;
+
+    if (publish && selected?.length) {
+      const { items } = await requestGrpcReadData(
+        this.catalog.listPublicTours,
+        { locale },
+        { processId },
+      );
+      const published = new Set(items.map(({ slug }) => slug));
+
+      if (selected.some(({ slug }) => !published.has(slug))) {
+        throw new BadRequestException('FEATURED_TOUR_UNAVAILABLE');
+      }
+    }
+
+    const detail = await requestGrpcData(
       this.content.writeWebsitePage,
       {
         id,
         locale,
         version,
-        page: toWebsitePage(validateContentData(page)),
+        page: toWebsitePage(validated),
         publish,
         actorUserId,
       },
       { processId },
-    ).pipe(map(fromWebsiteDetail));
+    );
+
+    return fromWebsiteDetail(detail);
   }
 }

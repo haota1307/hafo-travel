@@ -139,6 +139,7 @@ const included = z.array(
 );
 
 export const TourPageSchema = z.object({
+  destinationIds: z.array(z.uuid()).default([]),
   layout: layoutSchema.optional(),
   title: text,
   description: text,
@@ -224,6 +225,7 @@ export const TourDetailSchema = z.object({
 });
 
 export const CreateTourSchema = z.object({
+  destinationIds: z.array(z.uuid()).min(1),
   title: z.string().trim().min(1).max(256),
   locationLabel: z.string().trim().min(1).max(256),
   durationDays: z.int().min(1).max(365),
@@ -235,12 +237,114 @@ export const PublicTourCardSchema = z.object({
   title: lines,
   properties: z.array(cardProperty).default([]),
   image: TourImageSchema.optional(),
+  locationLabel: z.string().optional(),
+  durationDays: z.int().positive().optional(),
+  departureDate: z.iso.date().optional(),
+  departureId: z.uuid().optional(),
   fromPriceVnd: z.int().nonnegative().optional(),
+  averageRating: z.number().min(1).max(5).optional(),
+  reviewCount: z.int().nonnegative().default(0),
 });
 
 export const PublicTourListSchema = z.object({
   items: z.array(PublicTourCardSchema).default([]),
 });
+
+export const PublicTourPageSchema = PublicTourListSchema.extend({
+  total: z.int().nonnegative(),
+});
+
+const departureDateFilter = z.iso
+  .date()
+  .refine((date) => !date.startsWith("0000"))
+  .optional()
+  .catch(undefined);
+
+const priceFilter = z
+  .string()
+  .regex(/^\d+$/)
+  .transform(Number)
+  .pipe(z.uint32())
+  .optional()
+  .catch(undefined);
+
+export const PublicTourSearchSchema = z.object({
+  q: z.string().trim().max(256).catch(""),
+  destinationIds: z
+    .string()
+    .transform((value) => [...new Set(value.toLowerCase().split(","))])
+    .pipe(z.array(z.uuidv4()).max(100))
+    .catch([]),
+  durationDays: z.coerce
+    .number()
+    .int()
+    .min(1)
+    .max(365)
+    .optional()
+    .catch(undefined),
+  departureFrom: departureDateFilter,
+  departureTo: departureDateFilter,
+  minPrice: priceFilter,
+  maxPrice: priceFilter,
+  availableOnly: z
+    .literal("true")
+    .transform(() => true)
+    .optional()
+    .catch(undefined),
+  minRating: z.coerce.number().int().min(1).max(5).optional().catch(undefined),
+  sort: z
+    .enum(["price-asc", "price-desc", "soonest", "rating-desc"])
+    .optional()
+    .catch(undefined),
+  page: z.coerce.number().int().min(1).max(0x7fffffff).catch(1),
+});
+
+export type PublicTourSearch = z.infer<typeof PublicTourSearchSchema>;
+
+export const PublicTourSearchOptionsSchema = z.object({
+  destinations: z
+    .array(z.object({ id: z.uuid(), name: z.string() }))
+    .default([]),
+  durations: z.array(z.int().positive()).default([]),
+  titles: lines,
+  locations: lines,
+});
+
+export const PublicReviewSortSchema = z.enum(["newest", "highest", "lowest"]);
+
+export type PublicReviewFilters = {
+  hasImages?: boolean;
+  rating?: number;
+  sort: z.infer<typeof PublicReviewSortSchema>;
+};
+
+export const PublicTourReviewsSchema = z.object({
+  summary: z.object({
+    total: z.int().nonnegative(),
+    average: z.number().min(1).max(5).optional(),
+    distribution: z.array(z.int().nonnegative()).length(5),
+  }),
+  items: z
+    .array(
+      z.object({
+        id: z.uuid(),
+        authorName: z.string().optional(),
+        images: z
+          .array(z.object({ url: z.url({ protocol: /^https$/ }) }))
+          .max(5)
+          .default([]),
+        avatarUrl: z.url({ protocol: /^https$/ }).optional(),
+        createdAt: z.iso.datetime(),
+        rating: z.int().min(1).max(5),
+        comment: z.string(),
+        reply: z.string().optional(),
+      }),
+    )
+    .default([]),
+  nextCursor: z.uuid().optional(),
+});
+
+export type PublicTourReviews = z.infer<typeof PublicTourReviewsSchema>;
 
 const TourPageContentSchema = z.object({
   slug: z.string(),
@@ -277,6 +381,7 @@ export type TourListParams = {
 
 export function blankTourPage(durationDays?: number): TourPage {
   return {
+    destinationIds: [],
     title: "",
     description: "",
     headline: [],
@@ -296,6 +401,22 @@ export function blankTourPage(durationDays?: number): TourPage {
     team: [],
     excluded: [],
     relatedSlugs: [],
+  };
+}
+
+export function syncTourTitle(previous: TourPage, next: TourPage): TourPage {
+  if (previous.title === next.title) {
+    return next;
+  }
+
+  return {
+    ...next,
+    headline: next.title.trim() ? [next.title] : [],
+    cardTitle:
+      previous.cardTitle.length === 1 &&
+      previous.cardTitle[0] === previous.title
+        ? [next.title]
+        : next.cardTitle,
   };
 }
 

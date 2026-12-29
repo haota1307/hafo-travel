@@ -38,6 +38,10 @@ async function uploadFile(file: File, path: string) {
 }
 
 export const mediaApiRequest = {
+  uploadReviewPhoto(file: File) {
+    return uploadFile(file, "/media/reviews/uploads");
+  },
+
   uploadAvatar(file: File) {
     return uploadFile(file, "/media/avatar/uploads");
   },

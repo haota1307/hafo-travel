@@ -12,6 +12,40 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface DestinationId {
+  id: string;
+}
+
+export interface DeleteDestinationRequest {
+  id: string;
+  actorUserId: string;
+}
+
+export type DestinationListQuery = Record<string, never>;
+
+export interface DestinationList {
+  items: Destination[];
+}
+
+export interface Destination {
+  id: string;
+  nameVi: string;
+  nameEn: string;
+  description: string;
+  active: boolean;
+  image?: TourImage | undefined;
+}
+
+export interface WriteDestinationRequest {
+  actorUserId: string;
+  nameVi: string;
+  nameEn: string;
+  description: string;
+  active: boolean;
+  mediaId?: string | undefined;
+  id?: string | undefined;
+}
+
 export interface CancellationCaseQuery {
   departureId?: string | undefined;
 }
@@ -263,6 +297,7 @@ export interface TourPage {
   excluded: TourTextColumn[];
   relatedSlugs: string[];
   layout?: TourLayout | undefined;
+  destinationIds: string[];
 }
 
 export interface TourLocaleState {
@@ -349,6 +384,7 @@ export interface CreateTourRequest {
   durationDays: number;
   actorUserId?: string | undefined;
   idempotencyKey?: string | undefined;
+  destinationIds: string[];
 }
 
 export interface WriteTourPageRequest {
@@ -361,6 +397,75 @@ export interface WriteTourPageRequest {
 
 export interface PublicTourListQuery {
   locale: string;
+  page?: number | undefined;
+  filters?: PublicTourFilters | undefined;
+}
+
+export interface PublicTourFilters {
+  q?: string | undefined;
+  destinationIds: string[];
+  durationDays?: number | undefined;
+  departureFrom?: string | undefined;
+  departureTo?: string | undefined;
+  minPrice?: number | undefined;
+  maxPrice?: number | undefined;
+  availableOnly?: boolean | undefined;
+  sort?: string | undefined;
+  featuredSlugs: string[];
+  minRating?: number | undefined;
+}
+
+export interface PublicTourSearchQuery {
+  locale: string;
+  q?: string | undefined;
+}
+
+export interface PublicTourDestination {
+  id: string;
+  name: string;
+}
+
+export interface PublicTourSearchOptions {
+  destinations: PublicTourDestination[];
+  durations: number[];
+  titles: string[];
+  locations: string[];
+}
+
+export interface PublicTourReviewsQuery {
+  slug: string;
+  locale: string;
+  rating?: number | undefined;
+  sort: string;
+  after?: string | undefined;
+  hasImages?: boolean | undefined;
+}
+
+export interface ReviewImage {
+  mediaId: string;
+  url: string;
+}
+
+export interface PublicTourReview {
+  id: string;
+  customerUserId: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  images: ReviewImage[];
+  reply?: string | undefined;
+}
+
+export interface TourReviewSummary {
+  average?: number | undefined;
+  total: number;
+  distribution: number[];
+}
+
+export interface PublicTourReviewsResponse {
+  summary?: TourReviewSummary | undefined;
+  items: PublicTourReview[];
+  nextCursor?: string | undefined;
 }
 
 export interface PublicTourRequest {
@@ -376,10 +481,17 @@ export interface PublicTourCard {
   image?: TourImage | undefined;
   fromPriceVnd?: number | undefined;
   publicPath?: string | undefined;
+  locationLabel?: string | undefined;
+  durationDays?: number | undefined;
+  departureDate?: string | undefined;
+  departureId?: string | undefined;
+  averageRating?: number | undefined;
+  reviewCount: number;
 }
 
 export interface PublicTourListResponse {
   items: PublicTourCard[];
+  total: number;
 }
 
 export interface PublicTourDeparture {
@@ -846,6 +958,63 @@ export interface BookingLocaleRequest {
   canConfirm?: boolean | undefined;
 }
 
+export interface TourReviewListQuery {
+  locale: string;
+  page?: number | undefined;
+  limit?: number | undefined;
+  search?: string | undefined;
+  status?: string | undefined;
+  tourId?: string | undefined;
+  rating?: number | undefined;
+  createdFrom?: string | undefined;
+  createdTo?: string | undefined;
+  sortBy?: string | undefined;
+  sortOrder?: string | undefined;
+}
+
+export interface DashboardTourReview {
+  id: string;
+  customerUserId: string;
+  rating: number;
+  comment: string;
+  createdAt: string;
+  images: ReviewImage[];
+  bookingId: string;
+  bookingCode: string;
+  tourId: string;
+  tourTitle: string;
+  status: string;
+  reply?: string | undefined;
+  moderationReason?: string | undefined;
+}
+
+export interface ModerateTourReviewRequest {
+  id: string;
+  action: string;
+  reason: string;
+}
+
+export interface TourReviewModeration {
+  action: string;
+  reason: string;
+}
+
+export interface ReplyToTourReviewRequest {
+  id: string;
+  reply: string;
+}
+
+export interface TourReviewReply {
+  reply: string;
+}
+
+export interface TourReviewListResponse {
+  total: number;
+  summary?: TourReviewSummary | undefined;
+  items: DashboardTourReview[];
+  tours: DepartureTourOption[];
+}
+
 export interface BookingListQuery {
   locale: string;
   page?: number | undefined;
@@ -886,6 +1055,29 @@ export interface CustomerBookingCard {
   image?: TourImage | undefined;
   tripPhase?: string | undefined;
   departureId?: string | undefined;
+  canReview: boolean;
+}
+
+export interface SubmitTourReviewRequest {
+  id: string;
+  locale: string;
+  customerUserId: string;
+  rating: number;
+  comment?: string | undefined;
+  mediaIds: string[];
+}
+
+export type DeleteTourReviewResponse = Record<string, never>;
+
+export interface CustomerTourReview {
+  id: string;
+  rating: number;
+  comment: string;
+  status: string;
+  createdAt: string;
+  images: ReviewImage[];
+  moderationReason?: string | undefined;
+  suspended?: boolean | undefined;
 }
 
 export interface CustomerBookingsList {
@@ -1052,6 +1244,8 @@ export interface CustomerBookingDetail {
   rebookRequired?: boolean | undefined;
   tripPhase?: string | undefined;
   departureId?: string | undefined;
+  canReview: boolean;
+  review?: CustomerTourReview | undefined;
 }
 
 export interface PaymentBookingOption {
@@ -1793,6 +1987,38 @@ export interface InquiryServiceController {
 
 export const INQUIRY_SERVICE_NAME = 'InquiryService';
 
+export interface DestinationServiceClient {
+  listDestinations(
+    request: DestinationListQuery,
+    metadata?: Metadata,
+  ): Observable<DestinationList>;
+  saveDestination(
+    request: WriteDestinationRequest,
+    metadata?: Metadata,
+  ): Observable<Destination>;
+  deleteDestination(
+    request: DeleteDestinationRequest,
+    metadata?: Metadata,
+  ): Observable<DestinationId>;
+}
+
+export interface DestinationServiceController {
+  listDestinations(
+    request: DestinationListQuery,
+    metadata?: Metadata,
+  ): Promise<DestinationList> | Observable<DestinationList> | DestinationList;
+  saveDestination(
+    request: WriteDestinationRequest,
+    metadata?: Metadata,
+  ): Promise<Destination> | Observable<Destination> | Destination;
+  deleteDestination(
+    request: DeleteDestinationRequest,
+    metadata?: Metadata,
+  ): Promise<DestinationId> | Observable<DestinationId> | DestinationId;
+}
+
+export const DESTINATION_SERVICE_NAME = 'DestinationService';
+
 export interface CatalogServiceClient {
   listTours(
     request: TourListQuery,
@@ -1826,6 +2052,14 @@ export interface CatalogServiceClient {
     request: PublicTourListQuery,
     metadata?: Metadata,
   ): Observable<PublicTourListResponse>;
+  getPublicTourSearchOptions(
+    request: PublicTourSearchQuery,
+    metadata?: Metadata,
+  ): Observable<PublicTourSearchOptions>;
+  listPublicTourReviews(
+    request: PublicTourReviewsQuery,
+    metadata?: Metadata,
+  ): Observable<PublicTourReviewsResponse>;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -1875,6 +2109,20 @@ export interface CatalogServiceController {
     | Promise<PublicTourListResponse>
     | Observable<PublicTourListResponse>
     | PublicTourListResponse;
+  getPublicTourSearchOptions(
+    request: PublicTourSearchQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<PublicTourSearchOptions>
+    | Observable<PublicTourSearchOptions>
+    | PublicTourSearchOptions;
+  listPublicTourReviews(
+    request: PublicTourReviewsQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<PublicTourReviewsResponse>
+    | Observable<PublicTourReviewsResponse>
+    | PublicTourReviewsResponse;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -2315,6 +2563,18 @@ export interface BookingServiceClient {
     request: ReissueBookingPaymentRequest,
     metadata?: Metadata,
   ): Observable<Payment>;
+  listTourReviews(
+    request: TourReviewListQuery,
+    metadata?: Metadata,
+  ): Observable<TourReviewListResponse>;
+  replyToTourReview(
+    request: ReplyToTourReviewRequest,
+    metadata?: Metadata,
+  ): Observable<TourReviewReply>;
+  moderateTourReview(
+    request: ModerateTourReviewRequest,
+    metadata?: Metadata,
+  ): Observable<TourReviewModeration>;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -2327,6 +2587,18 @@ export interface BookingServiceClient {
     request: CustomerBookingIdRequest,
     metadata?: Metadata,
   ): Observable<CustomerBookingDetail>;
+  submitTourReview(
+    request: SubmitTourReviewRequest,
+    metadata?: Metadata,
+  ): Observable<CustomerTourReview>;
+  updateTourReview(
+    request: SubmitTourReviewRequest,
+    metadata?: Metadata,
+  ): Observable<CustomerTourReview>;
+  deleteTourReview(
+    request: CustomerBookingIdRequest,
+    metadata?: Metadata,
+  ): Observable<DeleteTourReviewResponse>;
   updateCustomerBookingContact(
     request: UpdateCustomerBookingContactRequest,
     metadata?: Metadata,
@@ -2495,6 +2767,24 @@ export interface BookingServiceController {
     request: ReissueBookingPaymentRequest,
     metadata?: Metadata,
   ): Promise<Payment> | Observable<Payment> | Payment;
+  listTourReviews(
+    request: TourReviewListQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<TourReviewListResponse>
+    | Observable<TourReviewListResponse>
+    | TourReviewListResponse;
+  replyToTourReview(
+    request: ReplyToTourReviewRequest,
+    metadata?: Metadata,
+  ): Promise<TourReviewReply> | Observable<TourReviewReply> | TourReviewReply;
+  moderateTourReview(
+    request: ModerateTourReviewRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<TourReviewModeration>
+    | Observable<TourReviewModeration>
+    | TourReviewModeration;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -2516,6 +2806,27 @@ export interface BookingServiceController {
     | Promise<CustomerBookingDetail>
     | Observable<CustomerBookingDetail>
     | CustomerBookingDetail;
+  submitTourReview(
+    request: SubmitTourReviewRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CustomerTourReview>
+    | Observable<CustomerTourReview>
+    | CustomerTourReview;
+  updateTourReview(
+    request: SubmitTourReviewRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CustomerTourReview>
+    | Observable<CustomerTourReview>
+    | CustomerTourReview;
+  deleteTourReview(
+    request: CustomerBookingIdRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<DeleteTourReviewResponse>
+    | Observable<DeleteTourReviewResponse>
+    | DeleteTourReviewResponse;
   updateCustomerBookingContact(
     request: UpdateCustomerBookingContactRequest,
     metadata?: Metadata,
@@ -2749,6 +3060,12 @@ export const INQUIRY_SERVICE_METHODS = {
   GET_INQUIRY_OVERVIEW: 'GetInquiryOverview',
 } as const;
 
+export const DESTINATION_SERVICE_METHODS = {
+  LIST_DESTINATIONS: 'ListDestinations',
+  SAVE_DESTINATION: 'SaveDestination',
+  DELETE_DESTINATION: 'DeleteDestination',
+} as const;
+
 export const CATALOG_SERVICE_METHODS = {
   LIST_TOURS: 'ListTours',
   GET_TOUR: 'GetTour',
@@ -2758,6 +3075,8 @@ export const CATALOG_SERVICE_METHODS = {
   UPDATE_TOUR_GUEST_AGE_RULES: 'UpdateTourGuestAgeRules',
   BULK_DELETE_TOURS: 'BulkDeleteTours',
   LIST_PUBLIC_TOURS: 'ListPublicTours',
+  GET_PUBLIC_TOUR_SEARCH_OPTIONS: 'GetPublicTourSearchOptions',
+  LIST_PUBLIC_TOUR_REVIEWS: 'ListPublicTourReviews',
   GET_PUBLIC_TOUR: 'GetPublicTour',
 } as const;
 
@@ -2815,9 +3134,15 @@ export const BOOKING_SERVICE_METHODS = {
   CREATE_BOOKING_REFUND: 'CreateBookingRefund',
   GET_TOUR_REVENUE: 'GetTourRevenue',
   REISSUE_BOOKING_PAYMENT: 'ReissueBookingPayment',
+  LIST_TOUR_REVIEWS: 'ListTourReviews',
+  REPLY_TO_TOUR_REVIEW: 'ReplyToTourReview',
+  MODERATE_TOUR_REVIEW: 'ModerateTourReview',
   LIST_BOOKINGS: 'ListBookings',
   LIST_CUSTOMER_BOOKINGS: 'ListCustomerBookings',
   GET_CUSTOMER_BOOKING: 'GetCustomerBooking',
+  SUBMIT_TOUR_REVIEW: 'SubmitTourReview',
+  UPDATE_TOUR_REVIEW: 'UpdateTourReview',
+  DELETE_TOUR_REVIEW: 'DeleteTourReview',
   UPDATE_CUSTOMER_BOOKING_CONTACT: 'UpdateCustomerBookingContact',
   UPDATE_CUSTOMER_BOOKING_PASSENGERS: 'UpdateCustomerBookingPassengers',
   GET_RECONCILIATION_ASSIGNEE: 'GetReconciliationAssignee',

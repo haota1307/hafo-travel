@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   Get,
   Header,
   HttpCode,
@@ -32,6 +33,7 @@ import {
   CancelCustomerBookingDto,
   BookingCustomerRequestParamsDto,
   CreateCustomerBookingDto,
+  SubmitTourReviewDto,
   RequestCustomerBookingDepartureChangeDto,
   UpdateCustomerBookingContactDto,
   UpdateBookingPassengersDto,
@@ -90,6 +92,54 @@ export class CustomerBookingsController implements OnModuleInit {
       this.bookings.getCustomerBooking,
       { id, locale, customerUserId: actor.userId },
       context,
+    );
+  }
+
+  @Post(':id/review')
+  @Header('Cache-Control', 'no-store')
+  submitReview(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @Body() { rating, comment, mediaIds }: SubmitTourReviewDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.bookings.submitTourReview,
+      { id, locale, customerUserId: actor.userId, rating, comment, mediaIds },
+      { processId },
+    );
+  }
+
+  @Patch(':id/review')
+  @Header('Cache-Control', 'no-store')
+  updateReview(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @Body() { rating, comment, mediaIds }: SubmitTourReviewDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.bookings.updateTourReview,
+      { id, locale, customerUserId: actor.userId, rating, comment, mediaIds },
+      { processId },
+    );
+  }
+
+  @Delete(':id/review')
+  @HttpCode(204)
+  @Header('Cache-Control', 'no-store')
+  deleteReview(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    return requestGrpc(
+      this.bookings.deleteTourReview,
+      { id, locale, customerUserId: actor.userId },
+      { processId },
     );
   }
 

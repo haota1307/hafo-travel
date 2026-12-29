@@ -146,6 +146,30 @@ const {
 const {
   RefundNotifications1796256000066,
 } = require('../apps/booking/migrations/1796256000066-refund-notifications.cjs');
+const {
+  CreateDestinations1796256000070,
+} = require('../apps/booking/migrations/1796256000070-create-destinations.cjs');
+const {
+  CreateTourReviews1796256000071,
+} = require('../apps/booking/migrations/1796256000071-create-tour-reviews.cjs');
+const {
+  LinkTourDestinations1796256000072,
+} = require('../apps/booking/migrations/1796256000072-link-tour-destinations.cjs');
+const {
+  DeleteTourReviews1796256000073,
+} = require('../apps/booking/migrations/1796256000073-delete-tour-reviews.cjs');
+const {
+  TourReviewImages1796256000074,
+} = require('../apps/booking/migrations/1796256000074-tour-review-images.cjs');
+const {
+  ReviewInvitations1796256000075,
+} = require('../apps/booking/migrations/1796256000075-review-invitations.cjs');
+const {
+  TourReviewReplies1796256000076,
+} = require('../apps/booking/migrations/1796256000076-tour-review-replies.cjs');
+const {
+  TourReviewModeration1796256000077,
+} = require('../apps/booking/migrations/1796256000077-tour-review-moderation.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -194,4 +218,12 @@ migratePostgres('Booking', [
   MeetingNotifications1796256000067,
   TaskNotifications1796256000068,
   CancellationNotifications1796256000069,
+  CreateDestinations1796256000070,
+  CreateTourReviews1796256000071,
+  LinkTourDestinations1796256000072,
+  DeleteTourReviews1796256000073,
+  TourReviewImages1796256000074,
+  ReviewInvitations1796256000075,
+  TourReviewReplies1796256000076,
+  TourReviewModeration1796256000077,
 ]);

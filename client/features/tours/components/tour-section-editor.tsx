@@ -62,7 +62,7 @@ export function TourSectionEditor({
       return (
         <>
           <TourTextField
-            label={t("locationLabel")}
+            label={t("displayLocation")}
             value={page.locationLabel}
             onChange={(value) => update("locationLabel", value)}
             required

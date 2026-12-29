@@ -24,6 +24,9 @@ import {
   BOOKING_PAYMENT_STATUSES,
   BOOKING_REFUND_STATUSES,
   BOOKING_SORT_FIELDS,
+  TOUR_REVIEW_SORT_FIELDS,
+  TOUR_REVIEW_MODERATION_ACTIONS,
+  TOUR_REVIEW_STATUSES,
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   type BookingSortField,
 } from '@common/constants/booking.constants';
@@ -32,6 +35,47 @@ import { CatalogLocaleQueryDto, CatalogListDto } from './booking-request.dto';
 
 function trim({ value }: TransformFnParams): unknown {
   return typeof value === 'string' ? value.trim() : value;
+}
+
+export class ModerateTourReviewDto {
+  @ApiProperty({ enum: TOUR_REVIEW_MODERATION_ACTIONS })
+  @IsIn(TOUR_REVIEW_MODERATION_ACTIONS)
+  action!: string;
+
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  reason!: string;
+}
+
+export class ReplyToTourReviewDto {
+  @ApiProperty()
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  reply!: string;
+}
+
+export class SubmitTourReviewDto {
+  @ApiProperty({ minimum: 1, maximum: 5 })
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating!: number;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  comment?: string;
+
+  @ApiPropertyOptional({ type: [String], maxItems: 5 })
+  @IsArray()
+  @ArrayMaxSize(5)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  mediaIds: string[] = [];
 }
 
 export class BookingListDto extends CatalogListDto {
@@ -100,6 +144,35 @@ export class BookingListDto extends CatalogListDto {
   @IsOptional()
   @IsUUID('4')
   inquiryId?: string;
+}
+
+export class TourReviewListDto extends PickType(BookingListDto, [
+  'locale',
+  'page',
+  'limit',
+  'sortOrder',
+  'search',
+  'tourId',
+  'createdFrom',
+  'createdTo',
+]) {
+  @ApiPropertyOptional({ enum: TOUR_REVIEW_SORT_FIELDS })
+  @IsOptional()
+  @IsIn(TOUR_REVIEW_SORT_FIELDS)
+  sortBy?: string;
+
+  @ApiPropertyOptional({ enum: TOUR_REVIEW_STATUSES })
+  @IsOptional()
+  @IsIn(TOUR_REVIEW_STATUSES)
+  status?: string;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 5 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating?: number;
 }
 
 export class BookingPriceDto {

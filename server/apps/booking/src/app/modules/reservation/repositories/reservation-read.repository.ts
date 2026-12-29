@@ -6,13 +6,18 @@ import {
 import { DataSource } from 'typeorm';
 
 import type { GrpcCallContext } from '@common/utils/rpc.util';
-import type { BookingSortField } from '@common/constants/booking.constants';
+import type {
+  BookingSortField,
+  TOUR_REVIEW_SORT_FIELDS,
+} from '@common/constants/booking.constants';
 import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type {
   Booking,
   BookingDuplicateRequest,
   BookingReminderCheck,
   BookingListQuery,
+  TourReviewListQuery,
+  TourReviewListResponse,
   BookingFilterDeparture,
   CustomerBookingCard,
   CustomerBookingDetail,
@@ -75,6 +80,13 @@ type BookingListOptions = Omit<BookingListQuery, 'sortBy' | 'sortOrder'> & {
   descending: boolean;
 };
 
+const customerReviewJoins = `
+  LEFT JOIN review_eligible_bookings eligible ON eligible.booking_id = booking.id
+  LEFT JOIN tour_reviews review ON review.departure_id = departure.id
+    AND review.customer_user_id = booking.data->>'customerUserId'`;
+
+const canReview = 'eligible.booking_id IS NOT NULL AND review.id IS NULL';
+
 const customerTripPhase = `CASE WHEN booking.status = 'confirmed' THEN
   CASE WHEN departure.operation_status = 'gathering' THEN 'gathering'
     WHEN departure.operation_status = 'departed' THEN 'in_progress'
@@ -97,6 +109,84 @@ export class ReservationReadRepository {
     private readonly clock: BookingClock,
     private readonly expiry: BookingExpiryRepository,
   ) {}
+
+  async listTourReviews({
+    locale,
+    page = 1,
+    limit = 10,
+    sortBy,
+    descending,
+    search,
+    tourId,
+    status,
+    rating,
+    createdFrom,
+    createdTo,
+  }: Omit<TourReviewListQuery, 'sortBy' | 'sortOrder'> & {
+    sortBy?: (typeof TOUR_REVIEW_SORT_FIELDS)[number];
+    descending: boolean;
+  }) {
+    const sortColumns = {
+      rating: 'rating',
+      createdAt: '"createdAt"',
+      tourTitle: 'lower("tourTitle")',
+    };
+    const order = sortBy
+      ? `${sortColumns[sortBy]} ${descending ? 'DESC' : 'ASC'}, id DESC`
+      : '"createdAt" DESC, id DESC';
+
+    const [result] = await this.dataSource.query<TourReviewListResponse[]>(
+      `WITH reviews AS (
+        SELECT r.id, r.customer_user_id AS "customerUserId", r.rating, r.comment, r.images, r.reply,
+          r.created_at AS "createdAt", r.booking_id AS "bookingId", ${bookingCode} AS "bookingCode",
+          r.tour_id AS "tourId", ${title} AS "tourTitle",
+          r.moderation_history->-1->>'reason' AS "moderationReason",
+          COALESCE(r.moderation_status, CASE WHEN visible.id IS NULL THEN 'suspended' ELSE 'public' END) AS status
+        FROM tour_reviews r
+        JOIN bookings booking ON booking.id = r.booking_id
+        JOIN departures departure ON departure.id = r.departure_id
+        ${joins}
+        LEFT JOIN public_tour_reviews visible ON visible.id = r.id
+        WHERE r.deleted_at IS NULL
+      ), filtered AS (
+        SELECT * FROM reviews
+        WHERE ($4::uuid IS NULL OR "tourId" = $4)
+          AND ($5::text IS NULL OR status = $5)
+          AND ($6::int IS NULL OR rating = $6)
+          AND ($7::date IS NULL OR "createdAt" >= $7::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+          AND ($8::date IS NULL OR "createdAt" < ($8::date + 1)::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh')
+          AND ($9 = '' OR strpos(lower(comment), lower($9)) > 0 OR strpos(lower("bookingCode"), lower($9)) > 0)
+      )
+      SELECT count(*)::int AS total, (
+        SELECT jsonb_build_object(
+          'total', count(*), 'average', avg(rating),
+          'distribution', ARRAY[count(*) FILTER (WHERE rating=1), count(*) FILTER (WHERE rating=2),
+            count(*) FILTER (WHERE rating=3), count(*) FILTER (WHERE rating=4), count(*) FILTER (WHERE rating=5)]
+        ) FROM filtered WHERE status = 'public'
+      ) AS summary, (
+        SELECT coalesce(jsonb_agg(item),'[]') FROM (
+          SELECT * FROM filtered ORDER BY ${order} LIMIT $2 OFFSET $3
+        ) item
+      ) AS items, (
+        SELECT coalesce(jsonb_agg(t ORDER BY title, id),'[]') FROM (
+          SELECT DISTINCT "tourId" AS id, "tourTitle" AS title FROM reviews
+        ) t
+      ) AS tours FROM filtered`,
+      [
+        locale,
+        limit,
+        (page - 1) * limit,
+        tourId,
+        status,
+        rating,
+        createdFrom,
+        createdTo,
+        search,
+      ],
+    );
+
+    return result;
+  }
 
   listRefundBookingSummaries(bookingIds: string[], locale: string) {
     return this.dataSource.query<RefundBookingSummary[]>(
@@ -139,8 +229,10 @@ export class ReservationReadRepository {
         booking.status,
         COALESCE(NULLIF(localized.published_page->'coverImage', 'null'::jsonb), localized.published_page->'images'->0,
           NULLIF(vi.published_page->'coverImage', 'null'::jsonb), vi.published_page->'images'->0) AS image,
-        ${customerTripPhase} AS "tripPhase"
+        ${customerTripPhase} AS "tripPhase",
+        ${canReview} AS "canReview"
        FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+       ${customerReviewJoins}
        CROSS JOIN LATERAL (
          SELECT ($3::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today,
            COALESCE(localized.published_page->>'durationDays', vi.published_page->>'durationDays') AS days
@@ -183,6 +275,14 @@ export class ReservationReadRepository {
         'rebookRequired', (SELECT true FROM departure_cancellation_bookings c
           WHERE c.departure_id=departure.id AND c.booking_id=booking.id AND c.outcome='hold_cancelled'),
         'tripPhase', ${customerTripPhase},
+        'canReview', ${canReview},
+        'review', CASE WHEN review.booking_id = booking.id AND review.deleted_at IS NULL THEN jsonb_build_object(
+          'id', review.id, 'rating', review.rating, 'comment', review.comment, 'images', review.images,
+          'status', COALESCE(review.moderation_status, CASE WHEN eligible.booking_id IS NOT NULL THEN 'public' ELSE 'suspended' END),
+          'suspended', CASE WHEN eligible.booking_id IS NULL THEN true END,
+          'moderationReason', CASE WHEN review.moderation_status IS NOT NULL THEN review.moderation_history->-1->>'reason' END,
+          'createdAt', to_char(review.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
+        ) END,
         'endDate', CASE WHEN trip.page->>'durationDays' ~ '^[1-9][0-9]{0,3}$'
           THEN to_char(departure.departure_date + (trip.page->>'durationDays')::integer - 1, 'YYYY-MM-DD') END,
         'departureId',departure.id,
@@ -226,6 +326,7 @@ export class ReservationReadRepository {
         ), '[]'::jsonb)
       )) AS item, trip.page, departure.operation_status AS "departureOperationStatus"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
+      ${customerReviewJoins}
       CROSS JOIN LATERAL (
         SELECT COALESCE(NULLIF(localized.published_page, 'null'::jsonb), vi.published_page) AS page,
           ($4::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh')::date AS today,

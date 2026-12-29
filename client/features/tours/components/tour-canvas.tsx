@@ -41,10 +41,13 @@ import { TourBlockProperties } from "./tour-block-properties";
 import { TourOutline } from "./tour-outline";
 import { TourDevicePreview } from "./tour-device-preview";
 import { TourGuestAgeRules } from "./tour-guest-age-rules";
+import { TourDestinationField } from "./tour-destination-field";
+import type { TourReader } from "../tours.queries";
 
 type InsertPoint = { anchor?: string; afterDay?: number };
 
 export function TourCanvas({
+  reader,
   tour,
   locale,
   messages,
@@ -65,6 +68,7 @@ export function TourCanvas({
   setStructure,
 }: {
   tour: TourPageContent;
+  reader: TourReader;
   locale: TourLocale;
   messages: AbstractIntlMessages;
   relatedOptions: PublicTourCard[];
@@ -438,6 +442,13 @@ export function TourCanvas({
             rules={tour.guestAgeRules}
             onSave={onSaveGuestAgeRules}
             pending={savingGuestAgeRules}
+          />
+        )}
+        {selection === "summary" && (
+          <TourDestinationField
+            reader={reader}
+            value={page.destinationIds}
+            onChange={(destinationIds) => change({ ...page, destinationIds })}
           />
         )}
         <TourBlockProperties

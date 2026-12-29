@@ -1,10 +1,16 @@
 "use client";
 
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
 import { toursApi } from "./tours.api";
 import type {
   CreateTourInput,
   GuestAgeRules,
+  PublicReviewFilters,
   TourDetail,
   TourListParams,
   TourLocale,
@@ -19,6 +25,13 @@ const keys = {
     ["tours", reader, "detail", id] as const,
   public: ["tours", "public"] as const,
 };
+
+export function useTourDestinations(reader: TourReader) {
+  return useQuery({
+    queryKey: ["destinations", reader, "tours"],
+    queryFn: ({ signal }) => toursApi.destinations(signal),
+  });
+}
 
 export function useTours(
   reader: TourReader,
@@ -41,6 +54,33 @@ export function useTour(
   return useQuery({
     queryKey: [...keys.details(reader, id), locale],
     queryFn: ({ signal }) => toursApi.detail(id, locale, signal),
+    enabled,
+  });
+}
+
+export function usePublicTourReviews(
+  slug: string,
+  locale: string,
+  filters: PublicReviewFilters,
+) {
+  return useInfiniteQuery({
+    queryKey: [...keys.public, "reviews", slug, locale, filters],
+    initialPageParam: undefined as string | undefined,
+    queryFn: ({ signal, pageParam }) =>
+      toursApi.publicReviews(slug, locale, filters, pageParam, signal),
+    getNextPageParam: (page) => page.nextCursor,
+    staleTime: 0,
+  });
+}
+
+export function usePublicTourSearchOptions(
+  locale: string,
+  q = "",
+  enabled = true,
+) {
+  return useQuery({
+    queryKey: [...keys.public, "options", locale, q],
+    queryFn: ({ signal }) => toursApi.publicSearchOptions(locale, q, signal),
     enabled,
   });
 }

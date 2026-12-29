@@ -10,6 +10,7 @@ import type { ClientGrpc } from '@nestjs/microservices';
 import { isUUID } from 'class-validator';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { MEDIA_CONFIRMATION_RETRY_STATUSES } from '@common/constants/media.constants';
 import type {
   TourImage,
   TourPage,
@@ -99,7 +100,36 @@ export class TourMediaService implements OnModuleInit {
     };
   }
 
-  private async getMedia(mediaId: string, context: GrpcCallContext) {
+  async confirmReviewImage(
+    mediaId: string,
+    actorUserId: string,
+    context: GrpcCallContext,
+  ) {
+    try {
+      const { url, format } = await requestGrpcReadData(
+        this.media.confirmUpload,
+        { mediaId, actorUserId },
+        { ...context, retryStatuses: MEDIA_CONFIRMATION_RETRY_STATUSES },
+      );
+
+      if (!['jpg', 'png', 'webp'].includes(format)) {
+        throw new BadRequestException('TOUR_IMAGE_INVALID');
+      }
+
+      return { mediaId, url };
+    } catch (error) {
+      if (
+        error instanceof HttpException &&
+        error.getStatus() === HttpStatus.NOT_FOUND
+      ) {
+        throw new BadRequestException('TOUR_IMAGE_NOT_READY');
+      }
+
+      throw error;
+    }
+  }
+
+  async getMedia(mediaId: string, context: GrpcCallContext) {
     try {
       const { url, width, height } = await requestGrpcReadData(
         this.media.getMediaById,

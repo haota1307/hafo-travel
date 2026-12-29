@@ -84,12 +84,19 @@ function BookingCard({ booking }: { booking: CustomerBookingCard }) {
             <span className="text-muted-foreground">{t("total")}</span>
             <strong>{format.number(booking.totalVnd, vndFormatOptions)}</strong>
           </p>
-          <PublicButton
-            href={`/account/bookings/${booking.id}`}
-            variant="outline"
-          >
-            {t("details")}
-          </PublicButton>
+          <div className="flex flex-wrap gap-2">
+            <PublicButton
+              href={`/account/bookings/${booking.id}`}
+              variant="outline"
+            >
+              {t("details")}
+            </PublicButton>
+            {booking.canReview && (
+              <PublicButton href={`/account/bookings/${booking.id}#review`}>
+                {t("review.action")}
+              </PublicButton>
+            )}
+          </div>
         </div>
       </CardContent>
     </Card>
@@ -121,7 +128,7 @@ export function CustomerBookings({
         <h2 id="booked-tours-title" className="h4">
           {t("title")}
         </h2>
-        <PublicButton href="/#retreats">
+        <PublicButton href="/retreats">
           {publicSite("exploreRetreats")}
         </PublicButton>
       </div>

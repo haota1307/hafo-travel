@@ -1,8 +1,14 @@
 "use client";
 
+import { ArrowDown, ArrowUp, GripVertical, X } from "lucide-react";
 import { useTranslations } from "next-intl";
+import { TooltipButton } from "@/components/shared/tooltip-button";
 import { Button } from "@/components/ui/button";
+import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { maxFeaturedTours } from "@/features/public-site/sections/featured-retreats";
 import { TourTextField } from "@/features/tours/components/tour-editor-fields";
+import type { PublicTourCard } from "@/features/tours/tours.schema";
+import { moveContentItem } from "../website-content.schema";
 import type {
   ContentBlock,
   ContentData,
@@ -58,10 +64,148 @@ function ContentImageField({
   );
 }
 
+function FeaturedTourField({
+  tours,
+  items,
+  change,
+  retry,
+}: {
+  tours?: PublicTourCard[];
+  items: ContentBlock["items"];
+  change: (items: ContentBlock["items"]) => void;
+  retry?: () => void;
+}) {
+  const t = useTranslations("websiteContent.workspace");
+
+  if (retry) {
+    return (
+      <div role="alert" className="grid gap-2 text-sm">
+        {t("toursFailed")}
+        <Button variant="outline" onClick={retry}>
+          {t("retry")}
+        </Button>
+      </div>
+    );
+  }
+  if (!tours) {
+    return <p role="status">{t("loading")}</p>;
+  }
+
+  const selected = new Set(items.map(({ slug }) => slug));
+  const labels = new Map(
+    tours.map(({ slug, title }) => [slug, title.join(" ") || slug]),
+  );
+  const options = tours
+    .filter(({ slug }) => !selected.has(slug))
+    .map(({ slug }) => ({ value: slug, label: labels.get(slug) ?? slug }));
+  const dragType = "application/x-featured-tour";
+
+  return (
+    <div className="grid min-w-0 gap-2 text-sm">
+      <h3 className="font-medium">
+        {t("featuredTours")} ({items.length}/{maxFeaturedTours})
+      </h3>
+      <p className="text-xs text-muted-foreground">{t("featuredHint")}</p>
+      {items.map(({ slug }, index) => {
+        const label = labels.get(slug);
+
+        return (
+          <div
+            key={slug}
+            className="grid gap-1 rounded-md border p-2"
+            onDragOver={(event) => {
+              if (event.dataTransfer.types.includes(dragType)) {
+                event.preventDefault();
+              }
+            }}
+            onDrop={(event) => {
+              event.preventDefault();
+              const source = event.dataTransfer.getData(dragType);
+              const from = items.findIndex((item) => item.slug === source);
+
+              if (from >= 0 && from !== index) {
+                change(moveContentItem(items, from, index));
+              }
+            }}
+          >
+            <div
+              draggable
+              className="flex cursor-grab items-center gap-1 wrap-anywhere"
+              onDragStart={(event) => {
+                event.dataTransfer.setData(dragType, slug);
+                event.dataTransfer.effectAllowed = "move";
+              }}
+            >
+              <GripVertical className="size-4 shrink-0 text-muted-foreground" />
+              {label ?? slug}
+            </div>
+            {!label && (
+              <p className="text-xs text-destructive">{t("missingTour")}</p>
+            )}
+            <div className="flex justify-end gap-1">
+              <TooltipButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t("moveUp")}
+                disabled={index === 0}
+                onClick={() => change(moveContentItem(items, index, index - 1))}
+              >
+                <ArrowUp />
+              </TooltipButton>
+              <TooltipButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t("moveDown")}
+                disabled={index === items.length - 1}
+                onClick={() => change(moveContentItem(items, index, index + 1))}
+              >
+                <ArrowDown />
+              </TooltipButton>
+              <TooltipButton
+                size="icon-xs"
+                variant="ghost"
+                aria-label={t("remove")}
+                onClick={() =>
+                  change(items.filter((item) => item.slug !== slug))
+                }
+              >
+                <X />
+              </TooltipButton>
+            </div>
+          </div>
+        );
+      })}
+      {items.length < maxFeaturedTours && (
+        <FormCombobox
+          name="featuredTour"
+          label={t("addTour")}
+          options={options}
+          selection={{
+            value: "",
+            onChange: (slug) => {
+              if (
+                slug &&
+                !selected.has(slug) &&
+                items.length < maxFeaturedTours
+              ) {
+                change([...items, { slug }]);
+              }
+            },
+            onBlur: () => undefined,
+            invalid: false,
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
 export function WebsiteContentProperties({
   page,
   kind,
   block,
+  tours,
+  retryTours,
   links,
   options,
   changePage,
@@ -71,6 +215,8 @@ export function WebsiteContentProperties({
   page: ContentData;
   kind: ContentKind;
   block?: ContentBlock;
+  tours?: PublicTourCard[];
+  retryTours?: () => void;
   links: Record<string, string>;
   options: Pick<ContentSummary, "id" | "title">[];
   changePage: (page: ContentData) => void;
@@ -149,6 +295,14 @@ export function WebsiteContentProperties({
 
   return (
     <>
+      {block.type === "featured-retreats" && (
+        <FeaturedTourField
+          tours={tours}
+          items={items}
+          change={(items) => changeBlock(id, { items })}
+          retry={retryTours}
+        />
+      )}
       <TourTextField
         label={t("title")}
         value={block.title}
@@ -176,7 +330,7 @@ export function WebsiteContentProperties({
           }
         />
       ))}
-      {(items.length > 0 ||
+      {((items.length > 0 && block.type !== "featured-retreats") ||
         block.type === "gallery" ||
         block.type === "experience-cards") && (
         <div className="grid gap-2">

@@ -4,6 +4,7 @@ import {
   passengerSchema,
 } from "@/features/bookings/bookings.schema";
 import { DepartureMeetingSchema } from "@/features/departure-operations/departure-meeting.schema";
+import { ReviewStatusSchema } from "@/features/reviews/reviews.schema";
 import { TourImageSchema } from "@/features/tours/tours.schema";
 import type { BookingSelection } from "./booking-selection";
 
@@ -37,6 +38,7 @@ export const CustomerBookingCardSchema = z.object({
   totalVnd: z.int().nonnegative(),
   status: z.enum(["pending", "confirmed", "cancelled"]),
   image: TourImageSchema.nullish(),
+  canReview: z.boolean().optional(),
   tripPhase: z
     .enum(["upcoming", "gathering", "in_progress", "completed"])
     .optional(),
@@ -52,6 +54,27 @@ export const CustomerBookingPassengersSchema = z.object({
   passengers: z.array(passengerSchema),
 });
 
+export const TourReviewInputSchema = z.object({
+  rating: z.int().min(1).max(5),
+  comment: z.string().refine((text) => Array.from(text).length <= 2000),
+});
+
+export type TourReviewInput = z.infer<typeof TourReviewInputSchema>;
+
+export const CustomerTourReviewSchema = TourReviewInputSchema.extend({
+  images: z
+    .array(
+      z.object({ mediaId: z.uuidv4(), url: z.url({ protocol: /^https$/ }) }),
+    )
+    .max(5)
+    .default([]),
+  id: z.uuid(),
+  status: ReviewStatusSchema,
+  suspended: z.boolean().optional(),
+  moderationReason: z.string().optional(),
+  createdAt: z.iso.datetime(),
+});
+
 export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   id: true,
   code: true,
@@ -61,7 +84,9 @@ export const CustomerBookingDetailSchema = CustomerBookingCardSchema.pick({
   totalVnd: true,
   status: true,
   tripPhase: true,
+  canReview: true,
 }).extend({
+  review: CustomerTourReviewSchema.nullish(),
   endDate: z.iso.date().optional(),
   holdExpiresAt: z.iso.datetime().optional(),
   name: z.string(),

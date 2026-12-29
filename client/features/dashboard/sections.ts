@@ -8,11 +8,13 @@ import {
   FileText,
   LayoutDashboard,
   Map,
+  MapPinned,
   MessagesSquare,
   NotebookTabs,
   ReceiptText,
   ScrollText,
   Settings,
+  Star,
   UserRoundKey,
   UserRoundShield,
   UsersRound,
@@ -51,6 +53,8 @@ export const sectionIcons = {
   overview: LayoutDashboard,
   inquiries: MessagesSquare,
   tours: Map,
+  reviews: Star,
+  catalogs: MapPinned,
   departures: CalendarDays,
   "departure-operations": ClipboardList,
   bookings: NotebookTabs,
@@ -86,7 +90,10 @@ export function withSystemDashboardPermissions(
 export function accessibleDestinations(permissions: readonly string[]) {
   return navigation.flatMap(({ pages }) =>
     pages.filter((page) =>
-      page === "refunds" || page === "departure-operations"
+      page === "refunds" ||
+      page === "departure-operations" ||
+      page === "reviews" ||
+      page === "catalogs"
         ? getPagePermissions(page, permissions).canView
         : permissions.includes(dashboardPermission(page)),
     ),

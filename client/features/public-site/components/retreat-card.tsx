@@ -1,13 +1,34 @@
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { Fragment } from "react";
 import { useFormatter, useTranslations } from "next-intl";
-import { CalendarDays, MapPin, Sparkles, Users } from "lucide-react";
+import { CalendarDays, MapPin, Sparkles, Star, Users } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { PublicImage } from "./public-image";
 import type { PublicTourCard } from "@/features/tours/tours.schema";
 import { vndFormatOptions } from "@/lib/utils";
 
 const propertyIcons = [MapPin, CalendarDays, Users];
+
+export function TourCardRating({ tour }: { tour: PublicTourCard }) {
+  const t = useTranslations("publicSite.tourReviews");
+  const format = useFormatter();
+
+  if (!tour.reviewCount || tour.averageRating === undefined) {
+    return <p className="body-sm text-muted-foreground">{t("empty")}</p>;
+  }
+
+  return (
+    <p className="body-sm flex flex-wrap items-center gap-2">
+      <Star className="size-4 fill-current text-primary" aria-hidden />
+      <span className="font-medium tabular-nums">
+        {format.number(tour.averageRating, { maximumFractionDigits: 1 })}/5
+      </span>
+      <span className="text-muted-foreground">
+        {t("total", { count: tour.reviewCount })}
+      </span>
+    </p>
+  );
+}
 
 export function RetreatCard({
   retreat,
@@ -45,6 +66,7 @@ export function RetreatCard({
               </Fragment>
             ))}
           </CardTitle>
+          <TourCardRating tour={retreat} />
           <div
             data-animation="featured-item-cost"
             className="featured-item__cost"

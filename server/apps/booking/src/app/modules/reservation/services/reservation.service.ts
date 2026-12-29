@@ -10,6 +10,9 @@ import {
   BOOKING_PAYMENT_STATUSES,
   BOOKING_REFUND_STATUSES,
   BOOKING_SORT_FIELDS,
+  TOUR_REVIEW_SORT_FIELDS,
+  TOUR_REVIEW_MODERATION_ACTIONS,
+  TOUR_REVIEW_STATUSES,
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   MAX_ONLINE_BOOKING_GUESTS,
 } from '@common/constants/booking.constants';
@@ -23,7 +26,11 @@ import type {
   RefundBookingSummariesRequest,
   AdjustBookingPriceRequest,
   BookingListQuery,
+  TourReviewListQuery,
+  ReplyToTourReviewRequest,
+  ModerateTourReviewRequest,
   CustomerBookingIdRequest,
+  SubmitTourReviewRequest,
   CustomerBookingsQuery,
   UpdateCustomerBookingContactRequest,
   UpdateCustomerBookingPassengersRequest,
@@ -50,6 +57,7 @@ import {
   requireListRange,
   requireListSort,
 } from '@booking/common/booking.validation';
+import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
 import {
   requestBookingCancellation,
@@ -100,6 +108,7 @@ export class ReservationService {
   constructor(
     private readonly bookings: ReservationRepository,
     private readonly queries: ReservationReadRepository,
+    private readonly media: TourMediaService,
     @Optional() private readonly payments?: BookingPaymentService,
   ) {}
 
@@ -131,6 +140,79 @@ export class ReservationService {
     );
 
     return { ...booking, transferNeedsReview };
+  }
+
+  private async validateTourReview(
+    {
+      id,
+      locale,
+      customerUserId,
+      rating,
+      comment = '',
+      mediaIds = [],
+    }: SubmitTourReviewRequest,
+    context: GrpcCallContext,
+  ) {
+    const ids = mediaIds.map((id) => id.toLowerCase());
+
+    if (
+      !Number.isInteger(rating) ||
+      rating < 1 ||
+      rating > 5 ||
+      ids.length > 5 ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !isUUID(id, '4')) ||
+      Array.from(comment).length > 2000
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return {
+      id: requireBookingId(id),
+      locale: requireTourLocale(locale),
+      customerUserId: requireCustomerUserId(customerUserId),
+      rating,
+      comment: comment.trim(),
+      images: await Promise.all(
+        ids.map((mediaId) =>
+          this.media.confirmReviewImage(mediaId, customerUserId, context),
+        ),
+      ),
+    };
+  }
+
+  async submitTourReview(
+    request: SubmitTourReviewRequest,
+    context: GrpcCallContext,
+  ) {
+    return this.bookings.submitTourReview(
+      await this.validateTourReview(request, context),
+      context,
+    );
+  }
+
+  async updateTourReview(
+    request: SubmitTourReviewRequest,
+    context: GrpcCallContext,
+  ) {
+    return this.bookings.updateTourReview(
+      await this.validateTourReview(request, context),
+      context,
+    );
+  }
+
+  deleteTourReview(
+    { id, locale, customerUserId }: CustomerBookingIdRequest,
+    context: GrpcCallContext,
+  ) {
+    return this.bookings.deleteTourReview(
+      {
+        id: requireBookingId(id),
+        locale: requireTourLocale(locale),
+        customerUserId: requireCustomerUserId(customerUserId),
+      },
+      context,
+    );
   }
 
   async updateCustomerBookingContact(
@@ -198,6 +280,64 @@ export class ReservationService {
     await this.payments?.syncRevisions(context, id);
 
     return response;
+  }
+
+  replyToTourReview({ id, reply }: ReplyToTourReviewRequest) {
+    if (!reply?.trim()) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.replyToTourReview(requireBookingId(id), reply.trim());
+  }
+
+  moderateTourReview({ id, action, reason }: ModerateTourReviewRequest) {
+    if (!isIn(action, TOUR_REVIEW_MODERATION_ACTIONS) || !reason?.trim()) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    return this.bookings.moderateTourReview(
+      requireBookingId(id),
+      action,
+      reason.trim(),
+    );
+  }
+
+  listTourReviews(query: TourReviewListQuery) {
+    const { page = 1, limit = 10, search = '', tourId, status, rating } = query;
+    requireListRange(page, limit, search);
+
+    const sort = requireListSort(
+      TOUR_REVIEW_SORT_FIELDS,
+      query.sortBy,
+      query.sortOrder,
+    );
+
+    if (
+      (status !== undefined && !isIn(status, TOUR_REVIEW_STATUSES)) ||
+      (rating !== undefined && (rating < 1 || rating > 5))
+    ) {
+      throw new BadRequestException('BOOKING_INVALID_INPUT');
+    }
+
+    for (const value of [query.createdFrom, query.createdTo]) {
+      if (
+        value !== undefined &&
+        (!/^\d{4}-\d{2}-\d{2}$/.test(value) ||
+          !isISO8601(value, { strict: true }))
+      ) {
+        throw new BadRequestException('BOOKING_INVALID_INPUT');
+      }
+    }
+
+    return this.queries.listTourReviews({
+      ...query,
+      ...sort,
+      locale: requireTourLocale(query.locale),
+      tourId: tourId === undefined ? undefined : requireBookingId(tourId),
+      page,
+      limit,
+      search: search.trim(),
+    });
   }
 
   list(query: BookingListQuery, context: GrpcCallContext) {

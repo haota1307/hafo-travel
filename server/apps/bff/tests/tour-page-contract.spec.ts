@@ -30,6 +30,7 @@ const page: TourPage = {
   description: '',
   headline: [],
   locationLabel: 'Mountains',
+  destinationIds: [],
   dates: '',
   guests: '',
   images: [],

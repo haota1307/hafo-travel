@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, type ReactElement } from "react";
 import { formatISO, parseISO } from "date-fns";
 import { enUS, vi } from "date-fns/locale";
 import { CalendarDays, X } from "lucide-react";
@@ -20,30 +20,62 @@ const emptyRange = { from: "", to: "" };
 
 export type DateRangeFilterValue = typeof emptyRange;
 
+export function DateRangeCalendar({
+  value,
+  onChange,
+}: {
+  value: DateRangeFilterValue;
+  onChange: (value: DateRangeFilterValue) => void;
+}) {
+  const t = useTranslations("template");
+  const locale = useLocale();
+  const isMobile = useIsMobile();
+  const from = value.from ? parseISO(value.from) : undefined;
+  const to = value.to ? parseISO(value.to) : undefined;
+
+  return (
+    <Calendar
+      mode="range"
+      resetOnSelect
+      numberOfMonths={isMobile ? 1 : 2}
+      locale={locale === "vi" ? vi : enUS}
+      labels={{
+        labelPrevious: () => t("previousMonth"),
+        labelNext: () => t("nextMonth"),
+      }}
+      defaultMonth={from ?? to}
+      selected={from || to ? { from, to } : undefined}
+      onSelect={(range) =>
+        onChange({
+          from: range?.from
+            ? formatISO(range.from, { representation: "date" })
+            : "",
+          to: range?.to ? formatISO(range.to, { representation: "date" }) : "",
+        })
+      }
+    />
+  );
+}
+
 export function DataTableDateRangeFilter({
   title,
   value,
   onChange,
   container,
+  trigger,
 }: {
   title: string;
   value?: DateRangeFilterValue;
   onChange: (value?: DateRangeFilterValue) => void;
   container: HTMLElement | null;
+  trigger?: ReactElement;
 }) {
   const t = useTranslations("template");
   const formatter = useFormatter();
   const locale = useLocale();
-  const isMobile = useIsMobile();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(value ?? emptyRange);
-  const selection =
-    draft.from || draft.to
-      ? {
-          from: draft.from ? parseISO(draft.from) : undefined,
-          to: draft.to ? parseISO(draft.to) : undefined,
-        }
-      : undefined;
+  const hasSelection = Boolean(draft.from || draft.to);
 
   function formatDate(date: string) {
     return formatter.dateTime(new Date(date), {
@@ -80,17 +112,19 @@ export function DataTableDateRangeFilter({
     >
       <PopoverTrigger
         render={
-          <Button
-            variant="outline"
-            size="sm"
-            className="h-8 gap-2 rounded-md border-dashed px-2.5 text-sm shadow-xs"
-            aria-label={summary && `${title} · ${summary}`}
-          />
+          trigger ?? (
+            <Button
+              variant="outline"
+              size="sm"
+              className="h-8 gap-2 rounded-md border-dashed px-2.5 text-sm shadow-xs"
+              aria-label={summary && `${title} · ${summary}`}
+            >
+              <CalendarDays className="size-4" />
+              {summary ?? title}
+            </Button>
+          )
         }
-      >
-        <CalendarDays className="size-4" />
-        {summary ?? title}
-      </PopoverTrigger>
+      />
       {container && (
         <PopoverContent
           portalContainer={container}
@@ -98,30 +132,9 @@ export function DataTableDateRangeFilter({
           className="w-auto max-w-[calc(100vw-2rem)] gap-0 p-0"
         >
           <PopoverTitle className="sr-only">{title}</PopoverTitle>
-          <Calendar
-            mode="range"
-            resetOnSelect
-            numberOfMonths={isMobile ? 1 : 2}
-            locale={locale === "vi" ? vi : enUS}
-            labels={{
-              labelPrevious: () => t("previousMonth"),
-              labelNext: () => t("nextMonth"),
-            }}
-            defaultMonth={selection?.from ?? selection?.to}
-            selected={selection}
-            onSelect={(range) =>
-              setDraft({
-                from: range?.from
-                  ? formatISO(range.from, { representation: "date" })
-                  : "",
-                to: range?.to
-                  ? formatISO(range.to, { representation: "date" })
-                  : "",
-              })
-            }
-          />
+          <DateRangeCalendar value={draft} onChange={setDraft} />
           <div className="flex flex-wrap items-center justify-end gap-2 border-t p-2">
-            {selection && (
+            {hasSelection && (
               <div className="me-auto flex flex-wrap gap-1">
                 {(["from", "to"] as const).map((field) => {
                   const date = draft[field];
@@ -164,7 +177,7 @@ export function DataTableDateRangeFilter({
               type="button"
               size="sm"
               onClick={() => {
-                onChange(selection ? draft : undefined);
+                onChange(hasSelection ? draft : undefined);
                 setOpen(false);
               }}
             >
