@@ -18,7 +18,29 @@ const tour = {
 
 const pageFields = { locale: ['vi', 'en'], version: 'integer' } as const;
 
+const destination = {
+  source: 'booking',
+  target: 'destination',
+  module: 'tours',
+  fields: {},
+} as const;
+
 export const toursActions = {
+  'destination.create': {
+    ...destination,
+    vi: 'Tạo điểm đến',
+    en: 'Create destination',
+  },
+  'destination.update': {
+    ...destination,
+    vi: 'Cập nhật điểm đến',
+    en: 'Update destination',
+  },
+  'destination.delete': {
+    ...destination,
+    vi: 'Xóa điểm đến',
+    en: 'Delete destination',
+  },
   'tour.draft': {
     ...tour,
     vi: 'Lưu bản nháp hành trình',

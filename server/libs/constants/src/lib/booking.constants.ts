@@ -1,5 +1,20 @@
 export const MAX_ONLINE_BOOKING_GUESTS = 10;
 
+export const TOUR_REVIEW_SORT_FIELDS = [
+  'tourTitle',
+  'createdAt',
+  'rating',
+] as const;
+
+export const TOUR_REVIEW_STATUSES = [
+  'public',
+  'suspended',
+  'hidden',
+  'pending_review',
+] as const;
+
+export const TOUR_REVIEW_MODERATION_ACTIONS = ['hide', 'restore'] as const;
+
 export const BOOKING_SORT_FIELDS = [
   'code',
   'name',

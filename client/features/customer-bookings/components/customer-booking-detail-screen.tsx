@@ -23,6 +23,7 @@ import {
 } from "./customer-booking-edit-forms";
 import { CustomerBookingPaymentContinuation } from "./customer-booking-payment-continuation";
 import { CustomerBookingTransferReview } from "./customer-booking-transfer-review";
+import { CustomerBookingReview } from "./customer-booking-review";
 
 const paymentTones = {
   not_required: "neutral",
@@ -289,6 +290,9 @@ function BookingDetails({
       ) : null}
       <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,1fr)_minmax(0,22rem)]">
         <div className="grid min-w-0 gap-5">
+          {(booking.canReview || booking.review) && (
+            <CustomerBookingReview booking={booking} userId={userId} />
+          )}
           <Card>
             <CardHeader>
               <h2 id="itinerary" className="h4 scroll-mt-28 text-lg">

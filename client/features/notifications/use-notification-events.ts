@@ -5,9 +5,11 @@ import { useTranslations } from "next-intl";
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "@/components/ui/toast";
 import { authApiRequest } from "@/features/auth/auth.api";
-import { useRouter } from "@/i18n/navigation";
 import { watchManagedCreateSession } from "@/lib/create-idempotency";
-import { notificationContent, notificationHref } from "./notifications-ui";
+import {
+  notificationContent,
+  useNotificationNavigation,
+} from "./notifications-ui";
 import {
   notificationQueryKeys,
   useNotificationPreferences,
@@ -81,7 +83,7 @@ function showOnce(userId: string, show: () => void) {
 
 export function useNotificationEvents(userId: string) {
   const client = useQueryClient();
-  const router = useRouter();
+  const navigateToTarget = useNotificationNavigation(userId);
   const t = useTranslations("notifications");
   const { mutate } = useUpdateNotificationHistory(userId);
   useNotificationPreferences(userId);
@@ -100,7 +102,7 @@ export function useNotificationEvents(userId: string) {
             {
               onError: () =>
                 toast.add({ type: "error", title: t("readError") }),
-              onSettled: () => router.push(notificationHref(item)),
+              onSettled: () => navigateToTarget(item),
             },
           );
         },

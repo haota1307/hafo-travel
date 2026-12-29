@@ -14,8 +14,10 @@ import { BookingOverviewController } from '@bff/booking/controllers/booking-over
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { CustomerPaymentEventsController } from '@bff/booking/controllers/customer-payment-events.controller';
+import { ReviewsController } from '@bff/booking/controllers/reviews.controller';
 import { PublicToursController } from '@bff/booking/controllers/public-tours.controller';
 import { ToursController } from '@bff/booking/controllers/tours.controller';
+import { DestinationsController } from '@bff/booking/controllers/destinations.controller';
 import { CustomerPaymentEventsService } from '@bff/booking/services/customer-payment-events.service';
 import { PaymentCreateController } from '@bff/payment/controllers/payment-create.controller';
 
@@ -29,11 +31,13 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
   ],
   controllers: [
     ToursController,
+    DestinationsController,
     DeparturesController,
     DepartureOperationsController,
     DepartureNotificationsController,
     DepartureReadinessController,
     PublicToursController,
+    ReviewsController,
     BookingCustomersController,
     BookingsController,
     BookingOverviewController,

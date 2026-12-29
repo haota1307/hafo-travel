@@ -99,8 +99,32 @@ export function WebsiteContentView({
         "about",
         <AboutSection tourCount={tours.length} image={block.image} />,
       ),
-    "featured-retreats": (block: ContentBlock) =>
-      scope(block, "featured", <FeaturedRetreats items={tours} />),
+    "featured-retreats": (block: ContentBlock) => {
+      const fields = { ...block.fields };
+      const defaults = publicMessages.featured as AbstractIntlMessages;
+
+      if (["Xem bộ sưu tập", "View the collection"].includes(fields.seeAll)) {
+        delete fields.seeAll;
+      }
+
+      const legacyDescription = [
+        "Sáu ý tưởng khám phá Việt Nam.<br></br>Tìm một nơi phù hợp với nhịp điệu của bạn.",
+        "Six ideas for discovering Vietnam.<br></br>Find a place that feels right for your pace.",
+      ].includes(block.text);
+
+      return scope(
+        {
+          ...block,
+          fields,
+          text: legacyDescription ? String(defaults.description) : block.text,
+        },
+        "featured",
+        <FeaturedRetreats
+          items={tours}
+          selected={block.items.map(({ slug }) => slug)}
+        />,
+      );
+    },
     "home-combine": (block: ContentBlock) =>
       scope(block, "combine", <CombineSection image={block.image} />),
     "home-destinations": (block: ContentBlock) =>

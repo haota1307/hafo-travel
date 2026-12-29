@@ -1,0 +1,424 @@
+"use client";
+
+import { useState } from "react";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useTranslations } from "next-intl";
+import { Controller, useForm, type UseFormReturn } from "react-hook-form";
+import { IntegerInput } from "@/components/shared/integer-input";
+import { PageError } from "@/components/shared/page-error";
+import { Button } from "@/components/ui/button";
+import { Field, FieldError, FieldLabel } from "@/components/ui/field";
+import { Input } from "@/components/ui/input";
+import {
+  SheetDescription,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet";
+import { toast } from "@/components/ui/toast";
+import {
+  DashboardEditFooter,
+  DashboardSheet,
+  DashboardSheetFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
+import { isCreateInProgress } from "@/lib/create-idempotency";
+import { HttpError } from "@/lib/http";
+import {
+  useCreateTour,
+  useTour,
+  useWriteTour,
+  type TourReader,
+} from "../tours.queries";
+import {
+  blankTourPage,
+  CreateTourSchema,
+  syncTourTitle,
+  type CreateTourInput,
+  type TourDetail,
+  type TourLocale,
+  type TourSummary,
+} from "../tours.schema";
+import { TourVersionBadge } from "./tour-columns";
+import { TourDestinationField } from "./tour-destination-field";
+import { TourLanguageSwitch } from "./tour-language-switch";
+
+function TourInformationFields({
+  reader,
+  language,
+  pending,
+  form,
+}: {
+  reader: TourReader;
+  language: TourLocale;
+  pending: boolean;
+  form: UseFormReturn<CreateTourInput>;
+}) {
+  const t = useTranslations("tourManagement");
+  const {
+    control,
+    formState: { errors },
+    getValues,
+    register,
+    setValue,
+  } = form;
+  const fields = [
+    "title",
+    "destinationIds",
+    "locationLabel",
+    "durationDays",
+  ] as const;
+
+  return fields.map((name) => {
+    const id = `tour-${name}`;
+    const invalid = Boolean(errors[name]);
+
+    if (name === "destinationIds") {
+      return (
+        <Controller
+          key={name}
+          name={name}
+          control={control}
+          render={({ field }) => (
+            <TourDestinationField
+              reader={reader}
+              language={language}
+              required
+              disabled={pending}
+              invalid={invalid}
+              value={field.value}
+              onChange={(ids, label, previousLabel) => {
+                const current = getValues("locationLabel");
+
+                field.onChange(ids);
+
+                if (!current.trim() || current === previousLabel) {
+                  setValue("locationLabel", label.length <= 256 ? label : "", {
+                    shouldValidate: true,
+                    shouldDirty: true,
+                  });
+                }
+              }}
+            />
+          )}
+        />
+      );
+    }
+
+    const inputProps = {
+      id,
+      required: true,
+      disabled: pending,
+      "aria-invalid": invalid,
+      "aria-describedby": invalid ? `${id}-error` : undefined,
+    };
+
+    return (
+      <Field key={name} data-invalid={invalid}>
+        <FieldLabel htmlFor={id}>
+          {t(name === "locationLabel" ? "displayLocation" : name)}
+          <span aria-hidden="true" className="text-destructive">
+            *
+          </span>
+        </FieldLabel>
+        {name === "durationDays" ? (
+          <Controller
+            name={name}
+            control={control}
+            render={({ field: { onChange, ...field } }) => (
+              <IntegerInput
+                {...inputProps}
+                {...field}
+                onValueChange={(value) => onChange(value ?? Number.NaN)}
+              />
+            )}
+          />
+        ) : (
+          <Input {...inputProps} {...register(name)} maxLength={256} />
+        )}
+        {invalid && (
+          <FieldError id={`${id}-error`}>
+            {t(name === "durationDays" ? "fieldInvalid" : "required")}
+          </FieldError>
+        )}
+      </Field>
+    );
+  });
+}
+
+export function CreateTourSheet({
+  reader,
+  onClose,
+}: {
+  reader: TourReader;
+  onClose: () => void;
+}) {
+  const t = useTranslations("tourManagement");
+  const create = useCreateTour(reader);
+  const form = useForm<CreateTourInput>({
+    resolver: zodResolver(CreateTourSchema),
+    defaultValues: {
+      title: "",
+      locationLabel: "",
+      destinationIds: [],
+      durationDays: Number.NaN,
+    },
+  });
+
+  function discard() {
+    create.discardKey();
+    onClose();
+  }
+
+  return (
+    <DashboardSheet pending={create.isPending} onClose={discard}>
+      <SheetHeader className="gap-1 border-b p-5 pe-12">
+        <SheetTitle>{t("create")}</SheetTitle>
+        <SheetDescription>{t("createDescription")}</SheetDescription>
+      </SheetHeader>
+      <form
+        noValidate
+        className="flex grow flex-col gap-4 px-5"
+        onSubmit={form.handleSubmit((values) =>
+          create.mutate(values, {
+            onSuccess: () => {
+              toast.add({ type: "success", title: t("draftSaved") });
+              onClose();
+            },
+            onError: (error) =>
+              toast.add({
+                type: "error",
+                title: t(
+                  isCreateInProgress(error) ? "createPending" : "createFailed",
+                ),
+              }),
+          }),
+        )}
+      >
+        <TourInformationFields
+          reader={reader}
+          language="vi"
+          form={form}
+          pending={create.isPending}
+        />
+        <DashboardSheetFooter onClose={discard} pending={create.isPending}>
+          <Button type="submit" disabled={create.isPending}>
+            {t("create")}
+          </Button>
+        </DashboardSheetFooter>
+      </form>
+    </DashboardSheet>
+  );
+}
+
+type EditTourSheetProps = {
+  reader: TourReader;
+  tour: TourSummary;
+  initialLanguage: TourLocale;
+  onClose: () => void;
+  onDelete?: () => void;
+};
+
+export function EditTourSheet({
+  reader,
+  tour,
+  initialLanguage,
+  onClose,
+  onDelete,
+}: EditTourSheetProps) {
+  const t = useTranslations("tourManagement");
+  const common = useTranslations("template");
+  const [language, setLanguage] = useState(initialLanguage);
+  const detail = useTour(reader, tour.id, language, true);
+  const write = useWriteTour(reader, tour.id);
+  const [revision, setRevision] = useState(0);
+  const conflict =
+    write.error instanceof HttpError && write.error.status === 409;
+
+  async function loadLatest() {
+    if (!window.confirm(t("discardEdits"))) {
+      return;
+    }
+
+    const result = await detail.refetch();
+
+    if (result.isSuccess) {
+      write.reset();
+      setRevision((current) => current + 1);
+    } else {
+      toast.add({ type: "error", title: t("loadFailed") });
+    }
+  }
+
+  function save(base: TourDetail, values: CreateTourInput) {
+    const page = base.page ?? blankTourPage(base.tour.durationDays);
+
+    write.mutate(
+      {
+        locale: base.locale,
+        version: base.version,
+        page: syncTourTitle(page, { ...page, ...values }),
+        publish: false,
+      },
+      {
+        onSuccess: () => {
+          toast.add({ type: "success", title: t("draftSaved") });
+          onClose();
+        },
+        onError: (error) => {
+          if (error instanceof HttpError && error.status === 409) {
+            return;
+          }
+
+          toast.add({
+            type: "error",
+            title: t(
+              error instanceof HttpError && error.status === 413
+                ? "pageTooLarge"
+                : "saveFailed",
+            ),
+          });
+        },
+      },
+    );
+  }
+
+  return (
+    <DashboardSheet pending={write.isPending} onClose={onClose}>
+      <SheetHeader className="gap-1 border-b p-5 pe-12">
+        <SheetTitle>{t("editInformation")}</SheetTitle>
+        <SheetDescription>{t("editDescription")}</SheetDescription>
+      </SheetHeader>
+      {detail.data ? (
+        <EditTourForm
+          key={`${language}-${revision}`}
+          reader={reader}
+          detail={detail.data}
+          pending={write.isPending}
+          onLanguageChange={(next) => {
+            write.reset();
+            setLanguage(next);
+          }}
+          onSave={save}
+          onClose={onClose}
+          onDelete={onDelete}
+          onReload={conflict ? loadLatest : undefined}
+          reloading={detail.isFetching}
+        />
+      ) : detail.isError ? (
+        <PageError
+          status={
+            detail.error instanceof HttpError ? detail.error.status : undefined
+          }
+          onRetry={() => detail.refetch()}
+          retrying={detail.isFetching}
+        />
+      ) : (
+        <p role="status" className="px-5 text-sm text-muted-foreground">
+          {common("loading")}
+        </p>
+      )}
+    </DashboardSheet>
+  );
+}
+
+function EditTourForm({
+  reader,
+  detail,
+  pending,
+  onLanguageChange,
+  onSave,
+  onClose,
+  onDelete,
+  onReload,
+  reloading,
+}: Pick<EditTourSheetProps, "reader" | "onClose" | "onDelete"> & {
+  detail: TourDetail;
+  pending: boolean;
+  onLanguageChange: (language: TourLocale) => void;
+  onSave: (base: TourDetail, values: CreateTourInput) => void;
+  onReload?: () => void;
+  reloading: boolean;
+}) {
+  const t = useTranslations("tourManagement");
+  const [base] = useState(detail);
+  const { page, locale, tour } = base;
+  const form = useForm<CreateTourInput>({
+    resolver: zodResolver(CreateTourSchema),
+    defaultValues: {
+      title: page?.title ?? "",
+      destinationIds: page?.destinationIds ?? [],
+      locationLabel: page?.locationLabel ?? "",
+      durationDays: page?.durationDays ?? tour.durationDays ?? Number.NaN,
+    },
+  });
+  const { isDirty } = form.formState;
+
+  return (
+    <form
+      noValidate
+      className="flex grow flex-col gap-4 px-5"
+      onSubmit={form.handleSubmit((values) => {
+        if (isDirty && !pending && !onReload) {
+          onSave(base, values);
+        }
+      })}
+    >
+      <div className="flex flex-wrap items-center gap-2">
+        <TourLanguageSwitch
+          locale={locale}
+          disabled={pending}
+          onChange={(next) => {
+            if (
+              next !== locale &&
+              (!isDirty || window.confirm(t("discardEdits")))
+            ) {
+              onLanguageChange(next);
+            }
+          }}
+        />
+        <TourVersionBadge
+          state={tour.locales.find((item) => item.locale === locale)}
+        />
+      </div>
+      <TourInformationFields
+        reader={reader}
+        language={locale}
+        form={form}
+        pending={pending}
+      />
+      {onReload && (
+        <div
+          role="alert"
+          className="grid justify-items-start gap-2 text-sm text-destructive"
+        >
+          {t("conflict")}
+          <Button
+            type="button"
+            variant="outline"
+            size="sm"
+            disabled={reloading}
+            onClick={onReload}
+          >
+            {t("loadLatest")}
+          </Button>
+        </div>
+      )}
+      <DashboardEditFooter
+        onCancel={onClose}
+        pending={pending}
+        disabled={!isDirty || Boolean(onReload)}
+        start={
+          onDelete && (
+            <Button
+              type="button"
+              variant="destructive"
+              disabled={pending}
+              onClick={onDelete}
+            >
+              {t("delete")}
+            </Button>
+          )
+        }
+      />
+    </form>
+  );
+}

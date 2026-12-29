@@ -10,6 +10,7 @@ import {
 import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { RedisModule } from '@common/configuration/redis.config';
 
+import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
 import { PaymentConsumer } from '@booking/reservation/consumers/payment.consumer';
@@ -36,6 +37,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     RedisModule,
     TypeOrmModule.forFeature([BookingEntity, BookingHistoryEntity]),
     ClientsModule.registerAsync([
+      GrpcProvider(GRPC_SERVICES.MEDIA_SERVICE),
       GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE),
       GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
       GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
@@ -61,6 +63,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     ReservationReadRepository,
     ReservationRepository,
     ReservationService,
+    TourMediaService,
     BookingHoldExpiryService,
     BookingOverviewRepository,
     BookingOverviewService,

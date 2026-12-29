@@ -41,12 +41,14 @@ import {
   blankTourPage,
   getTourLayout,
   newTourBlock,
+  syncTourTitle,
   type GuestAgeRules,
   type TourLocale,
   type TourPage,
 } from "../tours.schema";
 import { TourVersionBadge } from "./tour-columns";
 import { TourCanvas } from "./tour-canvas";
+import { TourLanguageSwitch } from "./tour-language-switch";
 
 export function TourBuilder({
   id,
@@ -218,18 +220,10 @@ export function TourBuilder({
     }
 
     const base = { ...page, layout: getTourLayout(page) };
-    let updated = { ...next, layout: getTourLayout(next) };
-
-    if (next.title !== page.title) {
-      updated = {
-        ...updated,
-        headline: next.title.trim() ? [next.title] : [],
-        cardTitle:
-          page.cardTitle.length === 1 && page.cardTitle[0] === page.title
-            ? [next.title]
-            : next.cardTitle,
-      };
-    }
+    const updated = syncTourTitle(page, {
+      ...next,
+      layout: getTourLayout(next),
+    });
 
     session.edit(locale, base, version, updated);
   }
@@ -289,33 +283,20 @@ export function TourBuilder({
   }
 
   const languages = (
-    <div
-      role="group"
-      aria-label={t("contentLanguage")}
-      className="flex gap-0.5 rounded-lg border p-0.5"
-    >
-      {(["vi", "en"] as const).map((language) => (
-        <Button
-          key={language}
-          size="xs"
-          variant={language === locale ? "default" : "ghost"}
-          disabled={busy}
-          aria-pressed={language === locale}
-          onClick={() => {
-            const url = new URL(window.location.href);
-            url.searchParams.set("language", language);
-            window.history.replaceState(window.history.state, "", url);
-            setLocale(language);
-            select("intro");
-            inspect(false);
-            setStructure(false);
-          }}
-        >
-          {language.toUpperCase()}
-          {session.read(language)?.error && " •"}
-        </Button>
-      ))}
-    </div>
+    <TourLanguageSwitch
+      locale={locale}
+      disabled={busy}
+      hasError={(language) => Boolean(session.read(language)?.error)}
+      onChange={(language) => {
+        const url = new URL(window.location.href);
+        url.searchParams.set("language", language);
+        window.history.replaceState(window.history.state, "", url);
+        setLocale(language);
+        select("intro");
+        inspect(false);
+        setStructure(false);
+      }}
+    />
   );
   const back = (
     <TooltipButton
@@ -585,6 +566,7 @@ export function TourBuilder({
       )}
       <TourCanvas
         key={locale}
+        reader={reader}
         tour={publicDetail}
         onSaveGuestAgeRules={canPublish ? saveGuestAgeRules : undefined}
         savingGuestAgeRules={updateGuestAgeRules.isPending}

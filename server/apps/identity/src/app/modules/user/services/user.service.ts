@@ -141,6 +141,10 @@ export class UserService {
     );
   }
 
+  reviewAuthors(userIds: string[]) {
+    return this.userRepository.reviewAuthors(userIds);
+  }
+
   getUserByUserId(userId: string, includePhoneNumber = false) {
     return this.userRepository.getByUserId(userId, includePhoneNumber);
   }

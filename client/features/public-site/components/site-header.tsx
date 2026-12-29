@@ -38,7 +38,7 @@ export function SiteHeader({
   const [menuPath, setMenuPath] = useState<string | null>(null);
   const menuOpen = menuPath === pathname;
   const links = [
-    { href: "/#retreats", label: t("retreats") },
+    { href: "/retreats", label: t("retreats") },
     { href: "/experiences", label: t("experiences") },
     { href: "/contacts", label: t("contacts") },
   ];
@@ -99,7 +99,11 @@ export function SiteHeader({
   return (
     <header
       ref={headerRef}
-      className={pathname === "/" ? "header header--on-hero" : "header"}
+      className={
+        pathname === "/" || pathname === "/retreats"
+          ? "header header--on-hero"
+          : "header"
+      }
     >
       <div className="header__in">
         <Link href="/" className="header__l" aria-label={name}>

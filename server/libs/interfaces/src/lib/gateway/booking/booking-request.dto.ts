@@ -5,6 +5,7 @@ import {
   ArrayMinSize,
   ArrayUnique,
   IsArray,
+  IsBoolean,
   IsDateString,
   IsDefined,
   IsIn,
@@ -55,6 +56,37 @@ export class CatalogIdDto {
   id: string;
 }
 
+export class WriteDestinationDto {
+  @ApiProperty({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  nameVi: string;
+
+  @ApiProperty({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  nameEn: string;
+
+  @ApiPropertyOptional({ maxLength: 2000 })
+  @Transform(trim)
+  @IsString()
+  @MaxLength(2000)
+  description = '';
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  mediaId?: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  active: boolean;
+}
+
 export class CatalogLocaleQueryDto {
   @ApiPropertyOptional({ enum: locales, default: 'vi' })
   @IsIn(locales)
@@ -82,6 +114,131 @@ export class PublicTourIdPathDto {
   @Min(1)
   @Max(0x7fffffff)
   publicId: number;
+}
+
+export class PublicTourReviewsQueryDto extends CatalogLocaleQueryDto {
+  @ApiPropertyOptional()
+  @Transform(({ value }: TransformFnParams) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsOptional()
+  @IsBoolean()
+  hasImages?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 5 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  rating?: number;
+
+  @ApiPropertyOptional({
+    enum: ['newest', 'highest', 'lowest'],
+    default: 'newest',
+  })
+  @IsIn(['newest', 'highest', 'lowest'])
+  sort = 'newest';
+
+  @ApiPropertyOptional({ format: 'uuid' })
+  @IsOptional()
+  @IsUUID('4')
+  after?: string;
+}
+
+export class PublicTourSearchQueryDto extends CatalogLocaleQueryDto {
+  @ApiPropertyOptional({ maxLength: TOUR_PAGE_LIMITS.title })
+  @IsOptional()
+  @Transform(trim)
+  @IsString()
+  @MaxLength(TOUR_PAGE_LIMITS.title)
+  q?: string;
+}
+
+export class PublicTourListQueryDto extends PublicTourSearchQueryDto {
+  @ApiPropertyOptional({
+    description: 'Comma-separated destination UUIDs',
+    type: String,
+  })
+  @Transform(({ value }: TransformFnParams) =>
+    typeof value === 'string' ? value.split(',') : value,
+  )
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(100)
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  destinationIds?: string[];
+
+  @ApiPropertyOptional({ minimum: 1, maximum: TOUR_PAGE_LIMITS.durationDays })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(TOUR_PAGE_LIMITS.durationDays)
+  durationDays?: number;
+
+  @ApiPropertyOptional({ format: 'date' })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  departureFrom?: string;
+
+  @ApiPropertyOptional({ format: 'date' })
+  @IsOptional()
+  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @IsDateString({ strict: true })
+  departureTo?: string;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 0xffffffff })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  minPrice?: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: 0xffffffff })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  maxPrice?: number;
+
+  @ApiPropertyOptional()
+  @Transform(({ value }: TransformFnParams) =>
+    value === 'true' ? true : value === 'false' ? false : value,
+  )
+  @IsOptional()
+  @IsBoolean()
+  availableOnly?: boolean;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 5 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  minRating?: number;
+
+  @ApiPropertyOptional({
+    enum: ['price-asc', 'price-desc', 'soonest', 'rating-desc'],
+  })
+  @IsOptional()
+  @IsIn(['price-asc', 'price-desc', 'soonest', 'rating-desc'])
+  sort?: string;
+
+  @ApiPropertyOptional({
+    minimum: 1,
+    description: 'Returns 12 tours per page. Omit for all published tours.',
+  })
+  @Type(() => Number)
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  page?: number;
 }
 
 export class CatalogListDto extends CatalogLocaleQueryDto {
@@ -178,6 +335,12 @@ export class BulkUpdateDepartureStatusDto extends DepartureBatchDto {
 }
 
 export class CreateTourDto {
+  @ApiPropertyOptional({ type: [String] })
+  @IsArray()
+  @ArrayUnique()
+  @IsUUID('4', { each: true })
+  destinationIds: string[] = [];
+
   @ApiProperty({ maxLength: TOUR_PAGE_LIMITS.title })
   @Transform(trim)
   @IsString()

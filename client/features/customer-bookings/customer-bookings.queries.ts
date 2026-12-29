@@ -1,12 +1,15 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useLocale } from "next-intl";
-import { useEffect, useState } from "react";
+import { mediaApiRequest } from "@/features/media/media.api";
+import { useEffect, useRef, useState } from "react";
 import { HttpError } from "@/lib/http";
 import { customerBookingsApi } from "./customer-bookings.api";
 import { isBookingPaymentInProgress } from "./customer-bookings.schema";
 import type {
   CreateCustomerBooking,
   CustomerBookingCancellationReason,
+  CustomerBookingDetail,
+  TourReviewInput,
   CustomerDepartureChangeOption,
   CustomerBookingEdit,
   CustomerBookingPayment,
@@ -50,6 +53,63 @@ export function useCustomerBooking(userId: string, id: string) {
     queryFn: ({ signal }) => customerBookingsApi.detail(id, locale, signal),
     refetchInterval: ({ state }) =>
       state.data?.customerRequest?.status === "pending" ? 15000 : false,
+  });
+}
+
+export function useTourReviewMutation(userId: string, id: string) {
+  const uploaded = useRef(new WeakMap<File, string>());
+  const locale = useLocale();
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: async (
+      action:
+        | {
+            mode: "create" | "edit";
+            input: TourReviewInput;
+            photos: (File | string)[];
+          }
+        | { mode: "delete" },
+    ) => {
+      if (action.mode === "delete") {
+        await customerBookingsApi.deleteReview(id, locale);
+
+        return null;
+      }
+
+      const mediaIds = [];
+
+      for (const photo of action.photos) {
+        if (typeof photo === "string") {
+          mediaIds.push(photo);
+          continue;
+        }
+
+        const mediaId =
+          uploaded.current.get(photo) ??
+          (await mediaApiRequest.uploadReviewPhoto(photo));
+        uploaded.current.set(photo, mediaId);
+        mediaIds.push(mediaId);
+      }
+
+      return customerBookingsApi.saveReview(
+        id,
+        locale,
+        { ...action.input, mediaIds },
+        action.mode,
+      );
+    },
+    onSuccess: (review) => {
+      client.setQueryData<CustomerBookingDetail>(
+        customerBookingsQueryKeys.detail(userId, locale, id),
+        (booking) => booking && { ...booking, canReview: false, review },
+      );
+
+      return Promise.all([
+        client.invalidateQueries({ queryKey: ["customer-bookings", userId] }),
+        client.invalidateQueries({ queryKey: ["tours", "public"] }),
+      ]);
+    },
   });
 }
 

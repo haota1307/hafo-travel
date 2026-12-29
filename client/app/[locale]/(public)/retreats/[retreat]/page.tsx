@@ -7,6 +7,7 @@ import {
 import { PublishedTourLocales } from "@/features/public-site/components/language-switcher";
 import { createPublicMetadata } from "@/features/public-site/metadata";
 import { RetreatPage } from "@/features/public-site/pages/retreat-page";
+import { getPublicSiteSettings } from "@/features/site-settings/site-settings.server";
 import {
   getPublicTourByRoute,
   getPublicTours,
@@ -50,9 +51,10 @@ export default async function Page({ params, searchParams }: PageProps) {
     );
   }
 
-  const cards = tour.page.relatedSlugs.length
-    ? await getPublicTours(locale)
-    : [];
+  const [cards, settings] = await Promise.all([
+    tour.page.relatedSlugs.length ? getPublicTours(locale) : [],
+    getPublicSiteSettings(),
+  ]);
   const bySlug = new Map(cards.map((card) => [card.slug, card]));
   const related = tour.page.relatedSlugs.flatMap(
     (slug) => bySlug.get(slug) ?? [],
@@ -64,6 +66,7 @@ export default async function Page({ params, searchParams }: PageProps) {
       <PublishedTourLocales paths={tour.publicPaths} />
       <RetreatPage
         tour={tour}
+        organizer={settings.values.name}
         related={related}
         booking={{
           path: `${tour.publicPath}/book`,

@@ -6,6 +6,7 @@ import {
 } from '@nestjs/common';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 import type { AuditEvent } from '@common/interfaces/grpc/audit/v1/audit';
 import type {
   Booking,
@@ -22,6 +23,7 @@ import { CustomerBookingsController } from '@bff/booking/controllers/customer-bo
 import { DepartureNotificationsController } from '@bff/booking/controllers/departure-notifications.controller';
 import { DepartureOperationsController } from '@bff/booking/controllers/departure-operations.controller';
 import { bookingEmailFixture } from '@bff/test/fixtures/booking-email.fixture';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 import {
   bookingFixture,
   describePostgres,
@@ -43,6 +45,9 @@ describePostgres(
   () => {
     const fixture = bookingFixture();
     const delivery = bookingEmailFixture(true);
+    const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+      ? notificationFixture()
+      : undefined;
     const note = 'Please bring your ticket';
     const phone = '0901234567';
     const meeting = {
@@ -77,6 +82,10 @@ describePostgres(
 
       delivery.start();
       await fixture.initialize();
+      const notifications = await inbox?.initialize();
+      await inbox?.serve();
+      await inbox?.publishFrom(fixture.postgres);
+
       base = await fixture.start({
         now: () => new Date('2029-12-01T17:30:00Z'),
         rpc: {
@@ -98,12 +107,14 @@ describePostgres(
         },
         http: {
           controllers: [
+            ...(notifications?.controllers ?? []),
             CustomerBookingsController,
             DepartureReadinessController,
             DepartureNotificationsController,
             DepartureOperationsController,
           ],
           providers: [
+            ...(notifications?.providers ?? []),
             {
               provide: GRPC_SERVICES.IDENTITY_SERVICE,
               useValue: { getService: () => ({}) },
@@ -128,6 +139,7 @@ describePostgres(
     }, 20_000);
 
     afterAll(async () => {
+      await inbox?.close();
       await fixture.close();
       delivery.close();
       jest.mocked(NotificationService.prototype.sendEmail).mockRestore();
@@ -216,12 +228,18 @@ describePostgres(
         departureId,
         customerUserId: 'customer-a',
       });
+      const second = await confirmed({
+        departureId,
+        customerUserId: 'customer-a',
+        email: 'other-contact@example.com',
+      });
       const manual = await confirmed({
         departureId,
         email: 'guest@example.com',
       });
       const absent = await confirmed({
         departureId,
+        customerUserId: 'customer-b',
         email: 'absent@example.com',
       });
 
@@ -230,13 +248,17 @@ describePostgres(
         [departureId],
       );
       await fixture.postgres.query(
+        `UPDATE bookings SET data=data || '{"customerLocale":"en"}'::jsonb WHERE id=$1`,
+        [second.id],
+      );
+      await fixture.postgres.query(
         "UPDATE departures SET operation_status='departed',status='closed',departure_date='2029-12-01' WHERE id=$1",
         [departureId],
       );
       await fixture.postgres.query(
         `INSERT INTO departure_attendance(id,departure_id,booking_id,row_key,status,actor_user_id,occurred_at)
-      VALUES(gen_random_uuid(),$1,$2,'a','present','staff',now()),(gen_random_uuid(),$1,$2,'b','present','staff',now()),(gen_random_uuid(),$1,$3,'a','present','staff',now()),(gen_random_uuid(),$1,$4,'a','absent','staff',now())`,
-        [departureId, linked.id, manual.id, absent.id],
+      VALUES(gen_random_uuid(),$1,$2,'a','present','staff',now()),(gen_random_uuid(),$1,$2,'b','present','staff',now()),(gen_random_uuid(),$1,$3,'a','present','staff',now()),(gen_random_uuid(),$1,$4,'a','absent','staff',now()),(gen_random_uuid(),$1,$5,'a','present','staff',now())`,
+        [departureId, linked.id, manual.id, absent.id, second.id],
       );
 
       const revision = async () =>
@@ -269,26 +291,59 @@ describePostgres(
       expect(await notices()).toHaveLength(0);
       body.completionRevision = await revision();
       expect((await post(path + '/complete', body)).status).toBe(204);
-      expect(await notices()).toHaveLength(2);
+      expect(await notices()).toHaveLength(3);
       await historyUntil(path + '/notifications', (rows) =>
         rows.every((row) => row.status === 'sent'),
       );
+      const detail = (headers: Record<string, string>) =>
+        fetch(base + '/account/bookings/' + linked.id + '?locale=vi', {
+          headers,
+        });
+      const owner = { 'x-test-actor': 'customer-a' };
+      expect((await detail({ 'x-test-unauthenticated': '1' })).status).toBe(
+        401,
+      );
+      expect((await detail({ 'x-test-actor': 'customer-b' })).status).toBe(404);
+      expect(await (await detail(owner)).json()).toMatchObject({
+        canReview: true,
+      });
+
       expect(
         (await post(path + '/reopen-completion', { reason: 'Correct time' }))
           .status,
       ).toBe(204);
+      expect(await (await detail(owner)).json()).toMatchObject({
+        canReview: false,
+      });
       body.completionRevision = await revision();
       expect((await post(path + '/complete', body)).status).toBe(204);
-      expect(await notices()).toHaveLength(2);
+      expect(await notices()).toHaveLength(3);
 
-      const emails = reminderEmails().filter((mail) =>
-        mail.subject.includes('Cảm ơn'),
+      const emails = reminderEmails().filter(
+        (mail) =>
+          mail.subject.includes('Cảm ơn') || mail.subject.includes('Thank you'),
       );
-      expect(emails).toHaveLength(2);
-      const linkedText = emails.find((mail) =>
+      expect(emails).toHaveLength(3);
+
+      const secondMail = emails.find((mail) =>
+        mail.subject.includes(second.code),
+      );
+      expect(secondMail?.to).toBe('other-contact@example.com');
+      expect(secondMail?.html).toContain('Review your trip');
+      expect(secondMail?.text).toContain(
+        '/en/account/bookings/' + second.id + '#review',
+      );
+
+      const linkedMail = emails.find((mail) =>
         mail.subject.includes(linked.code),
-      )?.text;
-      expect(linkedText).toContain('/account/bookings/' + linked.id);
+      );
+      const linkedText = linkedMail?.text;
+      const reviewUrl =
+        delivery.origin + '/vi/account/bookings/' + linked.id + '#review';
+      expect(linkedMail?.to).toBe(fixture.body.email);
+      expect(linkedText).toContain(reviewUrl);
+      expect(linkedMail?.html).toContain('href="' + reviewUrl + '"');
+      expect(linkedMail?.html).toContain('Đánh giá hành trình');
       expect(linkedText).toContain('/contacts');
       expect(linkedText).toContain('2029');
       expect(linkedText).toContain('mountain-tour');
@@ -298,7 +353,76 @@ describePostgres(
       expect(
         emails.find((mail) => mail.subject.includes(manual.code))?.text,
       ).not.toContain('/account/');
-    });
+      expect(
+        emails.find((mail) => mail.subject.includes(manual.code))?.html,
+      ).toBeUndefined();
+
+      if (inbox) {
+        const invites = async (user: string) =>
+          (await inbox.list(base, user, { type: 'TOUR_REVIEW_INVITATION' }))
+            .items;
+        await waitForKafka(
+          async () => (await invites('customer-a')).length > 0,
+          10000,
+        );
+
+        expect(await invites('customer-a')).toMatchObject([
+          {
+            target: { kind: 'CUSTOMER_BOOKING', id: linked.id },
+            data: { bookingCode: linked.code },
+          },
+        ]);
+        expect(await invites('customer-b')).toHaveLength(0);
+      }
+    }, 30000);
+
+    it('keeps historical bookings reviewable without adding invitations to pending thank-you emails', async () => {
+      const departureId = await fixture.departure(8);
+      const owner = 'historical-owner';
+      const booking = await confirmed({ departureId, customerUserId: owner });
+
+      await fixture.postgres.query(
+        "UPDATE departures SET operation_status='completed',status='closed' WHERE id=$1",
+        [departureId],
+      );
+      await fixture.postgres.query(
+        `INSERT INTO departure_attendance(id,departure_id,booking_id,row_key,status,actor_user_id,occurred_at)
+        VALUES(gen_random_uuid(),$1,$2,'a','present','staff',now())`,
+        [departureId, booking.id],
+      );
+      await fixture.postgres.query(
+        `INSERT INTO departure_notifications(id,departure_id,departure_code,booking_id,booking_code,kind,
+          meeting_revision,fingerprint,note,recipient,subject,body,actor_user_id,process_id,status,requested_at)
+        VALUES(gen_random_uuid(),$1,'KH-001',$2,$3,'thank_you',0,'','','','','','staff',$4,'pending',now())`,
+        [departureId, booking.id, booking.code, randomUUID()],
+      );
+
+      const detail = await fetch(
+        base + '/account/bookings/' + booking.id + '?locale=vi',
+        {
+          headers: { 'x-test-actor': owner },
+        },
+      );
+      expect(await detail.json()).toMatchObject({ canReview: true });
+      await historyUntil(
+        departuresPath(departureId) + '/notifications',
+        (rows) => rows.some((row) => row.status === 'sent'),
+      );
+
+      const legacy = reminderEmails().find((mail) =>
+        mail.subject.includes(booking.code),
+      );
+      expect(legacy?.text).toContain('/account/bookings/' + booking.id);
+      expect(legacy?.text).not.toContain('#review');
+      expect(legacy?.html).toBeUndefined();
+
+      if (inbox) {
+        expect(
+          (await inbox.list(base, owner, { type: 'TOUR_REVIEW_INVITATION' }))
+            .items,
+        ).toHaveLength(0);
+      }
+    }, 15000);
 
     function reminderEmails() {
       return [...delivery.emails.values()].filter(({ idempotencyKey }) =>

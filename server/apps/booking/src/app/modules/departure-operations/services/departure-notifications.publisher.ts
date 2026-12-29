@@ -105,6 +105,7 @@ export class DepartureNotificationsPublisher
               entry.departureId,
               [entry.bookingId],
               entry.kind === 'missing_passengers',
+              entry.reviewInvited,
             )
           )[0];
 
@@ -179,6 +180,7 @@ export class DepartureNotificationsPublisher
           subject:
             resolveAtDelivery || automatic ? prepared.subject : entry.subject,
           text: resolveAtDelivery || automatic ? prepared.text : entry.text,
+          html: 'html' in prepared ? prepared.html : undefined,
           idempotencyKey: 'departure-notification/' + entry.id,
         },
         context,

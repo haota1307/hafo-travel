@@ -87,6 +87,86 @@ function render(locale, result, payment, now) {
   );
 }
 
+test("eligible owners can choose one of five stars and see their review on reload", () => {
+  const trip = { ...detail, tripPhase: "completed" };
+  const form = render("vi", { ...trip, canReview: true });
+
+  assert.ok(form.includes('id="review"'));
+  assert.equal(form.match(/type="radio"/g)?.length, 5);
+  assert.ok(form.includes("Gửi đánh giá"));
+  assert.ok(form.includes("Nhận xét"));
+  assert.match(form, /<input[^>]*type="file"[^>]*multiple/);
+  assert.ok(form.includes("Thêm ảnh"));
+  assert.ok(!render("vi", trip).includes("Gửi đánh giá"));
+
+  const review = {
+    rating: 4,
+    images: [
+      {
+        mediaId: "b6f95948-b67d-453c-a43a-deec6308ecfa",
+        url: "https://example.com/trip.png",
+      },
+    ],
+    comment: "Beautiful views",
+    status: "public",
+    createdAt: "2030-01-15T09:00:00Z",
+  };
+  const published = render("en", { ...trip, review });
+  assert.ok(published.includes("Beautiful views"));
+  assert.ok(published.includes("4 stars"));
+  assert.ok(published.includes("https://example.com/trip.png"));
+  assert.ok(published.includes('aria-label="Show photo 1"'));
+  assert.ok(published.includes("Public"));
+  assert.ok(!published.includes("Submit review"));
+});
+
+test("owners can manage a published review or remove a suspended one from the booking", () => {
+  const review = {
+    id: "bc3933e4-72b2-4d05-b720-a5931453b1fe",
+    rating: 3,
+    comment: "Beautiful views",
+    status: "public",
+    createdAt: "2030-01-15T09:00:00Z",
+  };
+
+  for (const [locale, edit, remove] of [
+    ["vi", "Sửa đánh giá", "Xóa đánh giá"],
+    ["en", "Edit review", "Delete review"],
+  ]) {
+    const published = render(locale, { ...detail, review });
+    assert.ok(published.includes(edit));
+    assert.ok(published.includes(remove));
+
+    const moderationReason = "Remove personal details";
+    const hidden = render(locale, {
+      ...detail,
+      review: { ...review, status: "hidden", moderationReason },
+    });
+    assert.ok(hidden.includes(moderationReason));
+    assert.ok(hidden.includes(edit));
+    assert.ok(hidden.includes(locale === "vi" ? "Đã ẩn" : "Hidden"));
+
+    const pending = render(locale, {
+      ...detail,
+      review: { ...review, status: "pending_review", moderationReason },
+    });
+    assert.ok(pending.includes(moderationReason));
+    assert.ok(
+      pending.includes(
+        locale === "vi" ? "Chờ duyệt lại" : "Awaiting reapproval",
+      ),
+    );
+
+    const suspended = render(locale, {
+      ...detail,
+      review: { ...review, status: "suspended" },
+    });
+    assert.ok(!suspended.includes(edit));
+    assert.ok(suspended.includes(remove));
+    assert.ok(!render(locale, detail).includes(remove));
+  }
+});
+
 test("cancelled departures keep the owner's options available after the original date", () => {
   const cancelled = {
     ...detail,

@@ -21,6 +21,11 @@ import type {
   CreateBookingRequest,
   CreateCustomerBookingRequest,
   CustomerBookingCreation,
+  CustomerBookingIdRequest,
+  CustomerTourReview,
+  TourReviewReply,
+  DeleteTourReviewResponse,
+  SubmitTourReviewRequest,
   ConfirmBookingRequest,
   CancelBookingRequest,
   CancelCustomerBookingRequest,
@@ -87,6 +92,9 @@ import {
 type StoredBookingPassenger = BookingPassenger & {
   customerNote?: string;
 };
+
+type TourReviewInput = Omit<SubmitTourReviewRequest, 'mediaIds'> &
+  Pick<CustomerTourReview, 'images'>;
 
 @Injectable()
 export class ReservationRepository {
@@ -569,7 +577,121 @@ export class ReservationRepository {
     );
   }
 
-  async withLockedBooking(
+  async replyToTourReview(id: string, reply: string) {
+    const [[saved]] = await this.dataSource.query<[TourReviewReply[], number]>(
+      `UPDATE tour_reviews SET reply = $2
+       WHERE id = $1 AND deleted_at IS NULL AND reply IS NULL
+       RETURNING reply`,
+      [id, reply],
+    );
+
+    if (!saved) {
+      throw new ConflictException('TOUR_REVIEW_UNAVAILABLE');
+    }
+
+    return saved;
+  }
+
+  async moderateTourReview(id: string, action: string, reason: string) {
+    const [, affected] = await this.dataSource.query<[unknown[], number]>(
+      `UPDATE tour_reviews
+       SET moderation_status = CASE WHEN $2 = 'hide' THEN 'hidden' END,
+           moderation_history = moderation_history || jsonb_build_object(
+             'action', $2::text, 'reason', $3::text, 'createdAt', now()
+           )
+       WHERE id = $1 AND deleted_at IS NULL
+         AND (($2 = 'hide' AND moderation_status IS DISTINCT FROM 'hidden')
+           OR ($2 = 'restore' AND moderation_status IS NOT NULL))`,
+      [id, action, reason],
+    );
+
+    if (!affected) {
+      throw new ConflictException('TOUR_REVIEW_UNAVAILABLE');
+    }
+
+    return { action, reason };
+  }
+
+  submitTourReview(request: TourReviewInput, context: GrpcCallContext) {
+    return this.withLockedBooking<CustomerTourReview>(
+      request,
+      context,
+      'TOUR_REVIEW_UNAVAILABLE',
+      async (manager, booking, now) => {
+        const [review] = await manager.query<CustomerTourReview[]>(
+          `INSERT INTO tour_reviews
+            (id, booking_id, departure_id, tour_id, customer_user_id, rating, comment, created_at, images)
+           SELECT $1, booking_id, departure_id, tour_id, customer_user_id, $4, $5, $6, $7
+           FROM review_eligible_bookings
+           WHERE booking_id = $2 AND customer_user_id = $3
+           ON CONFLICT (departure_id, customer_user_id) DO NOTHING
+           RETURNING id, rating, comment, images, 'public' AS status,
+             to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`,
+          [
+            randomUUID(),
+            booking.id,
+            request.customerUserId,
+            request.rating,
+            request.comment,
+            now,
+            JSON.stringify(request.images),
+          ],
+        );
+
+        return review;
+      },
+    );
+  }
+
+  updateTourReview(request: TourReviewInput, context: GrpcCallContext) {
+    return this.withLockedBooking<CustomerTourReview>(
+      request,
+      context,
+      'TOUR_REVIEW_UNAVAILABLE',
+      async (manager, booking) => {
+        const [[review]] = await manager.query<[CustomerTourReview[], number]>(
+          `UPDATE tour_reviews SET rating = $3, comment = $4, images = $5,
+             moderation_status = CASE WHEN moderation_status IS NOT NULL THEN 'pending_review' END
+           WHERE booking_id = $1 AND customer_user_id = $2 AND deleted_at IS NULL
+             AND EXISTS (SELECT 1 FROM review_eligible_bookings WHERE booking_id = $1 AND customer_user_id = $2)
+           RETURNING id, rating, comment, images, COALESCE(moderation_status, 'public') AS status,
+             CASE WHEN moderation_status IS NOT NULL THEN moderation_history->-1->>'reason' END AS "moderationReason",
+             to_char(created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS "createdAt"`,
+          [
+            booking.id,
+            request.customerUserId,
+            request.rating,
+            request.comment,
+            JSON.stringify(request.images),
+          ],
+        );
+
+        return review;
+      },
+    );
+  }
+
+  deleteTourReview(
+    request: CustomerBookingIdRequest,
+    context: GrpcCallContext,
+  ) {
+    return this.withLockedBooking<DeleteTourReviewResponse>(
+      request,
+      context,
+      'TOUR_REVIEW_UNAVAILABLE',
+      async (manager, booking, now) => {
+        const [, affected] = await manager.query<[unknown[], number]>(
+          `UPDATE tour_reviews SET deleted_at = $3, rating = NULL, comment = '', images = '[]', reply = NULL
+           WHERE booking_id = $1 AND customer_user_id = $2 AND deleted_at IS NULL`,
+          [booking.id, request.customerUserId, now],
+        );
+
+        return affected ? {} : undefined;
+      },
+    );
+  }
+
+  async withLockedBooking<T = Booking>(
     request: {
       id: string;
       locale: string;
@@ -583,7 +705,7 @@ export class ReservationRepository {
       current: Booking,
       now: Date,
       departureOperationStatus: DepartureOperationStatus,
-    ) => Promise<Booking | undefined>,
+    ) => Promise<T | undefined>,
     departureIds: string[] | ((before: Booking) => string[]) = [],
   ) {
     const saved = await this.dataSource.transaction(async (manager) => {

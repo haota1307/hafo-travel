@@ -1,11 +1,18 @@
 import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import http, { HttpError } from "@/lib/http";
+import { DestinationSchema } from "@/features/catalogs/destinations.schema";
+import { tourSearchParams } from "./tour-search";
 import {
   BulkDeleteToursResultSchema,
   BulkDeleteToursSchema,
   GuestAgeRulesResponseSchema,
   PublicTourDetailSchema,
+  PublicTourReviewsSchema,
+  type PublicReviewFilters,
   PublicTourListSchema,
+  PublicTourPageSchema,
+  PublicTourSearchOptionsSchema,
+  type PublicTourSearch,
   TourDetailSchema,
   TourListSchema,
   UpdateGuestAgeRulesSchema,
@@ -19,11 +26,26 @@ import {
 
 const toursPath = "/tours";
 
+const destinationOptions = DestinationSchema.pick({
+  id: true,
+  nameVi: true,
+  nameEn: true,
+  active: true,
+}).array();
+
 function tourPath(id: string) {
   return `/tours/${encodeURIComponent(id)}`;
 }
 
 export const toursApi = {
+  async destinations(signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated<{ items: unknown }>(
+      "/tours/destinations",
+      { signal },
+    );
+
+    return destinationOptions.parse(payload.items);
+  },
   async list(
     { locale, page, limit, search, status, sort }: TourListParams,
     signal: AbortSignal,
@@ -88,6 +110,27 @@ export const toursApi = {
 
     return TourDetailSchema.parse(payload);
   },
+  async publicReviews(
+    slug: string,
+    locale: string,
+    { rating, sort, hasImages }: PublicReviewFilters,
+    after: string | undefined,
+    signal: AbortSignal,
+  ) {
+    const query = new URLSearchParams({
+      locale,
+      sort,
+      ...(rating ? { rating: String(rating) } : {}),
+      ...(hasImages ? { hasImages: "true" } : {}),
+      ...(after ? { after } : {}),
+    });
+    const { payload } = await http.get(
+      `/public/tours/${encodeURIComponent(slug)}/reviews?${query}`,
+      { cache: "no-store", signal },
+    );
+
+    return PublicTourReviewsSchema.parse(payload);
+  },
   async publicList(locale: string, signal?: AbortSignal) {
     const { payload } = await http.get(
       `/public/tours?${new URLSearchParams({ locale })}`,
@@ -95,6 +138,30 @@ export const toursApi = {
     );
 
     return PublicTourListSchema.parse(payload).items;
+  },
+  async publicSearchOptions(locale: string, q: string, signal?: AbortSignal) {
+    const query = new URLSearchParams({ locale, q });
+    const { payload } = await http.get(
+      `/public/tours/search/options?${query}`,
+      { cache: "no-store", signal },
+    );
+
+    return PublicTourSearchOptionsSchema.parse(payload);
+  },
+  async publicPage(
+    locale: string,
+    search: PublicTourSearch,
+    signal?: AbortSignal,
+  ) {
+    const query = tourSearchParams(search);
+    query.set("locale", locale);
+    query.set("page", String(search.page));
+    const { payload } = await http.get(`/public/tours?${query}`, {
+      cache: "no-store",
+      signal,
+    });
+
+    return PublicTourPageSchema.parse(payload);
   },
   async publicDetail(
     identifier: string | number,

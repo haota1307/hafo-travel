@@ -61,6 +61,7 @@ type NoticeRecord = {
   bookingId: string;
   bookingCode: string;
   kind: DepartureNoticeKind;
+  reviewInvited?: boolean;
   meetingRevision: number;
   fingerprint: string;
   note: string;
@@ -79,7 +80,7 @@ export type DepartureNotificationEntry = NoticeRecord & OutboxEntry;
 
 const noticeColumns = `id, departure_id AS "departureId", departure_code AS "departureCode",
   booking_id AS "bookingId", booking_code AS "bookingCode", kind,
-  meeting_revision AS "meetingRevision", fingerprint, note,
+  meeting_revision AS "meetingRevision", fingerprint, note, review_invited AS "reviewInvited",
   recipient, subject, body AS text, actor_user_id AS "actorUserId",
   process_id AS "processId", status, delivery_expires_at AS "deliveryExpiresAt"`;
 
@@ -93,8 +94,8 @@ export async function enqueueDepartureNotice(
   await manager.query(
     `INSERT INTO departure_notifications (id, departure_id, departure_code, booking_id, booking_code,
          kind, meeting_revision, fingerprint, note, recipient, subject, body, actor_user_id,
-         process_id, status, requested_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15)`,
+         process_id, status, requested_at, review_invited)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, 'pending', $15, $16)`,
     [
       id,
       notice.departureId,
@@ -111,6 +112,7 @@ export async function enqueueDepartureNotice(
       notice.actorUserId,
       notice.processId,
       occurredAt,
+      notice.reviewInvited ?? false,
     ],
   );
   await recordNotificationStatus(
@@ -174,12 +176,14 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
     departureId: string,
     bookingIds?: string[],
     missingPassengersOnly = false,
+    reviewInvited = false,
   ) {
     return manager.query<DepartureNoticeBooking[]>(
       `SELECT booking.id AS "bookingId", ${bookingCode} AS "bookingCode",
         booking.data->>'name' AS "contactName", booking.data->>'email' AS "contactEmail",
         booking.data->>'phoneNumber' AS "contactPhone",
         booking.data->>'customerUserId' AS "customerUserId", booking.data->>'customerLocale' AS locale
+        ${reviewInvited ? ', EXISTS (SELECT 1 FROM review_eligible_bookings WHERE booking_id=booking.id) AS "reviewInvited"' : ''}
         ${missingPassengersOnly ? `, ${missingPassengerSeats} AS "missingPassengers", ${customerRequestProjection} AS "customerRequest"` : ''}
        FROM bookings booking
        ${

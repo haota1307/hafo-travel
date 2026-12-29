@@ -53,8 +53,8 @@ export function bookingEmailFixture(loseFirstResponse = false) {
         throw new Error('Missing Notification idempotency key');
       }
 
-      const { to, subject, text } = JSON.parse(String(options?.body));
-      const request = { to, subject, text, idempotencyKey: id };
+      const { to, subject, text, html } = JSON.parse(String(options?.body));
+      const request = { to, subject, text, html, idempotencyKey: id };
       attempts.push(request);
 
       if (!emails.has(id)) {

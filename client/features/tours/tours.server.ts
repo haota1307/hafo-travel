@@ -2,9 +2,15 @@ import "server-only";
 
 import { cache } from "react";
 import { toursApi } from "./tours.api";
+import type { PublicTourSearch } from "./tours.schema";
 
 export const getPublicTours = cache((locale: string) =>
   toursApi.publicList(locale),
+);
+
+export const getPublicTourPage = cache(
+  (locale: string, search: PublicTourSearch) =>
+    toursApi.publicPage(locale, search),
 );
 
 export const getPublicTour = cache(async (slug: string, locale: string) => {

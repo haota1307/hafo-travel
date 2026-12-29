@@ -7,9 +7,11 @@ import { usePortalContainer } from "@/components/shared/portal-container";
 import { statusToneStyles } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { useRouter } from "@/i18n/navigation";
 import { formatDateTime, formatTime } from "@/lib/format-date-time";
-import { notificationContent, notificationHref } from "../notifications-ui";
+import {
+  notificationContent,
+  useNotificationNavigation,
+} from "../notifications-ui";
 import {
   useUpdateNotificationHistory,
   type useNotifications,
@@ -114,14 +116,14 @@ function NotificationContent({ item }: { item: NotificationItem }) {
 
 export function useNotificationActions(userId: string, onOpen?: () => void) {
   const t = useTranslations("notifications");
-  const router = useRouter();
+  const navigateToTarget = useNotificationNavigation(userId);
   const container = usePortalContainer();
   const update = useUpdateNotificationHistory(userId);
 
   function openNotification(item: NotificationItem) {
     const navigate = () => {
       onOpen?.();
-      router.push(notificationHref(item));
+      void navigateToTarget(item);
     };
 
     if (item.readAt) {

@@ -637,6 +637,123 @@ test("page permissions keep partial payment grants separate and require page acc
   );
 });
 
+test("Review readers can only open the review dashboard and need both view permissions", async () => {
+  const { accessibleDestinations } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const { applyPermissionChanges, getPermissionRows } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const actions = getPermissionRows().find(
+    ({ page }) => page === "reviews",
+  )?.actions;
+  const view = actions.get("view");
+  const edit = actions.get("edit");
+
+  assert.deepEqual(view, ["UI:dashboard/reviews"]);
+  assert.deepEqual(edit, ["review.reply", "review.moderate"]);
+
+  for (const code of ["UI:dashboard/reviews", "review.get_all"]) {
+    assert.deepEqual(accessibleDestinations([code]), []);
+  }
+
+  const reader = applyPermissionChanges(
+    [],
+    new Map(view.map((code) => [code, true])),
+  );
+  assert.deepEqual(accessibleDestinations(reader), ["reviews"]);
+  assert.equal(getPagePermissions("bookings", reader).canViewDetails, false);
+  assert.equal(getPagePermissions("reviews", reader).canEdit, false);
+  const responder = applyPermissionChanges(
+    [],
+    new Map([["review.reply", true]]),
+  );
+  const access = getPagePermissions("reviews", responder);
+
+  assert.equal(access.can("review.reply"), true);
+  assert.equal(access.can("review.moderate"), false);
+  const moderator = applyPermissionChanges(
+    [],
+    new Map([["review.moderate", true]]),
+  );
+  assert.equal(
+    getPagePermissions("reviews", moderator).can("review.reply"),
+    false,
+  );
+  assert.equal(
+    getPagePermissions("reviews", moderator).can("review.moderate"),
+    true,
+  );
+  const staff = applyPermissionChanges(
+    [],
+    new Map(edit.map((code) => [code, true])),
+  );
+  assert.equal(getPagePermissions("reviews", staff).canEdit, true);
+  assert.deepEqual(
+    applyPermissionChanges(staff, new Map(edit.map((code) => [code, false]))),
+    reader,
+  );
+  assert.deepEqual(
+    applyPermissionChanges(responder, new Map([["review.reply", false]])),
+    reader,
+  );
+  assert.deepEqual(
+    applyPermissionChanges(
+      responder,
+      new Map(view.map((code) => [code, false])),
+    ),
+    [],
+  );
+});
+
+test("Catalog grants expose only the requested destination actions and retain shared uploads", async () => {
+  const { applyPermissionChanges, getPermissionRows } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const row = getPermissionRows().find(({ page }) => page === "catalogs");
+
+  assert.deepEqual(
+    [...row.actions.keys()],
+    ["view", "create", "edit", "delete"],
+  );
+  const change = (codes, action, checked) =>
+    applyPermissionChanges(
+      codes,
+      new Map(row.actions.get(action).map((code) => [code, checked])),
+    );
+
+  for (const [action, property] of [
+    ["view", "canView"],
+    ["create", "canCreate"],
+    ["edit", "canEdit"],
+    ["delete", "canDelete"],
+  ]) {
+    const codes = change([], action, true);
+    const access = getPagePermissions("catalogs", codes);
+
+    assert.equal(access.canView, true);
+    assert.equal(access[property], true);
+    assert.equal(
+      codes.includes("media.upload"),
+      action === "create" || action === "edit",
+    );
+    assert.deepEqual(change(codes, "view", false), []);
+  }
+
+  const both = change(change([], "create", true), "edit", true);
+  const editing = change(both, "create", false);
+
+  assert.equal(getPagePermissions("catalogs", editing).canCreate, false);
+  assert.equal(editing.includes("media.upload"), true);
+  assert.equal(change(editing, "edit", false).includes("media.upload"), false);
+});
+
 test("Edit grants and revokes the page's grouped permissions", async () => {
   const {
     applyPermissionChanges,

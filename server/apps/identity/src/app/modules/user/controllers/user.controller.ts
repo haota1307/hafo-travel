@@ -10,6 +10,8 @@ import {
   type CreateUserResponse,
   type GetUserByIdRequest,
   type GetUserByIdResponse,
+  type ListReviewAuthorsRequest,
+  type ListReviewAuthorsResponse,
   type SetUserRolesRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 
@@ -28,6 +30,16 @@ export class UserController {
     await this.userService.create(params, processId);
 
     return { message: HTTP_MESSAGE.CREATED };
+  }
+
+  @GrpcMethod(
+    IDENTITY_SERVICE_NAME,
+    IDENTITY_SERVICE_METHODS.LIST_REVIEW_AUTHORS,
+  )
+  async listReviewAuthors({
+    userIds,
+  }: ListReviewAuthorsRequest): Promise<ListReviewAuthorsResponse> {
+    return { items: await this.userService.reviewAuthors(userIds) };
   }
 
   @GrpcMethod(IDENTITY_SERVICE_NAME, IDENTITY_SERVICE_METHODS.GET_USER_BY_ID)

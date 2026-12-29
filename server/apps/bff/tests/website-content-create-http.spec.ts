@@ -13,6 +13,7 @@ import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import type { RequestHandler } from 'express';
 import type { Connection, mongo as mongodb } from 'mongoose';
+import { of } from 'rxjs';
 
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
@@ -25,6 +26,7 @@ import type {
 } from '@common/interfaces/website-content/website-content';
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 import { WebsiteContentController } from '@bff/website-content/controllers/website-content.controller';
+import { PublicWebsiteContentController } from '@bff/website-content/controllers/public-website-content.controller';
 import { UserModule } from '@identity/user/user.module';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import { WebsiteContentModule } from '@identity/website-content/website-content.module';
@@ -159,6 +161,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     const httpModule = await Test.createTestingModule({
       controllers: [
         WebsiteContentController,
+        PublicWebsiteContentController,
         ...(withAudit ? [AuditController] : []),
       ],
       providers: [
@@ -166,6 +169,24 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
           ? [{ provide: GRPC_SERVICES.AUDIT_SERVICE, useValue: auditClient }]
           : []),
         { provide: GRPC_SERVICES.IDENTITY_SERVICE, useValue: identityClient },
+        {
+          provide: GRPC_SERVICES.BOOKING_SERVICE,
+          useValue: {
+            getService: () => ({
+              listPublicTours: ({ locale }: { locale: string }) =>
+                of({
+                  items:
+                    locale === 'vi'
+                      ? [
+                          { slug: 'hue' },
+                          { slug: 'da-lat' },
+                          { slug: 'ha-noi' },
+                        ]
+                      : [],
+                }),
+            }),
+          },
+        },
       ],
     }).compile();
 
@@ -177,7 +198,9 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
           PERMISSION.UI_DASHBOARD_CONTENT,
           PERMISSION.WEBSITE_CONTENT_READ,
           PERMISSION.WEBSITE_CONTENT_UPDATE,
-          PERMISSION.WEBSITE_CONTENT_PUBLISH,
+          ...(request.get('x-test-no-publish')
+            ? []
+            : [PERMISSION.WEBSITE_CONTENT_PUBLISH]),
           PERMISSION.WEBSITE_CONTENT_ARCHIVE,
           PERMISSION.AUDIT_GET_ALL,
           ...(request.get('x-test-read-only')
@@ -238,6 +261,67 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
       items: ContentSummary[];
     }>;
   }
+
+  it('publishes up to three distinct public journeys in the homepage language and keeps drafts private', async () => {
+    const initial = (await (
+      await fetch(base + '/home?locale=vi')
+    ).json()) as ContentDetail;
+    const read = async (locale: string) => {
+      const response = await fetch(
+        `${await bff.getUrl()}/public/website-content/pages/home?locale=${locale}&kind=builtin`,
+      );
+      expect(response.status).toBe(200);
+      const { page } = (await response.json()) as ContentDetail;
+
+      return page?.blocks.find(({ type }) => type === 'featured-retreats')
+        ?.items;
+    };
+    const write = (
+      slugs: string[],
+      publish = false,
+      version = initial.version,
+      deny = false,
+    ) =>
+      fetch(`${base}/home/${publish ? 'publish' : 'drafts'}/vi`, {
+        method: publish ? 'POST' : 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(deny && { 'x-test-no-publish': '1' }),
+        },
+        body: JSON.stringify({
+          version,
+          page: {
+            ...initial.page,
+            blocks: initial.page?.blocks.map((block) =>
+              block.type === 'featured-retreats'
+                ? { ...block, items: slugs.map((slug) => ({ slug })) }
+                : block,
+            ),
+          },
+        }),
+      });
+    const selected = ['ha-noi', 'hue', 'da-lat'];
+
+    expect((await write([...selected, 'sa-pa'])).status).toBe(400);
+    expect((await write(['hue', 'hue'])).status).toBe(400);
+    expect((await write(['sa-pa'], true)).status).toBe(400);
+    expect((await write(selected, true, initial.version, true)).status).toBe(
+      403,
+    );
+
+    const draft = await write(selected);
+    expect(draft.status).toBe(200);
+    expect(await read('vi')).toEqual([]);
+    const { version } = (await draft.json()) as ContentDetail;
+
+    expect((await write(selected, true, version)).status).toBe(201);
+    expect(await read('vi')).toEqual([
+      { slug: 'ha-noi' },
+      { slug: 'hue' },
+      { slug: 'da-lat' },
+    ]);
+    expect(await read('en')).toEqual([]);
+  });
 
   (withAudit ? it : it.skip)(
     'audits each page change once across languages without disclosing drafts',

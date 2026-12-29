@@ -6,6 +6,7 @@ import { ROLE } from '@common/constants/enum/role.enum';
 import type { CUSTOMER_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
 import type {
   CustomerOverview,
+  ReviewAuthor,
   ListCustomersResponse,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import {
@@ -35,6 +36,22 @@ export class UserRepository {
     const [user] = await this.userModel.create([data], { session });
 
     return user;
+  }
+
+  reviewAuthors(userIds: string[]) {
+    return this.userModel
+      .aggregate<ReviewAuthor>([
+        { $match: { userId: { $in: userIds } } },
+        {
+          $project: {
+            _id: 0,
+            userId: 1,
+            fullName: accountFullNameExpression,
+            avatarUrl: '$avatar.url',
+          },
+        },
+      ])
+      .exec();
   }
 
   async listCustomers(

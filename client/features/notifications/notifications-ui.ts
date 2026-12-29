@@ -6,11 +6,35 @@ import {
   KeyRound,
   Link2,
   MessageSquareText,
+  Star,
   UserCheck,
 } from "lucide-react";
-import type { useTranslations } from "next-intl";
+import { useQueryClient } from "@tanstack/react-query";
+import { useLocale, type useTranslations } from "next-intl";
+import { customerBookingsQueryKeys } from "@/features/customer-bookings/customer-bookings.queries";
+import { useRouter } from "@/i18n/navigation";
 import { formatDateTime, formatDateOnly } from "@/lib/format-date-time";
 import type { NotificationItem } from "./notifications.schema";
+
+export function useNotificationNavigation(userId: string) {
+  const client = useQueryClient();
+  const locale = useLocale();
+  const router = useRouter();
+
+  return async (item: NotificationItem) => {
+    if (item.type === "TOUR_REVIEW_INVITATION") {
+      await client.invalidateQueries({
+        queryKey: customerBookingsQueryKeys.detail(
+          userId,
+          locale,
+          item.target.id,
+        ),
+      });
+    }
+
+    router.push(notificationHref(item));
+  };
+}
 
 export function notificationHref(item: NotificationItem) {
   const { target, data } = item;
@@ -73,7 +97,7 @@ export function notificationHref(item: NotificationItem) {
     case "INQUIRY":
       return `/dashboard/inquiries?record=${target.id}`;
     case "CUSTOMER_BOOKING":
-      return `/account/bookings/${target.id}`;
+      return `/account/bookings/${target.id}${item.type === "TOUR_REVIEW_INVITATION" ? "#review" : ""}`;
     case "ACCOUNT":
       return "/account";
   }
@@ -84,6 +108,12 @@ export function notificationContent(
   t: ReturnType<typeof useTranslations<"notifications">>,
 ) {
   switch (item.type) {
+    case "TOUR_REVIEW_INVITATION":
+      return {
+        Icon: Star,
+        title: t("types.TOUR_REVIEW_INVITATION"),
+        description: t("bookingNumber", { code: item.data.bookingCode }),
+      };
     case "TRANSACTION_RECONCILIATION_REQUIRED":
       return {
         Icon: CreditCard,
