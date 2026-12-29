@@ -1,3 +1,4 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
 import { BadRequestException, Controller } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 import { DataSource } from 'typeorm';
@@ -47,12 +48,16 @@ export class DepartureReadinessRpcController {
     DEPARTURE_READINESS_SERVICE_NAME,
     DEPARTURE_READINESS_SERVICE_METHODS.ADD_DEPARTURE_TASK,
   )
-  async addTask(@Payload() request: AddDepartureTaskRequest) {
+  async addTask(
+    @Payload() request: AddDepartureTaskRequest,
+    @ProcessId() processId?: string,
+  ) {
     requireBookingId(request.id);
 
-    await this.dataSource.transaction((manager) =>
-      addDepartureTask(manager, request, this.clock.now()),
-    );
+    await this.dataSource.transaction(async (manager) => {
+      await setNotificationProcessId(manager, processId);
+      await addDepartureTask(manager, request, this.clock.now());
+    });
 
     return {};
   }
@@ -92,10 +97,14 @@ export class DepartureReadinessRpcController {
     DEPARTURE_READINESS_SERVICE_NAME,
     DEPARTURE_READINESS_SERVICE_METHODS.UPDATE_DEPARTURE_TASK,
   )
-  async updateTask(@Payload() request: UpdateDepartureTaskRequest) {
-    await this.dataSource.transaction((manager) =>
-      updateDepartureTask(manager, request, this.clock.now()),
-    );
+  async updateTask(
+    @Payload() request: UpdateDepartureTaskRequest,
+    @ProcessId() processId?: string,
+  ) {
+    await this.dataSource.transaction(async (manager) => {
+      await setNotificationProcessId(manager, processId);
+      await updateDepartureTask(manager, request, this.clock.now());
+    });
 
     return {};
   }

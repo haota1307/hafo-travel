@@ -165,7 +165,13 @@ export async function updateBookingCounts(
         context.processId,
       );
 
-      return bookings.applyBookingLimits(manager, current, updated, context);
+      return bookings.applyBookingLimits(
+        manager,
+        current,
+        updated,
+        context,
+        request.actorUserId,
+      );
     },
   );
 }

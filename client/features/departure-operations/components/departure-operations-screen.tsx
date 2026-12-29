@@ -128,6 +128,8 @@ export function DepartureOperationsScreen({
 
   function openRecord(id?: string, mode: DepartureOperationMode = "view") {
     const url = new URL(window.location.href);
+    url.searchParams.delete("task");
+    url.searchParams.delete("booking");
 
     if (id) {
       url.searchParams.set("record", id);
@@ -207,7 +209,7 @@ export function DepartureOperationsScreen({
       {access.canView && record && (
         <DepartureOperationSheet
           mode={mode}
-          key={record}
+          key={record + (params?.get("booking") ?? "")}
           id={record}
           reader={reader}
           permissions={permissions}

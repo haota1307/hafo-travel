@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { setTimeout } from 'node:timers/promises';
 
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 import { bookingEmailFixture } from '@bff/test/fixtures/booking-email.fixture';
 import {
   bookingFixture,
@@ -17,6 +18,9 @@ import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 
 describePostgres('Booking payment reminders through BFF HTTP', () => {
   const fixture = bookingFixture();
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture()
+    : undefined;
   const mailer = bookingEmailFixture(true);
   let now = new Date('2030-01-11T03:00:00Z');
   let base: string;
@@ -31,6 +35,8 @@ describePostgres('Booking payment reminders through BFF HTTP', () => {
       [fixture.tourId],
     );
 
+    const notifications = await inbox?.initialize();
+    await inbox?.publishFrom(fixture.postgres);
     base = await fixture.start({
       now: () => now,
       permissions: (request) =>
@@ -43,12 +49,20 @@ describePostgres('Booking payment reminders through BFF HTTP', () => {
               PERMISSION.BOOKING_GET_ALL,
               PERMISSION.BOOKING_CHANGE_DEPARTURE,
             ],
-      http: { controllers: [CustomerBookingsController] },
+      http: {
+        ...notifications,
+        controllers: [
+          ...(notifications?.controllers ?? []),
+          CustomerBookingsController,
+        ],
+      },
       rpc: { providers: mailer.providers },
     });
+    await inbox?.serve(fixture.client);
   }, 20_000);
 
   afterAll(async () => {
+    await inbox?.close();
     await fixture.close();
     mailer.close();
   }, 20_000);
@@ -126,6 +140,22 @@ describePostgres('Booking payment reminders through BFF HTTP', () => {
     await waitForKafka(() => mailer.attempts.length >= 2);
     expect(reminders()).toHaveLength(0);
 
+    if (inbox) {
+      await inbox.waitForCount(base, 'customer-a', 1);
+      const response = await fetch(base + '/notifications/preferences', {
+        method: 'PUT',
+        headers: { ...owner, 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          toast: false,
+          sound: false,
+          newBookings: false,
+          newInquiries: false,
+          reminders: false,
+        }),
+      });
+      expect(response.status).toBe(200);
+    }
+
     now = new Date('2030-01-11T03:20:00Z');
     await waitForKafka(() => reminders().length >= 2);
 
@@ -143,7 +173,22 @@ describePostgres('Booking payment reminders through BFF HTTP', () => {
       }),
     ]);
     expect(first.text).toContain(`${mailer.origin}/en/account/bookings/${id}`);
-  }, 12_000);
+
+    if (inbox) {
+      const history = await inbox.waitForCount(base, 'customer-a', 2);
+      expect(history.items[0]).toMatchObject({
+        type: 'PAYMENT_HOLD_REMINDER',
+        data: { bookingCode: code, deadline: '2030-01-11T03:30:00.000Z' },
+      });
+      now = new Date('2030-01-11T03:30:00Z');
+      await fixture.expire();
+      const closed = await inbox.waitForCount(base, 'customer-a', 3);
+      expect(closed.items[0]).toMatchObject({
+        type: 'BOOKING_HOLD_EXPIRED',
+        target: { kind: 'CUSTOMER_BOOKING', id },
+      });
+    }
+  }, 30000);
 
   it('does not backfill when created after the hold milestone or send for a free booking', async () => {
     now = new Date('2031-03-01T16:54:00Z');
@@ -289,4 +334,26 @@ describePostgres('Booking payment reminders through BFF HTTP', () => {
     await setTimeout(1200);
     expect(reminders()).toHaveLength(0);
   }, 15_000);
+
+  if (inbox) {
+    it('drops a delayed hold reminder when the booking expired before replay', async () => {
+      now = new Date('2034-01-11T03:00:00Z');
+      const { id } = await create(await fixture.departure(4, '2034-02-16'));
+      const received = async (type: string) =>
+        (await inbox.list(base, 'customer-a', { type })).items.some(
+          (item) => item.target?.id === id,
+        );
+      await waitForKafka(() => received('BOOKING_HELD'));
+
+      const replay = await inbox.serveDuringOutage(async () => {
+        now = new Date('2034-01-11T03:20:00Z');
+      });
+      now = new Date('2034-01-11T03:30:00Z');
+      await fixture.expire();
+      await waitForKafka(() => received('BOOKING_HOLD_EXPIRED'));
+      await replay();
+
+      expect(await received('PAYMENT_HOLD_REMINDER')).toBe(false);
+    }, 60000);
+  }
 });

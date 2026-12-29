@@ -3,7 +3,7 @@
   remainingVnd,
 } from '@booking/reservation/repositories/booking-query';
 
-export const bookingPaymentReminderSchedule = `
+export const bookingInAppReminderSchedule = `
   FROM bookings booking
   JOIN departures departure ON departure.id = booking.departure_id
   CROSS JOIN LATERAL (
@@ -30,7 +30,6 @@ export const bookingPaymentReminderSchedule = `
     AND booking.created_at <= reminder.due_at
     AND reminder.due_at <= $1 AND reminder.deadline > $1
     AND (${remainingVnd}) > 0
-    AND (reminder.kind <> 'balance' OR receipts.paid > 0)
     AND NOT EXISTS (
       SELECT 1 FROM booking_history history
       WHERE history.booking_id = booking.id AND history.action = 'departure_changed'
@@ -43,4 +42,9 @@ export const bookingPaymentReminderSchedule = `
           request.created_at <= reminder.due_at AND request.resolved_at > reminder.due_at
         ))
     )
+`;
+
+export const bookingPaymentReminderSchedule = `
+  ${bookingInAppReminderSchedule}
+  AND (reminder.kind <> 'balance' OR receipts.paid > 0)
 `;

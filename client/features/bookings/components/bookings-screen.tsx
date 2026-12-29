@@ -90,6 +90,7 @@ function updateParams(changes: Record<string, string | undefined>) {
 function openRecord(id?: string, mode?: string) {
   updateParams({
     record: id,
+    request: undefined,
     mode: id && mode !== "view" ? mode : undefined,
   });
 }
@@ -204,6 +205,7 @@ export function BookingsScreen({
           permissions={permissions}
           key={recordId ?? "create"}
           id={recordId}
+          requestId={z.uuidv4().safeParse(params.get("request")).data}
           creatorAccess={creatorAccess}
           canReadInquiry={inquiries.canView}
           canReadCustomers={permissions.includes("customer.get_all")}

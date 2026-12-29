@@ -44,6 +44,7 @@ import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
+import { notifyInquiry } from '@booking/inquiry/repositories/inquiry-notification';
 import { getProcessId } from '@common/utils/string.util';
 import {
   recordBookingAudit,
@@ -357,12 +358,12 @@ export class InquiryService implements OnModuleInit {
     return { ...counts, recent: recent.map(mapInquiry) };
   }
 
-  private recordCreation(
+  private async recordCreation(
     manager: EntityManager,
     inquiry: InquiryEntity,
     context: BookingAuditContext,
   ) {
-    return recordBookingAudit(
+    await recordBookingAudit(
       manager,
       context,
       'inquiry.create',
@@ -376,6 +377,18 @@ export class InquiryService implements OnModuleInit {
         ...(inquiry.followUp ? [{ name: 'followUp' }] : []),
       ],
     );
+
+    if (inquiry.status !== 'closed') {
+      await notifyInquiry(
+        manager,
+        inquiry,
+        inquiry.ownerUserId ? 'ASSIGN' : 'OPEN',
+        {
+          ...context,
+          occurredAt: inquiry.createdAt,
+        },
+      );
+    }
   }
 
   private async create(

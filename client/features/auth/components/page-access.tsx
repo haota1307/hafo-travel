@@ -18,7 +18,7 @@ export async function PageAccess({
   next?: string;
   children: ReactNode;
 } & (
-  | { scope: "dashboard"; destination: Destination }
+  | { scope: "dashboard"; destination: Destination | "notifications" }
   | { scope: "guest" | "account"; destination?: never }
 )) {
   const [session, locale] = await Promise.all([readPageSession(), getLocale()]);
@@ -49,11 +49,16 @@ export async function PageAccess({
     });
   }
 
-  if (
-    scope === "dashboard" &&
-    !accessibleDestinations(session?.permissions ?? []).includes(destination)
-  ) {
-    return redirect({ href: "/", locale });
+  if (scope === "dashboard") {
+    const destinations = accessibleDestinations(session?.permissions ?? []);
+    const allowed =
+      destination === "notifications"
+        ? destinations.length > 0
+        : destinations.includes(destination);
+
+    if (!allowed) {
+      return redirect({ href: "/", locale });
+    }
   }
 
   return children;

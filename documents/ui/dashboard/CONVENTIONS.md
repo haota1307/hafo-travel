@@ -7,6 +7,8 @@ Dùng [Yêu cầu tư vấn](../../../client/features/inquiries/components/inqui
 - Dùng `PageHeading` với tiêu đề và mô tả bên trái. Đặt thao tác cấp trang bên phải. Dùng biểu tượng Plus cho nút thêm thông thường. Giữ biểu tượng nghiệp vụ như QR khi cần phân biệt các cách tạo.
 - Dùng [bộ bảng chung](../../../client/components/shared/data-table/). Tìm kiếm và bộ lọc nằm bên trái, Hiển thị nằm bên phải. Chỉ thêm chọn dòng khi có thao tác hàng loạt. Giữ phân trang dưới bảng.
 - Tên hoặc mã bản ghi mở chi tiết. Cột cuối có `id: "actions"`, tắt sắp xếp và ẩn cột. `DataTableGrid` giữ cột này ở mép phải khi bảng tràn ngang.
+- Tên, mã hoặc tiêu đề mở chi tiết dùng `hover:text-table-action focus-visible:text-table-action` như [cột Hành trình](../../../client/features/tours/components/tour-columns.tsx). Không gạch chân khi rê chuột hoặc dùng bàn phím. Màu `table-action` lấy `primary` khi giao diện không đặt màu riêng.
+- Dùng [LabeledTooltip](../../../client/components/shared/labeled-tooltip.tsx) cho chú thích và [TooltipButton](../../../client/components/shared/tooltip-button.tsx) cho nút có nhãn truy cập. Không dùng thuộc tính HTML `title` để hiện tooltip mặc định của trình duyệt.
 - Dùng `DataTableRowActionsMenu` với nhãn truy cập có tên hoặc mã bản ghi. Sắp xếp theo thứ tự xem, sửa, nghiệp vụ khác, thao tác nguy hiểm. Gắn `destructive` cho thao tác nguy hiểm. Nếu không có thao tác hợp lệ thì ẩn menu.
 
 ## Khung bên phải
@@ -35,3 +37,4 @@ Tái sử dụng điều kiện phân quyền, trạng thái, handler và hộp 
 1. Mở sidebar và giữ cột mặc định ở chiều rộng 1366 và 1600 px. Kiểm tra nút … hiện đủ, bấm được trước và sau khi cuộn ngang.
 2. Mở bản ghi từ tên và menu. Kiểm tra trạng thái, tab, thao tác phù hợp quyền. Cuộn tới cuối và kiểm tra hàng nút không che trường cuối.
 3. Thử mở form và thoát khi chưa lưu. Kiểm tra URL, bộ lọc và trang hiện tại. Với khung lồng nhau, đóng khung con phải quay về đúng bản ghi cha.
+4. Rê chuột và dùng phím Tab tới tên bản ghi. Kiểm tra chữ đổi màu, không gạch chân và tooltip dùng giao diện chung ở cả chế độ sáng và tối.

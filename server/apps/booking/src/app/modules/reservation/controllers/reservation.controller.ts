@@ -9,6 +9,8 @@ import {
   BOOKING_SERVICE_NAME,
   type BookingDuplicateRequest,
   type UpdateBookingContactRequest,
+  type ReconciliationAssigneeRequest,
+  type BookingReminderCheck,
   type BookingIdRequest,
   type RefundBookingSummariesRequest,
   type RefundBookingSearch,
@@ -160,6 +162,22 @@ export class ReservationController {
       request,
       grpcCallContext(metadata, call),
     );
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_RECONCILIATION_ASSIGNEE,
+  )
+  getReconciliationAssignee(request: ReconciliationAssigneeRequest) {
+    return this.bookings.reconciliationAssignee(request.transactionId);
+  }
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.CHECK_BOOKING_REMINDER,
+  )
+  checkBookingReminder(request: BookingReminderCheck) {
+    return this.bookings.checkReminder(request);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.GET_BOOKING)

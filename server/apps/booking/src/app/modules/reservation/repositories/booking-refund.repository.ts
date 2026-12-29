@@ -1,3 +1,8 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import {
+  syncRefundWork,
+  notifyBookingOwner,
+} from '@booking/reservation/repositories/booking-notification';
 import type { EntityManager } from 'typeorm';
 
 import type { KafkaMessageMetadata } from '@common/interfaces/kafka/kafka-envelope.dto';
@@ -16,6 +21,7 @@ import {
 } from '@booking/reservation/repositories/booking-payment.repository';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import {
+  getBooking,
   bookingCode,
   joins,
 } from '@booking/reservation/repositories/booking-query';
@@ -31,7 +37,8 @@ export async function consumeBookingRefundChange(
   {
     messageId,
     processId,
-  }: Pick<KafkaMessageMetadata, 'messageId' | 'processId'>,
+    timestamp,
+  }: Pick<KafkaMessageMetadata, 'messageId' | 'processId' | 'timestamp'>,
 ) {
   const [message] = await transaction.query<{ message_id: string }[]>(
     'INSERT INTO booking_receipt_messages (message_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING message_id',
@@ -55,7 +62,49 @@ export async function consumeBookingRefundChange(
     [bookingId],
   );
 
+  await setNotificationProcessId(transaction, processId);
   await applyBookingRefund(transaction, event);
+
+  if (owner && !event.historyOnly) {
+    const updated = await getBooking(transaction, bookingId, 'vi');
+    const now = new Date(timestamp);
+    await syncRefundWork(
+      transaction,
+      updated,
+      now,
+      processId,
+      event.actorUserId,
+      voided,
+    );
+
+    if (updated.customerUserId) {
+      const [notice] = await transaction.query<{ code: string }[]>(
+        `WITH marked AS (
+          UPDATE booking_refunds
+          SET notified_user_id=$3,correction_notified=$4
+          WHERE refund_id=$1 AND booking_id=$2 AND voided=$4 AND code IS NOT NULL
+            AND (NOT $4 AND notified_user_id IS NULL OR $4 AND notified_user_id=$3 AND NOT correction_notified)
+          RETURNING code
+        ) SELECT code FROM marked`,
+        [refundId, bookingId, updated.customerUserId, voided],
+      );
+
+      if (notice) {
+        await notifyBookingOwner(transaction, updated, {
+          type: voided ? 'REFUND_VOIDED' : 'REFUND_RECORDED',
+          occurrenceId: refundId,
+          occurredAt: now,
+          actorUserId: event.actorUserId,
+          data: {
+            refundId,
+            refundCode: notice.code,
+            amountVnd: String(amount),
+          },
+          processId,
+        });
+      }
+    }
+  }
 
   if (voided && owner && owner.status !== 'cancelled') {
     await enqueuePaymentRevision(

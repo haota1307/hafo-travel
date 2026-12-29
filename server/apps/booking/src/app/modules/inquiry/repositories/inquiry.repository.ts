@@ -24,7 +24,9 @@ import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
+import { getProcessId } from '@common/utils/string.util';
 import { InquiryEntity } from '@common/entities/inquiry.entity';
+import { notifyInquiry } from '@booking/inquiry/repositories/inquiry-notification';
 import { TourEntity } from '@common/entities/tour.entity';
 
 import {
@@ -387,10 +389,59 @@ export class InquiryRepository {
           );
         }
 
+        const previousOwner = inquiry.ownerUserId;
+        const previousStatus = inquiry.status;
+        const previousFollowUp = inquiry.followUp;
+
         Object.assign(inquiry, changes);
+
+        if (inquiry.status === 'closed') {
+          if (previousStatus !== 'closed') {
+            await notifyInquiry(manager, inquiry, 'COMPLETE', context);
+          }
+        } else if (previousOwner !== inquiry.ownerUserId) {
+          await notifyInquiry(
+            manager,
+            inquiry,
+            inquiry.ownerUserId ? 'ASSIGN' : 'UNASSIGN',
+            context,
+          );
+        } else if (previousFollowUp && previousFollowUp !== inquiry.followUp) {
+          await notifyInquiry(manager, inquiry, 'RESCHEDULE', context);
+        }
       }
 
       return current;
+    });
+  }
+
+  async remindDue(now: Date) {
+    await this.inquiries.manager.transaction(async (manager) => {
+      const [due] = await manager.query<
+        [Pick<InquiryEntity, 'id' | 'name' | 'ownerUserId'>[], number]
+      >(
+        `WITH local_time AS (
+           SELECT $1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh' AS current_local
+         )
+         UPDATE inquiries SET reminded_follow_up = follow_up
+         WHERE id IN (
+           SELECT id FROM inquiries,local_time
+           WHERE follow_up = current_local::date AND current_local::time >= TIME '08:00'
+             AND deleted_at IS NULL AND status <> 'closed'
+             AND reminded_follow_up IS DISTINCT FROM follow_up
+           ORDER BY id LIMIT 100 FOR UPDATE OF inquiries SKIP LOCKED
+         )
+         RETURNING id,name,owner_user_id AS "ownerUserId"`,
+        [now],
+      );
+
+      for (const inquiry of due) {
+        await notifyInquiry(manager, inquiry, 'REMIND', {
+          actor: { type: 'system' },
+          processId: getProcessId(),
+          occurredAt: now,
+        });
+      }
     });
   }
 

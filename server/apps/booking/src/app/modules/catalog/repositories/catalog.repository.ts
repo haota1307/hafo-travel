@@ -1,3 +1,7 @@
+import { isDeepStrictEqual } from 'node:util';
+import { bookingItinerary } from '@booking/catalog/mappers/public-tour.mapper';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
+import { bookingCode } from '@booking/reservation/repositories/booking-query';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -369,6 +373,14 @@ export class CatalogRepository {
         throw new NotFoundException('Tour not found');
       }
 
+      const [previous] = publish
+        ? await manager.query<{ page: TourPage | null }[]>(
+            `SELECT published_page AS page FROM tour_locales
+         WHERE tour_id=$1 AND locale IN ($2,'vi') AND published_page IS NOT NULL ORDER BY locale=$2 DESC LIMIT 1`,
+            [id, locale],
+          )
+        : [];
+
       const publication = publish
         ? { publishedPage: draftPage, publishedAt: () => 'CURRENT_TIMESTAMP' }
         : {};
@@ -409,6 +421,38 @@ export class CatalogRepository {
 
       if (!written) {
         throw new ConflictException('TOUR_PAGE_CHANGED');
+      }
+
+      if (
+        publish &&
+        !isDeepStrictEqual(
+          bookingItinerary(previous?.page ?? null),
+          bookingItinerary(draftPage),
+        )
+      ) {
+        const owners = await manager.query<
+          { id: string; code: string; customerUserId: string }[]
+        >(
+          `SELECT booking.id,${bookingCode} AS code,booking.data->>'customerUserId' AS "customerUserId"
+           FROM bookings booking JOIN departures departure ON departure.id=booking.departure_id
+           WHERE departure.tour_id=$1 AND departure.operation_status IN ('preparing','gathering')
+             AND booking.status='confirmed' AND booking.data->>'customerUserId'<>''
+             AND CASE WHEN booking.data->>'customerLocale'='en' AND EXISTS (
+               SELECT 1 FROM tour_locales t WHERE t.tour_id=$1 AND t.locale='en' AND t.published_page IS NOT NULL
+             ) THEN 'en' ELSE 'vi' END=$2
+             FOR UPDATE OF booking`,
+          [id, locale],
+        );
+
+        for (const booking of owners) {
+          await notifyBookingOwner(manager, booking, {
+            type: 'DEPARTURE_ITINERARY_CHANGED',
+            occurredAt: audit?.occurredAt ?? new Date(),
+            occurrenceId: [booking.id, id, locale, version + 1].join(':'),
+            targetKind: 'CUSTOMER_MEETING',
+            processId: audit?.processId,
+          });
+        }
       }
 
       if (audit) {

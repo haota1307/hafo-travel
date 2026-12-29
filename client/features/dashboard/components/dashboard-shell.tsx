@@ -99,6 +99,7 @@ export function DashboardShell({
           />
           <SidebarInset className="@container/content min-w-0">
             <DashboardToolbar
+              userId={user.userId}
               dark={dark}
               toggleTheme={() =>
                 updatePreferences({ theme: dark ? "light" : "dark" })

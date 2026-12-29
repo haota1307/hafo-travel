@@ -8,7 +8,7 @@ import {
 } from '@nestjs/common';
 import { type ClientSession, Types } from 'mongoose';
 
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import {
   ACCOUNT_BATCH_LIMIT,
@@ -19,6 +19,7 @@ import type {
   DeleteInternalUsersRequest,
   InternalUserTarget,
   ListInternalUsersRequest,
+  ListStaffPermissionsRequest,
   SetAccountsStatusRequest,
   SetInternalUserRoleRequest,
   SetInternalUserStatusRequest,
@@ -90,6 +91,23 @@ export class ManagedAccountService {
     const ordered = order ? sortInternalUsers(users, order) : users;
 
     return ordered.map((user) => internalUserProfileMapper(user, actorUserId));
+  }
+
+  async listStaffPermissions({
+    userId,
+    permissions,
+  }: ListStaffPermissionsRequest) {
+    const users = await this.managedAccounts.listActiveInternal(userId);
+    const requested = new Set(permissions);
+
+    return users.map(({ userId, role }) => ({
+      administrator: role.name === ROLE.ADMINISTRATOR,
+      userId,
+      permissions: effectiveAccountPermissions(
+        role.name,
+        role.permissions ?? [],
+      ).filter((code) => requested.has(code)),
+    }));
   }
 
   async listActiveStaff(userId?: string | string[]) {

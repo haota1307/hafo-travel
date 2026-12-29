@@ -17,6 +17,9 @@
     "strictPropertyInitialization": false,
     "paths": {
       "@common/audit-delivery/*": ["./libs/audit-delivery/src/lib/*"],
+      "@common/notification-delivery/*": [
+        "./libs/notification-delivery/src/lib/*"
+      ],
       "@common/kafka": ["./libs/kafka/src/index.ts"],
       "@common/kafka-test/*": ["./libs/kafka/tests/*"],
       "@common/saga-orchestration": ["./libs/saga-orchestration/src/index.ts"],
@@ -57,6 +60,7 @@
       "@media/config": ["./apps/media/src/configuration/index.ts"],
       "@media/config/*": ["./apps/media/src/configuration/*"],
       "@media/*": ["./apps/media/src/app/modules/media/*"],
+      "@notification/migrations/*": ["./apps/notification/migrations/*"],
       "@notification/app": ["./apps/notification/src/app/app.module.ts"],
       "@notification/config": [
         "./apps/notification/src/configuration/index.ts"

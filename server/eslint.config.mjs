@@ -80,6 +80,16 @@ export default [
       ],
     },
   },
+  createTestBoundaryRule(
+    ['apps/bff/tests/fixtures/notification.fixture.ts'],
+    [
+      '@notification/inbox.module',
+      '@notification/services/notification-retention',
+      '@notification/migrations/1798416000000-notifications.cjs',
+      '@notification/migrations/1798416000007-notification-work.cjs',
+      '@notification/migrations/1798416000008-notification-preferences.cjs',
+    ],
+  ),
   createTestBoundaryRule(['libs/kafka/tests/**/*.ts'], ['@common/kafka']),
   createTestBoundaryRule(
     ['apps/bff/tests/audit-history-fixture.ts'],
@@ -118,6 +128,7 @@ export default [
       '@identity/audit-outbox/services/audit-outbox.publisher',
       '@identity/auth/auth.module',
       '@identity/email-outbox/services/email-outbox.publisher',
+      '@identity/notification-outbox/notification-outbox.module',
       '@notification/notification.module',
     ],
   ),
@@ -235,8 +246,16 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    ['apps/payment/tests/transaction-notifications-http.spec.ts'],
+    [
+      '@bff/test/fixtures/notification.fixture',
+      '@bff/test/fixtures/booking.fixture',
+    ],
+  ),
+  createTestBoundaryRule(
     ['apps/payment/tests/customer-payment-reminder-http.spec.ts'],
     [
+      '@bff/test/fixtures/notification.fixture',
       '@bff/booking/controllers/customer-booking-payments.controller',
       '@bff/booking/controllers/customer-bookings.controller',
       '@bff/test/fixtures/booking-email.fixture',
@@ -270,6 +289,7 @@ export default [
       '@bff/payment/controllers/payment-read.controller',
       '@bff/payment/controllers/payment-reconciliation.controller',
       '@bff/test/fixtures/booking.fixture',
+      '@bff/test/fixtures/notification.fixture',
       '@booking/reservation/controllers/booking-payment.controller',
       '@booking/reservation/repositories/booking-payment.repository',
       '@booking/reservation/services/booking-payment.service',
@@ -278,6 +298,7 @@ export default [
   createTestBoundaryRule(
     ['apps/payment/tests/booking-payment-http.spec.ts'],
     [
+      '@bff/test/fixtures/notification.fixture',
       '@bff/audit/controllers/audit.controller',
       '@bff/booking/controllers/customer-bookings.controller',
       '@bff/booking/controllers/departure-operations.controller',
@@ -359,6 +380,7 @@ export default [
       '@booking/departure-operations/repositories/departure-operations.repository',
       '@booking/departure-operations/repositories/departure-operator.repository',
       '@booking/departure-operations/services/automatic-departure-reminders.service',
+      '@booking/departure-operations/services/departure-task-reminders.service',
       '@booking/departure-operations/services/departure-notification-policy',
       '@booking/departure-operations/services/departure-notifications.publisher',
       '@booking/departure-operations/services/departure-notifications.service',
@@ -384,8 +406,12 @@ export default [
     ],
   ),
   createTestBoundaryRule(
-    ['apps/bff/tests/inquiry-create-http.spec.ts'],
     [
+      'apps/bff/tests/inquiry-create-http.spec.ts',
+      'apps/bff/tests/inquiry-notifications-http.spec.ts',
+    ],
+    [
+      '@booking/inquiry/services/inquiry-follow-up.service',
       '@booking/inquiry/controllers/inquiry.controller',
       '@booking/inquiry/repositories/inquiry.repository',
       '@booking/inquiry/services/inquiry.service',

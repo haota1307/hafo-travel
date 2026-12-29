@@ -8,6 +8,7 @@ import {
 } from '@booking/common/booking-audit';
 import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 
 export async function confirmBooking(
   manager: EntityManager,
@@ -15,6 +16,7 @@ export async function confirmBooking(
   context: BookingAuditContext & { occurredAt: Date },
   locale: string,
   note = '',
+  receipt?: { id: string; amount: number; paidInFull: boolean },
 ) {
   const { actor, occurredAt } = context;
   const confirmedBy = 'userId' in actor ? actor.userId : 'system';
@@ -32,6 +34,20 @@ export async function confirmBooking(
   );
 
   const saved = await getBooking(manager, current.id, locale);
+
+  await notifyBookingOwner(manager, saved, {
+    type: receipt
+      ? receipt.paidInFull
+        ? 'BOOKING_PAID_CONFIRMED'
+        : 'BOOKING_DEPOSIT_CONFIRMED'
+      : 'BOOKING_CONFIRMED',
+    occurredAt,
+    occurrenceId: receipt?.id,
+    data: receipt ? { amountVnd: String(receipt.amount) } : undefined,
+    payment: !!receipt,
+    actorUserId: actor.type === 'staff' ? actor.userId : undefined,
+    processId: context.processId,
+  });
 
   await recordHistory(
     manager,

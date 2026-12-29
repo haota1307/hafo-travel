@@ -24,6 +24,17 @@ import {
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { UserDestination } from '@common/schemas/user.schema';
 import { AuthController } from '@bff/auth/controllers/auth.controller';
+import { AccessTokenModule } from '@common/configuration/access-token.config';
+import { UserGuard } from '@common/guards/user.guard';
+import { PermissionGuard } from '@common/guards/permissions.guard';
+import { ACCESS_TOKEN_USE } from '@common/constants/access-token.constants';
+import { UserController } from '@bff/user/controllers/user.controller';
+import { KafkaModule } from '@common/kafka';
+import type { ListNotificationsResponse } from '@common/interfaces/grpc/notification/v1/notification';
+import {
+  describeNotifications,
+  notificationFixture,
+} from '@bff/test/fixtures/notification.fixture';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { ROLE } from '@common/constants/enum/role.enum';
 import { ExceptionInterceptor } from '@common/interceptors/exception.interceptor';
@@ -35,6 +46,10 @@ import { AuditOutboxPublisher } from '@identity/audit-outbox/services/audit-outb
 import { auditKafkaModule } from '@bff/test/audit-kafka-fixture';
 import { RoleDestination } from '@common/schemas/role.schema';
 import { AuthModule } from '@identity/auth/auth.module';
+import {
+  NotificationOutboxModule,
+  NotificationOutboxPublisher,
+} from '@identity/notification-outbox/notification-outbox.module';
 import { EmailOutboxPublisher } from '@identity/email-outbox/services/email-outbox.publisher';
 import { NotificationModule } from '@notification/notification.module';
 
@@ -330,6 +345,244 @@ describeWithMongo(
         locale: 'en',
       });
     }
+
+    describeNotifications('account security notifications', () => {
+      const inbox = notificationFixture({
+        getService: () => identityClient.getService(IDENTITY_SERVICE_NAME),
+      });
+      let api: INestApplication;
+
+      beforeAll(async () => {
+        const http = await inbox.initialize();
+        await inbox.serve();
+        const module = await Test.createTestingModule({
+          imports: [
+            AccessTokenModule,
+            MongooseModule.forRoot(mongoUri, { dbName }),
+            NotificationOutboxModule,
+            KafkaModule.forRoot({
+              clientId: 'identity',
+              brokers:
+                process.env['NOTIFICATION_TEST_KAFKA_BROKERS']?.split(',') ??
+                [],
+              mode: 'PRODUCER',
+            }),
+          ],
+          ...http,
+          controllers: [...http.controllers, UserController],
+          providers: [
+            ...http.providers,
+            {
+              provide: GRPC_SERVICES.IDENTITY_SERVICE,
+              useValue: identityClient,
+            },
+            PermissionGuard,
+            UserGuard,
+            NotificationOutboxPublisher,
+          ],
+        }).compile();
+
+        api = module.createNestApplication({ logger: false });
+        api.useGlobalGuards(api.get(UserGuard), api.get(PermissionGuard));
+        api.useGlobalPipes(new ValidationPipe({ transform: true }));
+        await api.listen(0, '127.0.0.1');
+      }, 60000);
+
+      afterAll(async () => {
+        await api?.close();
+        await inbox.close();
+      }, 60000);
+
+      async function access(response: Response) {
+        expect(response.status).toBe(200);
+        const { data } = (await response.json()) as {
+          data: { accessToken: string };
+        };
+
+        return data.accessToken;
+      }
+
+      async function list(token: string) {
+        const response = await fetch(`${await api.getUrl()}/notifications`, {
+          headers: { authorization: `Bearer ${token}` },
+        });
+        expect(response.status).toBe(200);
+
+        return response.json() as Promise<ListNotificationsResponse>;
+      }
+
+      it('transfers customer support once and hides history when the handler loses access', async () => {
+        const users = connection.model(
+          UserDestination.name,
+          UserDestination.schema,
+        );
+        const roles = connection.model(RoleDestination.name);
+        const clientRole = await roles.findOne({ name: ROLE.CLIENT }).orFail();
+        const customer = await users.create({
+          userId: randomUUID(),
+          email: 'support-customer@example.test',
+          fullName: 'Customer Example',
+          roles: [clientRole._id],
+          googleSubject: randomUUID(),
+        });
+        const permissions = [
+          'UI:dashboard/customers',
+          'customer.get_all',
+          'customer.update',
+        ];
+
+        async function employee(name: string) {
+          const role = await roles.create({ name, permissions });
+          const userId = randomUUID();
+          const user = await users.create({
+            userId,
+            email: name + '@example.test',
+            fullName: name,
+            roles: [role._id],
+            googleSubject: randomUUID(),
+          });
+          const token = api.get(JwtService).sign(
+            {
+              sub: userId,
+              profileId: user._id.toString(),
+              roleId: role._id.toString(),
+              roleName: name,
+              permissions,
+              tokenUse: ACCESS_TOKEN_USE,
+            },
+            { expiresIn: 240 },
+          );
+
+          return { userId, token, role };
+        }
+
+        const manager = await employee('manager');
+        const a = await employee('handler-a');
+        const b = await employee('handler-b');
+        const path =
+          (await api.getUrl()) + '/user/customers/' + customer.userId;
+        const change = (body: object) =>
+          fetch(path, {
+            method: 'PATCH',
+            headers: {
+              authorization: 'Bearer ' + manager.token,
+              'Content-Type': 'application/json',
+            },
+            body: JSON.stringify(body),
+          });
+        expect((await change({ supportStaffId: randomUUID() })).status).toBe(
+          409,
+        );
+        expect((await change({ supportStaffId: a.userId })).status).toBe(200);
+        await waitForKafka(async () => (await list(a.token)).unreadCount === 1);
+        expect((await list(a.token)).items).toMatchObject([
+          {
+            type: 'CUSTOMER_SUPPORT_ASSIGNED',
+            target: { kind: 'CUSTOMER', id: customer.userId },
+            data: { name: 'Customer Example' },
+          },
+        ]);
+        expect(
+          (
+            await fetch(path, {
+              headers: { authorization: 'Bearer ' + a.token },
+            })
+          ).status,
+        ).toBe(200);
+        expect((await change({ supportStaffId: a.userId })).status).toBe(200);
+        expect((await change({ fullName: 'Updated Customer' })).status).toBe(
+          200,
+        );
+        expect((await change({ supportStaffId: b.userId })).status).toBe(200);
+        await waitForKafka(async () => (await list(b.token)).unreadCount === 1);
+        expect(await list(a.token)).toMatchObject({
+          total: 1,
+          unreadCount: 0,
+          items: [{ data: { workStatus: 'TRANSFERRED' } }],
+        });
+        expect((await change({ supportStaffId: manager.userId })).status).toBe(
+          200,
+        );
+        await waitForKafka(async () => (await list(b.token)).unreadCount === 0);
+        expect((await list(manager.token)).total).toBe(0);
+        await roles.updateOne(
+          { _id: a.role._id },
+          { $set: { permissions: ['UI:dashboard/customers'] } },
+        );
+        expect((await list(a.token)).total).toBe(0);
+      }, 60000);
+
+      it('notifies an existing account once when linked, excluding later sign-ins and rejected links', async () => {
+        const email = 'linked-owner@gmail.com';
+        await registerAccount(email);
+        googleProfile(email, 'google-owner');
+        const original = await access(await googleLogin());
+        const next = await access(await googleLogin());
+        googleProfile(email, 'rejected-other-subject');
+        expect((await googleLogin()).status).toBe(409);
+
+        await waitForKafka(async () => (await list(next)).unreadCount === 1);
+        const { sub } = new JwtService().decode<{ sub: string }>(original);
+        expect((await list(original)).items).toEqual([
+          {
+            id: expect.any(String),
+            type: 'GOOGLE_LINKED',
+            priority: 'NORMAL',
+            occurredAt: expect.any(String),
+            readAt: null,
+            target: { kind: 'ACCOUNT', id: sub },
+            data: {},
+          },
+        ]);
+      }, 30000);
+
+      it('notifies only the owner after a successful reset, once per saved password', async () => {
+        const email = 'reset-owner@example.test';
+        await registerAccount(email);
+        const original = await access(
+          await post('login', {
+            email,
+            password: 'registration password fixture',
+          }),
+        );
+        provider.mockResolvedValueOnce(Response.json({ id: 'reset' }));
+        expect((await post('forgot-password', { email })).status).toBe(200);
+        await deliverDue();
+        const link = deliveredLink(provider.mock.calls[0][0]);
+
+        expect(
+          (
+            await post('reset-password', {
+              token: 'invalid',
+              password: 'reset password fixture',
+            })
+          ).status,
+        ).toBe(400);
+        expect((await list(original)).total).toBe(0);
+        expect((await resetLink(link)).status).toBe(200);
+        expect((await resetLink(link)).status).toBe(400);
+        const owner = await access(
+          await post('login', { email, password: 'reset password fixture' }),
+        );
+        await waitForKafka(async () => (await list(owner)).unreadCount === 1);
+
+        const { sub } = new JwtService().decode<{ sub: string }>(owner);
+        expect((await list(owner)).items).toEqual([
+          {
+            id: expect.any(String),
+            type: 'PASSWORD_CHANGED',
+            priority: 'NORMAL',
+            occurredAt: expect.any(String),
+            readAt: null,
+            target: { kind: 'ACCOUNT', id: sub },
+            data: {},
+          },
+        ]);
+        googleProfile('other-owner@gmail.com', 'other-subject');
+        const stranger = await access(await googleLogin());
+        expect((await list(stranger)).total).toBe(0);
+      }, 30000);
+    });
 
     it.each([
       ['past the start deadline', [0, 15 * 60_000 + 1], 1],

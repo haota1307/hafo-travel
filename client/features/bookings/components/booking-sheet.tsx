@@ -217,6 +217,7 @@ export function BookingSheet({
   canAdjustPrice = false,
   canCancel = false,
   canChangeDeparture = false,
+  requestId,
   mode,
   onAction,
 }: BookingEditPermissions & {
@@ -227,6 +228,7 @@ export function BookingSheet({
   creatorAccess?: CreatorAccess;
   canReadInquiry?: boolean;
   canReadCustomers?: boolean;
+  requestId?: string;
   mode?: string | null;
   onAction?: (mode: string) => void;
   reader: BookingReader;
@@ -259,6 +261,10 @@ export function BookingSheet({
           refundStatus: undefined,
         }
       : detail.data;
+  const selectedRequest =
+    requestId && requestId !== record?.customerRequest?.id
+      ? record?.requestHistory?.items.find(({ id }) => id === requestId)
+      : record?.customerRequest;
   const now = useNow({ updateInterval: 1000 });
   const actions = record
     ? bookingActions(
@@ -687,26 +693,28 @@ export function BookingSheet({
                 locale={locale}
               />
             )}
-            {record?.customerRequest && section?.id === "customer-requests" && (
-              <BookingCustomerRequestPanel
-                key={record.customerRequest.id}
-                bookingId={record.id}
-                request={record.customerRequest}
-                canChangeDeparture={
-                  canChangeDeparture &&
-                  record.departureOperationStatus !== "completed" &&
-                  record.departureOperationStatus !== "departed"
-                }
-                reader={reader}
-                locale={locale}
-                canCancel={
-                  canCancel &&
-                  record.departureOperationStatus !== "completed" &&
-                  record.departureOperationStatus !== "departed"
-                }
-                paidVnd={record.paidVnd}
-              />
-            )}
+            {record &&
+              selectedRequest &&
+              section?.id === "customer-requests" && (
+                <BookingCustomerRequestPanel
+                  key={selectedRequest.id}
+                  bookingId={record.id}
+                  request={selectedRequest}
+                  canChangeDeparture={
+                    canChangeDeparture &&
+                    record.departureOperationStatus !== "completed" &&
+                    record.departureOperationStatus !== "departed"
+                  }
+                  reader={reader}
+                  locale={locale}
+                  canCancel={
+                    canCancel &&
+                    record.departureOperationStatus !== "completed" &&
+                    record.departureOperationStatus !== "departed"
+                  }
+                  paidVnd={record.paidVnd}
+                />
+              )}
           </>
         ) : (
           <>

@@ -11,6 +11,7 @@ import type { DepartureOperationStatus } from '@common/constants/departure-opera
 import type {
   Booking,
   BookingDuplicateRequest,
+  BookingReminderCheck,
   BookingListQuery,
   BookingFilterDeparture,
   CustomerBookingCard,
@@ -19,9 +20,11 @@ import type {
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
-import { publicTourPage } from '@booking/catalog/mappers/public-tour.mapper';
+import { bookingItinerary } from '@booking/catalog/mappers/public-tour.mapper';
 import { readBookingAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
 import { BookingClock } from '@booking/common/booking-clock';
+import { eligibleMeetingReminders } from '@booking/departure-operations/repositories/automatic-departure-reminder.query';
+import { bookingInAppReminderSchedule } from '@booking/reservation/repositories/booking-payment-reminder-query';
 import {
   canCustomerEditDetails,
   canCustomerEditPassengers,
@@ -29,6 +32,7 @@ import {
   canCustomerRequestDepartureChange,
 } from '@booking/reservation/domain/booking-policy';
 import {
+  bookingRequestHistory,
   customerRequestProjection,
   hasPendingCustomerRequest,
 } from '@booking/reservation/repositories/booking-customer-request-query';
@@ -181,6 +185,7 @@ export class ReservationReadRepository {
         'tripPhase', ${customerTripPhase},
         'endDate', CASE WHEN trip.page->>'durationDays' ~ '^[1-9][0-9]{0,3}$'
           THEN to_char(departure.departure_date + (trip.page->>'durationDays')::integer - 1, 'YYYY-MM-DD') END,
+        'departureId',departure.id,
         'status', booking.status, 'customerRequest', ${customerRequestProjection},
         'holdExpiresAt', CASE WHEN booking.status = 'pending'
           THEN to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') END,
@@ -242,22 +247,7 @@ export class ReservationReadRepository {
       throw new NotFoundException('Booking not found');
     }
 
-    const page = row.page ? publicTourPage(row.page) : undefined;
-    const days = page?.layout
-      ? page.layout.blocks.flatMap(({ kind, days }) => {
-          if (kind === 'full-program') {
-            return page.itinerary ?? [];
-          }
-
-          return kind === 'itinerary' ? days : [];
-        })
-      : (page?.itinerary ?? []);
-    const itinerary = days
-      .filter(({ title, description }) => title?.trim() || description?.trim())
-      .map(({ title, description }) => ({
-        title: title ?? '',
-        description: description ?? '',
-      }));
+    const itinerary = bookingItinerary(row.page);
     const history = row.item.history.map(({ action, createdAt }) => ({
       action: action.replace(/^customer_/, ''),
       createdAt,
@@ -377,11 +367,63 @@ export class ReservationReadRepository {
     });
   }
 
+  async checkReminder(request: BookingReminderCheck) {
+    const { bookingId, customerUserId, occurrenceId, type } = request;
+    const params = [this.clock.now(), bookingId, customerUserId, occurrenceId];
+
+    if (type === 'DEPARTURE_REMINDER') {
+      const [result] = await this.dataSource.query<{ eligible: boolean }[]>(
+        `SELECT EXISTS(SELECT 1 ${eligibleMeetingReminders}
+          AND booking.id=$2 AND booking.data->>'customerUserId'=$3
+          AND booking.id::text || ':' || departure.id::text = $4
+          AND departure.meeting_details->>'date'=$5
+          AND departure.meeting_details->>'time'=$6
+          AND departure.meeting_details->>'locationName'=$7) AS eligible`,
+        [
+          ...params,
+          request.meetingDate,
+          request.meetingTime,
+          request.locationName,
+        ],
+      );
+
+      return result;
+    }
+
+    const [result] = await this.dataSource.query<{ eligible: boolean }[]>(
+      `SELECT EXISTS(SELECT 1 ${bookingInAppReminderSchedule}
+        AND booking.id=$2 AND booking.data->>'customerUserId'=$3
+        AND booking.id::text || ':' || departure.id::text || ':' ||
+          to_char(reminder.due_at AT TIME ZONE 'UTC','YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') = $4
+        AND 'PAYMENT_' || upper(reminder.kind) || '_REMINDER'=$5
+        AND reminder.deadline=$6::timestamptz) AS eligible`,
+      [...params, type, request.deadline],
+    );
+
+    return result;
+  }
+
+  async reconciliationAssignee(transactionId: string) {
+    const [task] = await this.dataSource.query<{ userId: string }[]>(
+      "SELECT operator_id AS \"userId\" FROM departure_tasks WHERE kind='reconciliation' AND transaction_id=$1 AND status<>'completed' ORDER BY id LIMIT 1",
+      [transactionId],
+    );
+
+    return task ?? {};
+  }
+
   async get(id: string, locale: string, context: GrpcCallContext) {
     await this.expiry.expire(id, context);
 
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
       const booking = await getBooking(manager, id, locale);
+
+      if (booking.customerRequest) {
+        const rows = await manager.query<
+          { item: NonNullable<Booking['customerRequest']> }[]
+        >(bookingRequestHistory, [id]);
+        booking.requestHistory = { items: rows.map(({ item }) => item) };
+      }
 
       if (booking.status !== 'confirmed') {
         return booking;

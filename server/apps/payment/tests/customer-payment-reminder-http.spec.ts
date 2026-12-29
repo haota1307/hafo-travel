@@ -3,6 +3,7 @@ import { setTimeout } from 'node:timers/promises';
 
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 import { bookingEmailFixture } from '@bff/test/fixtures/booking-email.fixture';
 import { bookingFixture } from '@bff/test/fixtures/booking.fixture';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
@@ -37,6 +38,9 @@ const describeBookingPayment = process.env['BOOKING_TEST_DATABASE_URL']
 
 describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
   const booking = bookingFixture();
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture()
+    : undefined;
   const bank = new PaymentHttpFixture();
   const mailer = bookingEmailFixture();
   const secret = randomUUID();
@@ -59,7 +63,14 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
   beforeAll(async () => {
     mailer.start();
     payment.clock = { now: () => now };
-    await kafka.observe(['succeeded', 'expired', 'cancelled', 'cancelledV2']);
+    await kafka.observe([
+      'succeeded',
+      'expired',
+      'cancelled',
+      'cancelledV2',
+      'reconciliationRequired',
+      'reconciled',
+    ]);
     await payment.start();
     await bank.start(payment);
     await booking.initialize();
@@ -69,12 +80,16 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
       [booking.tourId],
     );
     consumer = await startBookingConsumer(booking.postgres, () => now);
+    const notifications = await inbox?.initialize();
+    await inbox?.publishFrom(booking.postgres);
 
     base = await booking.start({
       now: () => now,
       permissions: () => [],
       http: {
+        ...notifications,
         controllers: [
+          ...(notifications?.controllers ?? []),
           CustomerBookingsController,
           CustomerBookingPaymentsController,
         ],
@@ -89,6 +104,7 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
         ],
       },
     });
+    await inbox?.serve(booking.client);
   }, 30_000);
 
   beforeEach(() => {
@@ -96,6 +112,7 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
   });
 
   afterAll(async () => {
+    await inbox?.close();
     await bank.close();
     await payment.close();
     await kafka.close();
@@ -219,8 +236,22 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
     await waitForKafka(() => subjects(order.code).includes(departure));
     expect(subjects(order.code)).not.toContain(balance);
 
+    if (inbox) {
+      const first = await inbox.waitForCount(base, 'customer-a', 3);
+      expect(first.items[0].type).toBe('PAYMENT_DEPARTURE_REMINDER');
+    }
+
     now = new Date('2030-01-10T16:59:00.000Z');
     await waitForKafka(() => subjects(order.code).includes(balance));
+
+    if (inbox) {
+      const second = await inbox.waitForCount(base, 'customer-a', 4);
+      expect(second.items[0]).toMatchObject({
+        type: 'PAYMENT_BALANCE_REMINDER',
+        data: { deadline: '2030-01-11T16:59:00.000Z' },
+        target: { kind: 'CUSTOMER_PAYMENT', id: order.id },
+      });
+    }
 
     now = new Date('2030-01-10T17:00:00.000Z');
     await setTimeout(1200);

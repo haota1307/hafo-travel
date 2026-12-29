@@ -134,11 +134,19 @@ export function bookingFixture(
       Reflect.set(request, 'processId', request.get('x-test-process'));
 
       if (!request.get('x-test-unauthenticated')) {
+        Reflect.set(
+          request,
+          'authExpiresAt',
+          Date.now() + Number(request.get('x-test-ttl') ?? 120000),
+        );
         Reflect.set(request, MetadataKeys.USER_DATA, {
           userId: request.get('x-test-actor') ?? 'booking-staff',
           email: request.get('x-test-email'),
           permissions: permissions(request),
-          role: { id: 'test-role', name: roleName?.(request) ?? 'administrator' },
+          role: {
+            id: 'test-role',
+            name: roleName?.(request) ?? 'administrator',
+          },
         });
       }
 
@@ -211,6 +219,9 @@ export function bookingFixture(
   }
 
   return {
+    get client() {
+      return bookingClient;
+    },
     postgres,
     tourId,
     departureId,

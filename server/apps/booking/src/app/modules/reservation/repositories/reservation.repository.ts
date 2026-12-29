@@ -1,3 +1,5 @@
+import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
+import { enqueueNotification } from '@common/notification-delivery/postgres';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -7,6 +9,7 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
@@ -349,10 +352,21 @@ export class ReservationRepository {
     current: Booking,
     updated: Booking,
     context: GrpcCallContext,
+    actorUserId: string,
   ) {
     const shorterHold =
       Date.parse(updated.holdExpiresAt) < Date.parse(current.holdExpiresAt);
     const totalChanged = updated.totalVnd !== current.totalVnd;
+
+    if (totalChanged) {
+      await syncRefundWork(
+        manager,
+        updated,
+        this.clock.now(),
+        context.processId,
+        actorUserId,
+      );
+    }
 
     if (shorterHold || totalChanged) {
       await enqueuePaymentRevision(
@@ -439,7 +453,13 @@ export class ReservationRepository {
           context.processId,
         );
 
-        return this.applyBookingLimits(manager, current, updated, context);
+        return this.applyBookingLimits(
+          manager,
+          current,
+          updated,
+          context,
+          request.actorUserId,
+        );
       },
     );
   }
@@ -910,9 +930,27 @@ export class ReservationRepository {
   private async completeBookingCreation(
     manager: EntityManager,
     saved: Booking,
-    { occurredAt, processId }: BookingAuditContext & { occurredAt: Date },
+    {
+      occurredAt,
+      processId,
+      actor,
+    }: BookingAuditContext & { occurredAt: Date },
     locale: string,
   ) {
+    await enqueueNotification(
+      manager,
+      {
+        type: 'BOOKING_CREATED',
+        priority: 'NORMAL',
+        occurredAt: occurredAt.toISOString(),
+        actorUserId: 'userId' in actor ? actor.userId : undefined,
+        occurrenceId: saved.id,
+        target: { kind: 'BOOKING', id: saved.id },
+        data: { bookingCode: saved.code },
+      },
+      processId,
+    );
+
     if (saved.totalVnd === 0) {
       const confirmed = await confirmBooking(
         manager,
@@ -937,6 +975,14 @@ export class ReservationRepository {
     }
 
     if (saved.status === 'pending') {
+      await notifyBookingOwner(manager, saved, {
+        type: 'BOOKING_HELD',
+        occurredAt,
+        actorUserId: saved.createdBy,
+        data: { holdExpiresAt: saved.holdExpiresAt },
+        processId,
+      });
+
       await enqueueBookingEmail(
         manager,
         saved,

@@ -9,8 +9,12 @@ Dùng Node.js theo `engines` trong [package.json](package.json) và npm đi kèm
 1. Chạy `npm ci`.
 2. Tạo `server/.env` từ [.env.example](.env.example). Điền thông tin kết nối và hai khóa JWT theo phần [khởi tạo tài khoản](#khởi-tạo-tài-khoản).
 3. Chạy `docker compose -f docker-compose.provider.yaml up -d` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6, pgAdmin 9.19.0 và Kafka. MongoDB local khởi tạo replica set `rs0` có xác thực. Bốn dịch vụ đầu lưu dữ liệu trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Kafka dùng volume riêng. Các cổng mặc định cần còn trống.
-4. Chạy `npm run booking:migrate` để chuẩn bị PostgreSQL cho Booking. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
+4. Chạy `npm run notification:migrate`, `npm run booking:migrate` và `npm run kafka:init` để chuẩn bị PostgreSQL và Kafka. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
 5. Chạy `npm run dev-lite` để bật BFF, Identity, Booking, Notification, Audit và Media.
+
+Notification dùng PostgreSQL riêng qua `NOTIFICATION_POSTGRES_DATABASE` (mặc định `notification`). Migration đầu tiên ghi mốc bật thông báo. Các sự kiện phát sinh trước mốc này bị bỏ qua khi đọc Kafka. Bật `KAFKA_ENABLED=true` cho Booking và Notification. Lệnh `notification.command.create-in-app.v1` dùng nhóm `notification`, có DLT và replay riêng.
+
+Để chạy `apps/bff/tests/notification-http.spec.ts`, đặt `BOOKING_TEST_DATABASE_URL` cho tài khoản PostgreSQL thử nghiệm có quyền tạo database và `NOTIFICATION_TEST_KAFKA_BROKERS` trỏ đến broker thử nghiệm riêng. Suite dùng tên topic và nhóm thật, cần chạy tuần tự trên broker này.
 
 Từ thư mục `server`, dùng `npx nx serve booking` để chạy riêng Booking hoặc `npm run dev` để chạy cả tám app. Booking kết nối PostgreSQL bằng `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME`, `TYPEORM_PASSWORD` và `BOOKING_POSTGRES_DATABASE`. Migration có thể chạy lại. Nếu database chưa tồn tại, tài khoản chạy migration cần quyền tạo database. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit và Media cần MongoDB.
 

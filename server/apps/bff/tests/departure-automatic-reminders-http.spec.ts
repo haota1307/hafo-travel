@@ -1,3 +1,4 @@
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import type {
   Booking,
@@ -28,6 +29,9 @@ import { DepartureOperationsService } from '@booking/departure-operations/servic
 
 describePostgres('automatic departure reminders', () => {
   const fixture = bookingFixture();
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture()
+    : undefined;
   const delivery = bookingEmailFixture(true);
   const owner = { 'x-test-actor': 'customer-a' };
   const meeting = {
@@ -46,6 +50,8 @@ describePostgres('automatic departure reminders', () => {
   beforeAll(async () => {
     delivery.start();
     await fixture.initialize();
+    const notifications = await inbox?.initialize();
+    await inbox?.publishFrom(fixture.postgres);
     base = await fixture.start({
       now: () => now,
       rpc: {
@@ -67,11 +73,13 @@ describePostgres('automatic departure reminders', () => {
       },
       http: {
         controllers: [
+          ...(notifications?.controllers ?? []),
           CustomerBookingsController,
           DepartureNotificationsController,
           DepartureOperationsController,
         ],
         providers: [
+          ...(notifications?.providers ?? []),
           {
             provide: GRPC_SERVICES.IDENTITY_SERVICE,
             useValue: { getService: () => ({}) },
@@ -92,9 +100,11 @@ describePostgres('automatic departure reminders', () => {
         'departure_operation.update',
       ],
     });
+    await inbox?.serve(fixture.client);
   }, 20_000);
 
   afterAll(async () => {
+    await inbox?.close();
     await fixture.close();
     delivery.close();
   }, 20_000);
@@ -204,6 +214,13 @@ describePostgres('automatic departure reminders', () => {
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(await history(id)).toEqual([]);
 
+    if (inbox) {
+      const early = await inbox.waitForCount(base, 'customer-a', 2);
+      expect(
+        early.items.some((item) => item.type === 'DEPARTURE_REMINDER'),
+      ).toBe(false);
+    }
+
     now = new Date('2029-12-23T16:00:00Z');
     const [sent] = await waitForSent(id, [booking.code]);
     expect(sent).toMatchObject({
@@ -219,11 +236,38 @@ describePostgres('automatic departure reminders', () => {
       ).size,
     ).toBe(1);
 
+    if (inbox) {
+      const due = await inbox.waitForCount(base, 'customer-a', 3);
+      expect(due.items[0]).toMatchObject({
+        type: 'DEPARTURE_REMINDER',
+        target: { kind: 'CUSTOMER_MEETING', id: booking.id },
+        data: {
+          bookingCode: booking.code,
+          meetingTime: '23:00',
+          meetingDate: meeting.date,
+          locationName: meeting.locationName,
+        },
+      });
+    }
+
     await updateMeeting(id, { ...meeting, time: '22:00' });
+
+    if (inbox) {
+      const changed = await inbox.waitForCount(base, 'customer-a', 4);
+      expect(
+        changed.items.filter((item) => item.type === 'DEPARTURE_REMINDER'),
+      ).toHaveLength(1);
+      expect(
+        changed.items.find((item) => item.type === 'DEPARTURE_MEETING_CHANGED')
+          ?.data.meetingTime,
+      ).toBe('22:00');
+      expect((await inbox.list(base, 'customer-b')).total).toBe(0);
+    }
+
     await new Promise((resolve) => setTimeout(resolve, 1300));
     expect(await history(id)).toHaveLength(1);
     expect(attemptsFor(booking.code)).toHaveLength(2);
-  }, 15_000);
+  }, 35_000);
 
   it('catches up after meeting setup, late confirmation and a move before the appointment', async () => {
     const id = await departure();

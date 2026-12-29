@@ -853,6 +853,8 @@ service BookingService {
   rpc GetCustomerBooking(CustomerBookingIdRequest) returns (CustomerBookingDetail);
   rpc UpdateCustomerBookingContact(UpdateCustomerBookingContactRequest) returns (CustomerBookingDetail);
   rpc UpdateCustomerBookingPassengers(UpdateCustomerBookingPassengersRequest) returns (CustomerBookingDetail);
+  rpc GetReconciliationAssignee(ReconciliationAssigneeRequest) returns (ReconciliationAssignee);
+  rpc CheckBookingReminder(BookingReminderCheck) returns (BookingReminderEligibility);
   rpc GetBooking(BookingIdRequest) returns (Booking);
   rpc ListRefundBookingSummaries(RefundBookingSummariesRequest) returns (RefundBookingSummaries);
   rpc SearchRefundBookingIds(RefundBookingSearch) returns (RefundBookingIds);
@@ -1147,6 +1149,7 @@ message CustomerBookingDetail {
   optional string departure_cancellation = 62;
   optional bool rebook_required = 63;
   optional string trip_phase = 64;
+  optional string departure_id = 65;
 }
 
 message PaymentBookingOption {
@@ -1485,6 +1488,34 @@ message Booking {
   optional string refund_status = 50;
   DepartureMeeting meeting = 60;
   optional string departure_operation_status = 61;
+  BookingRequestHistory request_history = 62;
+}
+
+message BookingReminderCheck {
+  string booking_id = 1;
+  string customer_user_id = 2;
+  string occurrence_id = 3;
+  string type = 4;
+  string deadline = 5;
+  string meeting_date = 6;
+  string meeting_time = 7;
+  string location_name = 8;
+}
+
+message BookingReminderEligibility {
+  bool eligible = 1;
+}
+
+message ReconciliationAssigneeRequest {
+  string transaction_id = 1;
+}
+
+message ReconciliationAssignee {
+  optional string user_id = 1;
+}
+
+message BookingRequestHistory {
+  repeated BookingCustomerRequest items = 1;
 }
 
 message BookingListResponse {

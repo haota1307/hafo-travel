@@ -1,3 +1,5 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
+import { notifyDepartureAssignment } from '@booking/departure-operations/repositories/departure-operator.repository';
 import {
   BadRequestException,
   ConflictException,
@@ -135,6 +137,7 @@ export async function completeDeparture(
   );
 
   if (tasks.length) {
+    await setNotificationProcessId(manager, processId);
     await handoverTasks(manager, id, tasks, actorUserId, occurredAt);
   }
 
@@ -182,6 +185,15 @@ export async function completeDeparture(
   await manager.query(
     `UPDATE departures SET operation_status='completed',status='closed',operation_revision=operation_revision+1 WHERE id=$1`,
     [id],
+  );
+  await notifyDepartureAssignment(
+    manager,
+    id,
+    departure.code,
+    occurredAt,
+    actorUserId,
+    'COMPLETE',
+    processId,
   );
   await appendDepartureOperationHistory(manager, {
     departureId: id,

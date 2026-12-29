@@ -1,3 +1,6 @@
+import { DepartureTaskRemindersService } from '@booking/departure-operations/services/departure-task-reminders.service';
+import { notificationFixture } from '@bff/test/fixtures/notification.fixture';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 import { randomUUID } from 'node:crypto';
 import { of } from 'rxjs';
 
@@ -33,11 +36,34 @@ import { DepartureOperationsService } from '@booking/departure-operations/servic
 
 describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
   const fixture = bookingFixture({ entities: [DepartureEntity, TourEntity] });
+  const first = '123456781234567812345678';
+  const second = '223456781234567812345678';
+  const inbox = process.env['NOTIFICATION_TEST_KAFKA_BROKERS']
+    ? notificationFixture({
+        getService: () => ({
+          listStaffPermissions: () =>
+            of({
+              items: [first, second].map((userId) => ({
+                userId,
+                permissions: [
+                  'UI:dashboard/departure-operations',
+                  'departure_operation.get_all',
+                  'departure_operation.get_detail',
+                  'departure_operation.update',
+                ],
+              })),
+            }),
+        }),
+      })
+    : undefined;
   let base: string;
   let now: Date;
 
   beforeAll(async () => {
     await fixture.initialize();
+    const notifications = await inbox?.initialize();
+    await inbox?.serve();
+    await inbox?.publishFrom(fixture.postgres);
     base = await fixture.start({
       now: () => now,
       rpc: {
@@ -47,6 +73,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
           DepartureReadinessRpcController,
         ],
         providers: [
+          ...(inbox ? [DepartureTaskRemindersService] : []),
           DepartureRepository,
           DepartureService,
           DepartureOperationsRepository,
@@ -56,12 +83,14 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       },
       http: {
         controllers: [
+          ...(notifications?.controllers ?? []),
           DeparturesController,
           DepartureOperationsController,
           DepartureReadinessController,
           CustomerBookingsController,
         ],
         providers: [
+          ...(notifications?.providers ?? []),
           {
             provide: GRPC_SERVICES.IDENTITY_SERVICE,
             useValue: {
@@ -70,6 +99,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
                   of({
                     items: [
                       { userId: '123456781234567812345678', name: 'Lan' },
+                      { userId: second, name: 'Binh' },
                     ],
                   }),
               }),
@@ -125,7 +155,96 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     now = new Date('2030-01-11T14:00:00.000Z');
   });
 
-  afterAll(fixture.close, 20_000);
+  afterAll(async () => {
+    await inbox?.close();
+    await fixture.close();
+  }, 20000);
+
+  if (inbox) {
+    it('transfers departure tasks and sends each Vietnam due milestone once after trip completion', async () => {
+      const departure = await fixture.departure();
+      const path = '/departure-operations/' + departure;
+      const notices = async (user: string) =>
+        (await inbox.list(base, user, { limit: '100' })).items.filter(
+          (item) => item.target?.id === departure,
+        );
+      expect(
+        (await write('PUT', path + '/operator', { operatorId: first })).status,
+      ).toBe(204);
+      await waitForKafka(
+        async () => (await notices(first)).length === 1,
+        15000,
+      );
+      await fixture.postgres.query(
+        "UPDATE departures SET operation_status='completed',status='closed' WHERE id=$1",
+        [departure],
+      );
+      expect(
+        (
+          await post(path + '/tasks/new', {
+            kind: 'complaint',
+            operatorId: second,
+            dueDate: '2030-01-13',
+            content: 'Meal quality',
+          })
+        ).status,
+      ).toBe(204);
+      await waitForKafka(async () => (await notices(second)).length === 1);
+      const assigned = (await notices(second))[0];
+      expect(assigned.type).toBe('DEPARTURE_TASK_ASSIGNED');
+      const taskId = assigned.data.taskId;
+      expect(
+        (
+          await post(path + '/tasks', {
+            taskId,
+            revision: 1,
+            status: 'processing',
+            operatorId: first,
+            reason: 'Cover shift',
+          })
+        ).status,
+      ).toBe(204);
+      await waitForKafka(
+        async () =>
+          (await notices(second))[0]?.data.workStatus === 'TRANSFERRED',
+      );
+      const tasks = async () =>
+        (await notices(first)).filter((item) => item.data.taskId === taskId);
+      await waitForKafka(async () => (await tasks()).length === 1);
+
+      for (const [day, type] of [
+        ['12', 'DEPARTURE_TASK_UPCOMING'],
+        ['13', 'DEPARTURE_TASK_DUE'],
+        ['14', 'DEPARTURE_TASK_OVERDUE'],
+      ]) {
+        now = new Date('2030-01-' + day + 'T01:00:00.000Z');
+        await waitForKafka(
+          async () => (await tasks()).some((item) => item.type === type),
+          15000,
+        );
+      }
+
+      now = new Date('2030-01-15T01:00:00.000Z');
+      expect(
+        (await tasks()).find((item) => item.type === 'DEPARTURE_TASK_OVERDUE')
+          ?.priority,
+      ).toBe('URGENT');
+      expect(
+        (
+          await post(path + '/tasks', {
+            taskId,
+            revision: 2,
+            status: 'completed',
+            result: 'Resolved',
+          })
+        ).status,
+      ).toBe(204);
+      await waitForKafka(async () =>
+        (await tasks()).every((item) => item.data.workStatus === 'PROCESSED'),
+      );
+      expect(await tasks()).toHaveLength(4);
+    }, 65000);
+  }
 
   function post(path: string, body: unknown, headers = {}) {
     return write('POST', path, body, headers);
@@ -584,6 +703,19 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       (await post('/bookings/' + booking.id + '/confirm', {})).status,
     ).toBe(201);
     const path = '/departure-operations/' + source;
+    const notices = async (user: string) =>
+      (await inbox?.list(base, user, { limit: '100' }))?.items.filter(
+        (item) =>
+          item.target?.id === source &&
+          item.target?.kind === 'CANCELLATION_CASE',
+      ) ?? [];
+
+    if (inbox) {
+      expect(
+        (await write('PUT', path + '/operator', { operatorId: first })).status,
+      ).toBe(204);
+    }
+
     const { impactRevision } = (await (
       await fetch(base + path + '/cancellation')
     ).json()) as CancellationImpact;
@@ -597,6 +729,45 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         })
       ).status,
     ).toBe(204);
+
+    if (inbox) {
+      const customerNotices = async () =>
+        (
+          await inbox.list(base, 'customer-owner', { limit: '100' })
+        ).items.filter(
+          (item) =>
+            item.target?.id === booking.id &&
+            item.type === 'DEPARTURE_CANCELLED',
+        );
+      await waitForKafka(
+        async () => (await customerNotices()).length === 1,
+        15000,
+      );
+      expect((await customerNotices())[0]).toMatchObject({
+        priority: 'URGENT',
+        data: {
+          bookingCode: booking.code,
+          departureId: source,
+          outcome: 'awaiting_choice',
+        },
+      });
+      expect(JSON.stringify(await customerNotices())).not.toContain('secret');
+      await waitForKafka(
+        async () => (await notices(first)).length === 1,
+        15000,
+      );
+      expect(
+        (
+          await post('/departure-operations/cases/assign', {
+            operatorId: second,
+            cases: [{ departureId: source, bookingId: booking.id }],
+          })
+        ).status,
+      ).toBe(204);
+      await waitForKafka(async () => (await notices(second)).length === 1);
+      expect((await notices(first))[0].data.workStatus).toBe('TRANSFERRED');
+    }
+
     now = new Date('2030-01-13T09:00:00Z');
     const account = '/account/bookings/' + booking.id;
     const cancel = (headers: Record<string, string>) =>
@@ -668,6 +839,15 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       ).status,
     ).toBe(409);
 
+    if (inbox) {
+      await waitForKafka(async () =>
+        (await notices(second)).some(
+          (item) => item.type === 'CANCELLATION_REFUND_REQUESTED',
+        ),
+      );
+      expect(await notices(first)).toHaveLength(1);
+    }
+
     const request = (await staff()).customerRequest;
     expect(request).toMatchObject({ status: 'pending', preserved: true });
     expect(
@@ -705,6 +885,15 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     expect(await cases()).toMatchObject({
       items: [{ status: 'change_requested' }],
     });
+
+    if (inbox) {
+      await waitForKafka(async () =>
+        (await notices(second)).some(
+          (item) => item.type === 'CANCELLATION_CHANGE_REQUESTED',
+        ),
+      );
+    }
+
     const requestId = latest.customerRequest?.id;
     expect(
       (
@@ -723,7 +912,16 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         .status,
     ).toBe(409);
     expect(await cases()).toMatchObject({ items: [{ status: 'resolved' }] });
-  });
+
+    if (inbox) {
+      await waitForKafka(async () =>
+        (await notices(second)).every(
+          (item) => item.data.workStatus === 'PROCESSED' && item.readAt,
+        ),
+      );
+      expect(await notices(second)).toHaveLength(3);
+    }
+  }, 55000);
 
   it('resolves requests on cancellation and keeps the outbound choice after the original date', async () => {
     const source = await fixture.departure(16);
@@ -798,6 +996,54 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       customerRequest: { status: 'rejected' },
     });
 
+    if (inbox) {
+      const notices = async () =>
+        (
+          await inbox.list(base, 'customer-owner', { limit: '100' })
+        ).items.filter(
+          (item) =>
+            item.type === 'DEPARTURE_CANCELLED' &&
+            item.data.departureId === source,
+        );
+      await waitForKafka(async () => (await notices()).length === 2, 15000);
+      expect((await notices()).map((item) => item.data.outcome).sort()).toEqual(
+        ['cancellation_approved', 'change_requested'],
+      );
+      expect(
+        (
+          await inbox.list(base, 'customer-owner', { limit: '100' })
+        ).items.filter(
+          (item) =>
+            item.target?.id === first.id && item.type === 'BOOKING_CANCELLED',
+        ),
+      ).toHaveLength(0);
+      const cases = async (user: string) =>
+        (await inbox.list(base, user, { limit: '100' })).items.filter(
+          (item) =>
+            item.target?.id === source &&
+            item.target.kind === 'CANCELLATION_CASE',
+        );
+      const operator = '123456781234567812345678';
+      const other = '223456781234567812345678';
+      await waitForKafka(async () => (await cases(other)).length === 1);
+      expect(
+        (
+          await post(
+            '/departure-operations/cases/assign',
+            {
+              operatorId: operator,
+              cases: [{ departureId: source, bookingId: second.id }],
+            },
+            { 'x-test-actor': operator },
+          )
+        ).status,
+      ).toBe(204);
+      await waitForKafka(
+        async () => (await cases(other))[0]?.data.workStatus === 'TRANSFERRED',
+      );
+      expect(await cases(operator)).toHaveLength(1);
+    }
+
     now = new Date('2030-01-13T09:00:00Z');
     const retained = await detail(second);
 
@@ -830,7 +1076,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       remainingVnd: 15800000,
       departureId: target,
     });
-  });
+  }, 45000);
 
   it('serializes cancellation with confirmation even after meeting time', async () => {
     const id = await fixture.departure();

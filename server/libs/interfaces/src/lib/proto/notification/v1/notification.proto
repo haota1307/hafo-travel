@@ -3,7 +3,76 @@ syntax = "proto3";
 package notification.v1;
 
 service NotificationService {
+  rpc GetNotificationPreferences(GetNotificationPreferencesRequest) returns (NotificationPreferences);
+  rpc SaveNotificationPreferences(SaveNotificationPreferencesRequest) returns (NotificationPreferences);
+  rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
+  rpc SetNotificationRead(SetNotificationReadRequest) returns (NotificationCount);
+  rpc UpdateNotificationHistory(UpdateNotificationHistoryRequest) returns (NotificationCount);
   rpc SendEmail(SendEmailRequest) returns (SendEmailResponse);
+}
+
+message GetNotificationPreferencesRequest {
+  string user_id = 1;
+}
+
+message NotificationPreferences {
+  bool toast = 1;
+  bool sound = 2;
+  bool new_inquiries = 3;
+  bool new_bookings = 4;
+  bool reminders = 5;
+}
+
+message SaveNotificationPreferencesRequest {
+  string user_id = 1;
+  NotificationPreferences preferences = 2;
+}
+
+message ListNotificationsRequest {
+  string user_id = 1;
+  optional uint32 page = 2;
+  optional uint32 limit = 3;
+  optional string status = 4;
+  optional string type = 5;
+  optional string from = 6;
+  optional string to = 7;
+}
+
+message NotificationTarget {
+  string kind = 1;
+  string id = 2;
+}
+
+message NotificationItem {
+  string id = 1;
+  string type = 2;
+  string priority = 3;
+  string occurred_at = 4;
+  optional string read_at = 5;
+  NotificationTarget target = 6;
+  map<string,string> data = 7;
+}
+
+message ListNotificationsResponse {
+  repeated NotificationItem items = 1;
+  uint32 total = 2;
+  uint32 unread_count = 3;
+}
+
+message SetNotificationReadRequest {
+  string user_id = 1;
+  string id = 2;
+  bool read = 3;
+}
+
+message NotificationCount {
+  uint32 unread_count = 1;
+}
+
+message UpdateNotificationHistoryRequest {
+  string user_id = 1;
+  string action = 2;
+  optional string id = 3;
 }
 
 message SendEmailRequest {

@@ -1,3 +1,4 @@
+import { setNotificationProcessId } from '@common/notification-delivery/postgres';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -137,6 +138,7 @@ export class BookingPaymentRepository {
   createRefund(
     id: string,
     create: (booking: Booking) => Promise<CreateRefundResponse>,
+    processId?: string,
   ) {
     return this.database.transaction(async (manager) => {
       await manager.query(
@@ -151,6 +153,7 @@ export class BookingPaymentRepository {
         const { refundId, amount, voidedAt, code, method, occurredAt } =
           result.refund;
 
+        await setNotificationProcessId(manager, processId);
         await applyBookingRefund(manager, {
           refundId,
           bookingId: id,

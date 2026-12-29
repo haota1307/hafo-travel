@@ -70,7 +70,7 @@ function BookingPaymentSummary({
   ] as const;
 
   return (
-    <Card>
+    <Card id="payment" className="scroll-mt-24">
       <CardHeader className="gap-2">
         <h2 className="h4 text-lg">{t("cost")}</h2>
         <p className="text-muted-foreground">
@@ -179,7 +179,11 @@ function BookingPaymentSummary({
             <ul className="grid gap-2">
               {booking.refunds.map(
                 ({ code, amountVnd, occurredAt, method }) => (
-                  <li key={code} className="grid gap-1">
+                  <li
+                    id={"refund-" + code}
+                    key={code}
+                    className="grid gap-1 scroll-mt-28"
+                  >
                     <div className="flex flex-wrap justify-between gap-x-3">
                       <span>{code}</span>
                       <span>{money(amountVnd)}</span>
@@ -287,7 +291,9 @@ function BookingDetails({
         <div className="grid min-w-0 gap-5">
           <Card>
             <CardHeader>
-              <h2 className="h4 text-lg">{t("itinerary")}</h2>
+              <h2 id="itinerary" className="h4 scroll-mt-28 text-lg">
+                {t("itinerary")}
+              </h2>
             </CardHeader>
             <CardContent className="grid gap-4">
               <dl className="grid gap-3 sm:grid-cols-2">

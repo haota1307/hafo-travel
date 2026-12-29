@@ -44,8 +44,11 @@ export class DepartureOperationsRpcController {
     DEPARTURE_OPERATIONS_SERVICE_NAME,
     DEPARTURE_OPERATIONS_SERVICE_METHODS.RECORD_CANCELLATION_CONTACT,
   )
-  async contact(@Payload() input: RecordCancellationContactRequest) {
-    await this.operations.updateCases(input);
+  async contact(
+    @Payload() input: RecordCancellationContactRequest,
+    @ProcessId() processId?: string,
+  ) {
+    await this.operations.updateCases(input, processId);
 
     return {};
   }
@@ -54,8 +57,11 @@ export class DepartureOperationsRpcController {
     DEPARTURE_OPERATIONS_SERVICE_NAME,
     DEPARTURE_OPERATIONS_SERVICE_METHODS.ASSIGN_CANCELLATION_CASES,
   )
-  async assignCases(@Payload() input: AssignCancellationCasesRequest) {
-    await this.operations.updateCases(input);
+  async assignCases(
+    @Payload() input: AssignCancellationCasesRequest,
+    @ProcessId() processId?: string,
+  ) {
+    await this.operations.updateCases(input, processId);
 
     return {};
   }

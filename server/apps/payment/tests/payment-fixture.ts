@@ -157,6 +157,10 @@ export class PaymentFixture {
     return firstValueFrom(this.rpc.createPayment(request));
   }
 
+  get postgres() {
+    return this.app.get(DataSource);
+  }
+
   get(paymentId: string) {
     return firstValueFrom(this.rpc.getPayment({ paymentId }));
   }

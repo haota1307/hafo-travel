@@ -1,3 +1,4 @@
+import { DepartureTaskRemindersService } from '@booking/departure-operations/services/departure-task-reminders.service';
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 
@@ -29,6 +30,7 @@ import { DepartureOperationsService } from '@booking/departure-operations/servic
     DepartureReadinessRpcController,
   ],
   providers: [
+    DepartureTaskRemindersService,
     BookingClock,
     DepartureOperationsRepository,
     DepartureOperatorRepository,

@@ -133,13 +133,14 @@ export function clearManagedCreateKeys(notifyOtherTabs = false) {
   }
 }
 
-export function watchManagedCreateSession() {
+export function watchManagedCreateSession(onSessionChange?: () => void) {
   const onStorage = (event: StorageEvent) => {
-    if (
-      (event.key === sessionEpochKey || event.key === null) &&
-      readState().epoch !== readSessionEpoch()
-    ) {
-      clearManagedCreateKeys();
+    if (event.key === sessionEpochKey || event.key === null) {
+      if (readState().epoch !== readSessionEpoch()) {
+        clearManagedCreateKeys();
+      }
+
+      onSessionChange?.();
     }
   };
   window.addEventListener("storage", onStorage);
@@ -150,7 +151,10 @@ export function watchManagedCreateSession() {
       : undefined;
 
   if (channel) {
-    channel.onmessage = () => clearManagedCreateKeys();
+    channel.onmessage = () => {
+      clearManagedCreateKeys();
+      onSessionChange?.();
+    };
   }
 
   return () => {

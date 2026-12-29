@@ -1,3 +1,5 @@
+import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
+import { bookingCode } from '@booking/reservation/repositories/booking-query';
 import { isDeepStrictEqual } from 'node:util';
 
 import {
@@ -117,6 +119,34 @@ export async function updateDepartureMeeting(
      WHERE id = $1`,
     [id, JSON.stringify(meeting), revision],
   );
+
+  if (meetingScheduleChanged) {
+    const owners = await manager.query<
+      { id: string; code: string; customerUserId: string }[]
+    >(
+      `SELECT booking.id,${bookingCode} AS code,booking.data->>'customerUserId' AS "customerUserId"
+         FROM bookings booking WHERE booking.departure_id=$1 AND booking.status='confirmed'
+         AND booking.data->>'customerUserId'<>'' FOR UPDATE`,
+      [id],
+    );
+
+    for (const booking of owners) {
+      await notifyBookingOwner(manager, booking, {
+        type: 'DEPARTURE_MEETING_CHANGED',
+        occurredAt,
+        occurrenceId: [booking.id, id, revision].join(':'),
+        targetKind: 'CUSTOMER_MEETING',
+        data: {
+          meetingDate: meeting.date,
+          meetingTime: meeting.time,
+          locationName: meeting.locationName,
+        },
+        actorUserId,
+        processId,
+      });
+    }
+  }
+
   await appendDepartureOperationHistory(manager, {
     departureId: id,
     occurredAt,

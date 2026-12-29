@@ -1,4 +1,13 @@
-import { createHash } from 'node:crypto';
+import {
+  enqueueNotification,
+  nextNotificationVersion,
+} from '@common/notification-delivery/postgres';
+import {
+  notifyBookingOwner,
+  notifyBookingRequest,
+} from '@booking/reservation/repositories/booking-notification';
+import { notifyDepartureAssignment } from '@booking/departure-operations/repositories/departure-operator.repository';
+import { createHash, randomUUID } from 'node:crypto';
 import {
   BadRequestException,
   ConflictException,
@@ -143,6 +152,15 @@ export async function cancelDeparture(
     throw new ConflictException('DEPARTURE_IMPACT_CHANGED');
   }
 
+  await notifyDepartureAssignment(
+    manager,
+    id,
+    departure.code,
+    occurredAt,
+    actorUserId,
+    'COMPLETE',
+    processId,
+  );
   await manager.query(
     "UPDATE departures SET status='closed',operation_status='cancelled',operation_revision=operation_revision+1 WHERE id=$1",
     [id],
@@ -198,15 +216,63 @@ export async function cancelDeparture(
             ? 'hold_cancelled'
             : 'awaiting_choice';
 
-    await manager.query(
+    const [entry] = await manager.query<
+      { operatorId: string | null; progress: string }[]
+    >(
       `INSERT INTO departure_cancellation_bookings (departure_id,booking_id,occurred_at,retained_vnd,request_id,outcome,operator_id,operator_name,progress)
       SELECT $1,$2,$3,$4,$5,$6,operator_id,operator_name,
       CASE WHEN $6='hold_cancelled' THEN 'resolved'
       WHEN $6='cancellation_approved' THEN CASE WHEN $4::bigint>0 THEN 'awaiting_refund' ELSE 'resolved' END
       WHEN $6='change_requested' THEN 'change_requested' ELSE 'awaiting_contact' END
-      FROM departures WHERE id=$1`,
+      FROM departures WHERE id=$1 RETURNING operator_id AS "operatorId",progress`,
       [id, booking.id, occurredAt, row.retainedVnd, pending?.id, outcome],
     );
+
+    if (entry.progress !== 'resolved') {
+      await enqueueNotification(
+        manager,
+        {
+          type: entry.operatorId
+            ? 'CANCELLATION_CASE_ASSIGNED'
+            : 'CANCELLATION_CASE_OPENED',
+          priority: 'ATTENTION',
+          occurredAt: occurredAt.toISOString(),
+          occurrenceId: randomUUID(),
+          actorUserId,
+          assigneeUserId: entry.operatorId ?? undefined,
+          target: { kind: 'CANCELLATION_CASE', id },
+          data: { bookingCode: booking.code, bookingId: booking.id },
+          work: {
+            key: 'case:' + id + ':' + booking.id,
+            version: await nextNotificationVersion(manager),
+            action: 'ASSIGN',
+          },
+        },
+        processId,
+      );
+    }
+
+    if (pending?.type === 'departure_change') {
+      await notifyBookingRequest(
+        manager,
+        booking,
+        { ...pending, status: 'approved', preserved: false },
+        occurredAt,
+        actorUserId,
+        processId,
+      );
+    }
+
+    await notifyBookingOwner(manager, booking, {
+      type: 'DEPARTURE_CANCELLED',
+      priority: 'URGENT',
+      occurredAt,
+      occurrenceId: booking.id + ':' + id,
+      targetKind: 'CUSTOMER_DEPARTURE_CANCELLATION',
+      data: { departureId: id, departureCode: departure.code, outcome },
+      actorUserId,
+      processId,
+    });
 
     await enqueueDepartureNotice(
       manager,
@@ -234,6 +300,7 @@ export async function cancelDeparture(
         pending.id,
         'approved',
         occurredAt,
+        { booking, actorUserId, processId },
         explanation,
       );
     }
