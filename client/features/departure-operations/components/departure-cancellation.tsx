@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useState, useId } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import { z } from "zod";
@@ -98,6 +99,8 @@ export function DepartureCancellation({
   const { container } = useDashboardLayout();
   const field = useId();
   const [open, setOpen] = useState(false);
+  const [dirty, setDirty] = useState(false);
+  const { leave, dialog } = useDiscardChanges(open && dirty);
   const preview = useCancellationPreview(reader, id, open);
   const mutation = useCancelDeparture(reader, id);
 
@@ -110,11 +113,13 @@ export function DepartureCancellation({
             return;
           }
 
-          setOpen(next);
-
           if (next) {
+            setDirty(false);
+            setOpen(true);
             mutation.reset();
             void preview.refetch();
+          } else {
+            leave(() => setOpen(false));
           }
         }}
       >
@@ -122,6 +127,7 @@ export function DepartureCancellation({
           {t("title")}
         </DialogTrigger>
         <DialogContent portalContainer={container}>
+          {dialog}
           <DialogHeader>
             <DialogTitle>{t("title")}</DialogTitle>
             <DialogDescription>{t("description")}</DialogDescription>
@@ -132,6 +138,13 @@ export function DepartureCancellation({
             preview.data && <Impact data={preview.data} />
           )}
           <form
+            onChange={(event) =>
+              setDirty(
+                Array.from(new FormData(event.currentTarget).values()).some(
+                  Boolean,
+                ),
+              )
+            }
             className="space-y-4"
             onSubmit={(event) => {
               event.preventDefault();
@@ -216,7 +229,7 @@ export function DepartureCancellation({
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => setOpen(false)}
+                onClick={() => leave(() => setOpen(false))}
                 disabled={mutation.isPending}
               >
                 {t("back")}

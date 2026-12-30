@@ -1,5 +1,7 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
+import { useUnsavedNavigation } from "@/hooks/use-unsaved-navigation";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useTranslations } from "next-intl";
 import { useState } from "react";
@@ -81,7 +83,7 @@ export function BookingSelectionScreen({
     defaultValues: defaults,
     resolver: zodResolver(BookingContactSchema),
   });
-  const { errors } = form.formState;
+  const { errors, isDirty } = form.formState;
   const original = tour.departures.find(
     ({ id }) => id === selection?.departureId,
   );
@@ -111,6 +113,12 @@ export function BookingSelectionScreen({
     : undefined;
   const finished =
     result && "booking" in result && result.outcome !== "already_confirmed";
+  const { request, dialog } = useDiscardDialog();
+  useUnsavedNavigation(
+    !finished && (isDirty || paymentChoice !== "deposit"),
+    request,
+  );
+
   const previous =
     result?.outcome === "already_confirmed" ? result.booking : undefined;
   const total = quote?.total;
@@ -170,6 +178,7 @@ export function BookingSelectionScreen({
 
   return (
     <section className="mx-auto w-full max-w-6xl space-y-6 px-5 pt-10 pb-36 sm:px-6 md:py-14">
+      {dialog}
       <ol
         aria-label={t("progress")}
         className="grid grid-cols-3 gap-2 text-sm text-muted-foreground"

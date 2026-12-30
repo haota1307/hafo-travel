@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useFormatter, useNow, useTranslations } from "next-intl";
@@ -417,20 +418,21 @@ export function PaymentCancellationDialog({
   const {
     register,
     handleSubmit,
-    formState: { isValid, isSubmitting },
+    formState: { isValid, isSubmitting, isDirty },
   } = useForm<PaymentReason>({
     mode: "onChange",
     defaultValues: { reason: "" },
     resolver: zodResolver(paymentReasonSchema),
   });
   const id = useId();
+  const { leave, dialog } = useDiscardChanges(isDirty);
 
   return (
     <Dialog
       open
       onOpenChange={(value) => {
         if (!value && !pending) {
-          close();
+          leave(close);
         }
       }}
     >
@@ -439,6 +441,7 @@ export function PaymentCancellationDialog({
           <DialogTitle>{title ?? t("cancelRequest")}</DialogTitle>
           <DialogDescription>{description}</DialogDescription>
         </DialogHeader>
+        {dialog}
         <form className="grid gap-4" onSubmit={handleSubmit(submit)}>
           <Field>
             <FieldLabel htmlFor={id}>
@@ -456,7 +459,7 @@ export function PaymentCancellationDialog({
               type="button"
               variant="outline"
               disabled={pending}
-              onClick={close}
+              onClick={() => leave(close)}
             >
               {dashboard("cancel")}
             </Button>

@@ -8,6 +8,8 @@ import { Controller, useForm } from "react-hook-form";
 import { TimePicker } from "@/components/shared/time-picker";
 import { Button } from "@/components/ui/button";
 import {
+  SheetDraft,
+  SheetCancelButton,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -33,7 +35,7 @@ export function SyncTransactions({ reader }: { reader: PaymentReader }) {
     register,
     reset,
     handleSubmit,
-    formState: { isValid },
+    formState: { isValid, isDirty },
   } = useForm<SyncFormValues, unknown, SyncRange>({
     mode: "onChange",
     resolver: zodResolver(syncFormSchema),
@@ -90,6 +92,7 @@ export function SyncTransactions({ reader }: { reader: PaymentReader }) {
             description={dashboard("nav.transactions")}
           />
           <DashboardSheetBody>
+            <SheetDraft dirty={isDirty} />
             <form
               className="flex grow shrink-0 flex-col gap-4"
               onSubmit={handleSubmit(submit)}
@@ -138,14 +141,14 @@ export function SyncTransactions({ reader }: { reader: PaymentReader }) {
               {!isValid && <FieldError>{t("syncRangeError")}</FieldError>}
               {sync.isError && <FieldError>{t("syncFailed")}</FieldError>}
               <DashboardSheetFooter>
-                <Button
+                <SheetCancelButton
                   type="button"
                   variant="outline"
                   onClick={() => changeOpen(false)}
                   disabled={isSubmitting}
                 >
                   {dashboard("cancel")}
-                </Button>
+                </SheetCancelButton>
                 <Button type="submit" disabled={!isValid || isSubmitting}>
                   {isSubmitting
                     ? t("syncing")

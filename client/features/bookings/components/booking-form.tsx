@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardEditFooter,
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
@@ -98,7 +99,7 @@ export function BookingForm({
     setError,
     setValue,
     trigger,
-    formState: { errors, isSubmitted },
+    formState: { isDirty, errors, isSubmitted },
   } = useForm<WriteBooking>({
     resolver: zodResolver(writeSchema),
     defaultValues: {
@@ -315,6 +316,11 @@ export function BookingForm({
       noValidate
       onSubmit={handleSubmit(submit)}
     >
+      <SheetDraft
+        dirty={
+          isDirty || tourSlug !== (initialTourSlug ?? "") || Boolean(reason)
+        }
+      />
       <fieldset
         className="grid min-w-0 gap-4"
         disabled={pending || blocked}
@@ -409,12 +415,16 @@ export function BookingForm({
           <BookingCustomerPicker
             reader={reader}
             onSelect={(customer) => {
-              setValue("customerUserId", customer?.userId);
+              setValue("customerUserId", customer?.userId, {
+                shouldDirty: true,
+              });
 
               if (customer) {
-                setValue("name", customer.name);
-                setValue("email", customer.email);
-                setValue("phoneNumber", customer.phoneNumber ?? "");
+                setValue("name", customer.name, { shouldDirty: true });
+                setValue("email", customer.email, { shouldDirty: true });
+                setValue("phoneNumber", customer.phoneNumber ?? "", {
+                  shouldDirty: true,
+                });
 
                 if (isSubmitted) {
                   void trigger(["name", "email", "phoneNumber"]);

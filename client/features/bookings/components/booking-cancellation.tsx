@@ -1,6 +1,9 @@
 "use client";
 
-import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  DashboardSheetFooter,
+  SheetDraft,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -95,6 +98,11 @@ export function BookingCancellation({
         }
       }}
     >
+      <SheetDraft
+        dirty={
+          Boolean(note) || reason !== (affected ? "departure_cancelled" : "")
+        }
+      />
       <FormCombobox
         name="cancellationReason"
         label={t("cancellationReason")}

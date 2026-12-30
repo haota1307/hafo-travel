@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardEditFooter,
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
@@ -138,6 +139,7 @@ export function CreateRoleForm({
       className="flex grow shrink-0 flex-col gap-4"
       onSubmit={submit}
     >
+      <SheetDraft dirty={form.formState.isDirty} />
       <RoleInfoFields
         register={form.register}
         errors={form.formState.errors}
@@ -200,6 +202,7 @@ export function RoleInfoForm({
       className="flex grow shrink-0 flex-col gap-4"
       onSubmit={submit}
     >
+      <SheetDraft dirty={form.formState.isDirty} />
       <RoleInfoFields
         register={form.register}
         errors={errors}

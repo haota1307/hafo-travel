@@ -13,6 +13,8 @@ import { PageError } from "@/components/shared/page-error";
 import { StatusBadge } from "@/components/shared/status-badge";
 import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import {
+  SheetDraft,
+  SheetCancelButton,
   DashboardSheet,
   DashboardSheetBody,
   DashboardSheetFooter,
@@ -116,7 +118,7 @@ function SagaActions({
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm({
     resolver: zodResolver(SagaDecisionSchema.pick({ reason: true })),
     defaultValues: { reason: "" },
@@ -187,6 +189,7 @@ function SagaActions({
       onSubmit={submit}
       noValidate
     >
+      <SheetDraft dirty={isDirty} />
       <p className="text-sm font-medium">
         {t("steps." + target.step)} · {t(target.direction)}
         {action === "confirm" && " · " + outcome}
@@ -208,7 +211,7 @@ function SagaActions({
         {errors.reason && <FieldError>{t("requiredReason")}</FieldError>}
       </Field>
       <DashboardSheetFooter>
-        <Button
+        <SheetCancelButton
           type="button"
           variant="outline"
           disabled={mutation.isPending}
@@ -218,7 +221,7 @@ function SagaActions({
           }}
         >
           {t("cancel")}
-        </Button>
+        </SheetCancelButton>
         <Button type="submit" disabled={mutation.isPending}>
           {action === "confirm" ? t("confirm") : label}
         </Button>
@@ -311,13 +314,14 @@ export function SagaSheet({
                       {
                         label: t("parent"),
                         value: (
-                          <button
+                          <SheetCancelButton
+                            variant="ghost"
                             type="button"
                             className="font-mono text-xs hover:text-table-action focus-visible:text-table-action"
                             onClick={() => onOpen(run.parentId!)}
                           >
                             {run.parentId}
-                          </button>
+                          </SheetCancelButton>
                         ),
                       },
                     ]
@@ -335,7 +339,8 @@ export function SagaSheet({
                       key={child.id}
                       className="flex flex-wrap items-center gap-3 py-3 text-sm"
                     >
-                      <button
+                      <SheetCancelButton
+                        variant="ghost"
                         type="button"
                         className="me-auto grid gap-1 text-start font-medium hover:text-table-action focus-visible:text-table-action"
                         onClick={() => onOpen(child.id)}
@@ -344,7 +349,7 @@ export function SagaSheet({
                         <span className="font-mono text-xs text-muted-foreground">
                           {child.id}
                         </span>
-                      </button>
+                      </SheetCancelButton>
                       <ProgressBadge status={child.status} />
                       {bookingLink(child.bookingId)}
                     </li>

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 
@@ -21,6 +22,7 @@ import {
   passengerAgeGroup,
   passengerGroups,
   passengerSchema,
+  passengerChanged,
   type BookingPassenger,
 } from "@/features/bookings/bookings.schema";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
@@ -71,6 +73,10 @@ export function DeparturePassengerDialog({
           note: row.note,
         }
       : { name: "", ageGroup: row.ageGroup },
+  );
+  const [initialPassenger] = useState(passenger);
+  const { leave, dialog } = useDiscardChanges(
+    passengerChanged(initialPassenger, passenger),
   );
   const [confirmPresentRemoval, setConfirmPresentRemoval] = useState(false);
   const save = useUpdateDeparturePassenger(
@@ -133,7 +139,7 @@ export function DeparturePassengerDialog({
       open
       onOpenChange={(open) => {
         if (!open && !save.isPending) {
-          onClose();
+          leave(onClose);
         }
       }}
     >
@@ -142,6 +148,7 @@ export function DeparturePassengerDialog({
         showCloseButton={false}
         className="max-h-[calc(100dvh-2rem)] overflow-auto sm:max-w-lg"
       >
+        {dialog}
         <DialogHeader>
           <DialogTitle>{t(`actionsByType.${action}`)}</DialogTitle>
           {action !== "add" && (
@@ -320,7 +327,7 @@ export function DeparturePassengerDialog({
               type="button"
               variant="outline"
               disabled={save.isPending}
-              onClick={onClose}
+              onClick={() => leave(onClose)}
             >
               {common("cancel")}
             </Button>

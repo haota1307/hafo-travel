@@ -1,5 +1,7 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
+import { useUnsavedNavigation } from "@/hooks/use-unsaved-navigation";
 import { useEffect, useRef, useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
@@ -73,11 +75,20 @@ export function ContactForm({
     handleSubmit,
     getValues,
     resetField,
-    formState: { errors },
+    formState: { errors, isDirty },
   } = useForm<z.infer<typeof ContactSchema>>({
     resolver: zodResolver(ContactSchema),
     defaultValues: { name: "", email: "", phoneNumber: "", message: "" },
   });
+  const selectionKey = JSON.stringify([
+    withDeparture,
+    departureId,
+    getGuestCounts(counts),
+  ]);
+  const [savedSelection, setSavedSelection] = useState(selectionKey);
+  const { request, dialog } = useDiscardDialog();
+  useUnsavedNavigation(isDirty || selectionKey !== savedSelection, request);
+
   const departure = retreat?.departures.find(({ id }) => id === departureId);
   const guests = GuestCountsSchema.safeParse(getGuestCounts(counts));
   const refreshing = departureLookup.isFetching;
@@ -168,6 +179,14 @@ export function ContactForm({
           },
           {
             onSuccess: () => {
+              setSavedSelection(selectionKey);
+
+              for (const key of ["name", "email", "phoneNumber"] as const) {
+                if (getValues(key) === values[key]) {
+                  resetField(key, { defaultValue: values[key] });
+                }
+              }
+
               if (getValues("message").trim() === values.message) {
                 resetField("message");
               }
@@ -208,6 +227,7 @@ export function ContactForm({
         );
       })}
     >
+      {dialog}
       <FieldGroup>
         {retreat && <p>{t("inquiryRetreat", { name: retreat.title })}</p>}
         {withDeparture && (

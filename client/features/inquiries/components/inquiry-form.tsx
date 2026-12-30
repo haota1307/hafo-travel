@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardEditFooter,
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
@@ -117,7 +118,7 @@ export function InquiryForm(props: InquiryFormProps) {
     control,
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<FormValues>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -196,6 +197,7 @@ export function InquiryForm(props: InquiryFormProps) {
       noValidate
       onSubmit={handleSubmit(submit)}
     >
+      <SheetDraft dirty={isDirty} />
       {props.mode === "create" && (
         <>
           {(

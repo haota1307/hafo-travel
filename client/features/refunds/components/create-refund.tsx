@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetFooter,
@@ -82,7 +83,7 @@ export function CreateRefund({
     control,
     register,
     handleSubmit,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<RefundFormValues>({
     resolver: zodResolver(refundFormSchema),
     defaultValues: {
@@ -202,6 +203,7 @@ export function CreateRefund({
           )(event);
         }}
       >
+        <SheetDraft dirty={isDirty || uploads.files.length > 0} />
         <Field>
           <FieldLabel htmlFor="refund-amount">
             {t("amount")} <span className="text-destructive">*</span>

@@ -1,6 +1,9 @@
 "use client";
 
-import { DashboardSheetFooter } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  DashboardSheetFooter,
+  SheetDraft,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -59,6 +62,7 @@ export function BookingConfirmation({
         confirm.mutate({ id: booking.id, note });
       }}
     >
+      <SheetDraft dirty={Boolean(note)} />
       <Field>
         <FieldLabel htmlFor="confirmation-note">
           {t("confirmationNote")}

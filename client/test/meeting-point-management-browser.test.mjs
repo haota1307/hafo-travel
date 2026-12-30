@@ -91,7 +91,13 @@ test(
     const url = origin + "/vi/dashboard/catalogs";
     const button = (name) => page.getByRole("button", { name, exact: true });
 
-    const sheet = page.getByRole("dialog");
+    const sheet = page
+      .getByRole("dialog")
+      .and(
+        page.locator(
+          '[data-slot="sheet-content"], [data-slot="dialog-content"]',
+        ),
+      );
     const open = button(point.nameVi);
     const add = button("Thêm điểm tập trung");
 
@@ -178,12 +184,14 @@ test(
 
     await en.fill("Park entrance");
     await button("Hủy").click();
+    await button("Bỏ thay đổi").click();
     await sheet.getByText(point.directionsEn).waitFor();
     assert.deepEqual(prompts, []);
     await button("Chỉnh sửa").click();
     assert.equal(await en.inputValue(), point.directionsEn);
     await en.fill("Park entrance");
     await page.keyboard.press("Escape");
+    await button("Bỏ thay đổi").click();
     await sheet.waitFor({ state: "hidden" });
     assert.deepEqual(prompts, []);
 
@@ -199,6 +207,7 @@ test(
     await name.fill("Cổng phía Nam");
     assert.equal(await sheet.evaluate((node) => node.offsetWidth), 390);
     await button("Đóng").click();
+    await button("Bỏ thay đổi").click();
     await sheet.waitFor({ state: "hidden" });
     assert.deepEqual(prompts, []);
 

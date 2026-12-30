@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardEditFooter,
   DashboardSheetHeader,
@@ -85,7 +86,7 @@ function DepartureForm({
   const {
     control,
     handleSubmit,
-    formState: { dirtyFields, errors },
+    formState: { isDirty, dirtyFields, errors },
   } = useForm<WriteDeparture>({
     resolver: zodResolver(WriteDepartureSchema),
     defaultValues: record
@@ -138,6 +139,7 @@ function DepartureForm({
       noValidate
       onSubmit={handleSubmit(submit)}
     >
+      <SheetDraft dirty={isDirty} />
       {occupiedSeats > 0 && (
         <p className="text-sm text-muted-foreground">
           {t("departure.activeBookings", { count: occupiedSeats })}

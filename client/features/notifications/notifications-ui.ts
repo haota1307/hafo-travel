@@ -1,3 +1,4 @@
+import { requestNavigation } from "@/hooks/use-unsaved-navigation";
 import {
   CalendarCheck,
   CalendarClock,
@@ -33,7 +34,7 @@ export function useNotificationNavigation(userId: string) {
       });
     }
 
-    router.push(notificationHref(item));
+    requestNavigation(() => router.push(notificationHref(item)));
   };
 }
 

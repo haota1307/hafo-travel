@@ -25,7 +25,10 @@ import {
   MeetingPointCustomization,
 } from "./departure-meeting-point";
 import { useDepartureOperatorField } from "./departure-operator-form";
-import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  SheetDraft,
+  DashboardEditFooter,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { HttpError } from "@/lib/http";
@@ -254,6 +257,7 @@ export function DepartureOperationForm({
         save(meetingChanged ? values : undefined),
       )}
     >
+      <SheetDraft dirty={meetingChanged || operator.changed} />
       {operator.field}
       {canEditMeeting && (
         <div className="grid gap-4 sm:grid-cols-2">

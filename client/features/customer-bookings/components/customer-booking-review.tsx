@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { ImagePlus, Star } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -97,7 +98,14 @@ function ReviewForm({
     },
   });
   const comment = useWatch({ control: form.control, name: "comment" });
-  const { errors } = form.formState;
+  const { errors, isDirty } = form.formState;
+  const dirty =
+    isDirty ||
+    photos.length !== (review?.images?.length ?? 0) ||
+    photos.some(
+      (photo, index) => photo.source !== review?.images?.[index]?.mediaId,
+    );
+  const { leave, dialog } = useDiscardChanges(dirty);
 
   return (
     <form
@@ -114,6 +122,7 @@ function ReviewForm({
         ),
       )}
     >
+      {dialog}
       <fieldset disabled={submit.isPending}>
         <legend>{t("rating")} *</legend>
         <Controller
@@ -231,7 +240,7 @@ function ReviewForm({
             variant="outline"
             withArrow={false}
             disabled={submit.isPending}
-            onClick={onClose}
+            onClick={() => leave(onClose)}
           >
             {t("cancel")}
           </PublicButton>

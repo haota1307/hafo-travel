@@ -1,6 +1,9 @@
 "use client";
 
-import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  DashboardEditFooter,
+  SheetDraft,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import { IntegerInput } from "@/components/shared/integer-input";
@@ -110,6 +113,14 @@ export function BookingPriceAdjustment({
         );
       }}
     >
+      <SheetDraft
+        dirty={
+          discountVnd !== (booking.discountVnd ?? 0) ||
+          surchargeVnd !== (booking.surchargeVnd ?? 0) ||
+          discountReason !== (booking.discountReason ?? "") ||
+          surchargeReason !== (booking.surchargeReason ?? "")
+        }
+      />
       <fieldset className="grid min-w-0 gap-4" disabled={save.isPending}>
         <Field>
           <FieldLabel htmlFor="adjust-discount">{t("discountVnd")}</FieldLabel>

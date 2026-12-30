@@ -1,3 +1,4 @@
+import { requestNavigation } from "@/hooks/use-unsaved-navigation";
 import { useEffect, useState } from "react";
 import { useTranslations } from "next-intl";
 import { ArrowRight } from "lucide-react";
@@ -93,7 +94,9 @@ export function DashboardPageSearch() {
                         }
                         onSelect={() => {
                           setOpen(false);
-                          router.push(navigationPath(section));
+                          requestNavigation(() =>
+                            router.push(navigationPath(section)),
+                          );
                         }}
                       >
                         <ArrowRight />

@@ -48,15 +48,14 @@ export function useTourAgeDraft(
   const policies = query.data ?? [];
   const initial = policies.find((policy) => policy.isDefault);
   const [draft, setDraft] = useState<AgeDraft>();
-  const selected =
-    draft ??
-    (existing
-      ? {
-          source: existing.source,
-          rules: existing.rules ?? {},
-          agePolicyId: undefined,
-        }
-      : { source: initial, rules: initial ?? {}, agePolicyId: initial?.id });
+  const baseline: AgeDraft = existing
+    ? {
+        source: existing.source,
+        rules: existing.rules ?? {},
+        agePolicyId: undefined,
+      }
+    : { source: initial, rules: initial ?? {}, agePolicyId: initial?.id };
+  const selected = draft ?? baseline;
   const validation = GuestAgeRulesSchema.safeParse(selected.rules);
   const ready = Boolean(existing || initial);
 
@@ -69,6 +68,12 @@ export function useTourAgeDraft(
   }
 
   return {
+    dirty: Boolean(
+      draft &&
+      (draft.source?.id !== baseline.source?.id ||
+        draft.rules.childMinAge !== baseline.rules.childMinAge ||
+        draft.rules.adultMinAge !== baseline.rules.adultMinAge),
+    ),
     ready,
     query,
     policies,
@@ -348,22 +353,19 @@ export function TourAgeFields({
 export function TourGuestAgeRules({
   reader,
   permissions,
-  source,
+  ages,
   currentAgePolicy,
-  rules,
   onSave,
   pending,
 }: {
   reader: TourReader;
   permissions: string[];
-  source?: AgePolicySource;
+  ages: ReturnType<typeof useTourAgeDraft>;
   currentAgePolicy?: AgePolicy;
-  rules?: GuestAgeRules;
   onSave?: (rules: UpdateGuestAgeRules) => void;
   pending: boolean;
 }) {
   const t = useTranslations("tourManagement.guestAgeRules");
-  const ages = useTourAgeDraft(reader, Boolean(onSave), { source, rules });
   const [submitted, setSubmitted] = useState(false);
 
   return (
