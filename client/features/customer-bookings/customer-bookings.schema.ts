@@ -181,6 +181,7 @@ export type CustomerBookingEdit =
 
 export type CreateCustomerBooking = BookingSelection &
   z.infer<typeof BookingContactSchema> & {
+    paymentChoice?: CustomerBookingPaymentChoice;
     expectedAdultPriceVnd: number;
     expectedChildPriceVnd?: number;
     expectedInfantPriceVnd?: number;
@@ -247,6 +248,8 @@ export const CurrentCustomerBookingPaymentSchema =
     payment: CustomerBookingPaymentSchema.shape.payment
       .nullish()
       .transform((payment) => payment ?? undefined),
+    paymentNotice: z.enum(["contactSupport", "updatingFare"]).optional(),
+    paymentCreating: z.boolean().optional(),
     canCreate: z.boolean().optional(),
     canReissue: z.boolean().optional(),
     canSwitchToFull: z.boolean().optional(),

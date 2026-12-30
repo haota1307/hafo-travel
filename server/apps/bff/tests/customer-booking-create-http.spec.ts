@@ -100,6 +100,30 @@ describePostgres(
       expect(await other.json()).toEqual({ items: [] });
     });
 
+    it('binds the checkout choice to the authenticated create key', async () => {
+      const departureId = await fixture.departure();
+      const headers = { 'Idempotency-Key': randomUUID() };
+      const input = {
+        departureId,
+        expectedChildPriceVnd: 0,
+        paymentChoice: 'full',
+      };
+
+      const first = await create(input, headers);
+      const replay = await create(input, headers);
+      const changed = await create(
+        { ...input, paymentChoice: 'deposit' },
+        headers,
+      );
+
+      expect(first.status).toBe(201);
+      expect(await replay.json()).toEqual(await first.json());
+      expect(changed.status).toBe(409);
+      expect(
+        (await create({ ...input, paymentChoice: 'partial' })).status,
+      ).toBe(400);
+    });
+
     it('returns current prices before taking seats and keeps the price after creation', async () => {
       const departureId = await fixture.departure();
       const input = { departureId, expectedChildPriceVnd: 100_000 };

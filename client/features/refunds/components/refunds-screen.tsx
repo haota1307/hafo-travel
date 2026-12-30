@@ -31,6 +31,8 @@ import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
+import { useOperationProgress } from "@/features/sagas/sagas.queries";
+import { OperationProgress } from "@/features/sagas/components/operation-progress";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 
@@ -477,6 +479,13 @@ function RefundSheet({
 
   const detail = useRefundDetail(reader, id, locale);
 
+  const progress = useOperationProgress(
+    "refunds",
+    detail.data?.refundId,
+    reader,
+    permissions,
+  );
+
   return (
     <DashboardSheet onClose={() => updateLocation()}>
       <DashboardSheetHeader
@@ -485,6 +494,7 @@ function RefundSheet({
         badge={detail.data && <RefundStatusBadge refund={detail.data} />}
       />
       <DashboardSheetBody>
+        <OperationProgress items={progress.data} />
         {detail.isError ? (
           <PageError
             status={

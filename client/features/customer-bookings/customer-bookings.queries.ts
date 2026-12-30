@@ -203,6 +203,22 @@ export function useCurrentCustomerBookingPayment(userId: string, id: string) {
     queryKey: customerBookingsQueryKeys.currentPayment(userId, locale, id),
     queryFn: ({ signal }) =>
       customerBookingsApi.currentPayment(id, locale, signal),
+    refetchInterval: ({ state }) =>
+      state.data?.paymentCreating || state.data?.paymentNotice ? 2000 : false,
+  });
+}
+
+export function useRetryCheckout(userId: string, id: string) {
+  const locale = useLocale();
+  const queryClient = useQueryClient();
+
+  return useMutation({
+    mutationFn: () => customerBookingsApi.retryCheckout(id, locale, userId),
+    retry: false,
+    onSettled: () =>
+      queryClient.invalidateQueries({
+        queryKey: customerBookingsQueryKeys.currentPayment(userId, locale, id),
+      }),
   });
 }
 

@@ -13,6 +13,7 @@ import type {
   CustomerTourReview,
   DepartureReadiness,
   PublicTourListResponse,
+  PublicTourReviewsResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
@@ -261,7 +262,7 @@ describePostgres('customer bookings over BFF HTTP and Booking gRPC', () => {
     );
     expect(response.status).toBe(200);
 
-    return response.json();
+    return response.json() as Promise<PublicTourReviewsResponse>;
   }
 
   async function uploadReviewPhoto(actor: string) {

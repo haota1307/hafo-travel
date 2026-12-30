@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "sagaVerify": "Verify the payment outcome for Saga {id}.",
+    "sagaRetry": "Review the failed step in Saga {id} before retrying.",
     "cancellationOutcomes": {
       "awaiting_choice": "Departure {departure} was cancelled. Choose a new departure or request cancellation for booking {code}.",
       "change_requested": "Departure {departure} was cancelled. Your change request for booking {code} is still under review.",
@@ -83,6 +85,7 @@
       "DEPARTURE_REMINDER": "Departure reminder",
       "DEPARTURE_MEETING_CHANGED": "Meeting details updated",
       "REFUND_REQUIRED": "Refund required",
+      "SAGA_INTERVENTION_REQUIRED": "Saga needs intervention",
       "REFUND_RECORDED": "Refund recorded",
       "REFUND_VOIDED": "Refund correction",
       "TRANSACTION_RECONCILIATION_REQUIRED": "Reconciliation required",
@@ -1144,6 +1147,7 @@
       "customerMenu": "Customers",
       "roles": "Roles",
       "permissions": "Permissions",
+      "sagas": "Saga management",
       "audit-logs": "System audit log"
     },
     "descriptions": {
@@ -1161,6 +1165,7 @@
       "users": "Browse staff accounts and their assigned roles.",
       "roles": "Manage roles and review the accounts assigned to them.",
       "permissions": "Review and grant permissions to roles by page.",
+      "sagas": "Track workflow progress and identify runs that need intervention.",
       "audit-logs": "Review who made each change, when it happened and which module it affected."
     },
     "primary": {
@@ -1951,6 +1956,10 @@
       "inquiry_update": "Update inquiries",
       "dashboard_roles": "Roles",
       "dashboard_permissions": "Permissions",
+      "dashboard_sagas": "Saga management",
+      "saga_read": "View sagas",
+      "saga_retry": "Retry safe steps",
+      "saga_resolve": "Verify and confirm outcomes",
       "dashboard_audit-logs": "System audit log",
       "dashboard_site-settings": "Website settings",
       "audit_get_all": "View the system audit log",
@@ -1986,6 +1995,130 @@
       "notFound": "The role was not found.",
       "rateLimit": "Too many requests. Try again later.",
       "unavailable": "The request could not be completed. Try again."
+    }
+  },
+  "operationProgress": {
+    "syncing": "Syncing",
+    "review": "Needs review",
+    "completed": "Synced",
+    "details": "View saga",
+    "cancellationCompleted": "System processing complete. Check affected bookings for outstanding customer choices and refunds.",
+    "checkout": {
+      "syncing": "Preparing the payment request.",
+      "review": "Check the payment request before creating another."
+    },
+    "closePayment": {
+      "syncing": "Closing the payment request.",
+      "review": "Check whether the payment request was closed."
+    },
+    "departureChange": {
+      "syncing": "Updating the fare after the departure change. Collection is paused.",
+      "review": "Check the new fare. Collection is paused."
+    },
+    "transfer": {
+      "syncing": "Verifying the incoming transfer.",
+      "review": "Check the incoming transfer before collecting more."
+    },
+    "refund": {
+      "syncing": "Syncing the refund receipt.",
+      "review": "Check the existing refund receipt. Do not record it again."
+    },
+    "cancellation": {
+      "syncing": "Processing bookings for this cancelled departure.",
+      "review": "Check cancellation progress."
+    },
+    "cancelBooking": {
+      "syncing": "Updating the booking after cancellation.",
+      "review": "Check this booking. Do not cancel the departure again."
+    }
+  },
+  "sagas": {
+    "runId": "Saga ID",
+    "startedAt": "Started",
+    "parent": "Parent saga",
+    "booking": "View booking",
+    "children": "Bookings processed ({done}/{total})",
+    "timeline": "Workflow steps",
+    "history": "Step history",
+    "execute": "Execute",
+    "compensate": "Compensate",
+    "attempts": "Attempts ({count})",
+    "signals": "Ignored signals",
+    "late": "Late",
+    "conflict": "Conflicting",
+    "interventions": "Intervention history",
+    "noInterventions": "No interventions yet.",
+    "retryCompensation": "Retry compensation",
+    "retry": "Retry step",
+    "verify": "Verify with Payment",
+    "reason": "Reason",
+    "requiredReason": "Enter a reason for this action.",
+    "observed": "Payment reported {outcome}.",
+    "stale": "The step or the payment result changed. Review the latest progress.",
+    "failure": "Could not apply this action. Check the current progress.",
+    "cancel": "Cancel",
+    "confirm": "Confirm outcome",
+    "queued": "Queued",
+    "progress": {
+      "unknown": "Unverified",
+      "scheduled": "Queued",
+      "pending": "Pending",
+      "running": "Running",
+      "waiting": "Waiting",
+      "succeeded": "Succeeded",
+      "failed": "Failed",
+      "reconciling": "Awaiting verification",
+      "verifying": "Verifying",
+      "compensating": "Compensating",
+      "compensated": "Compensated",
+      "compensation_failed": "Compensation failed",
+      "skipped": "Skipped",
+      "rejected": "Rejected"
+    },
+    "errors": {
+      "response_lost": "No response received.",
+      "signal_timeout": "Signal timed out.",
+      "lease_expired": "Worker lease expired.",
+      "transient": "Temporary service error.",
+      "rejected": "Request rejected.",
+      "expired": "Step timed out."
+    },
+    "search": "Saga, booking, departure or payment code",
+    "empty": "No saga runs yet.",
+    "loading": "Loading?",
+    "fields": {
+      "name": "Workflow",
+      "references": "References",
+      "step": "Current step",
+      "status": "Status",
+      "attempts": "Attempts",
+      "updatedAt": "Updated"
+    },
+    "names": {
+      "BookingCheckoutSaga": "Booking checkout",
+      "BookingPaymentSettlementSaga": "Transfer settlement",
+      "DepartureCancellationSaga": "Departure cancellation",
+      "DepartureCancellationBookingSaga": "Affected booking",
+      "BookingDepartureChangeSaga": "Departure change",
+      "BookingRefundSaga": "Refund"
+    },
+    "statuses": {
+      "processing": "Processing",
+      "waiting": "Waiting",
+      "intervention": "Needs intervention",
+      "completed": "Completed"
+    },
+    "steps": {
+      "createPayment": "Create payment",
+      "awaitConfirmation": "Awaiting confirmation",
+      "closePayments": "Close payments",
+      "settleTransfer": "Record transfer",
+      "confirmSettlement": "Confirm settlement",
+      "completeCancellation": "Complete cancellation",
+      "queueCancellationNotices": "Queue cancellation notices",
+      "closeDepartureCollections": "Close collections",
+      "syncBookingLimits": "Sync price difference",
+      "syncRefund": "Sync refund"
     }
   },
   "auditLogs": {
@@ -3109,6 +3242,8 @@
       "transferReviewTitle": "Transfer needs review",
       "transferReviewGuidance": "If your account was debited, share booking code {code} to check with us before sending another transfer.",
       "transferReviewContact": "Contact support",
+      "contactSupport": "We could not verify your payment request. Contact support with your booking code. If you have already paid, do not send another transfer.",
+      "updatingFare": "Updating your fare after the departure change. Please wait and do not pay using the old QR code.",
       "paymentCreating": "Preparing your payment QR…",
       "paymentCreateFailed": "We couldn’t open your payment request.",
       "retryPayment": "Try again",
@@ -3125,7 +3260,6 @@
       "accountNumber": "Account number",
       "holdCountdown": "Seat hold {time}",
       "qrCountdown": "QR expires in {time}",
-      "sharedQrCountdown": "Booking hold and QR expire in {time}",
       "paymentCountdown": "Payment request expires in {time}",
       "mockPaymentNotice": "Simulated payment · Code {code}. This request is for testing the booking flow. Please do not transfer money.",
       "qrImage": "Bank transfer QR code",

@@ -22,6 +22,15 @@ interface CommandProgress {
   attempts?: number;
   deadlineAt?: number;
   unknownReason?: 'response_lost' | 'signal_timeout' | 'lease_expired';
+  error?: 'transient' | 'rejected' | 'expired';
+}
+
+export interface SagaStepTransition {
+  at: number;
+  attempt: number;
+  direction: 'execute' | 'compensate';
+  status: SagaStepData['status'];
+  error?: CommandProgress['unknownReason'] | CommandProgress['error'];
 }
 
 export interface SagaCompensationProgress extends CommandProgress {
@@ -30,6 +39,7 @@ export interface SagaCompensationProgress extends CommandProgress {
 
 export interface SagaStepData extends CommandProgress {
   name: string;
+  history?: SagaStepTransition[];
   signalId?: string;
   signalTokenFingerprint?: string;
   status: `${SAGA_STEP_STATUS}`;
@@ -50,13 +60,22 @@ export interface SagaIntervention extends Omit<
   'runId'
 > {
   at: number;
-  action: 'retryCompensation' | 'confirm';
+  action: 'retry' | 'retryCompensation' | 'verify' | 'confirm';
   direction: 'execute' | 'compensate';
-  outcome?: 'succeeded' | 'failed';
+  outcome?: 'succeeded' | 'failed' | 'scheduled' | 'unknown';
+  evidence?: string;
 }
 
 export interface SagaInstance {
   id: string;
+  startedAt: number;
+  updatedAt: number;
+  references: string[];
+  groupKey?: string;
+  parentId?: string;
+  childKey?: string;
+  childCount?: number;
+  pendingChildren?: number;
   startScope?: string;
   inputFingerprint?: string;
   interventions?: SagaIntervention[];

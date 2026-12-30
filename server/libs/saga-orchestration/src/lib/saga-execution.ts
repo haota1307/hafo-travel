@@ -82,7 +82,7 @@ export async function processRun(run: SagaInstance, options: WorkerContext) {
   } else if (response.result === WAIT_FOR_SIGNAL) {
     progress.status = 'waiting';
     run.status = 'waiting';
-    run.dueAt = response.deadlineAt;
+    run.dueAt = step.supersedes ? null : response.deadlineAt;
   } else {
     confirmSuccess(run, progress, response.result, response.finishedAt);
   }

@@ -50,6 +50,7 @@ type AuditFieldRule =
   | 'integer'
   | 'timestamp'
   | 'changed'
+  | 'sagaReason'
   | AuditTransition;
 
 export type AuditActionDefinition = AuditLabel & {
@@ -61,7 +62,43 @@ export type AuditActionDefinition = AuditLabel & {
   labels?: Record<string, AuditLabel>;
 };
 
+const saga = {
+  source: 'booking',
+  module: 'bookings',
+  target: 'saga',
+  fields: {
+    step: 'id',
+    direction: ['execute', 'compensate'],
+    reason: 'sagaReason',
+    outcome: ['scheduled', 'unknown', 'failed', 'succeeded'],
+  },
+  labels: {
+    saga: { vi: 'Saga', en: 'Saga' },
+    step: { vi: 'Bước', en: 'Step' },
+    direction: { vi: 'Chiều xử lý', en: 'Direction' },
+    reason: { vi: 'Lý do', en: 'Reason' },
+    outcome: { vi: 'Kết quả', en: 'Outcome' },
+    execute: { vi: 'Thực hiện', en: 'Execute' },
+    compensate: { vi: 'Bù trừ', en: 'Compensate' },
+    scheduled: { vi: 'Đã lên lịch', en: 'Scheduled' },
+    succeeded: { vi: 'Thành công', en: 'Succeeded' },
+    failed: { vi: 'Thất bại', en: 'Failed' },
+    unknown: { vi: 'Chưa rõ', en: 'Unknown' },
+  },
+} as const;
+
 const actions = {
+  'saga.retry': { ...saga, vi: 'Thử lại bước Saga', en: 'Retry saga step' },
+  'saga.verify': {
+    ...saga,
+    vi: 'Tra cứu kết quả Saga',
+    en: 'Verify saga outcome',
+  },
+  'saga.confirm': {
+    ...saga,
+    vi: 'Xác nhận kết quả Saga',
+    en: 'Confirm saga outcome',
+  },
   'role.create': {
     vi: 'Tạo vai trò',
     en: 'Create role',

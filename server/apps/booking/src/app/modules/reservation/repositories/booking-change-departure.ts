@@ -330,7 +330,8 @@ export function changeBookingDeparture(
           : departureOperationStatus === 'completed' ||
             departureOperationStatus === 'departed' ||
             !isBookingEditable(current, now) ||
-            request.sourceDepartureId ||
+            (request.sourceDepartureId !== undefined &&
+              request.sourceDepartureId !== current.departureId) ||
             support
       ) {
         return undefined;

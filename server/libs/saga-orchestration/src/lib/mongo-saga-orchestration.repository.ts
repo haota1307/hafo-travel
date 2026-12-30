@@ -6,7 +6,13 @@ import {
   type SagaSignalTrace,
 } from '@common/schemas/saga.schema';
 
+import {
+  interventionStatuses,
+  type SagaListQuery,
+  type SagaRunPage,
+} from './saga-list';
 import type {
+  SagaAfterSave,
   SagaDefinitionKey,
   SagaLease,
   SagaOrchestrationRepository,
@@ -27,6 +33,7 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
   async install() {
     await this.runs.createIndex({ id: 1 }, { unique: true });
     await this.runs.createIndex({ dueAt: 1 });
+    await this.runs.createIndex({ parentId: 1 }, { sparse: true });
     await this.runs.createIndex({ expiresAt: 1 }, { sparse: true });
     await this.runs.createIndex(
       { startScope: 1 },
@@ -34,7 +41,7 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
     );
   }
 
-  async insert(run: SagaInstance, transaction?: SagaTransaction) {
+  private session(transaction?: SagaTransaction) {
     if (
       transaction !== undefined &&
       (!('inTransaction' in transaction) || !transaction.inTransaction())
@@ -42,10 +49,15 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
       throw new Error('Expected an active MongoDB transaction');
     }
 
+    return transaction;
+  }
+
+  async insert(run: SagaInstance, transaction?: SagaTransaction) {
+    const session = this.session(transaction);
     const { startScope, ...state } = run;
 
     if (!startScope) {
-      await this.runs.insertOne(state, { session: transaction });
+      await this.runs.insertOne(state, { session });
 
       return run;
     }
@@ -54,7 +66,7 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
       { startScope },
       { $setOnInsert: state },
       {
-        session: transaction,
+        session,
         upsert: true,
         returnDocument: 'after',
         projection: { id: 1, inputFingerprint: 1 },
@@ -68,11 +80,118 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
     return saved;
   }
 
-  async find(id: string) {
-    return this.runs.findOne<SagaInstance>({ id }, { projection: { _id: 0 } });
+  async find(id: string, transaction?: SagaTransaction) {
+    return this.runs.findOne<SagaInstance>(
+      { id },
+      { projection: { _id: 0 }, session: this.session(transaction) },
+    );
   }
 
-  async due(now: number, definitions: readonly SagaDefinitionKey[]) {
+  async list(query: SagaListQuery) {
+    const search =
+      query.search &&
+      new RegExp(query.search.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'i');
+    const [page] = await this.runs
+      .aggregate<SagaRunPage>([
+        {
+          $match: {
+            ...(query.names && { name: { $in: query.names } }),
+            ...(search && { $or: [{ id: search }, { references: search }] }),
+            ...((query.from !== undefined || query.to !== undefined) && {
+              updatedAt: {
+                ...(query.from !== undefined && { $gte: query.from }),
+                ...(query.to !== undefined && { $lte: query.to }),
+              },
+            }),
+          },
+        },
+        {
+          $set: {
+            category: {
+              $switch: {
+                branches: [
+                  {
+                    case: {
+                      $or: [
+                        { $in: ['$status', interventionStatuses] },
+                        { $and: ['$parentId', { $eq: ['$status', 'failed'] }] },
+                      ],
+                    },
+                    then: 'intervention',
+                  },
+                  { case: { $eq: ['$status', 'waiting'] }, then: 'waiting' },
+                  {
+                    case: { $in: ['$status', terminalStatuses] },
+                    then: 'completed',
+                  },
+                ],
+                default: 'processing',
+              },
+            },
+          },
+        },
+        ...(query.statuses
+          ? [{ $match: { category: { $in: query.statuses } } }]
+          : []),
+        {
+          $facet: {
+            items: [
+              { $set: { priority: { $eq: ['$category', 'intervention'] } } },
+              { $sort: { priority: -1, updatedAt: -1, id: 1 } },
+              { $skip: (query.page - 1) * query.pageSize },
+              { $limit: query.pageSize },
+              {
+                $project: {
+                  _id: 0,
+                  id: 1,
+                  name: 1,
+                  references: 1,
+                  category: 1,
+                  startedAt: 1,
+                  updatedAt: 1,
+                  'steps.name': 1,
+                  'steps.status': 1,
+                  'steps.attempts': 1,
+                  'steps.compensation': 1,
+                },
+              },
+            ],
+            counts: [
+              { $group: { _id: '$category', count: { $sum: 1 } } },
+              { $project: { category: '$_id', count: 1 } },
+            ],
+          },
+        },
+      ])
+      .toArray();
+
+    return page;
+  }
+
+  async children(parentId: string) {
+    return this.runs
+      .find<SagaInstance>({ parentId }, { projection: { _id: 0 } })
+      .sort({ childKey: 1 })
+      .toArray();
+  }
+
+  async expireChildren(
+    parentId: string,
+    expiresAt: number,
+    transaction: SagaTransaction,
+  ) {
+    await this.runs.updateMany(
+      { parentId, status: 'succeeded' },
+      { $set: { expiresAt } },
+      { session: this.session(transaction) },
+    );
+  }
+
+  async due(
+    now: number,
+    definitions: readonly SagaDefinitionKey[],
+    batchSize = 50,
+  ) {
     if (!definitions.length) {
       return [];
     }
@@ -88,7 +207,7 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
         { projection: { _id: 0 } },
       )
       .sort({ dueAt: 1 })
-      .limit(50)
+      .limit(batchSize)
       .toArray();
   }
 
@@ -115,14 +234,37 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
     return result.deletedCount;
   }
 
-  async save(run: SagaInstance, lease?: SagaLease) {
+  async save(
+    run: SagaInstance,
+    lease?: SagaLease,
+    transaction?: SagaTransaction,
+    afterSave?: SagaAfterSave,
+  ): Promise<boolean> {
+    if (transaction && lease) {
+      throw new Error('Cannot use a worker lease in a caller transaction');
+    }
+
     const current = { id: run.id, revision: run.revision };
     const state = { ...run, revision: run.revision + 1 };
 
     delete state.signalTraces;
 
     if (!lease) {
-      const result = await this.runs.updateOne(current, { $set: state });
+      if (afterSave && !transaction) {
+        return this.connection.transaction((session) =>
+          this.save(run, undefined, session, afterSave),
+        );
+      }
+
+      const result = await this.runs.updateOne(
+        current,
+        { $set: state },
+        { session: this.session(transaction) },
+      );
+
+      if (result.matchedCount && transaction) {
+        await afterSave?.(transaction);
+      }
 
       return result.matchedCount === 1;
     }
@@ -154,6 +296,8 @@ export class MongoSagaOrchestrationRepository implements SagaOrchestrationReposi
 
         return false;
       }
+
+      await afterSave?.(session);
 
       return true;
     });

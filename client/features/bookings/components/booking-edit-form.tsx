@@ -96,6 +96,7 @@ export function BookingEditForm({
       if (moving) {
         const updated = await move.mutateAsync({
           id,
+          sourceDepartureId: original.departureId,
           departureId: input.departureId,
           ...replacement,
           reason,

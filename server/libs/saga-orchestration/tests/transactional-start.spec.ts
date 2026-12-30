@@ -1,9 +1,10 @@
 import type { Connection } from 'mongoose';
 import { DataSource } from 'typeorm';
 
-import type {
-  SagaDefinition,
-  SagaTransaction,
+import {
+  type SagaDefinition,
+  type SagaTransaction,
+  WAIT_FOR_SIGNAL,
 } from '@common/saga-orchestration';
 import { describeSaga } from './saga-fixture';
 
@@ -66,6 +67,73 @@ describeSaga('transactional start', (fixture) => {
 
   beforeEach(() => {
     commands.length = 0;
+  });
+
+  it('commits the local decision even when an earlier command returns late', async () => {
+    const reservation: SagaDefinition = {
+      name: 'reservation',
+      version: 1,
+      steps: [
+        {
+          name: 'prepare',
+          timeoutMs: 30_000,
+          onUnknown: 'reconcile',
+          async execute({ runId }) {
+            return reserveSeat(fixture.database, async (transaction) => {
+              await saga.recordDecision({
+                transaction,
+                runId,
+                step: 'approval',
+                result: 'approved',
+              });
+
+              expect((await saga.inspect(runId))?.status).toBe('running');
+
+              return 'late';
+            });
+          },
+        },
+        {
+          name: 'approval',
+          supersedes: ['prepare'],
+          timeoutMs: 60_000,
+          onUnknown: 'reconcile',
+          execute: async () => WAIT_FOR_SIGNAL,
+        },
+      ],
+    };
+    const { saga, worker } = await fixture.open({ definitions: [reservation] });
+    const id = await saga.start(reservation, {});
+
+    await worker.runDue();
+
+    expect(await saga.inspect(id)).toMatchObject({
+      status: 'succeeded',
+      result: 'approved',
+      dueAt: null,
+      steps: [{ status: 'skipped' }, { status: 'succeeded' }],
+    });
+
+    for (const result of ['approved', 'declined', 'declined']) {
+      expect(
+        await saga.signal({
+          runId: id,
+          step: 'approval',
+          signalId: result,
+          status: 'succeeded',
+          result,
+        }),
+      ).toBe(false);
+    }
+
+    expect(await saga.inspect(id)).toMatchObject({
+      status: 'succeeded',
+      result: 'approved',
+      signalTraces: [
+        { signalId: 'approved', reason: 'late' },
+        { signalId: 'declined', reason: 'conflict' },
+      ],
+    });
   });
 
   it('hides the run until commit and delivers the command after restart', async () => {

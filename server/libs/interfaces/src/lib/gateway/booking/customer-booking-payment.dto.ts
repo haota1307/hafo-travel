@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsOptional } from 'class-validator';
 
-const choices = ['deposit', 'full'] as const;
+const choices = ['deposit', 'full', 'retry'] as const;
 
 export class CreateCustomerBookingPaymentDto {
   @ApiProperty({ enum: choices })

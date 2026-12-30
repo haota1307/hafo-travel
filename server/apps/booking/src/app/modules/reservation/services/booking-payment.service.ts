@@ -13,7 +13,12 @@ import { isIn, isUUID } from 'class-validator';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PAYMENT_TYPES } from '@common/constants/payment.constants';
+import {
+  SagaOrchestrationRepository,
+  SagaTransientError,
+} from '@common/saga-orchestration';
 import type {
+  Booking,
   BookingBalance,
   BookingOverviewQuery,
   CreateBookingPaymentRequest,
@@ -30,6 +35,7 @@ import {
   type PaymentServiceClient,
   type RefundInput,
 } from '@common/interfaces/grpc/payment/v1/payment';
+import type { PaymentSucceededDto } from '@common/interfaces/kafka/payment-events.dto';
 import {
   requestGrpcReadData,
   requestGrpcData,
@@ -38,6 +44,7 @@ import {
 } from '@common/utils/rpc.util';
 
 import { BookingClock } from '@booking/common/booking-clock';
+import { BookingSagaConfiguration } from '@booking/config/saga.configuration';
 import {
   requireBookingId,
   requireTourLocale,
@@ -49,6 +56,7 @@ import {
 } from '@booking/reservation/repositories/booking-payment.repository';
 
 type BookingPaymentIssueOptions = {
+  checkout?: boolean;
   existingCollectionId?: string;
   reissuePaymentId?: string;
   customerUserId?: string;
@@ -68,11 +76,123 @@ export class BookingPaymentService implements OnModuleInit {
     @Inject(GRPC_SERVICES.PAYMENT_SERVICE) private readonly client: ClientGrpc,
     private readonly bookings: BookingPaymentRepository,
     private readonly clock: BookingClock,
+    private readonly sagas: SagaOrchestrationRepository,
+    private readonly sagaConfiguration: BookingSagaConfiguration,
   ) {}
 
   onModuleInit() {
     this.payments =
       this.client.getService<PaymentServiceClient>(PAYMENT_SERVICE_NAME);
+  }
+
+  async verifyTransfer(event: PaymentSucceededDto, processId: string) {
+    const { paymentId, transactionId, referenceId, collectionId, amount } =
+      event;
+    const context = { processId, retryOwned: true };
+    const { grpcTimeoutMs } = this.sagaConfiguration;
+
+    try {
+      const [payment, transfer] = await Promise.all([
+        requestGrpcReadData(
+          this.payments.getPayment,
+          { paymentId, bookingId: referenceId },
+          context,
+          grpcTimeoutMs,
+        ),
+        requestGrpcReadData(
+          this.payments.getTransaction,
+          { transactionId },
+          context,
+          grpcTimeoutMs,
+        ),
+      ]);
+
+      if (
+        payment.method !== 'transfer' ||
+        payment.paymentId !== paymentId ||
+        payment.referenceId !== referenceId ||
+        payment.collectionId !== collectionId ||
+        payment.amount !== amount ||
+        transfer.transactionId !== transactionId ||
+        transfer.amount !== amount
+      ) {
+        return 'conflict';
+      }
+      if (
+        payment.status === 'CANCELLED' &&
+        transfer.candidatePaymentId === paymentId &&
+        transfer.reason === 'CANCELLED' &&
+        (transfer.status === 'RECONCILIATION_REQUIRED' ||
+          transfer.status === 'RECONCILED')
+      ) {
+        return 'rejected';
+      }
+      if (
+        payment.status !== 'SUCCEEDED' ||
+        transfer.paymentId !== paymentId ||
+        transfer.referenceId !== referenceId ||
+        !(Date.parse(transfer.occurredAt) <= Date.parse(payment.expiresAt))
+      ) {
+        return 'conflict';
+      }
+
+      if (transfer.reconciliation?.action === 'CONFIRMED') {
+        return 'confirmed';
+      }
+
+      return transfer.status === 'MATCHED' ? 'matched' : 'conflict';
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 404) {
+        return 'conflict';
+      }
+
+      throw error;
+    }
+  }
+
+  async rejectTransfer(
+    event: PaymentSucceededDto,
+    processId: string,
+    duringCustomerRequest: boolean,
+  ) {
+    const { paymentId, transactionId, referenceId } = event;
+    const state = await this.verifyTransfer(event, processId).catch(() => {
+      throw new SagaTransientError();
+    });
+
+    if (state === 'rejected') {
+      return;
+    }
+    if (state !== 'matched') {
+      throw new ConflictException('BOOKING_TRANSFER_CHANGED');
+    }
+
+    try {
+      await requestGrpcData(
+        this.payments.reviseBookingCollections,
+        {
+          referenceId,
+          rejectedTransfer: { paymentId, transactionId, duringCustomerRequest },
+        },
+        { processId, retryOwned: true },
+        this.sagaConfiguration.grpcTimeoutMs,
+      );
+    } catch (error) {
+      const outcome = await this.verifyTransfer(event, processId);
+
+      if (outcome === 'rejected') {
+        return;
+      }
+      if (outcome === 'matched') {
+        throw new SagaTransientError();
+      }
+
+      throw error;
+    }
+
+    if ((await this.verifyTransfer(event, processId)) !== 'rejected') {
+      throw new ConflictException('BOOKING_TRANSFER_CHANGED');
+    }
   }
 
   async tourRevenue(query: BookingOverviewQuery, context: GrpcCallContext) {
@@ -106,6 +226,7 @@ export class BookingPaymentService implements OnModuleInit {
       departureOperationStatus,
       holdExpiresAt,
       totalVnd,
+      updatingFare,
       createdAt,
     } = await this.bookings.get(id);
     const {
@@ -128,6 +249,7 @@ export class BookingPaymentService implements OnModuleInit {
       createdAt,
       totalVnd,
       paidVnd,
+      updatingFare: updatingFare || undefined,
       pendingVnd,
       depositPaid,
       remainingVnd:
@@ -223,24 +345,63 @@ export class BookingPaymentService implements OnModuleInit {
     );
   }
 
-  createRefund(refund: RefundInput, context: GrpcCallContext) {
-    const bookingId = requireBookingId(refund.bookingId);
+  async getRefund(refundId: string, processId: string) {
+    try {
+      return await requestGrpcReadData(
+        this.payments.getRefund,
+        { refundId },
+        { processId, retryOwned: true },
+        this.sagaConfiguration.grpcTimeoutMs,
+      );
+    } catch (error) {
+      if (error instanceof HttpException && error.getStatus() === 404) {
+        return;
+      }
 
-    return this.bookings.createRefund(
-      bookingId,
-      ({ code, status, totalVnd }) =>
-        requestGrpcData(
-          this.payments.createRefund,
-          {
-            refund: { ...refund, bookingId },
-            bookingCode: code,
-            bookingStatus: status,
-            totalVnd,
-          },
-          { ...context, retryOwned: true },
-        ),
-      context.processId,
-    );
+      throw error;
+    }
+  }
+
+  async createRefund(refund: RefundInput, context: GrpcCallContext) {
+    const bookingId = requireBookingId(refund.bookingId);
+    const { code, status, totalVnd } = await this.bookings.get(bookingId);
+    const request = {
+      refund: { ...refund, bookingId },
+      bookingCode: code,
+      bookingStatus: status,
+      totalVnd,
+    };
+    const call = { ...context, retryOwned: true };
+
+    try {
+      return await requestGrpcData(
+        this.payments.createRefund,
+        request,
+        call,
+        this.sagaConfiguration.grpcTimeoutMs,
+      );
+    } catch (error) {
+      if (
+        error instanceof HttpException &&
+        error.getStatus() < 500 &&
+        error.getStatus() !== 408
+      ) {
+        throw error;
+      }
+
+      const saved = await requestGrpcReadData(
+        this.payments.findRefundByOperation,
+        request,
+        call,
+        this.sagaConfiguration.grpcTimeoutMs,
+      );
+
+      if (!saved.refund) {
+        throw error;
+      }
+
+      return saved;
+    }
   }
 
   async create(input: CreateBookingPaymentRequest, context: GrpcCallContext) {
@@ -300,19 +461,62 @@ export class BookingPaymentService implements OnModuleInit {
     if (
       !customerUserId?.trim() ||
       !isUUID(idempotencyKey, '4') ||
-      (choice !== 'deposit' && choice !== 'full')
+      (choice !== 'deposit' && choice !== 'full' && choice !== 'retry')
     ) {
       throw new BadRequestException('Invalid collection');
+    }
+
+    const {
+      booking,
+      checkoutPaymentChoice,
+      checkoutRunId,
+      paymentBlocked,
+      cancelledDeparture,
+    } = await this.bookings.getCustomer(bookingId, customerUserId, locale);
+    const now = this.clock.now();
+
+    if (
+      choice === 'retry' ||
+      (checkoutPaymentChoice && booking.status === 'pending')
+    ) {
+      if (
+        !checkoutPaymentChoice ||
+        !checkoutRunId ||
+        (choice !== 'retry' && choice !== checkoutPaymentChoice) ||
+        booking.status !== 'pending' ||
+        paymentBlocked ||
+        cancelledDeparture ||
+        isBookingExpired(booking, now)
+      ) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      const run = await this.sagas.find(checkoutRunId);
+      const step = run?.steps[0];
+
+      if (!run || run.status === 'reconciling' || run.status === 'failed') {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      if (
+        run.status === 'running' &&
+        step?.name === 'createPayment' &&
+        step.status === 'pending' &&
+        run.dueAt !== null &&
+        run.dueAt > now.getTime()
+      ) {
+        await this.sagas.save({ ...run, dueAt: now.getTime() });
+      }
+
+      return this.currentCustomer(
+        { id: bookingId, customerUserId, locale },
+        context,
+      );
     }
 
     let amount: number | undefined;
 
     if (choice === 'deposit') {
-      const { booking } = await this.bookings.getCustomer(
-        bookingId,
-        customerUserId,
-        locale,
-      );
       amount = customerDepositAmount(booking.totalVnd);
 
       if (amount <= 0 || amount >= booking.totalVnd) {
@@ -350,38 +554,116 @@ export class BookingPaymentService implements OnModuleInit {
       throw new BadRequestException('Invalid customer');
     }
 
-    const { booking, pendingCustomerRequest } = await this.bookings.getCustomer(
-      bookingId,
-      customerUserId,
-      language,
-    );
     const {
-      paidVnd,
-      retainedVnd = paidVnd,
-      current,
-      transferNeedsReview,
-    } = await requestGrpcReadData(
+      booking,
+      paymentBlocked,
+      unverifiedTransfer,
+      departureChangeRunId,
+      checkoutRunId,
+      checkoutPaymentChoice,
+      cancelledDeparture,
+    } = await this.bookings.getCustomer(bookingId, customerUserId, language);
+    const awaitingCheckout =
+      !!checkoutPaymentChoice &&
+      booking.status === 'pending' &&
+      !paymentBlocked &&
+      !cancelledDeparture &&
+      !isBookingExpired(booking, this.clock.now());
+
+    if (unverifiedTransfer) {
+      return {
+        booking,
+        payment: undefined,
+        canCreate: false,
+        transferNeedsReview: true,
+      };
+    }
+
+    if (
+      departureChangeRunId &&
+      !cancelledDeparture &&
+      booking.status !== 'cancelled'
+    ) {
+      const run = await this.sagas.find(departureChangeRunId);
+
+      return {
+        booking,
+        payment: undefined,
+        canCreate: false,
+        paymentNotice:
+          run?.status === 'reconciling' ? 'contactSupport' : 'updatingFare',
+      };
+    }
+
+    if (awaitingCheckout && checkoutRunId) {
+      const run = await this.sagas.find(checkoutRunId);
+
+      if (run?.status === 'reconciling' || run?.status === 'failed') {
+        return {
+          booking,
+          payment: undefined,
+          canCreate: false,
+          paymentNotice: 'contactSupport',
+        };
+      }
+    }
+
+    const collections = await requestGrpcReadData(
       this.payments.getBookingCollections,
       {
         referenceId: bookingId,
         includeCurrent: true,
         includeTransferReview: true,
       },
-      context,
-    );
+      awaitingCheckout ? { ...context, maxRetries: 0 } : context,
+      awaitingCheckout ? 750 : undefined,
+    ).catch((error: unknown) => {
+      if (
+        awaitingCheckout &&
+        error instanceof HttpException &&
+        [408, 502, 503, 504].includes(error.getStatus())
+      ) {
+        return;
+      }
 
+      throw error;
+    });
+
+    if (!collections) {
+      return {
+        booking,
+        payment: undefined,
+        canCreate: false,
+        paymentCreating: !isBookingExpired(booking, this.clock.now()),
+      };
+    }
+
+    const {
+      paidVnd,
+      retainedVnd = paidVnd,
+      current,
+      transferNeedsReview,
+    } = collections;
     const canPay =
-      !pendingCustomerRequest &&
+      !cancelledDeparture &&
+      !paymentBlocked &&
       booking.status !== 'cancelled' &&
       !isBookingExpired(booking, this.clock.now()) &&
       retainedVnd < booking.totalVnd &&
       booking.remainingVnd > 0;
 
     if (!canPay || !current) {
+      const paymentCreating =
+        canPay && booking.status === 'pending' && !!checkoutPaymentChoice;
+
       return {
+        paymentCreating: paymentCreating || undefined,
         booking,
         payment: undefined,
-        canCreate: canPay && (paidVnd === 0 || booking.status === 'confirmed'),
+        canCreate:
+          canPay &&
+          !paymentCreating &&
+          (paidVnd === 0 || booking.status === 'confirmed'),
         transferNeedsReview: transferNeedsReview || undefined,
       };
     }
@@ -523,7 +805,7 @@ export class BookingPaymentService implements OnModuleInit {
     }
 
     const payment = requestedPayment.collectionSettlement ?? requestedPayment;
-    const { booking, received, pendingCustomerRequest, cancelledDeparture } =
+    const { booking, received, paymentBlocked, cancelledDeparture } =
       requestedPayment.collectionSettlement
         ? await this.bookings.getCustomer(
             bookingId,
@@ -536,7 +818,7 @@ export class BookingPaymentService implements OnModuleInit {
 
     if (
       booking.status === 'cancelled' ||
-      ((pendingCustomerRequest || cancelledDeparture) && status === 'PENDING')
+      ((paymentBlocked || cancelledDeparture) && status === 'PENDING')
     ) {
       status = 'CANCELLED';
     } else if (
@@ -554,7 +836,8 @@ export class BookingPaymentService implements OnModuleInit {
 
     const balance =
       knownBalance ?? (await this.paymentBalance(bookingId, context));
-    const transferNeedsReview = balance.transferNeedsReview || undefined;
+    const transferNeedsReview =
+      customer.unverifiedTransfer || balance.transferNeedsReview || undefined;
     const transfer =
       status === 'PENDING' &&
       payment.amount <= booking.remainingVnd &&
@@ -579,8 +862,7 @@ export class BookingPaymentService implements OnModuleInit {
       },
       qrImageUrl: transfer?.qrCodeUrl,
       transferNeedsReview: transferNeedsReview || undefined,
-      canReissue:
-        pendingCustomerRequest || cancelledDeparture ? false : undefined,
+      canReissue: paymentBlocked || cancelledDeparture ? false : undefined,
     };
   }
 
@@ -628,10 +910,149 @@ export class BookingPaymentService implements OnModuleInit {
     }
   }
 
+  async closeCheckout(referenceId: string, processId?: string) {
+    return requestGrpcData(
+      this.payments.reviseBookingCollections,
+      { referenceId, cancelled: true },
+      { processId, retryOwned: true },
+      this.sagaConfiguration.grpcTimeoutMs,
+    );
+  }
+
+  async syncDepartureChange(
+    runId: string,
+    referenceId: string,
+    collectionIds: string[],
+    processId?: string,
+  ) {
+    const limits = await this.bookings.departureChangeLimits(
+      referenceId,
+      runId,
+    );
+
+    if (limits) {
+      const context = { processId, retryOwned: true };
+      const { grpcTimeoutMs } = this.sagaConfiguration;
+      const { departureChangeApplied } = await requestGrpcReadData(
+        this.payments.getBookingCollections,
+        { referenceId, departureChangeId: runId },
+        context,
+        grpcTimeoutMs,
+      );
+
+      if (!departureChangeApplied) {
+        await requestGrpcData(
+          this.payments.reviseBookingCollections,
+          {
+            referenceId,
+            totalVnd: limits.totalVnd,
+            holdExpiresAt: limits.holdExpiresAt?.toISOString(),
+            departureChange: { id: runId, collectionIds },
+          },
+          context,
+          grpcTimeoutMs,
+        );
+      }
+    }
+
+    await this.bookings.finishDepartureChange(referenceId, runId);
+  }
+
+  async closeDepartureCollections(
+    {
+      bookingId,
+      departureId,
+      processId,
+    }: { bookingId: string; departureId: string; processId: string },
+    collectionIds: string[],
+  ) {
+    const request = {
+      referenceId: bookingId,
+      cancelledDepartureId: departureId,
+    };
+    const context = { processId, retryOwned: true };
+    const { grpcTimeoutMs } = this.sagaConfiguration;
+    const { departureCancellationApplied } = await requestGrpcReadData(
+      this.payments.getBookingCollections,
+      request,
+      context,
+      grpcTimeoutMs,
+    );
+
+    if (departureCancellationApplied) {
+      return;
+    }
+
+    await requestGrpcData(
+      this.payments.reviseBookingCollections,
+      { ...request, cancelled: true, cancelledCollections: { collectionIds } },
+      context,
+      grpcTimeoutMs,
+    );
+  }
+
+  async verifyCheckout(bookingId: string, context: GrpcCallContext) {
+    const collectionId = await this.bookings.checkoutCollection(bookingId);
+
+    if (!collectionId) {
+      return;
+    }
+
+    const { original } = await requestGrpcReadData(
+      this.payments.getBookingCollections,
+      { referenceId: bookingId, collectionId },
+      context,
+      this.sagaConfiguration.grpcTimeoutMs,
+    );
+
+    if (
+      original?.referenceId === bookingId &&
+      original.collectionId === collectionId
+    ) {
+      return original.paymentCode;
+    }
+
+    return;
+  }
+
+  async issueCheckout(
+    bookingId: string,
+    choice: string,
+    context: GrpcCallContext,
+  ) {
+    const order = await this.bookings.get(bookingId);
+
+    if (
+      order.status !== 'pending' ||
+      isBookingExpired(order, this.clock.now())
+    ) {
+      return;
+    }
+
+    const payment = await this.issue(
+      {
+        bookingId,
+        actorUserId: order.createdBy,
+        amount:
+          choice === 'deposit'
+            ? customerDepositAmount(order.totalVnd)
+            : order.totalVnd,
+        paymentType: choice,
+        idempotencyKey: bookingId,
+        expiresInMinutes: 15,
+      },
+      context,
+      { customerUserId: order.createdBy, checkout: true },
+    );
+
+    return payment.paymentCode;
+  }
+
   private async issue(
     request: BookingPaymentIssue,
     context: GrpcCallContext,
     {
+      checkout,
       existingCollectionId,
       reissuePaymentId,
       customerUserId,
@@ -646,119 +1067,159 @@ export class BookingPaymentService implements OnModuleInit {
       paymentType = 'full',
     } = request;
 
-    const outcome = await this.bookings.locked(
-      request,
-      existingCollectionId,
-      async (order, collectionId, amount) => {
-        const {
-          paidVnd,
-          retainedVnd = paidVnd,
-          pendingVnd,
-          depositPaid,
-          original,
-          current,
-        } = await requestGrpcReadData(
-          this.payments.getBookingCollections,
-          {
-            referenceId: bookingId,
-            collectionId,
-            includeCurrent: customerUserId !== undefined,
-          },
-          context,
-        );
-
-        const replacing =
-          reissuePaymentId || cash?.replacePaymentId || switchDepositPaymentId;
-
-        if (original && !existingCollectionId) {
-          return original;
+    const timeoutMs = checkout
+      ? this.sagaConfiguration.grpcTimeoutMs
+      : undefined;
+    const collect = async (
+      preparedOrder: Booking,
+      collectionId: string,
+      amount: number,
+    ) => {
+      const {
+        paidVnd,
+        retainedVnd = paidVnd,
+        pendingVnd,
+        depositPaid,
+        original,
+        current,
+      } = await requestGrpcReadData(
+        this.payments.getBookingCollections,
+        {
+          referenceId: bookingId,
+          collectionId,
+          includeCurrent: customerUserId !== undefined,
+        },
+        context,
+        timeoutMs,
+      ).catch((error: unknown) => {
+        if (
+          checkout &&
+          error instanceof HttpException &&
+          [408, 502, 503, 504].includes(error.getStatus())
+        ) {
+          throw new SagaTransientError();
         }
 
-        if (cash) {
-          const occurredAt = Date.parse(cash.occurredAt);
+        throw error;
+      });
 
-          if (
-            !Number.isFinite(occurredAt) ||
-            occurredAt < Date.parse(order.createdAt) ||
-            occurredAt > this.clock.now().getTime()
-          ) {
-            throw new BadRequestException('Invalid receipt time');
-          }
-        }
+      const replacing =
+        reissuePaymentId || cash?.replacePaymentId || switchDepositPaymentId;
 
-        const canSwitch =
-          paidVnd === 0 &&
-          order.status === 'pending' &&
-          order.createdBy === customerUserId &&
-          amount === order.totalVnd;
-        const canCreate =
-          current === undefined &&
-          ((paymentType === 'full' &&
-            (paidVnd === 0 || order.status === 'confirmed')) ||
-            (paymentType === 'deposit' &&
-              paidVnd === 0 &&
-              order.status === 'pending' &&
-              order.createdBy === customerUserId &&
-              amount === customerDepositAmount(order.totalVnd)));
+      if (original && !existingCollectionId) {
+        return original;
+      }
+
+      const order = cash ? preparedOrder : await this.bookings.get(bookingId);
+
+      if (
+        (checkout && order.status !== 'pending') ||
+        order.status !== preparedOrder.status ||
+        order.departureId !== preparedOrder.departureId ||
+        order.departureOperationStatus === 'cancelled' ||
+        (customerUserId && order.customerRequest?.status === 'pending') ||
+        order.totalVnd !== preparedOrder.totalVnd ||
+        order.holdExpiresAt !== preparedOrder.holdExpiresAt
+      ) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      if (cash) {
+        const occurredAt = Date.parse(cash.occurredAt);
 
         if (
-          order.status === 'cancelled' ||
-          isBookingExpired(order, this.clock.now()) ||
-          (customerUserId !== undefined &&
-            ((switchDepositPaymentId !== undefined && !canSwitch) ||
-              (!replacing && !canCreate))) ||
-          (!replacing &&
-            ((paymentType === 'full' &&
-              amount !== order.totalVnd - retainedVnd) ||
-              (paymentType === 'supplement' && !depositPaid) ||
-              (paymentType === 'deposit' &&
-                (depositPaid || pendingVnd > 0 || amount >= order.totalVnd)) ||
-              retainedVnd + pendingVnd + amount > order.totalVnd))
+          !Number.isFinite(occurredAt) ||
+          occurredAt < Date.parse(order.createdAt) ||
+          occurredAt > this.clock.now().getTime()
         ) {
-          throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+          throw new BadRequestException('Invalid receipt time');
+        }
+      }
+
+      const canSwitch =
+        paidVnd === 0 &&
+        order.status === 'pending' &&
+        order.createdBy === customerUserId &&
+        amount === order.totalVnd;
+      const canCreate =
+        current === undefined &&
+        ((paymentType === 'full' &&
+          (paidVnd === 0 || order.status === 'confirmed')) ||
+          (paymentType === 'deposit' &&
+            paidVnd === 0 &&
+            order.status === 'pending' &&
+            order.createdBy === customerUserId &&
+            amount === customerDepositAmount(order.totalVnd)));
+
+      if (
+        order.status === 'cancelled' ||
+        isBookingExpired(order, this.clock.now()) ||
+        (customerUserId !== undefined &&
+          ((switchDepositPaymentId !== undefined && !canSwitch) ||
+            (!replacing && !canCreate))) ||
+        (!replacing &&
+          ((paymentType === 'full' &&
+            amount !== order.totalVnd - retainedVnd) ||
+            (paymentType === 'supplement' && !depositPaid) ||
+            (paymentType === 'deposit' &&
+              (depositPaid || pendingVnd > 0 || amount >= order.totalVnd)) ||
+            retainedVnd + pendingVnd + amount > order.totalVnd))
+      ) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
+      return requestGrpcData(
+        this.payments.createPayment,
+        {
+          referenceId: order.id,
+          idempotencyKey: existingCollectionId
+            ? request.idempotencyKey
+            : `booking:${collectionId}`,
+          collectionId,
+          amount,
+          description: order.code,
+          cash,
+          expiresInMinutes: cash ? undefined : (expiresInMinutes ?? 15),
+          booking: {
+            reissuePaymentId,
+            switchDepositPaymentId,
+            bookingCode: order.code,
+            customerName: order.name,
+            customerEmail: order.email,
+            customerPhone: order.phoneNumber,
+            totalVnd: order.totalVnd,
+            createdBy: actorUserId,
+            paymentType,
+            holdExpiresAt:
+              order.status === 'pending' ? order.holdExpiresAt : undefined,
+          },
+        },
+        context,
+        timeoutMs,
+      ).catch((error: unknown) => {
+        if (
+          error instanceof HttpException &&
+          [400, 409].includes(error.getStatus())
+        ) {
+          throw error;
         }
 
-        return requestGrpcData(
-          this.payments.createPayment,
-          {
-            referenceId: order.id,
-            idempotencyKey: existingCollectionId
-              ? request.idempotencyKey
-              : `booking:${collectionId}`,
-            collectionId,
-            amount,
-            description: order.code,
-            cash,
-            expiresInMinutes: cash ? undefined : (expiresInMinutes ?? 15),
-            booking: {
-              reissuePaymentId,
-              switchDepositPaymentId,
-              bookingCode: order.code,
-              customerName: order.name,
-              customerEmail: order.email,
-              customerPhone: order.phoneNumber,
-              totalVnd: order.totalVnd,
-              createdBy: actorUserId,
-              paymentType,
-              holdExpiresAt:
-                order.status === 'pending' ? order.holdExpiresAt : undefined,
-            },
-          },
-          context,
-        ).catch((error: unknown) => {
-          if (
-            error instanceof HttpException &&
-            [400, 409].includes(error.getStatus())
-          ) {
-            throw error;
-          }
+        return { error };
+      });
+    };
 
-          return { error };
-        });
-      },
-      customerUserId,
-      switchDepositPaymentId,
-    );
+    const outcome = cash
+      ? await this.bookings.locked(request, existingCollectionId, collect)
+      : await this.bookings
+          .prepareQr(
+            request,
+            existingCollectionId,
+            customerUserId,
+            switchDepositPaymentId,
+          )
+          .then(({ order, collectionId, amount }) =>
+            collect(order, collectionId, amount),
+          );
 
     if ('error' in outcome) {
       throw outcome.error;

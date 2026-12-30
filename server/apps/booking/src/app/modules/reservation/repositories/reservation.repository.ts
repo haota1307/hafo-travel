@@ -1,3 +1,5 @@
+import { BookingCheckoutSaga } from '@booking/reservation/sagas/booking-checkout.saga';
+import { BookingDepartureChangeSaga } from '@booking/reservation/sagas/booking-departure-change.saga';
 import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
 import { enqueueNotification } from '@common/notification-delivery/postgres';
 import { randomUUID } from 'node:crypto';
@@ -10,6 +12,7 @@ import {
 } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
+import { SagaOrchestrationService } from '@common/saga-orchestration';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 
 import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
@@ -102,6 +105,9 @@ export class ReservationRepository {
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
     private readonly expiry: BookingExpiryRepository,
+    readonly sagas: SagaOrchestrationService,
+    private readonly checkout: BookingCheckoutSaga,
+    private readonly departureChange: BookingDepartureChangeSaga,
   ) {}
 
   async updateContact(
@@ -309,6 +315,7 @@ export class ReservationRepository {
             held,
             context,
             locale,
+            request.paymentChoice,
           );
 
           return {
@@ -374,6 +381,38 @@ export class ReservationRepository {
         context.processId,
         actorUserId,
       );
+    }
+
+    if (current.departureId !== updated.departureId) {
+      const collections = await manager.query<{ id: string }[]>(
+        'SELECT id FROM booking_collections WHERE booking_id = $1 AND cancelled_departure_id IS NULL ORDER BY id',
+        [current.id],
+      );
+      const departureChangeRunId = await this.sagas.start(
+        this.departureChange,
+        {
+          bookingId: current.id,
+          sourceDepartureId: current.departureId,
+          departureId: updated.departureId,
+          collectionIds: collections.map(({ id }) => id),
+          processId: context.processId,
+        },
+        {
+          transaction: manager,
+          references: [
+            current.code,
+            current.departureCode,
+            updated.departureCode,
+          ],
+        },
+      );
+
+      await manager.query(
+        'UPDATE bookings SET departure_change_run_id = $2 WHERE id = $1',
+        [current.id, collections.length ? departureChangeRunId : null],
+      );
+
+      return { ...updated, departureChangeRunId };
     }
 
     if (shorterHold || totalChanged) {
@@ -505,6 +544,7 @@ export class ReservationRepository {
 
         return confirmBooking(
           manager,
+          this.sagas,
           current,
           staffBookingAudit(request.actorUserId, now, context.processId),
           request.locale,
@@ -1058,6 +1098,7 @@ export class ReservationRepository {
       actor,
     }: BookingAuditContext & { occurredAt: Date },
     locale: string,
+    paymentChoice?: string,
   ) {
     await enqueueNotification(
       manager,
@@ -1076,6 +1117,7 @@ export class ReservationRepository {
     if (saved.totalVnd === 0) {
       const confirmed = await confirmBooking(
         manager,
+        this.sagas,
         saved,
         {
           actor: { type: 'system' },
@@ -1097,6 +1139,26 @@ export class ReservationRepository {
     }
 
     if (saved.status === 'pending') {
+      const runId = await this.sagas.start(
+        this.checkout,
+        {
+          bookingId: saved.id,
+          paymentChoice,
+          holdExpiresAt: saved.holdExpiresAt,
+          processId,
+        },
+        {
+          transaction: manager,
+          references: [saved.code, saved.departureCode],
+          idempotency: { subject: saved.createdBy, key: saved.id },
+        },
+      );
+
+      await manager.query(
+        'UPDATE bookings SET checkout_run_id = $2, checkout_payment_choice = $3 WHERE id = $1',
+        [saved.id, runId, paymentChoice],
+      );
+
       await notifyBookingOwner(manager, saved, {
         type: 'BOOKING_HELD',
         occurredAt,

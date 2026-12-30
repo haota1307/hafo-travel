@@ -1,5 +1,5 @@
 import type { Metadata, ServerUnaryCall } from '@grpc/grpc-js';
-import { Controller } from '@nestjs/common';
+import { Controller, NotFoundException } from '@nestjs/common';
 import { GrpcMethod, Payload } from '@nestjs/microservices';
 
 import { ProcessId } from '@common/decorators/process-id.decorator';
@@ -15,6 +15,12 @@ import {
   type RefundBookingSummariesRequest,
   type RefundBookingSearch,
   type AdjustBookingPriceRequest,
+  type OperationProgressRequest,
+  type SagaListRequest,
+  type SagaListResponse,
+  type SagaDetailRequest,
+  type SagaDetail,
+  type SagaInterventionRequest,
   type BookingListQuery,
   type TourReviewListQuery,
   type ReplyToTourReviewRequest,
@@ -40,11 +46,93 @@ import {
   type ChangeBookingDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import {
+  SagaOrchestrationService,
+  type SagaListStatus,
+} from '@common/saga-orchestration';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
+import { sagaDetail } from '@booking/reservation/mappers/saga-detail.mapper';
+import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
 
 @Controller()
 export class ReservationController {
-  constructor(private readonly bookings: ReservationService) {}
+  constructor(
+    private readonly bookings: ReservationService,
+    private readonly sagas: SagaOrchestrationService,
+    private readonly interventions: SagaInterventionService,
+  ) {}
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.GET_OPERATION_PROGRESS,
+  )
+  getOperationProgress(request: OperationProgressRequest) {
+    return this.bookings.getOperationProgress(request);
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.INTERVENE_SAGA)
+  interveneSaga(
+    @Payload() request: SagaInterventionRequest,
+    @ProcessId() processId: string,
+  ) {
+    return this.interventions.intervene(request, processId);
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.GET_SAGA)
+  async getSaga({
+    id,
+    includeBooking,
+  }: SagaDetailRequest): Promise<SagaDetail> {
+    const run = await this.sagas.inspect(id);
+
+    if (!run) {
+      throw new NotFoundException('Saga not found');
+    }
+
+    const children = run.childCount ? await this.sagas.children(id) : [];
+
+    return {
+      ...sagaDetail(run, children, includeBooking),
+      target: this.interventions.target(run),
+    };
+  }
+
+  @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_SAGAS)
+  async listSagas({
+    page,
+    limit,
+    names,
+    statuses,
+    search,
+    from,
+    to,
+  }: SagaListRequest): Promise<SagaListResponse> {
+    const { items, total, statistics } = await this.sagas.list({
+      page,
+      pageSize: limit,
+      names: names?.length ? names : undefined,
+      statuses: statuses?.length ? (statuses as SagaListStatus[]) : undefined,
+      search,
+      from: from ? Date.parse(from) : undefined,
+      to: to ? Date.parse(to) : undefined,
+    });
+
+    return {
+      total,
+      statistics,
+      items: items.map(
+        ({ id, name, references, step, status, attempts, updatedAt }) => ({
+          id,
+          name,
+          references,
+          step,
+          status,
+          attempts,
+          updatedAt: new Date(updatedAt).toISOString(),
+        }),
+      ),
+    };
+  }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,

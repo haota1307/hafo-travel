@@ -105,7 +105,13 @@ export function notificationFixture(
 
   async function serveDuringOutage(submit?: () => Promise<void>, count = 1) {
     const topic = `${createInAppNotification}.notification.dlt`;
-    const [{ high: offset }] = await kafka.fetchTopicOffsets(topic);
+    const offsets = new Map(
+      (await kafka.fetchTopicOffsets(topic)).map(({ partition, high }) => [
+        partition,
+        BigInt(high),
+      ]),
+    );
+    const records: { partition: number; offset: string }[] = [];
     await admin.query(
       `ALTER DATABASE "${database}" WITH ALLOW_CONNECTIONS false`,
     );
@@ -122,9 +128,20 @@ export function notificationFixture(
       }
 
       await waitForKafka(async () => {
-        const [{ high }] = await kafka.fetchTopicOffsets(topic);
+        for (const { partition, high } of await kafka.fetchTopicOffsets(
+          topic,
+        )) {
+          let offset = offsets.get(partition) ?? 0n;
 
-        return BigInt(high) >= BigInt(offset) + BigInt(count);
+          while (offset < BigInt(high) && records.length < count) {
+            records.push({ partition, offset: String(offset) });
+            offset++;
+          }
+
+          offsets.set(partition, offset);
+        }
+
+        return records.length === count;
       }, 35000);
     } finally {
       await admin.query(
@@ -133,11 +150,10 @@ export function notificationFixture(
     }
 
     return async () => {
-      for (let index = 0; index < count; index++) {
+      for (const record of records) {
         const { destination } = await producer.get(KafkaReplayService).replay({
           topic,
-          partition: 0,
-          offset: String(BigInt(offset) + BigInt(index)),
+          ...record,
         });
         await waitForKafka(async () => {
           const [result] = await kafka.fetchOffsets({
@@ -145,9 +161,14 @@ export function notificationFixture(
             topics: [destination.topic],
           });
 
+          const committed = result.partitions.find(
+            ({ partition }) => partition === destination.partition,
+          );
+
           return (
+            committed !== undefined &&
             destination.offset !== undefined &&
-            BigInt(result.partitions[0].offset) > BigInt(destination.offset)
+            BigInt(committed.offset) > BigInt(destination.offset)
           );
         });
       }

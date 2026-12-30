@@ -27,11 +27,13 @@ export function canReadBookingPayments(permissions: string[]) {
 }
 
 export function BookingPayments({
+  paymentBlocked,
   actorName,
   booking,
   reader,
   permissions,
 }: {
+  paymentBlocked?: boolean;
   actorName?: string;
   booking: Booking;
   reader: BookingReader;
@@ -69,6 +71,7 @@ export function BookingPayments({
     refundableVnd: booking.refundableVnd,
   };
   const collectible =
+    !paymentBlocked &&
     booking.remainingVnd > 0 &&
     (booking.status === "confirmed" ||
       (booking.status === "pending" &&

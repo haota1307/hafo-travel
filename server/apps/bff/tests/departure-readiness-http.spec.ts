@@ -14,9 +14,12 @@ import type {
   DepartureReadiness,
   DepartureManifestResponse,
   DepartureOperationHistoryResponse,
+  SagaDetail,
+  SagaListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
 import { DeparturesController } from '@bff/booking/controllers/departures.controller';
+import { SagasController } from '@bff/booking/controllers/sagas.controller';
 import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { DepartureOperationsController } from '@bff/booking/controllers/departure-operations.controller';
@@ -84,6 +87,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       http: {
         controllers: [
           ...(notifications?.controllers ?? []),
+          SagasController,
           DeparturesController,
           DepartureOperationsController,
           DepartureReadinessController,
@@ -112,6 +116,8 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         request.get('x-test-actor') !== '123456781234567812345678'
           ? []
           : [
+              'UI:dashboard/sagas',
+              'saga.read',
               'UI:dashboard/departure-operations',
               'departure_operation.get_all',
               'departure_operation.get_detail',
@@ -295,6 +301,108 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     return (await response.json()) as Booking;
   }
 
+  it('finishes cancellation per booking while the confirmed customer still has a choice', async () => {
+    const id = await fixture.departure();
+    const held = await create(id);
+    const confirmed = await create(id);
+    const path = '/departure-operations/' + id;
+
+    expect(
+      (await post('/bookings/' + confirmed.id + '/confirm', {})).status,
+    ).toBe(201);
+
+    const { impactRevision } = (await (
+      await fetch(base + path + '/cancellation')
+    ).json()) as CancellationImpact;
+    const body = { impactRevision, reason: 'weather', explanation: 'Storm' };
+
+    await fixture.stopSagaWorker();
+
+    try {
+      expect((await post(path + '/cancel', body)).status).toBe(204);
+      expect((await post(path + '/cancel', body)).status).toBe(409);
+
+      const cancellation = await fixture.activeCancellation(id);
+
+      const runs = (await (
+        await fetch(
+          base +
+            '/sagas?names=DepartureCancellationSaga&search=' +
+            held.departureCode,
+        )
+      ).json()) as SagaListResponse;
+      const parentUrl = base + '/sagas/' + runs.items[0].id;
+      const parent = (await (await fetch(parentUrl)).json()) as SagaDetail;
+
+      expect(parent.status).toBe('waiting');
+      expect(parent.children).toHaveLength(2);
+
+      for (const booking of [held, confirmed]) {
+        const child = parent.children.find(
+          (item) => item.bookingId === booking.id,
+        );
+
+        expect(child?.references).toEqual([
+          booking.code,
+          booking.departureCode,
+        ]);
+        expect(
+          await (await fetch(base + '/sagas/' + child?.id)).json(),
+        ).toMatchObject({
+          parentId: parent.id,
+          bookingId: booking.id,
+          name: 'DepartureCancellationBookingSaga',
+        });
+      }
+
+      const restricted = await fetch(parentUrl, {
+        headers: { 'x-test-operations-only': '1' },
+      });
+      expect(restricted.status).toBe(200);
+      expect(await restricted.text()).not.toContain('bookingId');
+
+      expect(await cancellation.parent()).toMatchObject({
+        name: 'DepartureCancellationSaga',
+        status: 'waiting',
+        pendingChildren: 2,
+      });
+      expect(
+        (await cancellation.children()).map((child) => child.childKey),
+      ).toEqual([held.id, confirmed.id].sort());
+
+      await fixture.runAnotherSagaWorker();
+      await fixture.runAnotherSagaWorker();
+      await fixture.runAnotherSagaWorker();
+
+      expect(await cancellation.parent()).toMatchObject({
+        status: 'succeeded',
+        pendingChildren: 0,
+      });
+      expect(await (await fetch(parentUrl)).json()).toMatchObject({
+        status: 'succeeded',
+        children: [{ status: 'succeeded' }, { status: 'succeeded' }],
+      });
+      expect(
+        await (
+          await fetch(
+            base + '/departure-operations/cases/list?departureId=' + id,
+          )
+        ).json(),
+      ).toMatchObject({
+        completed: false,
+        items: expect.arrayContaining([
+          expect.objectContaining({ bookingId: held.id, status: 'resolved' }),
+          expect.objectContaining({
+            bookingId: confirmed.id,
+            status: 'awaiting_contact',
+          }),
+        ]),
+      });
+    } finally {
+      base = await fixture.restart();
+    }
+  });
+
   it('cancels once after checking impact and protects financial data', async () => {
     const id = await fixture.departure();
     const path = '/departure-operations/' + id;
@@ -340,6 +448,8 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     expect(
       await (await fetch(base + '/bookings/' + held.id)).json(),
     ).toMatchObject({ status: 'cancelled' });
+    await fixture.runAnotherSagaWorker();
+
     const history = (await (
       await fetch(base + path + '/history', {
         headers: { 'x-test-operations-only': '1' },
@@ -450,6 +560,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
 
     expect(current).toMatchObject({ confirmed: 4, retainedVnd: 18800000 });
     expect((await cancel(current)).status).toBe(204);
+    await fixture.runAnotherSagaWorker();
     await fixture.postgres.query(
       `UPDATE departure_notifications
        SET status='failed', recipient=$3, completed_at=$4

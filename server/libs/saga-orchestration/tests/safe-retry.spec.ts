@@ -18,6 +18,73 @@ function reservation(
 }
 
 describeSaga('safe retries', (fixture) => {
+  it('caps retry delays without extending the step deadline', async () => {
+    let now = 0;
+    const reserve = reservation({
+      timeoutMs: 3_000,
+      retry: { safe: true, maxAttempts: 4 },
+      async execute() {
+        throw new SagaTransientError('Busy');
+      },
+    });
+    const { saga, worker } = await fixture.open({
+      definitions: [reserve],
+      now: () => now,
+      maxRetryDelayMs: 1_500,
+    });
+    const id = await saga.start(reserve, 'A1');
+
+    await worker.runDue();
+    expect(await saga.inspect(id)).toMatchObject({ dueAt: 1_000 });
+
+    now = 1_000;
+    await worker.runDue();
+    expect(await saga.inspect(id)).toMatchObject({
+      dueAt: 2_500,
+      steps: [{ attempts: 2, deadlineAt: 3_000 }],
+    });
+  });
+
+  it('commits the intervention and its durable request together after retries stop', async () => {
+    let now = 0;
+    let available = false;
+    const alerts: string[] = [];
+    const reserve = reservation({
+      timeoutMs: 10_000,
+      async execute() {
+        throw new Error('Lost response');
+      },
+    });
+    const { saga, worker } = await fixture.open({
+      definitions: [reserve],
+      now: () => now,
+      async onIntervention(run, transaction) {
+        if (!available) {
+          throw new Error('Outbox unavailable');
+        }
+
+        expect(
+          'dataSource' in transaction
+            ? transaction.queryRunner?.isTransactionActive
+            : transaction.inTransaction(),
+        ).toBe(true);
+        alerts.push(run.id);
+      },
+    });
+    const id = await saga.start(reserve, 'A1');
+
+    await expect(worker.runDue()).rejects.toThrow('Outbox unavailable');
+    expect(await saga.inspect(id)).toMatchObject({ status: 'running' });
+
+    available = true;
+    now = 30_001;
+    await worker.runDue();
+    await worker.runDue();
+
+    expect(await saga.inspect(id)).toMatchObject({ status: 'reconciling' });
+    expect(alerts).toEqual([id]);
+  });
+
   it.each([
     [0, 1_000],
     [1.5, 1_000],

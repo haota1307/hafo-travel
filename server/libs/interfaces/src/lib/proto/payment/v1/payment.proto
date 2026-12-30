@@ -22,6 +22,7 @@ service PaymentService {
   rpc ListTransactions(ListTransactionsRequest) returns (ListTransactionsResponse);
   rpc SyncTransactions(SyncTransactionsRequest) returns (SyncTransactionsResponse);
   rpc CreateRefund(CreateRefundRequest) returns (CreateRefundResponse);
+  rpc FindRefundByOperation(CreateRefundRequest) returns (CreateRefundResponse);
   rpc ListBookingRefunds(BookingRefundsRequest) returns (ListBookingRefundsResponse);
   rpc ListRefunds(ListRefundsRequest) returns (ListRefundsResponse);
   rpc GetRefund(RefundId) returns (Refund);
@@ -215,8 +216,19 @@ message ReviseBookingCollectionsRequest {
   optional bool cancelled = 4;
   optional bool unpaid_only = 5;
   optional bool close_requests = 6;
- optional string cancelled_departure_id = 9;
   optional RejectedBookingTransfer rejected_transfer = 8;
+  optional string cancelled_departure_id = 9;
+  optional CancelledBookingCollections cancelled_collections = 10;
+  optional BookingDepartureChange departure_change = 11;
+}
+
+message BookingDepartureChange {
+  string id = 1;
+  repeated string collection_ids = 2;
+}
+
+message CancelledBookingCollections {
+  repeated string collection_ids = 1;
 }
 
 message RejectedBookingTransfer {
@@ -232,6 +244,8 @@ message BookingCollectionsRequest {
   optional string collection_id = 2;
   optional bool include_current = 3;
   optional bool include_transfer_review = 4;
+  optional string cancelled_departure_id = 5;
+  optional string departure_change_id = 6;
 }
 
 message BookingCollections {
@@ -242,6 +256,8 @@ message BookingCollections {
   optional Payment current = 5;
   optional bool transfer_needs_review = 6;
   optional int64 retained_vnd = 7;
+  optional bool departure_cancellation_applied = 8;
+  optional bool departure_change_applied = 9;
 }
 
 message PaymentActivity {

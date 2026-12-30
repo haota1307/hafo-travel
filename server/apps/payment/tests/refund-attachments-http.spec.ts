@@ -3,7 +3,11 @@ import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
 import { promisify } from 'node:util';
 
-import { Injectable, type INestMicroservice } from '@nestjs/common';
+import {
+  Injectable,
+  type INestMicroservice,
+  ServiceUnavailableException,
+} from '@nestjs/common';
 import { ClientGrpcProxy } from '@nestjs/microservices';
 import { getConnectionToken, MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
@@ -73,6 +77,7 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
   let media: INestMicroservice;
   let mediaClient: ClientGrpcProxy;
   let mediaDatabase: Connection;
+  let mediaUnavailable = false;
   let base: string;
 
   beforeAll(async () => {
@@ -103,7 +108,15 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
       ],
     }).compile();
     media = mediaModule.createNestMicroservice({ ...options, logger: false });
-    media.useGlobalInterceptors(new GrpcLoggingInterceptor());
+    media.useGlobalInterceptors(new GrpcLoggingInterceptor(), {
+      intercept(_context, next) {
+        if (mediaUnavailable) {
+          throw new ServiceUnavailableException();
+        }
+
+        return next.handle();
+      },
+    });
     mediaDatabase = mediaModule.get<Connection>(getConnectionToken());
     await media.listen();
     mediaClient = new ClientGrpcProxy(options.options);
@@ -380,6 +393,15 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
     });
 
     const path = `${base}/payments/refunds/${refund.refundId}/attachments/${document.mediaId}`;
+    mediaUnavailable = true;
+
+    try {
+      expect((await fetch(path)).status).toBe(503);
+      expect(await (await record(id, ids, key)).json()).toEqual(refund);
+    } finally {
+      mediaUnavailable = false;
+    }
+
     const bookingPath = `${base}/payments/refunds/booking/${id}/${refund.refundId}/attachments/${picture.mediaId}`;
     const download = await fetch(`${path}?download=1`);
     expect(download.status).toBe(200);
@@ -441,7 +463,21 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
 
   it('binds a later upload to its chosen refund', async () => {
     const { id } = await fundedCancelledBooking();
-    const first = (await (await record(id, [])).json()) as Refund;
+    mediaUnavailable = true;
+    let first: Refund;
+
+    try {
+      const recorded = await record(id, []);
+
+      expect(recorded.status).toBe(201);
+      first = (await recorded.json()) as Refund;
+      expect((await upload(id, png, 'receipt.png', 'image/png')).status).toBe(
+        503,
+      );
+    } finally {
+      mediaUnavailable = false;
+    }
+
     const second = (await (await record(id, [])).json()) as Refund;
     const uploadId = randomUUID();
     const path = `${base}/payments/refunds`;
@@ -469,6 +505,16 @@ describeAttachments('Private refund attachments over BFF HTTP', () => {
         })
       ).status,
     ).toBe(404);
+    const linked = await fetch(`${path}/${first.refundId}/attachments`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ attachmentIds: [uploadId] }),
+    });
+
+    expect(await linked.json()).toMatchObject({
+      ...first,
+      attachments: [{ mediaId: uploadId }],
+    });
   });
 
   it('replaces a removed file within the five-file limit and keeps the remaining files after void', async () => {

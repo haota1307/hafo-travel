@@ -121,6 +121,11 @@ const pages = {
     delete: ['role.delete'],
   },
   permissions: { group: 'administration', read: ['role.get_all'] },
+  sagas: {
+    group: 'administration',
+    read: ['saga.read'],
+    edit: ['saga.retry', 'saga.resolve'],
+  },
   'audit-logs': { group: 'administration', read: ['audit.get_all'] },
   'site-settings': {
     group: 'administration',

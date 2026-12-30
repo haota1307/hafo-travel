@@ -10,8 +10,13 @@ import type {
   PaymentSucceededDto,
 } from '@common/interfaces/kafka/payment-events.dto';
 import type { KafkaMessageContext } from '@common/kafka';
+import {
+  SagaOrchestrationWorker,
+  SagaStartConflictError,
+} from '@common/saga-orchestration';
 
 import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
+import { BookingSagaOptions } from '@booking/reservation/sagas/booking-saga.providers';
 import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
 
 @Injectable()
@@ -19,6 +24,8 @@ export class BookingReceiptService {
   constructor(
     private readonly receipts: BookingReceiptRepository,
     private readonly paymentUpdates: BookingPaymentUpdatesService,
+    private readonly sagas: BookingSagaOptions,
+    private readonly worker: SagaOrchestrationWorker,
   ) {}
 
   async review(
@@ -57,6 +64,32 @@ export class BookingReceiptService {
       return;
     }
 
+    if (event.status === 'SUCCEEDED' && event.bookingTransfer) {
+      const { messageId, processId } = metadata;
+
+      try {
+        const references = await this.receipts.references(event.referenceId);
+
+        if (event.paymentCode) {
+          references.push(event.paymentCode);
+        }
+
+        const runId = await this.sagas.service.start(
+          this.sagas.settlement,
+          { event, messageId, processId },
+          { references, idempotency: { subject: 'payment', key: messageId } },
+        );
+
+        await this.worker.runIfDue(runId);
+      } catch (error) {
+        if (!(error instanceof SagaStartConflictError)) {
+          throw error;
+        }
+      }
+
+      return;
+    }
+
     if (
       event.status === 'SUCCEEDED' ||
       (event.status === 'CANCELLED' && event.reason === 'CASH_VOIDED')
@@ -68,6 +101,7 @@ export class BookingReceiptService {
       await this.receipts.record(
         { ...event, transactionId: event.transactionId },
         metadata,
+        this.sagas.service,
       );
     }
 

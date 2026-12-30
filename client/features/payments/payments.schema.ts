@@ -17,6 +17,7 @@ export const bookingBalanceSchema = paymentBookingSchema.extend({
   paidVnd: z.int().nonnegative(),
   pendingVnd: z.int().nonnegative(),
   remainingVnd: z.int().nonnegative(),
+  updatingFare: z.boolean().optional(),
   depositPaid: z.boolean(),
   status: z.enum(["pending", "cancelled", "confirmed"]),
   holdExpiresAt: z.iso.datetime(),

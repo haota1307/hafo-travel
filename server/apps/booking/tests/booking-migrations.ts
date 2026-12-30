@@ -55,6 +55,7 @@ export const bookingCreateMigrations = [
   require('@booking/migrations/1796256000075-review-invitations.cjs'),
   require('@booking/migrations/1796256000076-tour-review-replies.cjs'),
   require('@booking/migrations/1796256000077-tour-review-moderation.cjs'),
+  require('@booking/migrations/1796256000078-booking-sagas.cjs'),
 ].flatMap((migration) => Object.values(migration)) as BookingMigration[];
 
 export const bookingInquiryMigrations = [

@@ -79,7 +79,11 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
        VALUES ($1, 'en', 1, '{}', '{}', now())`,
       [booking.tourId],
     );
-    consumer = await startBookingConsumer(booking.postgres, () => now);
+    consumer = await startBookingConsumer(
+      booking.postgres,
+      () => now,
+      payment.client,
+    );
     const notifications = await inbox?.initialize();
     await inbox?.publishFrom(booking.postgres);
 
@@ -299,7 +303,11 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
         balance,
       );
     } finally {
-      consumer = await startBookingConsumer(booking.postgres, () => now);
+      consumer = await startBookingConsumer(
+        booking.postgres,
+        () => now,
+        payment.client,
+      );
     }
 
     await waitForKafka(() =>
@@ -335,7 +343,11 @@ describeBookingPayment('Remaining payment reminders through BFF HTTP', () => {
       await setTimeout(1200);
       expect(mailer.attempts.map(({ subject }) => subject)).not.toContain(hold);
     } finally {
-      consumer = await startBookingConsumer(booking.postgres, () => now);
+      consumer = await startBookingConsumer(
+        booking.postgres,
+        () => now,
+        payment.client,
+      );
     }
 
     await waitForKafka(() =>

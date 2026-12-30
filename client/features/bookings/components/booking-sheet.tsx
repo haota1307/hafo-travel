@@ -17,6 +17,8 @@ import { DepartureMeetingDetails } from "@/features/departure-operations/compone
 import { PassengerProgress } from "@/features/departure-operations/components/passenger-status";
 import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import { dashboardPath } from "@/features/dashboard/sections";
+import { useOperationProgress } from "@/features/sagas/sagas.queries";
+import { OperationProgress } from "@/features/sagas/components/operation-progress";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { HttpError } from "@/lib/http";
 import { formatDateOnly, formatDateTime } from "@/lib/format-date-time";
@@ -261,6 +263,13 @@ export function BookingSheet({
           refundStatus: undefined,
         }
       : detail.data;
+  const progress = useOperationProgress(
+    "bookings",
+    record?.id,
+    reader,
+    permissions,
+  );
+
   const selectedRequest =
     requestId && requestId !== record?.customerRequest?.id
       ? record?.requestHistory?.items.find(({ id }) => id === requestId)
@@ -414,6 +423,7 @@ export function BookingSheet({
       <DashboardSheetBody>
         {id ? (
           <>
+            {record && <OperationProgress items={progress.data} />}
             {detailStatus}
             {record && action && !isEditingPassengers && (
               <>
@@ -678,6 +688,12 @@ export function BookingSheet({
             )}
             {record && section?.id === "payments" && (
               <BookingPayments
+                paymentBlocked={
+                  progress.isPending ||
+                  progress.data?.some(
+                    (item) => item.operation === "departureChange",
+                  )
+                }
                 actorName={creatorAccess?.actorName}
                 booking={record}
                 reader={reader}

@@ -87,6 +87,7 @@ export function useBookingBalance(reader: PaymentReader, bookingId: string) {
   return useQuery({
     queryKey: ["booking-balance", reader, bookingId],
     queryFn: ({ signal }) => paymentsApi.bookingBalance(bookingId, signal),
+    refetchInterval: ({ state }) => (state.data?.updatingFare ? 3000 : false),
     enabled: Boolean(bookingId),
   });
 }

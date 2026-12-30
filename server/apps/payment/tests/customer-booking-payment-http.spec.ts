@@ -2,9 +2,10 @@ import { randomUUID } from 'node:crypto';
 
 import { status as GrpcStatus } from '@grpc/grpc-js';
 import { ConfigService } from '@nestjs/config';
-import { throwError } from 'rxjs';
+import { from, mergeMap, of, throwError } from 'rxjs';
 
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
+import { SagasController } from '@bff/booking/controllers/sagas.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { CustomerPaymentEventsController } from '@bff/booking/controllers/customer-payment-events.controller';
 import { CustomerPaymentEventsService } from '@bff/booking/services/customer-payment-events.service';
@@ -27,12 +28,18 @@ import type {
   CustomerBookingCreation,
   CustomerBookingDetail,
   CustomerBookingPaymentResponse,
+  SagaDetail,
+  SagaListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type {
   ListTransactionsResponse,
   Payment,
 } from '@common/interfaces/grpc/payment/v1/payment';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import {
+  SagaOrchestrationRepository,
+  SagaOrchestrationService,
+} from '@common/saga-orchestration';
 
 import {
   kafka,
@@ -76,6 +83,18 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   let now = initialTime;
   let base: string;
   let deferRequestClosure = false;
+  let beforeCreate: (() => Promise<void>) | undefined;
+  let unavailable = false;
+  let loseCreateResponse = false;
+  let loseRejectionResponse = false;
+  let cannotVerifyTransfer = false;
+  let rejections = 0;
+  let afterCreate: (() => Promise<void>) | undefined;
+  let beforeCheckoutCheck: (() => Promise<void>) | undefined;
+  const closedBookings: string[] = [];
+  let createCalls = 0;
+  let consumer: Awaited<ReturnType<typeof startBookingConsumer>>;
+  const checkoutChecks: Date[] = [];
 
   beforeAll(async () => {
     payment.clock = { now: () => now };
@@ -95,7 +114,11 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
        VALUES ($1, 'en', 1, '{"title":"Unpublished title"}', '{"title":"Mountain tour"}', now())`,
       [booking.tourId],
     );
-    await startBookingConsumer(booking.postgres, () => now);
+    consumer = await startBookingConsumer(
+      booking.postgres,
+      () => now,
+      payment.client,
+    );
     const notifications = await inbox?.initialize();
     await inbox?.serve();
     await inbox?.publishFrom(booking.postgres);
@@ -107,6 +130,10 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         request.get('x-test-actor') === 'staff'
           ? [
               'UI:dashboard/bookings',
+              'UI:dashboard/sagas',
+              'saga.read',
+              'saga.retry',
+              'saga.resolve',
               'booking.create',
               'booking.confirm',
               'booking.change_departure',
@@ -123,6 +150,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         controllers: [
           ...(notifications?.controllers ?? []),
           CustomerBookingsController,
+          SagasController,
           CustomerBookingPaymentsController,
           CustomerPaymentEventsController,
           PaymentCreateController,
@@ -150,13 +178,88 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
             useValue: {
               getService: () => ({
                 ...payment.rpc,
+                getTransaction: (
+                  ...args: Parameters<typeof payment.rpc.getTransaction>
+                ) =>
+                  cannotVerifyTransfer
+                    ? throwError(() => ({ code: GrpcStatus.UNAVAILABLE }))
+                    : payment.rpc.getTransaction(...args),
+                getBookingCollections: (
+                  ...args: Parameters<typeof payment.rpc.getBookingCollections>
+                ) => {
+                  if (args[0].collectionId) {
+                    checkoutChecks.push(now);
+
+                    if (beforeCheckoutCheck) {
+                      return from(beforeCheckoutCheck()).pipe(
+                        mergeMap(() =>
+                          payment.rpc.getBookingCollections(...args),
+                        ),
+                      );
+                    }
+                  }
+
+                  if (unavailable) {
+                    return throwError(() => ({ code: GrpcStatus.UNAVAILABLE }));
+                  }
+
+                  return payment.rpc.getBookingCollections(...args);
+                },
+                createPayment: (
+                  ...args: Parameters<typeof payment.rpc.createPayment>
+                ) =>
+                  from(beforeCreate?.() ?? Promise.resolve()).pipe(
+                    mergeMap(() => {
+                      createCalls++;
+
+                      return payment.rpc.createPayment(...args);
+                    }),
+                    mergeMap(async (result) => {
+                      await afterCreate?.();
+
+                      return result;
+                    }),
+                    mergeMap((result) =>
+                      loseCreateResponse
+                        ? throwError(() => ({ code: GrpcStatus.UNAVAILABLE }))
+                        : of(result),
+                    ),
+                  ),
                 reviseBookingCollections: (
                   ...args: Parameters<
                     typeof payment.rpc.reviseBookingCollections
                   >
                 ) => {
+                  if (args[0].departureChange && unavailable) {
+                    return throwError(() => ({ code: GrpcStatus.UNAVAILABLE }));
+                  }
+
+                  if (args[0].rejectedTransfer) {
+                    rejections++;
+
+                    return payment.rpc.reviseBookingCollections(...args).pipe(
+                      mergeMap((result) =>
+                        loseRejectionResponse
+                          ? throwError(() => ({
+                              code: GrpcStatus.UNAVAILABLE,
+                            }))
+                          : of(result),
+                      ),
+                    );
+                  }
+
                   if (deferRequestClosure && args[0].closeRequests) {
                     return throwError(() => ({ code: GrpcStatus.UNAVAILABLE }));
+                  }
+
+                  if (args[0].cancelled) {
+                    if (unavailable) {
+                      return throwError(() => ({
+                        code: GrpcStatus.UNAVAILABLE,
+                      }));
+                    }
+
+                    closedBookings.push(args[0].referenceId);
                   }
 
                   return payment.rpc.reviseBookingCollections(...args);
@@ -174,6 +277,10 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   beforeEach(() => {
     now = initialTime;
     deferRequestClosure = false;
+    unavailable = false;
+    loseCreateResponse = false;
+    createCalls = 0;
+    checkoutChecks.length = 0;
   });
 
   afterAll(async () => {
@@ -184,7 +291,11 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
     await booking.close();
   }, 20_000);
 
-  async function createBooking(actor = 'customer-a', price = 10_000_000) {
+  async function createBooking(
+    actor = 'customer-a',
+    price = 10_000_000,
+    paymentChoice?: 'deposit' | 'full',
+  ) {
     const departureId = await booking.departure();
     await booking.postgres.query(
       'UPDATE departures SET price_vnd = $1 WHERE id = $2',
@@ -205,6 +316,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         infantCount: 0,
         phoneNumber: '0901234567',
         expectedAdultPriceVnd: price,
+        paymentChoice,
       }),
     });
 
@@ -219,6 +331,797 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
     return created;
   }
+
+  it('rolls back the checkout and leaves the last seat free when commit fails', async () => {
+    const actor = 'rolled-back-customer';
+    const departureId = await booking.departure(1);
+    const key = randomUUID();
+    const submit = () =>
+      fetch(`${base}/account/bookings?locale=en`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Idempotency-Key': key,
+          'x-test-actor': actor,
+        },
+        body: JSON.stringify({
+          ...booking.body,
+          departureId,
+          adultCount: 1,
+          childCount: 0,
+          infantCount: 0,
+          phoneNumber: '0901234567',
+          expectedAdultPriceVnd: 7_900_000,
+          paymentChoice: 'full',
+        }),
+      });
+
+    await booking.postgres.query(`
+      CREATE FUNCTION abort_checkout() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'test commit failure'; END $$;
+      CREATE CONSTRAINT TRIGGER abort_checkout AFTER INSERT ON bookings
+        DEFERRABLE INITIALLY DEFERRED FOR EACH ROW EXECUTE FUNCTION abort_checkout();
+    `);
+
+    try {
+      expect((await submit()).status).toBeGreaterThanOrEqual(500);
+    } finally {
+      await booking.postgres.query(
+        'DROP TRIGGER abort_checkout ON bookings; DROP FUNCTION abort_checkout()',
+      );
+    }
+
+    const orders = await fetch(`${base}/account/bookings?locale=en`, {
+      headers: { 'x-test-actor': actor },
+    });
+
+    expect(await orders.json()).toEqual({ items: [] });
+    const retried = await submit();
+    expect(retried.status).toBe(201);
+    const { booking: order } =
+      (await retried.json()) as CustomerBookingCreation;
+
+    if (!order) {
+      throw new Error('Expected a booking after rollback');
+    }
+
+    await waitForKafka(async () => {
+      const qr = (await (
+        await currentPayment(order.id, actor)
+      ).json()) as CustomerBookingPaymentResponse;
+
+      return qr.payment?.amountVnd === 7_900_000;
+    });
+    const payments = await fetch(`${base}/payments?search=${order.code}`, {
+      headers: { 'x-test-actor': 'staff' },
+    });
+
+    expect(await payments.json()).toMatchObject({ total: 1 });
+  }, 30000);
+
+  async function findSaga(paymentCode: string, name: string) {
+    const params = new URLSearchParams({ search: paymentCode, names: name });
+    await waitForKafka(async () => {
+      const response = await fetch(`${base}/sagas?${params}`, {
+        headers: { 'x-test-actor': 'staff' },
+      });
+
+      expect(response.status).toBe(200);
+
+      const { items } = (await response.json()) as SagaListResponse;
+
+      for (const item of items) {
+        expect(item).toMatchObject({
+          name,
+          references: expect.arrayContaining([paymentCode]),
+        });
+      }
+
+      return items.length > 0;
+    });
+  }
+
+  async function checkoutQr(id: string) {
+    await waitForKafka(async () => {
+      const result = (await (
+        await currentPayment(id)
+      ).json()) as CustomerBookingPaymentResponse;
+
+      return Boolean(result.payment);
+    });
+
+    return issued(await currentPayment(id));
+  }
+
+  it.each([
+    ['deposit', 3_000_000, 7_000_000, 92001],
+    ['full', 10_000_000, 0, 92002],
+  ] as const)(
+    'settles %s once when webhook and sync arrive before checkout starts waiting',
+    async (choice, amount, remainingVnd, transferId) => {
+      await booking.stopSagaWorker();
+      const order = await createBooking('customer-a', 10_000_000, choice);
+      const checkout = await booking.activeCheckout(order.id);
+      let release!: () => void;
+      const blocked = new Promise<void>((resolve) => {
+        release = resolve;
+      });
+      let committed = false;
+      afterCreate = () => {
+        committed = true;
+
+        return blocked;
+      };
+      const worker = booking.runAnotherSagaWorker();
+      const original = globalThis.fetch;
+
+      try {
+        await waitForKafka(() => committed);
+        const { payment: qr } = await issued(await currentPayment(order.id));
+        const date = now.toISOString();
+        const provider = jest
+          .spyOn(globalThis, 'fetch')
+          .mockImplementation(async (url, options) => {
+            if (!String(url).startsWith('https://userapi-sandbox.sepay.vn/')) {
+              return original(url, options);
+            }
+
+            return Response.json({
+              status: 'success',
+              data: [
+                {
+                  id: randomUUID(),
+                  transaction_content: qr.transfer.content,
+                  reference_number: `SB${transferId}`,
+                  bank_brand_name: 'Vietcombank',
+                  account_number: '0012345678',
+                  transaction_date: date,
+                  transfer_type: 'in',
+                  amount_in: amount,
+                  code: null,
+                },
+              ],
+              meta: {
+                pagination: { current_page: 1, last_page: 1, has_more: false },
+              },
+            });
+          });
+
+        try {
+          const [synced] = await Promise.all([
+            fetch(bank.base + '/payments/transactions/sync', {
+              method: 'POST',
+              headers: {
+                'Content-Type': 'application/json',
+                Authorization:
+                  'Bearer ' + bank.transactionToken('payment.sync'),
+              },
+              body: JSON.stringify({ from: date, to: date }),
+            }),
+            transfer(
+              bank.base,
+              secret,
+              transferId,
+              qr.transfer.content,
+              amount,
+              date,
+            ),
+          ]);
+
+          expect(await synced.json()).toMatchObject({ data: { processed: 1 } });
+        } finally {
+          provider.mockRestore();
+        }
+
+        await waitForKafka(() =>
+          kafka.messages.some(
+            ({ key, topic }) =>
+              key === qr.id && topic === kafka.topics.succeeded,
+          ),
+        );
+        await waitForReceipts();
+        await kafka.closeApp(consumer);
+        consumer = await startBookingConsumer(
+          booking.postgres,
+          () => now,
+          payment.client,
+        );
+        await replayPayment(qr.id);
+        await findSaga(qr.code, 'BookingPaymentSettlementSaga');
+        expect(await checkout()).toMatchObject({
+          status: 'succeeded',
+          result: { status: 'confirmed' },
+          signalTraces: [{ step: 'awaitConfirmation', reason: 'late' }],
+        });
+        release();
+        await worker;
+
+        const response = await fetch(
+          `${base}/account/bookings/${order.id}?locale=en`,
+          {
+            headers: { 'x-test-actor': 'customer-a' },
+          },
+        );
+        const detail = (await response.json()) as CustomerBookingDetail;
+
+        expect(detail).toMatchObject({
+          status: 'confirmed',
+          paidVnd: amount,
+          remainingVnd,
+          payments: [{ paymentType: choice, amountVnd: amount }],
+        });
+        expect(
+          detail.history?.filter(({ action }) => action === 'confirmed'),
+        ).toHaveLength(1);
+        expect(
+          (await readTransactions()).filter(
+            ({ paymentId }) => paymentId === qr.id,
+          ),
+        ).toHaveLength(1);
+      } finally {
+        afterCreate = undefined;
+        release();
+        await worker;
+        base = await booking.restart();
+      }
+    },
+    20000,
+  );
+
+  it.each([
+    ['deposit', 3_000_000],
+    ['full', 10_000_000],
+  ] as const)(
+    'prepares %s after the customer closes checkout without sending a payment request',
+    async (choice, amountVnd) => {
+      const order = await createBooking('customer-a', 10_000_000, choice);
+
+      expect(order.holdExpiresAt).toBe('2030-01-11T03:30:00.000Z');
+      const reopened = await checkoutQr(order.id);
+
+      await findSaga(reopened.payment.code, 'BookingCheckoutSaga');
+      expect(reopened).toMatchObject({
+        booking: {
+          id: order.id,
+          code: order.code,
+          holdExpiresAt: order.holdExpiresAt,
+        },
+        payment: {
+          amountVnd,
+          expiresAt: '2030-01-11T03:15:00.000Z',
+          status: 'PENDING',
+        },
+      });
+    },
+    30000,
+  );
+
+  function editContact(id: string) {
+    return fetch(`${base}/account/bookings/${id}/contact?locale=en`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'x-test-actor': 'customer-a',
+      },
+      body: JSON.stringify({
+        name: 'Edited',
+        email: 'edited@example.com',
+        phoneNumber: '0901234567',
+      }),
+      signal: AbortSignal.timeout(3000),
+    });
+  }
+
+  function pausePaymentCreation() {
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const waiting = new Promise<void>((resolve) => {
+      beforeCreate = () => {
+        resolve();
+
+        return blocked;
+      };
+    });
+
+    return { waiting, release };
+  }
+
+  it('recovers a committed checkout on restart and permits edits while Payment is responding', async () => {
+    const { waiting, release } = pausePaymentCreation();
+
+    await booking.stopSagaWorker();
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    const pending = await (await currentPayment(order.id)).json();
+
+    try {
+      base = await booking.restart();
+      await waiting;
+      const response = await editContact(order.id);
+
+      expect(response.status).toBe(200);
+      const detail = await fetch(
+        `${base}/account/bookings/${order.id}?locale=en`,
+        {
+          headers: { 'x-test-actor': 'customer-a' },
+        },
+      );
+
+      expect(await detail.json()).toMatchObject({
+        name: 'Edited',
+        holdExpiresAt: order.holdExpiresAt,
+      });
+    } finally {
+      beforeCreate = undefined;
+      release();
+    }
+
+    await waitForKafka(async () => {
+      const current = (await (
+        await currentPayment(order.id)
+      ).json()) as CustomerBookingPaymentResponse;
+
+      return current.payment?.amountVnd === 3_000_000;
+    });
+    expect(pending).toMatchObject({ paymentCreating: true, canCreate: false });
+  }, 30000);
+
+  it('resumes a held deposit after ten minutes offline when the customer retries during backoff', async () => {
+    unavailable = true;
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    await waitForKafka(() => checkoutChecks.length === 1);
+    const pending = await currentPayment(order.id);
+
+    expect(pending.status).toBe(200);
+    expect(await pending.json()).toMatchObject({
+      booking: { code: order.code, holdExpiresAt: order.holdExpiresAt },
+      paymentCreating: true,
+      canCreate: false,
+    });
+    now = new Date(initialTime.getTime() + 600_000);
+    await waitForKafka(() => checkoutChecks.length === 2);
+    unavailable = false;
+    expect(
+      (await createQr(order.id, 'retry', randomUUID(), 'other')).status,
+    ).toBe(404);
+    expect((await createQr(order.id, 'full')).status).toBe(409);
+    const retried = await Promise.all([
+      createQr(order.id, 'retry'),
+      createQr(order.id, 'retry'),
+    ]);
+
+    expect(retried.map(({ status }) => status)).toEqual([201, 201]);
+    await waitForKafka(async () => {
+      const result = (await (
+        await currentPayment(order.id)
+      ).json()) as CustomerBookingPaymentResponse;
+
+      return Boolean(result.payment);
+    });
+    const qr = await issued(await currentPayment(order.id));
+
+    expect(qr).toMatchObject({
+      booking: { holdExpiresAt: order.holdExpiresAt },
+      payment: { amountVnd: 3_000_000, expiresAt: '2030-01-11T03:25:00.000Z' },
+    });
+    const replay = await issued(await createQr(order.id, 'retry'));
+
+    expect(replay.payment.id).toBe(qr.payment.id);
+    const payments = await fetch(`${base}/payments?search=${order.code}`, {
+      headers: { 'x-test-actor': 'staff' },
+    });
+
+    expect(await payments.json()).toMatchObject({ total: 1 });
+  }, 30000);
+
+  it('verifies the original collection immediately after Payment commits but loses the response', async () => {
+    loseCreateResponse = true;
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    await waitForKafka(() => checkoutChecks.length === 2, 4000);
+    const qr = await issued(await currentPayment(order.id));
+
+    expect(qr.payment.amountVnd).toBe(3_000_000);
+    expect(createCalls).toBe(1);
+    expect(checkoutChecks).toEqual([initialTime, initialTime]);
+  }, 10000);
+
+  it('checks the original checkout at Payment before allowing staff to confirm it', async () => {
+    loseCreateResponse = true;
+    afterCreate = async () => {
+      unavailable = true;
+    };
+
+    try {
+      const order = await createBooking('customer-a', 10_000_000, 'deposit');
+      const headers = {
+        'x-test-actor': 'staff',
+        'Content-Type': 'application/json',
+      };
+      const list = async () => {
+        const response = await fetch(
+          `${base}/sagas?search=${order.code}&statuses=intervention`,
+          { headers },
+        );
+
+        return response.json() as Promise<SagaListResponse>;
+      };
+
+      await waitForKafka(async () => (await list()).total === 1);
+      const { id } = (await list()).items[0];
+      const url = `${base}/sagas/${id}`;
+      const intervene = async (action: string) => {
+        const response = await fetch(url, { headers });
+        const { revision } = (await response.json()) as SagaDetail;
+
+        return fetch(url + '/interventions', {
+          method: 'POST',
+          headers,
+          body: JSON.stringify({
+            revision,
+            action,
+            direction: 'execute',
+            step: 'createPayment',
+            reason: 'Check original QR',
+          }),
+        });
+      };
+
+      const progress = await (await currentPayment(order.id)).json();
+
+      expect(progress).toMatchObject({
+        paymentNotice: 'contactSupport',
+        canCreate: false,
+      });
+      expect(JSON.stringify(progress)).not.toMatch(
+        /saga|reconciling|step|compensation|proof|paymentCreating|qrImageUrl/i,
+      );
+      expect((await intervene('confirm')).status).toBe(409);
+      unavailable = false;
+      expect(await (await intervene('verify')).json()).toMatchObject({
+        outcome: 'succeeded',
+      });
+      expect((await intervene('confirm')).status).toBe(201);
+      const qr = await issued(await currentPayment(order.id));
+
+      expect(qr.booking.holdExpiresAt).toBe(order.holdExpiresAt);
+      expect(await (await fetch(url, { headers })).json()).toMatchObject({
+        references: expect.arrayContaining([qr.payment.code]),
+        steps: [{ status: 'succeeded', attempts: 1 }, {}, {}],
+      });
+      expect(createCalls).toBe(1);
+    } finally {
+      unavailable = false;
+      afterCreate = undefined;
+    }
+  }, 20000);
+
+  it('stops when a timed-out command cannot be verified, even on retry and restart', async () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      BOOKING_SAGA_GRPC_TIMEOUT_MS: '500',
+    });
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    beforeCreate = () => blocked;
+
+    try {
+      base = await booking.restart();
+      const order = await createBooking('customer-a', 10_000_000, 'deposit');
+      await waitForKafka(() => checkoutChecks.length === 2, 5000);
+      const pending = await currentPayment(order.id);
+
+      expect(await pending.json()).toMatchObject({
+        booking: { holdExpiresAt: order.holdExpiresAt, status: 'pending' },
+        canCreate: false,
+      });
+      beforeCreate = undefined;
+      now = new Date(initialTime.getTime() + 60_000);
+      base = await booking.restart();
+      expect((await createQr(order.id, 'retry')).status).toBe(409);
+      expect((await createQr(order.id, 'deposit')).status).toBe(409);
+      expect(createCalls).toBe(0);
+    } finally {
+      env.restore();
+      release();
+      beforeCreate = undefined;
+      base = await booking.restart();
+    }
+  }, 20000);
+
+  it('lets a second worker verify a held response only after the configured lease expires', async () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      BOOKING_SAGA_LEASE_MS: '5000',
+    });
+    let release!: () => void;
+    const blocked = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    let committed = false;
+    afterCreate = () => {
+      committed = true;
+
+      return blocked;
+    };
+
+    try {
+      base = await booking.restart();
+      const order = await createBooking('customer-a', 10_000_000, 'full');
+      await waitForKafka(() => committed);
+      now = new Date(initialTime.getTime() + 4999);
+      await booking.runAnotherSagaWorker();
+      expect(checkoutChecks).toHaveLength(1);
+      now = new Date(initialTime.getTime() + 5000);
+      await booking.runAnotherSagaWorker();
+      expect(checkoutChecks).toHaveLength(2);
+      const verified = await issued(await currentPayment(order.id));
+      release();
+      await booking.runAnotherSagaWorker();
+      const resumed = await issued(await createQr(order.id, 'retry'));
+
+      expect(resumed.payment.id).toBe(verified.payment.id);
+      expect(resumed.booking.holdExpiresAt).toBe(order.holdExpiresAt);
+      expect(createCalls).toBe(1);
+    } finally {
+      env.restore();
+      afterCreate = undefined;
+      release();
+      base = await booking.restart();
+    }
+  }, 20000);
+
+  it('blocks an in-flight payment creation after the customer cancels a hold', async () => {
+    await booking.stopSagaWorker();
+    const { waiting, release } = pausePaymentCreation();
+    const order = await createBooking('customer-a', 10_000_000, 'full');
+    const checkout = await booking.activeCheckout(order.id);
+    const worker = booking.runAnotherSagaWorker();
+
+    try {
+      await waiting;
+
+      const response = await fetch(
+        `${base}/account/bookings/${order.id}/cancel?locale=en`,
+        {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            'x-test-actor': 'customer-a',
+          },
+          body: JSON.stringify({ reason: 'customer_requested' }),
+        },
+      );
+
+      expect(response.status).toBe(204);
+      await booking.runAnotherSagaWorker();
+
+      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+      release();
+      await worker;
+
+      const payments = await fetch(`${base}/payments?search=${order.code}`, {
+        headers: { 'x-test-actor': 'staff' },
+      });
+
+      expect(await payments.json()).toMatchObject({ total: 0 });
+      expect(await checkout()).toMatchObject({
+        status: 'succeeded',
+        result: { status: 'cancelled' },
+      });
+      now = new Date(order.holdExpiresAt);
+      await booking.expire();
+      await booking.runAnotherSagaWorker();
+      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+    } finally {
+      beforeCreate = undefined;
+      release();
+      await worker;
+      base = await booking.restart();
+    }
+  }, 20000);
+
+  it('releases a hold once during concurrent reads and closes its QR when Payment recovers', async () => {
+    await booking.stopSagaWorker();
+    const order = await createBooking();
+    const checkout = await booking.activeCheckout(order.id);
+    const qr = await issued(await createQr(order.id, 'deposit'));
+    const detail = async () => {
+      const response = await fetch(
+        `${base}/account/bookings/${order.id}?locale=en`,
+        {
+          headers: { 'x-test-actor': 'customer-a' },
+        },
+      );
+
+      return (await response.json()) as CustomerBookingDetail;
+    };
+
+    try {
+      now = new Date(qr.payment.expiresAt);
+      await booking.runAnotherSagaWorker();
+
+      expect((await detail()).status).toBe('pending');
+
+      now = new Date(order.holdExpiresAt);
+      unavailable = true;
+      const [expired] = await Promise.all([
+        detail(),
+        booking.expire(),
+        booking.runAnotherSagaWorker(),
+      ]);
+
+      expect(expired.status).toBe('cancelled');
+      expect(
+        expired.history?.filter(({ action }) => action === 'expired'),
+      ).toHaveLength(1);
+      expect((await createQr(order.id, 'full')).status).toBe(409);
+      await booking.runAnotherSagaWorker();
+
+      expect(await checkout()).toMatchObject({
+        status: 'running',
+        steps: [
+          { status: 'skipped' },
+          { status: 'succeeded', result: { status: 'expired' } },
+          { status: 'pending', attempts: 1 },
+        ],
+      });
+
+      unavailable = false;
+      now = new Date(now.getTime() + 1000);
+      base = await booking.restart();
+      await booking.runAnotherSagaWorker();
+      expect(await checkout()).toMatchObject({ status: 'succeeded' });
+      await Promise.all([
+        detail(),
+        booking.expire(),
+        booking.runAnotherSagaWorker(),
+      ]);
+      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+    } finally {
+      unavailable = false;
+      base = await booking.restart();
+    }
+  }, 20000);
+
+  it('uses configured retry limits when closing an expired checkout', async () => {
+    const env = jest.replaceProperty(process, 'env', {
+      ...process.env,
+      BOOKING_SAGA_MAX_RETRY_DELAY_MS: '500',
+      BOOKING_SAGA_SYNC_ATTEMPTS: '2',
+    });
+
+    try {
+      base = await booking.restart();
+      await booking.stopSagaWorker();
+      const order = await createBooking();
+      const checkout = await booking.activeCheckout(order.id);
+      await issued(await createQr(order.id, 'deposit'));
+
+      unavailable = true;
+      now = new Date(order.holdExpiresAt);
+      await booking.expire();
+      await booking.runAnotherSagaWorker();
+      expect(await checkout()).toMatchObject({ dueAt: now.getTime() + 500 });
+
+      now = new Date(now.getTime() + 500);
+      await booking.runAnotherSagaWorker();
+      expect(await checkout()).toMatchObject({
+        status: 'reconciling',
+        dueAt: null,
+        steps: [{}, {}, { name: 'closePayments', attempts: 2 }],
+      });
+    } finally {
+      unavailable = false;
+      env.restore();
+      base = await booking.restart();
+    }
+  }, 20000);
+
+  it('honors the full staff hold and expires it without any open QR', async () => {
+    const headers = { 'x-test-actor': 'staff' };
+    const response = await booking.create(
+      {
+        ...booking.body,
+        departureId: await booking.departure(10, '2030-01-15'),
+        customerUserId: 'customer-a',
+      },
+      headers,
+    );
+    const order = (await response.json()) as Booking;
+    const checkout = await booking.activeCheckout(order.id);
+    const detail = async () => {
+      const result = await fetch(`${base}/bookings/${order.id}?locale=en`, {
+        headers,
+      });
+
+      return result.json();
+    };
+
+    expect(order.holdExpiresAt).toBe('2030-01-12T03:00:00.000Z');
+    now = new Date('2030-01-12T02:59:59.000Z');
+    expect(await detail()).toMatchObject({ status: 'pending' });
+
+    now = new Date(order.holdExpiresAt);
+    expect(await detail()).toMatchObject({
+      status: 'cancelled',
+      cancellationReason: 'hold_expired',
+    });
+    expect(await checkout()).toMatchObject({
+      status: 'succeeded',
+      result: { status: 'expired' },
+    });
+    expect((await createQr(order.id, 'full')).status).toBe(409);
+  });
+
+  it('never sends an initial payment request when the hold expires offline', async () => {
+    unavailable = true;
+    await booking.stopSagaWorker();
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+
+    for (const seconds of [0, 1, 2, 3, 6, 7, 15, 31, 63, 122, 123, 182, 183]) {
+      now = new Date(initialTime.getTime() + seconds * 1000);
+      await booking.runAnotherSagaWorker();
+    }
+
+    expect(
+      checkoutChecks.map(
+        (time) => (time.getTime() - initialTime.getTime()) / 1000,
+      ),
+    ).toEqual([0, 1, 3, 7, 15, 31, 63, 123, 183]);
+
+    now = new Date(order.holdExpiresAt);
+    unavailable = false;
+    base = await booking.restart();
+    await booking.runAnotherSagaWorker();
+
+    expect((await createQr(order.id, 'retry')).status).toBe(409);
+    expect(await (await currentPayment(order.id)).json()).toMatchObject({
+      canCreate: false,
+    });
+    expect(createCalls).toBe(0);
+  }, 20000);
+
+  it('does not request a QR if staff confirm the hold during the Payment lookup', async () => {
+    await booking.stopSagaWorker();
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    const checkout = await booking.activeCheckout(order.id);
+    let confirmed: number | undefined;
+    beforeCheckoutCheck = async () => {
+      const response = await fetch(`${base}/bookings/${order.id}/confirm`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-test-actor': 'staff',
+        },
+        body: '{}',
+      });
+      confirmed = response.status;
+    };
+
+    try {
+      await booking.runAnotherSagaWorker();
+
+      expect(confirmed).toBe(201);
+      expect(await checkout()).toMatchObject({
+        status: 'succeeded',
+        result: { status: 'confirmed' },
+        dueAt: null,
+      });
+      now = new Date(order.holdExpiresAt);
+
+      expect(await (await currentPayment(order.id)).json()).toMatchObject({
+        booking: { status: 'confirmed', remainingVnd: 10_000_000 },
+      });
+      expect(createCalls).toBe(0);
+      expect((await createQr(order.id, 'retry')).status).toBe(409);
+    } finally {
+      beforeCheckoutCheck = undefined;
+      base = await booking.restart();
+    }
+  }, 15000);
 
   if (inbox) {
     it('combines full payment with confirmation and keeps individual receipts separate', async () => {
@@ -281,7 +1184,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
   function createQr(
     id: string,
-    choice: 'deposit' | 'full',
+    choice: 'deposit' | 'full' | 'retry',
     key = randomUUID(),
     actor = 'customer-a',
   ) {
@@ -492,9 +1395,43 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
     );
   }
 
+  it.each(['reissue', 'switch-to-full'])(
+    'allows contact edits and returns one QR for concurrent %s retries on a held checkout',
+    async (action) => {
+      const order = await createBooking('customer-a', 10_000_000, 'deposit');
+      const { payment: deposit } = await checkoutQr(order.id);
+      const key = randomUUID();
+      const change = () => updateQr(order.id, deposit.id, action, { key });
+
+      now = new Date('2030-01-11T03:16:00.000Z');
+      const { waiting, release } = pausePaymentCreation();
+      const first = change();
+
+      await waiting;
+      beforeCreate = undefined;
+      let replacement;
+
+      try {
+        expect((await editContact(order.id)).status).toBe(200);
+        replacement = await issued(await change());
+      } finally {
+        release();
+      }
+
+      expect(replacement.payment.id).not.toBe(deposit.id);
+      expect(replacement.payment).toMatchObject({
+        amountVnd: action === 'reissue' ? 3_000_000 : 10_000_000,
+        expiresAt: order.holdExpiresAt,
+      });
+      expect(await issued(await first)).toEqual(replacement);
+      expect(await issued(await currentPayment(order.id))).toEqual(replacement);
+    },
+    15000,
+  );
+
   it('opens the existing QR and reissues the same collection within the original hold', async () => {
-    const order = await createBooking();
-    const created = await issued(await createQr(order.id, 'deposit'));
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    const created = await checkoutQr(order.id);
     const path = `${base}/account/bookings/${order.id}/payments`;
     const headers = { 'x-test-actor': 'customer-a' };
 
@@ -619,6 +1556,25 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
     });
   });
 
+  async function pendingSettlement(paymentId: string) {
+    const repository = consumer.get(SagaOrchestrationRepository);
+    const service = consumer.get(SagaOrchestrationService);
+    const runs = await repository.due(Number.MAX_SAFE_INTEGER, [
+      { name: 'BookingPaymentSettlementSaga', version: 1 },
+    ]);
+    const run = runs.find(
+      ({ input }) =>
+        (input as { event: { paymentId: string } }).event.paymentId ===
+        paymentId,
+    );
+
+    if (!run) {
+      throw new Error('Missing payment settlement');
+    }
+
+    return { service, run };
+  }
+
   it('keeps the actual transfer for review after the hold was released', async () => {
     const order = await createBooking();
     const initial = await issued(await createQr(order.id, 'full'));
@@ -632,34 +1588,88 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
     expect(qr.payment.expiresAt).toBe('2030-01-11T03:30:00.000Z');
 
-    now = new Date('2030-01-11T03:30:00.000Z');
-    const staffBooking = await fetch(`${base}/bookings/${order.id}?locale=en`, {
-      headers: staffHeaders,
-    });
-    const cancelled = (await staffBooking.json()) as Booking;
+    await booking.stopSagaWorker();
+    let cancelled: Booking;
 
-    expect(cancelled.status).toBe('cancelled');
+    try {
+      now = new Date('2030-01-11T03:30:00.000Z');
+      const staffBooking = await fetch(
+        `${base}/bookings/${order.id}?locale=en`,
+        {
+          headers: staffHeaders,
+        },
+      );
+      cancelled = (await staffBooking.json()) as Booking;
 
-    const departureList = await fetch(`${base}/bookings/departures?locale=en`, {
-      headers: staffHeaders,
-    });
-    const { items } = (await departureList.json()) as BookingDepartureList;
+      expect(cancelled.status).toBe('cancelled');
 
-    expect(items.find(({ id }) => id === cancelled.departureId)).toMatchObject({
-      heldSeats: 0,
-      confirmedSeats: 0,
-      remainingSeats: 10,
-    });
+      const departureList = await fetch(
+        `${base}/bookings/departures?locale=en`,
+        {
+          headers: staffHeaders,
+        },
+      );
+      const { items } = (await departureList.json()) as BookingDepartureList;
 
-    now = new Date('2030-01-11T03:32:00.000Z');
-    await transfer(
-      bank.base,
-      secret,
-      909,
-      qr.payment.transfer.content,
-      10_000_000,
-      '2030-01-11T03:29:00.000Z',
-    );
+      expect(
+        items.find(({ id }) => id === cancelled.departureId),
+      ).toMatchObject({
+        heldSeats: 0,
+        confirmedSeats: 0,
+        remainingSeats: 10,
+      });
+
+      now = new Date('2030-01-11T03:30:03.000Z');
+      await booking.postgres.query(`
+        CREATE FUNCTION lose_settlement_result() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN RETURN NULL; END $$;
+        CREATE TRIGGER lose_settlement_result BEFORE UPDATE ON saga_runs
+          FOR EACH ROW WHEN (OLD.state->>'name' = 'BookingPaymentSettlementSaga'
+            AND OLD.state->>'status' = 'running')
+          EXECUTE FUNCTION lose_settlement_result();
+      `);
+
+      try {
+        await transfer(
+          bank.base,
+          secret,
+          909,
+          qr.payment.transfer.content,
+          10_000_000,
+          '2030-01-11T03:29:59.000Z',
+        );
+        await waitForKafka(() =>
+          kafka.messages.some(
+            ({ key, topic }) =>
+              key === qr.payment.id && topic === kafka.topics.succeeded,
+          ),
+        );
+        await waitForReceipts();
+      } finally {
+        await booking.postgres.query(
+          'DROP TRIGGER lose_settlement_result ON saga_runs; DROP FUNCTION lose_settlement_result()',
+        );
+      }
+
+      const { service, run } = await pendingSettlement(qr.payment.id);
+
+      expect(run.steps[0].status).toBe('running');
+      now = new Date(now.getTime() + 30000);
+      rejections = 0;
+      loseRejectionResponse = true;
+      await booking.runAnotherSagaWorker();
+      await booking.runAnotherSagaWorker();
+      await booking.runAnotherSagaWorker();
+
+      expect(await service.inspect(run.id)).toMatchObject({
+        status: 'compensated',
+      });
+      expect(rejections).toBe(1);
+    } finally {
+      loseRejectionResponse = false;
+      base = await booking.restart();
+    }
+
     await waitForKafka(async () => {
       const detail = await fetch(
         `${base}/account/bookings/${order.id}?locale=en`,
@@ -696,7 +1706,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       status: 'RECONCILIATION_REQUIRED',
       candidatePaymentId: qr.payment.id,
       amount: 10_000_000,
-      occurredAt: '2030-01-11T03:29:00.000Z',
+      occurredAt: '2030-01-11T03:29:59.000Z',
     });
 
     const resolved = await fetch(
@@ -743,18 +1753,19 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
     expect(confirmed.status).toBe(201);
 
-    const path = `${base}/account/bookings/${order.id}`;
+    const path = () => `${base}/account/bookings/${order.id}`;
     const headers = { 'x-test-actor': 'customer-a' };
     const detail = async () => {
-      const response = await fetch(`${path}?locale=en`, { headers });
+      const response = await fetch(`${path()}?locale=en`, { headers });
 
       return response.json() as Promise<CustomerBookingDetail>;
     };
 
     deferRequestClosure = true;
+    await booking.stopSagaWorker();
 
     try {
-      const requested = await fetch(`${path}/cancellation-request`, {
+      const requested = await fetch(`${path()}/cancellation-request`, {
         method: 'POST',
         headers: { ...headers, 'Content-Type': 'application/json' },
         body: JSON.stringify({ reason: 'customer_requested' }),
@@ -787,8 +1798,70 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         paidVnd: 0,
         customerRequest: { status: 'pending' },
       });
+      const { service, run } = await pendingSettlement(qr.payment.id);
+
+      await booking.runAnotherSagaWorker();
+      cannotVerifyTransfer = true;
+      rejections = 0;
+
+      for (const delay of [0, 1000, 2000, 4000, 8000, 16000]) {
+        now = new Date(now.getTime() + delay);
+        await booking.runAnotherSagaWorker();
+      }
+
+      const failed = await service.inspect(run.id);
+
+      expect(failed).toMatchObject({
+        status: 'compensation_failed',
+        steps: [
+          { compensation: { status: 'failed', attempts: 5 } },
+          { status: 'failed' },
+        ],
+      });
+      const progress = async () =>
+        (
+          await fetch(base + '/sagas/status/payments/' + qr.payment.id, {
+            headers: { 'x-test-actor': 'staff' },
+          })
+        ).json();
+
+      expect(await progress()).toEqual({
+        items: [{ operation: 'transfer', runId: run.id, status: 'review' }],
+      });
+      expect(await detail()).toMatchObject({ transferNeedsReview: true });
+      expect(rejections).toBe(0);
+      cannotVerifyTransfer = false;
+
+      if (!failed) {
+        throw new Error('Missing failed settlement');
+      }
+
+      const retry = await fetch(`${base}/sagas/${run.id}/interventions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'x-test-actor': 'staff',
+        },
+        body: JSON.stringify({
+          revision: failed.revision,
+          step: failed.steps[0].name,
+          direction: 'compensate',
+          action: 'retry',
+          reason: 'Payment is reachable again',
+        }),
+      });
+
+      expect(retry.status).toBe(201);
+      await booking.runAnotherSagaWorker();
+      expect(await service.inspect(run.id)).toMatchObject({
+        status: 'compensated',
+      });
+      expect(await progress()).toEqual({ items: [] });
+      expect(rejections).toBe(1);
     } finally {
+      cannotVerifyTransfer = false;
       deferRequestClosure = false;
+      base = await booking.restart();
     }
 
     await waitForKafka(
@@ -798,8 +1871,8 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   });
 
   it('requires confirmation to switch to full payment and sends transfers using the old QR to reconciliation', async () => {
-    const order = await createBooking();
-    const deposit = await issued(await createQr(order.id, 'deposit'));
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    const deposit = await checkoutQr(order.id);
     const key = randomUUID();
     const switchQr = (confirmed = true) =>
       updateQr(order.id, deposit.payment.id, 'switch-to-full', {
@@ -864,8 +1937,8 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   });
 
   it('rejects a switch when Payment has already received the deposit', async () => {
-    const order = await createBooking();
-    const deposit = await issued(await createQr(order.id, 'deposit'));
+    const order = await createBooking('customer-a', 10_000_000, 'deposit');
+    const deposit = await checkoutQr(order.id);
 
     await transfer(
       bank.base,
@@ -960,6 +2033,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
   it('accepts a 30% deposit, confirms the held booking and leaves a seven million balance', async () => {
     const order = await createBooking();
+    const checkout = await booking.activeCheckout(order.id);
     const response = await createQr(order.id, 'deposit');
 
     const qr = await issued(response);
@@ -1013,12 +2087,22 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       );
     });
 
+    const decision = await checkout();
+    expect(decision).toMatchObject({
+      status: 'succeeded',
+      result: { status: 'confirmed' },
+    });
+
+    now = new Date(order.holdExpiresAt);
+    await booking.expire();
     expect(await (await currentPayment(order.id)).json()).toMatchObject({
+      booking: { status: 'confirmed', remainingVnd: 7_000_000 },
       canCreate: true,
     });
     expect(
       (await issued(await createQr(order.id, 'full'))).payment.amountVnd,
     ).toBe(7_000_000);
+    expect(await checkout()).toEqual(decision);
   });
 
   it('collects the entire remaining balance after a staff installment and the Vietnam payment deadline', async () => {
@@ -1201,6 +2285,8 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         throw new Error('Expected a departure change request');
       }
 
+      unavailable = remainingVnd > 0;
+
       const approved = await fetch(
         `${base}/bookings/${order.id}/departure-change-requests/${customerRequest.id}/resolve`,
         {
@@ -1225,6 +2311,28 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         paymentStatus,
         payments: [{ paymentType: 'full', amountVnd: 10_000_000 }],
       });
+
+      if (unavailable) {
+        const progress = await (await currentPayment(order.id)).json();
+
+        expect(progress).toMatchObject({
+          paymentNotice: 'updatingFare',
+          payment: null,
+          canCreate: false,
+          booking: { remainingVnd },
+        });
+
+        unavailable = false;
+        now = new Date(now.getTime() + 60000);
+        await waitForKafka(async () => {
+          const response = await currentPayment(order.id);
+          const current =
+            (await response.json()) as CustomerBookingPaymentResponse;
+
+          return current.canCreate === true;
+        });
+      }
+
       expect(await (await currentPayment(order.id)).json()).toMatchObject({
         canCreate: remainingVnd > 0,
       });
@@ -1241,6 +2349,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
   it('settles the full amount and scopes payment creation, status and image to the booking owner', async () => {
     const order = await createBooking();
+    const checkout = await booking.activeCheckout(order.id);
     const otherOrder = await createBooking();
     const key = randomUUID();
 
@@ -1293,6 +2402,10 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         result.payment?.status === 'SUCCEEDED' &&
         result.payment.amountVnd === 10_000_000
       );
+    });
+    expect(await checkout()).toMatchObject({
+      status: 'succeeded',
+      result: { status: 'confirmed' },
     });
     expect((await readQr(order.id, id, 'customer-a', '/qr')).status).toBe(409);
   });

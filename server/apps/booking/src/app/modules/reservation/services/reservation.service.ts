@@ -16,10 +16,13 @@ import {
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   MAX_ONLINE_BOOKING_GUESTS,
 } from '@common/constants/booking.constants';
+import { SagaOrchestrationWorker } from '@common/saga-orchestration';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { REFUND_BANK_REFERENCE_MAX_LENGTH } from '@common/constants/refund.constants';
 import type {
+  Booking,
   BookingDuplicateRequest,
+  OperationProgressRequest,
   BookingReminderCheck,
   UpdateBookingContactRequest,
   BookingIdRequest,
@@ -109,6 +112,7 @@ export class ReservationService {
     private readonly bookings: ReservationRepository,
     private readonly queries: ReservationReadRepository,
     private readonly media: TourMediaService,
+    private readonly worker: SagaOrchestrationWorker,
     @Optional() private readonly payments?: BookingPaymentService,
   ) {}
 
@@ -123,6 +127,10 @@ export class ReservationService {
     );
   }
 
+  getOperationProgress(request: OperationProgressRequest) {
+    return this.queries.getOperationProgress(request);
+  }
+
   async getCustomerBooking(
     { id, locale, customerUserId }: CustomerBookingIdRequest,
     context: GrpcCallContext,
@@ -133,6 +141,10 @@ export class ReservationService {
       requireCustomerUserId(customerUserId),
       context,
     );
+
+    if (booking.transferNeedsReview) {
+      return booking;
+    }
 
     const transferNeedsReview = await this.payments?.detailTransferNeedsReview(
       booking.id,
@@ -268,6 +280,24 @@ export class ReservationService {
     );
 
     return this.getCustomerBooking({ id, locale, customerUserId }, context);
+  }
+
+  private async syncBookingPayment(
+    result: Promise<
+      Booking & { checkoutRunId?: string; departureChangeRunId?: string }
+    >,
+    context: GrpcCallContext,
+  ) {
+    const { checkoutRunId, departureChangeRunId, ...booking } = await result;
+    const runId = checkoutRunId ?? departureChangeRunId;
+
+    if (runId) {
+      await this.worker.runIfDue(runId);
+    } else {
+      await this.payments?.syncRevisions(context, booking.id);
+    }
+
+    return booking;
   }
 
   private async withPaymentSync<T>(
@@ -426,14 +456,13 @@ export class ReservationService {
   }
 
   get({ id, locale }: BookingIdRequest, context: GrpcCallContext) {
-    return this.withPaymentSync(
+    return this.syncBookingPayment(
       this.queries.get(
         requireBookingId(id),
         requireTourLocale(locale),
         context,
       ),
       context,
-      id,
     );
   }
 
@@ -547,7 +576,7 @@ export class ReservationService {
 
     const bookingId = requireBookingId(id);
 
-    await this.withPaymentSync(
+    await this.syncBookingPayment(
       this.bookings.cancelCustomer(
         {
           id: bookingId,
@@ -565,7 +594,6 @@ export class ReservationService {
         },
       ),
       context,
-      bookingId,
     );
 
     return {};
@@ -668,10 +696,9 @@ export class ReservationService {
   ) {
     const resolution = requireRequestResolution(request);
 
-    return this.withPaymentSync(
+    return this.syncBookingPayment(
       resolveBookingCancellationRequest(this.bookings, resolution, context),
       context,
-      resolution.id,
     );
   }
 
@@ -681,10 +708,9 @@ export class ReservationService {
   ) {
     const resolution = requireRequestResolution(request);
 
-    return this.withPaymentSync(
+    return this.syncBookingPayment(
       resolveBookingDepartureRequest(this.bookings, resolution, context),
       context,
-      resolution.id,
     );
   }
 
@@ -706,7 +732,7 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.withPaymentSync(
+    return this.syncBookingPayment(
       this.bookings.cancel(
         {
           ...request,
@@ -728,7 +754,6 @@ export class ReservationService {
         },
       ),
       context,
-      request.id,
     );
   }
 
@@ -904,6 +929,9 @@ export class ReservationService {
       !request.customerUserId?.trim() ||
       request.customerUserId.length > 128 ||
       !isUUID(request.idempotencyKey, '4') ||
+      (request.paymentChoice !== undefined &&
+        request.paymentChoice !== 'deposit' &&
+        request.paymentChoice !== 'full') ||
       adultCount < 1 ||
       adultCount + childCount + infantCount > MAX_ONLINE_BOOKING_GUESTS ||
       [adultCount, childCount, infantCount].some(
@@ -971,7 +999,7 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.withPaymentSync(
+    return this.syncBookingPayment(
       this.bookings.changeDeparture(
         {
           ...request,
@@ -983,7 +1011,6 @@ export class ReservationService {
         context,
       ),
       context,
-      request.id,
     );
   }
 
