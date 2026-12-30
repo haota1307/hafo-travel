@@ -2,6 +2,7 @@ import http from "@/lib/http";
 import {
   DestinationListSchema,
   DestinationSchema,
+  TourUsageSchema,
   type DestinationForm,
 } from "./destinations.schema";
 
@@ -12,6 +13,16 @@ export const destinationsApi = {
     const { payload } = await http.getAuthenticated(path, { signal });
 
     return DestinationListSchema.parse(payload).items;
+  },
+
+  async usage(id: string, locale: string, signal: AbortSignal) {
+    const query = new URLSearchParams({ locale });
+    const { payload } = await http.getAuthenticated(
+      `${path}/${id}/usage?${query}`,
+      { signal },
+    );
+
+    return TourUsageSchema.parse(payload);
   },
 
   async save({ id, values }: { id?: string; values: DestinationForm }) {

@@ -78,6 +78,11 @@ export function DepartureOperationSheet({
   const operation = access.canViewDetails ? query.data : undefined;
   const [saving, setSaving] = useState(false);
   const [noticeStep, setNoticeStep] = useState<NoticeStep>("idle");
+  const meetingPoints = usePagePermissions(
+    "catalogs",
+    permissions,
+    "meetingPoints",
+  );
   const canEdit = access.can("departure_operation.update");
   const canManageAttendance = access.can("departure_operation.attendance");
   const showEditor = operation && canEdit && mode === "edit";
@@ -152,6 +157,7 @@ export function DepartureOperationSheet({
             locale={locale}
             operation={operation}
             canEditMeeting={canEditMeeting}
+            canCreatePoint={meetingPoints.canCreate}
             onPendingChange={setSaving}
             close={() => onModeChange("view")}
             onSaved={(scheduleChanged) => {

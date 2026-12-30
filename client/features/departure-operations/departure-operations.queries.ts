@@ -4,7 +4,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import type { DepartureAttendanceInput } from "./departure-attendance.schema";
 import type { DeparturePassengerInput } from "./departure-manifest.schema";
-import type { DepartureMeeting } from "./departure-meeting.schema";
+import type { UpdateDepartureMeeting } from "./departure-meeting.schema";
 import { departureOperationsApi } from "./departure-operations.api";
 import type { DepartureOperationListInput } from "./departure-operations.schema";
 
@@ -87,7 +87,7 @@ export function useUpdateDepartureMeeting(
   const client = useQueryClient();
 
   return useMutation({
-    mutationFn: (meeting: DepartureMeeting) =>
+    mutationFn: (meeting: UpdateDepartureMeeting) =>
       departureOperationsApi.updateMeeting(id, locale, meeting),
     onSuccess: (operation) => {
       const detailKey = departureOperationQueryKeys.detail(reader, id);
@@ -99,6 +99,7 @@ export function useUpdateDepartureMeeting(
           detailKey,
           departureOperationQueryKeys.history(reader, id),
           departureOperationQueryKeys.notifications(reader, id),
+          ["meeting-points", reader],
           ["booking"],
           ["bookings"],
           ["customer-bookings"],

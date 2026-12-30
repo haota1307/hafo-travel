@@ -72,6 +72,7 @@ export function PermissionMatrix({
 }) {
   const t = useTranslations("roles");
   const dashboard = useTranslations("dashboard");
+  const tabs = useTranslations("catalogs.tabs");
   const locale = useLocale();
   const rows = getPermissionRows(catalog);
   const actions = permissionActions.map((action) => ({
@@ -97,11 +98,15 @@ export function PermissionMatrix({
     };
   });
 
-  function renderRow({ page, actions: rowActions }: (typeof rows)[number]) {
-    const name = dashboard(`nav.${page}`);
+  function renderRow({
+    page,
+    tab,
+    actions: rowActions,
+  }: (typeof rows)[number]) {
+    const name = tab ? tabs(tab) : dashboard(`nav.${page}`);
 
     return (
-      <TableRow key={page} className="group/row">
+      <TableRow key={tab ?? page} className="group/row">
         <TableHead
           scope="row"
           className={cn(

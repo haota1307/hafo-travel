@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "@/components/ui/toast";
 import { authApiRequest } from "@/features/auth/auth.api";
@@ -85,10 +85,11 @@ export function useNotificationEvents(userId: string) {
   const client = useQueryClient();
   const navigateToTarget = useNotificationNavigation(userId);
   const t = useTranslations("notifications");
+  const locale = useLocale();
   const { mutate } = useUpdateNotificationHistory(userId);
   useNotificationPreferences(userId);
   const display = useEffectEvent((item: NotificationItem) => {
-    const { title, description } = notificationContent(item, t);
+    const { title, description } = notificationContent(item, t, locale);
     const id = toast.add({
       title,
       description,

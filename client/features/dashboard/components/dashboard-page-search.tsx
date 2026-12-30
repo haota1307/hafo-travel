@@ -18,11 +18,12 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useRouter } from "@/i18n/navigation";
-import { navigationPath, normalizeSearch } from "../sections";
+import { isCatalogPage, navigationPath, normalizeSearch } from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
 export function DashboardPageSearch() {
   const t = useTranslations("dashboard");
+  const catalogs = useTranslations("catalogs.tabs");
   const { container, navigation } = useDashboardLayout();
   const [open, setOpen] = useState(false);
   const common = useTranslations("template");
@@ -76,20 +77,30 @@ export function DashboardPageSearch() {
                   value={group.label ?? group.pages[0]}
                   heading={group.label && t(group.label)}
                 >
-                  {group.pages.map((section) => (
-                    <CommandItem
-                      key={section}
-                      value={section}
-                      keywords={[t(`nav.${section}`)]}
-                      onSelect={() => {
-                        setOpen(false);
-                        router.push(navigationPath(section));
-                      }}
-                    >
-                      <ArrowRight />
-                      {t(`nav.${section}`)}
-                    </CommandItem>
-                  ))}
+                  {group.pages.map((section) => {
+                    const label = isCatalogPage(section)
+                      ? catalogs(section)
+                      : t(`nav.${section}`);
+
+                    return (
+                      <CommandItem
+                        key={section}
+                        value={section}
+                        keywords={
+                          isCatalogPage(section)
+                            ? [label, t("nav.catalogs")]
+                            : [label]
+                        }
+                        onSelect={() => {
+                          setOpen(false);
+                          router.push(navigationPath(section));
+                        }}
+                      >
+                        <ArrowRight />
+                        {label}
+                      </CommandItem>
+                    );
+                  })}
                 </CommandGroup>
               ))}
             </CommandList>

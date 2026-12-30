@@ -1,18 +1,60 @@
 import { randomUUID } from 'node:crypto';
+import type { QueryRunner } from 'typeorm';
 
+import { TourEntity } from '@common/entities/tour.entity';
+import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 import type {
   Booking,
+  BookingDepartureList,
   BookingHistoryList,
   BookingListResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { ToursController } from '@bff/booking/controllers/tours.controller';
 import {
   bookingFixture,
   describePostgres,
 } from '@bff/test/fixtures/booking.fixture';
+import { CatalogController } from '@booking/catalog/controllers/catalog.controller';
+import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
+import { CatalogService } from '@booking/catalog/services/catalog.service';
+import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
 describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
-  const fixture = bookingFixture();
+  const legacyId = randomUUID();
+
+  class LegacyBooking1796256000078 {
+    async up(runner: QueryRunner) {
+      await runner.query(
+        `WITH tour AS (
+          INSERT INTO tours (id, slug) VALUES (gen_random_uuid(), 'legacy-tour') RETURNING id
+        ), trip AS (
+          INSERT INTO departures (id, tour_id, departure_date, capacity, price_vnd, child_price_vnd, status)
+          SELECT gen_random_uuid(), id, '2030-01-12', 10, 7900000, 5900000, 'open' FROM tour RETURNING id
+        )
+        INSERT INTO bookings (id, departure_id, adult_count, child_count, status, hold_expires_at, data, created_at, created_by)
+        SELECT $1, id, 1, 1, 'confirmed', '2029-12-02', $2, '2029-12-01', 'booking-staff' FROM trip`,
+        [
+          legacyId,
+          {
+            name: 'An',
+            guestAgeRules: { childMinAge: 3, adultMinAge: 14 },
+            adultPriceVnd: 7900000,
+            childPriceVnd: 5900000,
+            totalVnd: 13800000,
+            passengers: [
+              { name: 'Bình', ageGroup: 'child', dateOfBirth: '2017-01-12' },
+            ],
+          },
+        ],
+      );
+    }
+  }
+
+  const fixture = bookingFixture({
+    entities: [TourEntity, TourLocaleEntity],
+    migrations: [...bookingCreateMigrations, LegacyBooking1796256000078],
+  });
   const { postgres, tourId, body, create, departure } = fixture;
   let base: string;
   let now = new Date('2029-12-01T03:00:00.000Z');
@@ -23,6 +65,9 @@ describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
     base = await fixture.start({
       now: () => now,
       permissions: (request) => [
+        'UI:dashboard/tours',
+        'tour.update',
+        'tour.publish',
         ...(request.get('x-test-no-ui') ? [] : ['UI:dashboard/bookings']),
         ...(request.get('x-test-no-read') ? [] : ['booking.get_all']),
         ...(request.get('x-test-read-only') ? [] : ['booking.create']),
@@ -34,10 +79,15 @@ describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
           : ['booking.change_departure']),
       ],
       runExpiryWorker: true,
+      rpc: {
+        controllers: [CatalogController],
+        providers: [CatalogService, CatalogRepository],
+      },
+      http: { controllers: [ToursController] },
     });
-  }, 20_000);
+  }, 60_000);
 
-  afterAll(fixture.close, 20_000);
+  afterAll(fixture.close, 60_000);
 
   async function read<TResult = BookingListResponse>(path = '') {
     const response = await fetch(`${base}/bookings${path}`);
@@ -46,6 +96,16 @@ describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
 
     return response.json() as Promise<TResult>;
   }
+
+  it('keeps the age rules and groups of a booking created before the catalog migration', async () => {
+    expect(await read<Booking>(`/${legacyId}`)).toMatchObject({
+      status: 'confirmed',
+      guestAgeRules: { childMinAge: 3, adultMinAge: 14 },
+      passengers: [
+        { name: 'Bình', ageGroup: 'child', dateOfBirth: '2017-01-12' },
+      ],
+    });
+  });
 
   it('moves the whole booking using new fares, preserving adjustments, code and history', async () => {
     const source = await departure();
@@ -276,29 +336,135 @@ describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
     }
   });
 
-  it('rechecks passenger age using saved thresholds on the new date', async () => {
+  async function updateTourAges(adultMinAge: number) {
+    const updated = await fetch(`${base}/tours/${tourId}/guest-age-rules`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        guestAgeRules: { childMinAge: 2, adultMinAge },
+      }),
+    });
+
+    expect(updated.status).toBe(200);
+  }
+
+  it('keeps confirmed and pending age groups when a tour lowers its adult age from twelve to ten', async () => {
     const source = await departure(10, '2030-01-12', 5900000);
-    await postgres.query(
-      'UPDATE tours SET child_min_age = 2, adult_min_age = 14 WHERE id = $1',
-      [tourId],
-    );
+    const guest = { name: 'An', dateOfBirth: '2018-01-13' };
+    const family = await simple(source, {
+      adultCount: 1,
+      childCount: 2,
+      infantCount: 1,
+      passengers: [
+        { name: 'Baby', ageGroup: 'infant', dateOfBirth: '2028-01-13' },
+        { name: 'Two', ageGroup: 'child', dateOfBirth: '2028-01-12' },
+        { ...guest, ageGroup: 'child' },
+        { name: 'Twelve', ageGroup: 'adult', dateOfBirth: '2018-01-12' },
+      ],
+    });
+
+    expect(family).toMatchObject({
+      guestAgeRules: { childMinAge: 2, adultMinAge: 12 },
+      totalVnd: 19700000,
+    });
+
+    const confirmation = await fetch(`${base}/bookings/${family.id}/confirm`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{}',
+    });
+
+    expect(confirmation.status).toBe(201);
+
     const saved = await simple(source, {
+      adultCount: 1,
+      childCount: 1,
+      passengers: [{ ...guest, ageGroup: 'child' }],
+    });
+
+    expect(saved).toMatchObject({
+      status: 'pending',
+      guestAgeRules: { childMinAge: 2, adultMinAge: 12 },
+      passengers: [{ ...guest, ageGroup: 'child' }],
+      totalVnd: 13800000,
+    });
+
+    await updateTourAges(10);
+
+    expect(await read<Booking>(`/${family.id}`)).toMatchObject({
+      status: 'confirmed',
+      guestAgeRules: family.guestAgeRules,
+      passengers: family.passengers,
+    });
+    expect(await read<Booking>(`/${saved.id}`)).toEqual(saved);
+    expect(
+      await simple(source, {
+        adultCount: 1,
+        passengers: [{ ...guest, ageGroup: 'adult' }],
+      }),
+    ).toMatchObject({
+      guestAgeRules: { childMinAge: 2, adultMinAge: 10 },
+      passengers: [{ ...guest, ageGroup: 'adult' }],
+      totalVnd: 7900000,
+    });
+  });
+
+  it('rechecks saved ages on the new date without moving seats or adding history on rejection', async () => {
+    const source = await departure(10, '2030-01-12', 5900000);
+    const earlier = await departure(10, '2030-01-11', 5900000);
+    const birthday = await departure(10, '2030-01-13', 5900000);
+
+    await updateTourAges(14);
+
+    const saved = await simple(source, {
+      adultCount: 1,
       childCount: 1,
       passengers: [
         { name: 'Child', ageGroup: 'child', dateOfBirth: '2016-01-13' },
       ],
     });
-    await postgres.query('UPDATE tours SET adult_min_age = 12 WHERE id = $1', [
-      tourId,
-    ]);
-    const beforeBirthday = await departure(10, '2030-01-11', 5900000);
-    expect((await change(saved.id, beforeBirthday)).status).toBe(201);
-    const birthday = await departure(10, '2030-01-13', 5900000);
-    expect((await change(saved.id, birthday)).status).toBe(400);
-    expect(await read<Booking>(`/${saved.id}?locale=en`)).toMatchObject({
-      departureId: beforeBirthday,
-      guestAgeRules: { adultMinAge: 14 },
+
+    await updateTourAges(12);
+
+    expect((await change(saved.id, earlier)).status).toBe(201);
+
+    const current = await read<Booking>(`/${saved.id}`);
+    const history = await read<BookingHistoryList>(`/${saved.id}/history`);
+    const seats = async () =>
+      (await read<BookingDepartureList>('/departures')).items.filter(
+        ({ id }) => id === earlier || id === birthday,
+      );
+    const before = await seats();
+
+    expect(current).toMatchObject({
+      departureId: earlier,
+      guestAgeRules: { childMinAge: 2, adultMinAge: 14 },
+      passengers: saved.passengers,
     });
+    expect(before).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          id: earlier,
+          heldSeats: 2,
+          remainingSeats: 8,
+        }),
+        expect.objectContaining({
+          id: birthday,
+          heldSeats: 0,
+          remainingSeats: 10,
+        }),
+      ]),
+    );
+
+    const denied = await change(saved.id, birthday);
+
+    expect(denied.status).toBe(400);
+    expect(await denied.text()).toContain('BOOKING_PASSENGERS_INVALID');
+    expect(await read<Booking>(`/${saved.id}`)).toEqual(current);
+    expect(await read<BookingHistoryList>(`/${saved.id}/history`)).toEqual(
+      history,
+    );
+    expect(await seats()).toEqual(before);
   });
 
   it('shortens pending holds to the Vietnam cutoff, keeps earlier holds and requires confirmation for today', async () => {

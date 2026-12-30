@@ -56,6 +56,11 @@ export const bookingCreateMigrations = [
   require('@booking/migrations/1796256000076-tour-review-replies.cjs'),
   require('@booking/migrations/1796256000077-tour-review-moderation.cjs'),
   require('@booking/migrations/1796256000078-booking-sagas.cjs'),
+  require('@booking/migrations/1796256000079-create-age-policies.cjs'),
+  require('@booking/migrations/1796256000080-create-meeting-points.cjs'),
+  require('@booking/migrations/1796256000081-default-age-policy.cjs'),
+  require('@booking/migrations/1796256000082-departure-meeting-point.cjs'),
+  require('@booking/migrations/1796256000083-tour-age-policies.cjs'),
 ].flatMap((migration) => Object.values(migration)) as BookingMigration[];
 
 export const bookingInquiryMigrations = [

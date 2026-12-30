@@ -16,6 +16,25 @@ const appModuleBoundaries = {
   allowCircularSelfDependency: true,
 };
 
+const departureTestImports = [
+  '@booking/departure-operations/controllers/departure-notifications.controller',
+  '@booking/departure-operations/controllers/departure-operations.controller',
+  '@booking/departure-operations/controllers/departure-readiness.controller',
+  '@booking/departure-operations/repositories/departure-notifications.repository',
+  '@booking/departure-operations/repositories/departure-operations.repository',
+  '@booking/departure-operations/repositories/departure-operator.repository',
+  '@booking/departure-operations/services/automatic-departure-reminders.service',
+  '@booking/departure-operations/services/departure-task-reminders.service',
+  '@booking/departure-operations/services/departure-notification-policy',
+  '@booking/departure-operations/services/departure-notifications.publisher',
+  '@booking/departure-operations/services/departure-notifications.service',
+  '@booking/departure-operations/services/departure-operations.service',
+  '@booking/departure/controllers/departure.controller',
+  '@booking/departure/repositories/departure.repository',
+  '@booking/departure/services/departure.service',
+  '@notification/services/notification.service',
+];
+
 function createTestBoundaryRule(files, allow) {
   return {
     basePath: import.meta.dirname,
@@ -182,6 +201,12 @@ export default [
   createTestBoundaryRule(
     ['apps/bff/tests/tour-create-http.spec.ts'],
     [
+      '@booking/catalog/controllers/age-policy.controller',
+      '@booking/catalog/repositories/age-policy.repository',
+      '@booking/catalog/services/age-policy.service',
+      '@booking/catalog/controllers/meeting-point.controller',
+      '@booking/catalog/repositories/meeting-point.repository',
+      '@booking/catalog/services/meeting-point.service',
       '@booking/catalog/controllers/destination.controller',
       '@booking/catalog/repositories/destination.repository',
       '@booking/catalog/services/destination.service',
@@ -406,30 +431,47 @@ export default [
   ),
   createTestBoundaryRule(
     [
-      'apps/bff/tests/departure-{attendance,automatic-reminders,gathering,manifest-export,manifest,meeting,notifications,operation-overview,operations,readiness}-http.spec.ts',
+      'apps/bff/tests/departure-{attendance,automatic-reminders,gathering,manifest-export,manifest,operation-overview,operations,readiness}-http.spec.ts',
     ],
+    departureTestImports,
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/departure-notifications-http.spec.ts'],
     [
-      '@booking/departure-operations/controllers/departure-notifications.controller',
-      '@booking/departure-operations/controllers/departure-operations.controller',
-      '@booking/departure-operations/controllers/departure-readiness.controller',
-      '@booking/departure-operations/repositories/departure-notifications.repository',
-      '@booking/departure-operations/repositories/departure-operations.repository',
-      '@booking/departure-operations/repositories/departure-operator.repository',
-      '@booking/departure-operations/services/automatic-departure-reminders.service',
-      '@booking/departure-operations/services/departure-task-reminders.service',
-      '@booking/departure-operations/services/departure-notification-policy',
-      '@booking/departure-operations/services/departure-notifications.publisher',
-      '@booking/departure-operations/services/departure-notifications.service',
-      '@booking/departure-operations/services/departure-operations.service',
-      '@booking/departure/controllers/departure.controller',
-      '@booking/departure/repositories/departure.repository',
-      '@booking/departure/services/departure.service',
-      '@notification/services/notification.service',
+      ...departureTestImports,
+      '@booking/catalog/controllers/meeting-point.controller',
+      '@booking/catalog/repositories/meeting-point.repository',
+      '@booking/catalog/services/meeting-point.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/booking-change-departure-http.spec.ts'],
+    [
+      '@booking/catalog/controllers/catalog.controller',
+      '@booking/catalog/repositories/catalog.repository',
+      '@booking/catalog/services/catalog.service',
+      '@booking/test/booking-migrations',
     ],
   ),
   createTestBoundaryRule(
     ['apps/bff/tests/customer-booking-edit-http.spec.ts'],
     ['@booking/migrations/1796256000047-booking-passenger-ids.cjs'],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/departure-meeting-http.spec.ts'],
+    [
+      '@booking/departure/controllers/departure.controller',
+      '@booking/departure/repositories/departure.repository',
+      '@booking/departure/services/departure.service',
+      '@booking/catalog/controllers/meeting-point.controller',
+      '@booking/catalog/repositories/meeting-point.repository',
+      '@booking/catalog/services/meeting-point.service',
+      '@booking/test/booking-migrations',
+      '@booking/departure-operations/controllers/departure-operations.controller',
+      '@booking/departure-operations/repositories/departure-operations.repository',
+      '@booking/departure-operations/repositories/departure-operator.repository',
+      '@booking/departure-operations/services/departure-operations.service',
+    ],
   ),
   createTestBoundaryRule(
     ['apps/bff/tests/departure-create-http.spec.ts'],

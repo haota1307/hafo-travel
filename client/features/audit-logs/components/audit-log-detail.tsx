@@ -150,6 +150,14 @@ function AuditEventChanges({
         return formatDateTime(value);
       }
 
+      if (
+        (["destination", "meeting_point"].includes(event.target.type) &&
+          name !== "active") ||
+        (event.target.type === "agePolicy" && name === "name")
+      ) {
+        return value;
+      }
+
       return label(value);
     }
 

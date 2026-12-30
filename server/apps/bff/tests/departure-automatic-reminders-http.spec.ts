@@ -38,6 +38,7 @@ describePostgres('automatic departure reminders', () => {
     date: '2029-12-24',
     time: '23:00',
     locationName: 'Ga trung tâm',
+    locationNameEn: 'Central Station',
     address: '1 Quảng trường Ga',
   };
   let base: string;
@@ -246,11 +247,16 @@ describePostgres('automatic departure reminders', () => {
           meetingTime: '23:00',
           meetingDate: meeting.date,
           locationName: meeting.locationName,
+          locationNameEn: meeting.locationNameEn,
         },
       });
     }
 
-    await updateMeeting(id, { ...meeting, time: '22:00' });
+    await updateMeeting(id, {
+      ...meeting,
+      time: '22:00',
+      locationNameEn: 'North Station',
+    });
 
     if (inbox) {
       const changed = await inbox.waitForCount(base, 'customer-a', 4);
@@ -259,8 +265,12 @@ describePostgres('automatic departure reminders', () => {
       ).toHaveLength(1);
       expect(
         changed.items.find((item) => item.type === 'DEPARTURE_MEETING_CHANGED')
-          ?.data.meetingTime,
-      ).toBe('22:00');
+          ?.data,
+      ).toMatchObject({
+        meetingTime: '22:00',
+        locationName: meeting.locationName,
+        locationNameEn: 'North Station',
+      });
       expect((await inbox.list(base, 'customer-b')).total).toBe(0);
     }
 

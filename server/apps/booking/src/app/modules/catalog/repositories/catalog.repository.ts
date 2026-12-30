@@ -20,11 +20,13 @@ import {
   TOUR_PAGE_LIMITS,
 } from '@common/constants/tour.constants';
 import type {
+  AgePolicy,
   PublicTourFilters,
   PublicTourReviewsResponse,
   PublicTourReviewsQuery,
   PublicTourSearchOptions,
-  TourGuestAgeRules,
+  TourAgePolicySource,
+  UpdateTourGuestAgeRulesRequest,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 import { TourEntity } from '@common/entities/tour.entity';
@@ -170,10 +172,17 @@ export type TourDepartureRow = {
   remainingSeats?: number;
 };
 
+type TourAgeSelection = Pick<
+  UpdateTourGuestAgeRulesRequest,
+  'guestAgeRules' | 'agePolicyId'
+>;
+
 type GuestAgeRow = Pick<TourEntity, 'childMinAge' | 'adultMinAge'>;
 
 export type TourDetailRow = TourSummaryRow &
   GuestAgeRow & {
+    agePolicySource: TourEntity['agePolicySource'];
+    currentAgePolicy: AgePolicy | null;
     publicId: number;
     publishedTitle: string | null;
     draftPage: TourPage | null;
@@ -303,6 +312,11 @@ export class CatalogRepository {
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
       `SELECT ${summaryFields}, ${linkedPage(requestedPage, false)} AS "draftPage", ${guestAgeFields}, ${upcomingDepartures()},
+        tour.age_policy_source AS "agePolicySource",
+        (SELECT jsonb_build_object(
+           'id', id, 'name', name, 'childMinAge', child_min_age, 'adultMinAge', adult_min_age,
+           'active', active, 'isDefault', is_default
+         ) FROM age_policies WHERE id = tour.age_policy_id) AS "currentAgePolicy",
         tour.public_id AS "publicId",
         (CASE WHEN $1 = 'en' THEN en.published_page ELSE vi.published_page END)->>'title' AS "publishedTitle"
        ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
@@ -312,12 +326,37 @@ export class CatalogRepository {
     return tour;
   }
 
+  private async activeAgePolicy(manager: EntityManager, id?: string) {
+    if (!id) {
+      await manager.query(
+        "SELECT pg_advisory_xact_lock_shared(hashtext('age_policies.default'))",
+      );
+    }
+
+    const [policy] = await manager.query<TourAgePolicySource[]>(
+      `SELECT id, name, child_min_age AS "childMinAge", adult_min_age AS "adultMinAge"
+       FROM age_policies WHERE active AND ${id ? 'id = $1' : 'is_default'} FOR SHARE`,
+      id ? [id] : [],
+    );
+
+    if (!policy) {
+      throw new ConflictException('AGE_POLICY_INACTIVE');
+    }
+
+    return policy;
+  }
+
   async updateGuestAgeRules(
     id: string,
-    rules: TourGuestAgeRules | null,
+    {
+      guestAgeRules,
+      agePolicyId,
+      useDefaultAgePolicy,
+      unlinkAgePolicy,
+    }: Omit<UpdateTourGuestAgeRulesRequest, 'id' | 'actorUserId'>,
     audit: BookingAuditContext,
   ) {
-    await this.dataSource.transaction(async (manager) => {
+    return this.dataSource.transaction(async (manager) => {
       const tour = await manager.findOne(TourEntity, {
         where: { id },
         lock: { mode: 'pessimistic_write' },
@@ -327,20 +366,33 @@ export class CatalogRepository {
         throw new NotFoundException('Tour not found');
       }
 
+      const source =
+        useDefaultAgePolicy || agePolicyId
+          ? await this.activeAgePolicy(manager, agePolicyId)
+          : unlinkAgePolicy
+            ? null
+            : tour.agePolicySource;
+      const { childMinAge, adultMinAge } = guestAgeRules ?? source ?? tour;
       const changes = {
-        childMinAge: rules?.childMinAge ?? null,
-        adultMinAge: rules?.adultMinAge ?? null,
+        childMinAge,
+        adultMinAge,
+        agePolicyId: source?.id ?? null,
+        agePolicySource: source,
       };
-      const fields = (['childMinAge', 'adultMinAge'] as const)
+      const fields = (['childMinAge', 'adultMinAge', 'agePolicyId'] as const)
         .filter((name) => tour[name] !== changes[name])
         .map((name) => ({
           name,
           before: tour[name]?.toString(),
           after: changes[name]?.toString(),
         }));
+      const result = {
+        guestAgeRules: { childMinAge, adultMinAge },
+        agePolicySource: source ?? undefined,
+      };
 
-      if (!fields.length) {
-        return;
+      if (!fields.length && isDeepStrictEqual(source, tour.agePolicySource)) {
+        return result;
       }
 
       await manager.update(TourEntity, { id }, changes);
@@ -349,8 +401,10 @@ export class CatalogRepository {
         audit,
         'tour.ageRules',
         { id, code: String(tour.publicId) },
-        fields,
+        fields.length ? fields : [{ name: 'agePolicySource' }],
       );
+
+      return result;
     });
   }
 
@@ -360,7 +414,12 @@ export class CatalogRepository {
       const result = await manager
         .createQueryBuilder()
         .update(TourEntity)
-        .set({ deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy })
+        .set({
+          deletedAt: () => 'CURRENT_TIMESTAMP',
+          deletedBy,
+          agePolicyId: null,
+          agePolicySource: null,
+        })
         .whereInIds(ids)
         .andWhere({ deletedAt: IsNull() })
         .returning(['id', 'publicId'])
@@ -406,7 +465,8 @@ export class CatalogRepository {
         `SELECT id FROM destinations
           WHERE id = ANY($1::uuid[]) AND (active OR EXISTS (
             SELECT 1 FROM tour_destinations
-            WHERE tour_id = $2 AND locale = $3 AND destination_id = destinations.id
+            WHERE tour_id = $2 AND locale = $3 AND NOT published
+              AND destination_id = destinations.id
           )) FOR SHARE`,
         [destinationIds, id, locale],
       );
@@ -432,8 +492,17 @@ export class CatalogRepository {
     }
   }
 
-  async create(baseSlug: string, draftPage: TourPage, manager: EntityManager) {
+  async create(
+    baseSlug: string,
+    draftPage: TourPage,
+    manager: EntityManager,
+    { agePolicyId, guestAgeRules }: TourAgeSelection,
+  ) {
     const id = randomUUID();
+    const source = agePolicyId
+      ? await this.activeAgePolicy(manager, agePolicyId)
+      : null;
+    const rules = guestAgeRules ?? source;
 
     for (let index = 1; index <= 10_000; index += 1) {
       const suffix = index === 1 ? '' : `-${index}`;
@@ -447,7 +516,14 @@ export class CatalogRepository {
         .createQueryBuilder()
         .insert()
         .into(TourEntity)
-        .values({ id, slug })
+        .values({
+          id,
+          slug,
+          childMinAge: rules?.childMinAge,
+          adultMinAge: rules?.adultMinAge,
+          agePolicyId: source?.id ?? null,
+          agePolicySource: source,
+        })
         .orIgnore()
         .returning('id')
         .execute();

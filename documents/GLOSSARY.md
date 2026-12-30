@@ -82,6 +82,28 @@ Nhà cung cấp email đã xác nhận tiếp nhận thư. Trạng thái này ch
 
 Hệ thống đã dừng thử gửi mà chưa nhận được xác nhận tiếp nhận thư từ nhà cung cấp.
 
+## Danh mục dùng chung
+
+**Danh mục dùng chung**
+
+Tập hợp dữ liệu cùng loại mà nhân viên quản lý tập trung để dùng lại trong nhiều hành trình, chuyến hoặc nghiệp vụ.
+
+**Điểm đến**
+
+Địa danh mà hành trình đi qua hoặc đưa khách đến tham quan. Một hành trình có thể có nhiều **Điểm đến**.
+
+**Điểm tập trung**
+
+Địa điểm hẹn **Hành khách** có mặt để tham gia chuyến đi. Cùng một **Điểm tập trung** có thể được nhiều chuyến sử dụng vào các thời điểm khác nhau.
+
+**Chính sách độ tuổi**
+
+Quy tắc phân loại **Hành khách** thành em bé, trẻ em hoặc người lớn theo tuổi vào ngày khởi hành. Hai mốc phân nhóm là tuổi tối thiểu của trẻ em và tuổi tối thiểu của người lớn.
+
+**Chính sách độ tuổi mặc định**
+
+**Chính sách độ tuổi** được chọn sẵn khi tạo hành trình mới.
+
 ## Đặt tour
 
 **Đơn đặt tour**
@@ -158,7 +180,7 @@ Việc một người khác tham gia thay cho **Hành khách** đã đăng ký t
 
 **Thông tin tập trung**
 
-Ngày giờ, tên địa điểm và địa chỉ hẹn chung của một chuyến. Thông tin này có thể kèm liên kết bản đồ, số điện thoại liên hệ và lưu ý dành cho **Hành khách**.
+Ngày giờ hẹn, tên và địa chỉ **Điểm tập trung** chung của một chuyến. Thông tin này có thể kèm liên kết bản đồ, hướng dẫn tìm địa điểm, số điện thoại liên hệ và lưu ý dành cho **Hành khách**.
 
 **Ngày tập trung**
 

@@ -19,6 +19,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { SheetTitle } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
+import type { AgePolicy } from "@/features/catalogs/age-policies.schema";
 import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
 import { useIsMobile } from "@/hooks/use-mobile";
 import { useUploadMedia } from "@/features/media/media.queries";
@@ -31,7 +32,8 @@ import {
   tourBodySections,
   type PublicTourCard,
   type TourPageContent,
-  type GuestAgeRules,
+  type AgePolicySource,
+  type UpdateGuestAgeRules,
   type TourBlock,
   type TourImage,
   type TourLocale,
@@ -52,9 +54,11 @@ export function TourCanvas({
   locale,
   messages,
   relatedOptions,
-  canUpload,
+  permissions,
   change,
   onBusy,
+  agePolicySource,
+  currentAgePolicy,
   onSaveGuestAgeRules,
   savingGuestAgeRules,
   busy,
@@ -72,10 +76,12 @@ export function TourCanvas({
   locale: TourLocale;
   messages: AbstractIntlMessages;
   relatedOptions: PublicTourCard[];
-  canUpload: boolean;
+  permissions: string[];
   change: (page: TourPage) => void;
   onBusy: (value: boolean) => void;
-  onSaveGuestAgeRules?: (rules: GuestAgeRules | null) => void;
+  agePolicySource?: AgePolicySource;
+  currentAgePolicy?: AgePolicy;
+  onSaveGuestAgeRules?: (rules: UpdateGuestAgeRules) => void;
   savingGuestAgeRules: boolean;
   busy: boolean;
   preview: boolean;
@@ -89,6 +95,7 @@ export function TourCanvas({
 }) {
   const t = useTranslations("tourManagement");
   const isMobile = useIsMobile();
+  const canUpload = permissions.includes("media.upload");
   const [insertPoint, setInsertPoint] = useState<InsertPoint>();
   const canvas = useRef<HTMLDivElement>(null);
   const fileInput = useRef<HTMLInputElement>(null);
@@ -438,7 +445,11 @@ export function TourCanvas({
       <div className="grid gap-5" key={selection}>
         {selection === "summary" && (
           <TourGuestAgeRules
-            key={`${tour.guestAgeRules?.childMinAge}-${tour.guestAgeRules?.adultMinAge}`}
+            key={JSON.stringify([tour.guestAgeRules, agePolicySource])}
+            reader={reader}
+            permissions={permissions}
+            source={agePolicySource}
+            currentAgePolicy={currentAgePolicy}
             rules={tour.guestAgeRules}
             onSave={onSaveGuestAgeRules}
             pending={savingGuestAgeRules}
@@ -447,6 +458,7 @@ export function TourCanvas({
         {selection === "summary" && (
           <TourDestinationField
             reader={reader}
+            permissions={permissions}
             value={page.destinationIds}
             onChange={(destinationIds) => change({ ...page, destinationIds })}
           />

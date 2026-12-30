@@ -22,6 +22,8 @@ import {
 } from "lucide-react";
 
 import {
+  catalogTabs,
+  type CatalogTab,
   dashboardPages,
   dashboardPath,
   dashboardPermission,
@@ -103,7 +105,23 @@ export function accessibleDestinations(permissions: readonly string[]) {
   );
 }
 
-type NavigationPage = Destination | "booking-cancellations";
+export const catalogSlugs = {
+  destinations: "destinations",
+  meetingPoints: "meeting-points",
+  agePolicies: "age-policies",
+} satisfies Record<CatalogTab, string>;
+
+type NavigationPage = Destination | CatalogTab | "booking-cancellations";
+
+export function isCatalogPage(page: NavigationPage): page is CatalogTab {
+  return Object.hasOwn(catalogSlugs, page);
+}
+
+export function accessibleCatalogs(permissions: readonly string[]) {
+  return catalogTabs.filter(
+    (catalog) => getPagePermissions("catalogs", permissions, catalog).canView,
+  );
+}
 
 export function canViewBookingCancellations(permissions: readonly string[]) {
   return (
@@ -113,29 +131,38 @@ export function canViewBookingCancellations(permissions: readonly string[]) {
 }
 
 export function navigationPath(page: NavigationPage) {
+  if (isCatalogPage(page)) {
+    return dashboardPath("catalogs") + "/" + catalogSlugs[page];
+  }
+
   return page === "booking-cancellations"
     ? dashboardPath("bookings") + "/cancellations"
     : dashboardPath(page);
 }
 
-export function navigationIcon(page: NavigationPage) {
+export function navigationIcon(page: Destination | "booking-cancellations") {
   return page === "booking-cancellations" ? CalendarX2 : sectionIcons[page];
 }
 
 export function visibleNavigation(
   destinations: Destination[],
   showCancellations = false,
+  catalogs: CatalogTab[] = [],
 ) {
   return navigation
     .map((group) => ({
       ...group,
       pages: group.pages
         .filter((page) => destinations.includes(page))
-        .flatMap<NavigationPage>((page) =>
-          page === "bookings" && showCancellations
+        .flatMap<NavigationPage>((page) => {
+          if (page === "catalogs") {
+            return catalogs;
+          }
+
+          return page === "bookings" && showCancellations
             ? [page, "booking-cancellations"]
-            : [page],
-        ),
+            : [page];
+        }),
     }))
     .filter((group) => group.pages.length > 0);
 }

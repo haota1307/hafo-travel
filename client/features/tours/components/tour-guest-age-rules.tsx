@@ -1,43 +1,286 @@
 "use client";
 
 import { useId, useState } from "react";
+import { Plus } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { IntegerInput } from "@/components/shared/integer-input";
+import { usePortalContainer } from "@/components/shared/portal-container";
+import { StatusBadge } from "@/components/shared/status-badge";
 import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogClose,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from "@/components/ui/dialog";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
-import { GuestAgeRulesSchema, type GuestAgeRules } from "../tours.schema";
+import { toast } from "@/components/ui/toast";
+import type { AgePolicy } from "@/features/catalogs/age-policies.schema";
+import { AgePolicySheet } from "@/features/catalogs/components/age-policy-sheet";
+import { useAgePolicies } from "@/features/catalogs/age-policies.queries";
+import { FormCombobox } from "@/features/dashboard/components/form-combobox";
+import { normalizeSearch } from "@/features/dashboard/sections";
+import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
+import { useTourAgePolicies, type TourReader } from "../tours.queries";
+import {
+  GuestAgeRulesSchema,
+  type GuestAgeRules,
+  type AgePolicySource,
+  type UpdateGuestAgeRules,
+} from "../tours.schema";
 
-export function TourGuestAgeRules({
+type AgeDraft = {
+  source?: AgePolicySource;
+  rules: Partial<GuestAgeRules>;
+  agePolicyId?: string | null;
+};
+
+export function useTourAgeDraft(
+  reader: TourReader,
+  editable: boolean,
+  existing?: { rules?: GuestAgeRules; source?: AgePolicySource },
+) {
+  const query = useTourAgePolicies(reader, editable);
+  const policies = query.data ?? [];
+  const initial = policies.find((policy) => policy.isDefault);
+  const [draft, setDraft] = useState<AgeDraft>();
+  const selected =
+    draft ??
+    (existing
+      ? {
+          source: existing.source,
+          rules: existing.rules ?? {},
+          agePolicyId: undefined,
+        }
+      : { source: initial, rules: initial ?? {}, agePolicyId: initial?.id });
+  const validation = GuestAgeRulesSchema.safeParse(selected.rules);
+  const ready = Boolean(existing || initial);
+
+  function select(source?: AgePolicySource) {
+    setDraft({
+      source,
+      rules: source ?? selected.rules,
+      agePolicyId: source?.id ?? null,
+    });
+  }
+
+  return {
+    ready,
+    query,
+    policies,
+    selected,
+    validation,
+    select,
+    setDraft,
+    input:
+      ready && validation.success
+        ? { guestAgeRules: validation.data, agePolicyId: selected.agePolicyId }
+        : undefined,
+  };
+}
+
+export function TourAgePolicyStatus({
+  source,
+  current,
   rules,
-  onSave,
+  onReapply,
+}: {
+  source: AgePolicySource;
+  current?: AgePolicy;
+  rules: Partial<GuestAgeRules>;
+  onReapply?: (policy: AgePolicy) => void;
+}) {
+  const t = useTranslations("tourManagement.guestAgeRules");
+  const catalog = useTranslations("agePolicies");
+  const dashboard = useTranslations("dashboard");
+  const workspace = useTranslations("tourManagement.workspace");
+  const container = usePortalContainer();
+  const [comparing, setComparing] = useState(false);
+  const customized =
+    rules.childMinAge !== source.childMinAge ||
+    rules.adultMinAge !== source.adultMinAge;
+  const updated =
+    current &&
+    (current.childMinAge !== source.childMinAge ||
+      current.adultMinAge !== source.adultMinAge ||
+      current.name !== source.name);
+
+  if (!customized && !updated && current?.active !== false) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2">
+      {customized && <StatusBadge tone="info">{t("customized")}</StatusBadge>}
+      {updated && <StatusBadge tone="warning">{t("updated")}</StatusBadge>}
+      {current?.active === false && (
+        <StatusBadge tone="neutral">{catalog("inactive")}</StatusBadge>
+      )}
+      {current && (customized || updated) && (
+        <Dialog open={comparing} onOpenChange={setComparing}>
+          <DialogTrigger
+            render={<Button type="button" size="sm" variant="outline" />}
+          >
+            {t("compare")}
+          </DialogTrigger>
+          <DialogContent portalContainer={container}>
+            <DialogHeader>
+              <DialogTitle>{t("compare")}</DialogTitle>
+              <DialogDescription>{current.name}</DialogDescription>
+            </DialogHeader>
+            <dl className="grid gap-3">
+              <div>
+                <dt className="text-muted-foreground">{t("applied")}</dt>
+                <dd>
+                  {t("thresholds", {
+                    child: rules.childMinAge ?? "—",
+                    adult: rules.adultMinAge ?? "—",
+                  })}
+                </dd>
+              </div>
+              <div>
+                <dt className="text-muted-foreground">{t("catalog")}</dt>
+                <dd>
+                  {t("thresholds", {
+                    child: current.childMinAge,
+                    adult: current.adultMinAge,
+                  })}
+                </dd>
+              </div>
+            </dl>
+            <DialogFooter>
+              <DialogClose render={<Button type="button" variant="outline" />}>
+                {current.active && onReapply
+                  ? dashboard("cancelEdit")
+                  : workspace("close")}
+              </DialogClose>
+              {current.active && onReapply && (
+                <Button
+                  type="button"
+                  onClick={() => {
+                    onReapply(current);
+                    setComparing(false);
+                  }}
+                >
+                  {t("reapply")}
+                </Button>
+              )}
+            </DialogFooter>
+          </DialogContent>
+        </Dialog>
+      )}
+    </div>
+  );
+}
+
+export function TourAgeFields({
+  currentAgePolicy,
+  reader,
+  permissions,
+  ages,
+  editable,
+  submitted,
   pending,
 }: {
-  rules?: GuestAgeRules;
-  onSave?: (rules: GuestAgeRules | null) => void;
+  reader: TourReader;
+  permissions: string[];
+  ages: ReturnType<typeof useTourAgeDraft>;
+  currentAgePolicy?: AgePolicy;
+  editable: boolean;
+  submitted: boolean;
   pending: boolean;
 }) {
   const t = useTranslations("tourManagement.guestAgeRules");
+  const catalog = useTranslations("agePolicies");
+  const common = useTranslations("catalogs");
   const id = useId();
-  const [draft, setDraft] = useState<Partial<GuestAgeRules>>(rules ?? {});
-  const [submitted, setSubmitted] = useState(false);
-  const validation = GuestAgeRulesSchema.safeParse(draft);
-  const disabled = pending || !onSave;
+  const { canCreate } = usePagePermissions(
+    "catalogs",
+    permissions,
+    "agePolicies",
+  );
+  const [search, setSearch] = useState("");
+  const [creating, setCreating] = useState("");
+  const { save } = useAgePolicies(reader, false);
+  const { query, policies, selected, validation, select, setDraft } = ages;
+  const { source, rules } = selected;
+  const current =
+    policies.find((policy) => policy.id === source?.id) ??
+    (source?.id === currentAgePolicy?.id ? currentAgePolicy : undefined);
+  const disabled = pending || !editable;
+  const options = [
+    { value: "custom", label: t("custom") },
+    ...policies.map(({ id, name }) => ({ value: id, label: name })),
+  ];
+
+  const term = normalizeSearch(search);
+  const matches = options.filter(({ label }) =>
+    normalizeSearch(label).includes(term),
+  );
+  const suggestion = canCreate && term && !matches.length ? search.trim() : "";
 
   return (
-    <form
-      noValidate
-      onSubmit={(event) => {
-        event.preventDefault();
-        setSubmitted(true);
+    <div className="grid min-w-0 gap-4">
+      {editable ? (
+        query.isError ? (
+          <FieldError>{catalog("loadFailed")}</FieldError>
+        ) : query.isPending ? (
+          <p className="text-sm text-muted-foreground">{catalog("loading")}</p>
+        ) : (
+          <FormCombobox
+            name="agePolicyId"
+            label={common("tabs.agePolicies")}
+            placeholder={source?.name}
+            disabled={disabled || query.isFetching}
+            options={options}
+            remoteSearch={{
+              placeholder: catalog("search"),
+              maxLength: 160,
+              onChange: setSearch,
+              results: suggestion
+                ? [
+                    {
+                      value: "create",
+                      label: common("suggestAdd", { name: suggestion }),
+                      icon: <Plus />,
+                    },
+                  ]
+                : matches,
+            }}
+            selection={{
+              value: source?.id ?? "custom",
+              onChange: (value) => {
+                setSearch("");
 
-        if (validation.success && !disabled) {
-          onSave?.(validation.data);
-        }
-      }}
-    >
-      <fieldset className="grid gap-3 rounded-lg border p-3">
-        <legend className="px-1 text-sm font-medium">{t("title")}</legend>
-        <p className="text-sm text-muted-foreground">{t("description")}</p>
+                if (value === "create") {
+                  setCreating(suggestion);
+
+                  return;
+                }
+
+                select(policies.find((policy) => policy.id === value));
+              },
+              onBlur: () => {},
+              invalid: false,
+            }}
+          />
+        )
+      ) : (
+        <p className="text-sm font-medium">{source?.name ?? t("custom")}</p>
+      )}
+      {source && (
+        <TourAgePolicyStatus
+          source={source}
+          current={current}
+          rules={rules}
+          onReapply={disabled || query.isFetching ? undefined : select}
+        />
+      )}
+      <div className="grid grid-cols-2 gap-x-4 gap-y-2">
         {(["childMinAge", "adultMinAge"] as const).map((field) => {
           const inputId = `${id}-${field}`;
           const invalid =
@@ -46,10 +289,14 @@ export function TourGuestAgeRules({
             validation.error.issues.some(({ path }) => path[0] === field);
 
           return (
-            <Field key={field} data-invalid={invalid}>
+            <Field
+              key={field}
+              data-invalid={invalid}
+              className="row-span-2 grid min-w-0 grid-rows-subgrid"
+            >
               <FieldLabel htmlFor={inputId}>
                 {t(field)}
-                {onSave && (
+                {editable && !source && (
                   <span aria-hidden="true" className="text-destructive">
                     *
                   </span>
@@ -57,39 +304,95 @@ export function TourGuestAgeRules({
               </FieldLabel>
               <IntegerInput
                 id={inputId}
-                value={draft[field]}
-                disabled={disabled}
-                required={Boolean(onSave)}
+                value={rules[field]}
+                disabled={disabled || !ages.ready || Boolean(source)}
+                required={editable && !source}
                 aria-invalid={invalid}
-                aria-describedby={invalid ? `${inputId}-error` : undefined}
+                aria-describedby={invalid ? `${id}-error` : undefined}
                 onValueChange={(value) =>
-                  setDraft({ ...draft, [field]: value })
+                  setDraft({ ...selected, rules: { ...rules, [field]: value } })
                 }
               />
-              {invalid && (
-                <FieldError id={`${inputId}-error`}>{t("invalid")}</FieldError>
-              )}
             </Field>
           );
         })}
-        {onSave && (
-          <div className="flex flex-wrap justify-end gap-2">
-            {rules && (
-              <Button
-                type="button"
-                variant="outline"
-                disabled={disabled}
-                onClick={() => onSave(null)}
-              >
-                {t("clear")}
-              </Button>
-            )}
-            <Button type="submit" disabled={disabled}>
-              {t("save")}
-            </Button>
-          </div>
+        {submitted && !validation.success && (
+          <FieldError id={`${id}-error`} className="col-span-2">
+            {t("invalid")}
+          </FieldError>
         )}
-      </fieldset>
+      </div>
+      {editable && canCreate && creating && (
+        <AgePolicySheet
+          editing
+          quickCreate
+          initialName={creating}
+          pending={save.isPending}
+          onClose={() => setCreating("")}
+          onSave={async (values, confirmDuplicateAges) => {
+            const policy = await save.mutateAsync({
+              values,
+              confirmDuplicateAges,
+            });
+
+            select(policy);
+            setCreating("");
+            toast.add({ type: "success", title: catalog("saved") });
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+export function TourGuestAgeRules({
+  reader,
+  permissions,
+  source,
+  currentAgePolicy,
+  rules,
+  onSave,
+  pending,
+}: {
+  reader: TourReader;
+  permissions: string[];
+  source?: AgePolicySource;
+  currentAgePolicy?: AgePolicy;
+  rules?: GuestAgeRules;
+  onSave?: (rules: UpdateGuestAgeRules) => void;
+  pending: boolean;
+}) {
+  const t = useTranslations("tourManagement.guestAgeRules");
+  const ages = useTourAgeDraft(reader, Boolean(onSave), { source, rules });
+  const [submitted, setSubmitted] = useState(false);
+
+  return (
+    <form
+      noValidate
+      className="grid gap-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        setSubmitted(true);
+
+        if (ages.input && !pending) {
+          onSave?.(ages.input);
+        }
+      }}
+    >
+      <TourAgeFields
+        reader={reader}
+        permissions={permissions}
+        ages={ages}
+        currentAgePolicy={currentAgePolicy}
+        editable={Boolean(onSave)}
+        submitted={submitted}
+        pending={pending}
+      />
+      {onSave && (
+        <Button type="submit" disabled={pending || ages.query.isFetching}>
+          {t("save")}
+        </Button>
+      )}
     </form>
   );
 }

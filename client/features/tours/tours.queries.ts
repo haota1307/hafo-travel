@@ -9,7 +9,7 @@ import {
 import { toursApi } from "./tours.api";
 import type {
   CreateTourInput,
-  GuestAgeRules,
+  UpdateGuestAgeRules,
   PublicReviewFilters,
   TourDetail,
   TourListParams,
@@ -25,6 +25,16 @@ const keys = {
     ["tours", reader, "detail", id] as const,
   public: ["tours", "public"] as const,
 };
+
+export function useTourAgePolicies(reader: TourReader, enabled: boolean) {
+  return useQuery({
+    queryKey: ["agePolicies", reader, "tours"],
+    queryFn: ({ signal }) => toursApi.agePolicies(signal),
+    enabled,
+    staleTime: 0,
+    refetchOnWindowFocus: false,
+  });
+}
 
 export function useTourDestinations(reader: TourReader) {
   return useQuery({
@@ -170,7 +180,11 @@ export function useWriteTour(reader: TourReader, id: string) {
         [...keys.details(reader, id), locale],
         (current) =>
           current
-            ? { ...detail, guestAgeRules: current.guestAgeRules }
+            ? {
+                ...detail,
+                guestAgeRules: current.guestAgeRules,
+                agePolicySource: current.agePolicySource,
+              }
             : detail,
       );
       void queryClient.invalidateQueries({
@@ -191,7 +205,7 @@ export function useUpdateGuestAgeRules(reader: TourReader, id: string) {
   const queryKey = keys.details(reader, id);
 
   return useMutation({
-    mutationFn: (rules: GuestAgeRules | null) =>
+    mutationFn: (rules: UpdateGuestAgeRules) =>
       toursApi.updateGuestAgeRules(id, rules),
     onSuccess: async (rules) => {
       await queryClient.cancelQueries({ queryKey });
@@ -199,9 +213,16 @@ export function useUpdateGuestAgeRules(reader: TourReader, id: string) {
       queryClient.setQueriesData<TourDetail>(
         { queryKey },
         (current) =>
-          current && { ...current, guestAgeRules: rules ?? undefined },
+          current && {
+            ...current,
+            guestAgeRules: rules.guestAgeRules,
+            agePolicySource: rules.agePolicySource,
+          },
       );
-      await queryClient.invalidateQueries({ queryKey });
+      await Promise.all([
+        queryClient.invalidateQueries({ queryKey }),
+        queryClient.invalidateQueries({ queryKey: keys.public }),
+      ]);
     },
   });
 }

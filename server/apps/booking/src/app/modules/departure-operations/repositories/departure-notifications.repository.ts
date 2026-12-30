@@ -229,6 +229,9 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
               meetingDate: booking.meeting.date,
               meetingTime: booking.meeting.time,
               locationName: booking.meeting.locationName,
+              ...(booking.meeting.locationNameEn && {
+                locationNameEn: booking.meeting.locationNameEn,
+              }),
             },
           });
         }

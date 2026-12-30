@@ -1,19 +1,30 @@
 import {
+  catalogTabs,
   dashboardPages,
   dashboardPermission,
   pageActions,
+  type CatalogTab,
   type Destination,
 } from "./permissions.generated";
 
 export function getPagePermissions(
   page: Destination,
   permissions: readonly string[],
+  tab?: CatalogTab,
 ) {
   const grants = new Set(permissions);
   const { read = [], details = [] } = dashboardPages[page];
-  const { create, edit, delete: remove } = pageActions(page);
+  const { view, create, edit, delete: remove } = pageActions(page, tab);
+  const hasCatalogAccess =
+    page !== "catalogs" ||
+    (tab
+      ? view.every((code) => grants.has(code))
+      : catalogTabs.some((item) =>
+          pageActions(page, item).view.every((code) => grants.has(code)),
+        ));
   const canView =
     grants.has(dashboardPermission(page)) &&
+    hasCatalogAccess &&
     read.every((code) => grants.has(code));
 
   function can(code: string) {

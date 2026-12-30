@@ -17,6 +17,10 @@ import type {
   DepartureOperationHistoryResponse,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { MeetingPointsController } from '@bff/booking/controllers/meeting-points.controller';
+import { MeetingPointController } from '@booking/catalog/controllers/meeting-point.controller';
+import { MeetingPointRepository } from '@booking/catalog/repositories/meeting-point.repository';
+import { MeetingPointService } from '@booking/catalog/services/meeting-point.service';
 import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
 import { DepartureReadinessRpcController } from '@booking/departure-operations/controllers/departure-readiness.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
@@ -90,12 +94,15 @@ describePostgres(
         now: () => new Date('2029-12-01T17:30:00Z'),
         rpc: {
           controllers: [
+            MeetingPointController,
             DepartureReadinessRpcController,
             DepartureNotificationsRpcController,
             DepartureOperationsRpcController,
           ],
           providers: [
             ...delivery.providers,
+            MeetingPointRepository,
+            MeetingPointService,
             DepartureNotificationsRepository,
             DepartureNotificationPolicy,
             DepartureNotificationsPublisher,
@@ -109,6 +116,7 @@ describePostgres(
           controllers: [
             ...(notifications?.controllers ?? []),
             CustomerBookingsController,
+            MeetingPointsController,
             DepartureReadinessController,
             DepartureNotificationsController,
             DepartureOperationsController,
@@ -122,6 +130,10 @@ describePostgres(
           ],
         },
         permissions: (request) => [
+          'UI:dashboard/catalogs',
+          'meeting_point.get_all',
+          'meeting_point.create',
+          'meeting_point.update',
           'UI:dashboard/bookings',
           'booking.create',
           'booking.get_all',
@@ -161,10 +173,7 @@ describePostgres(
       return '/departure-operations/' + id;
     }
 
-    async function updateMeeting(
-      id: string,
-      details: typeof meeting & { notes?: string } = meeting,
-    ) {
+    async function updateMeeting(id: string, details: object = meeting) {
       const response = await fetch(base + departuresPath(id) + '/meeting', {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json', 'x-edit-only': '1' },
@@ -822,6 +831,155 @@ VALUES ($1,$2,$3,1,false)`,
       ).toEqual([unlinked.id]);
     }, 15_000);
 
+    it('uses the saved meeting point for booking details and an English reminder with Vietnamese directions', async () => {
+      const departureId = await fixture.departure(16, '2029-12-08', 1000, 0);
+      const path = departuresPath(departureId) + '/notifications';
+      const point = {
+        nameVi: 'Ga trung tâm',
+        nameEn: 'Central Station',
+        directionsVi: 'Qua cổng phía Tây',
+        address: meeting.address,
+        mapsUrl: 'https://maps.app.goo.gl/station',
+        active: true,
+      };
+      const created = await post('/meeting-points', point);
+      expect(created.status).toBe(201);
+      const { id } = (await created.json()) as { id: string };
+      const schedule = {
+        date: meeting.date,
+        time: meeting.time,
+        contactPhone: phone,
+        notes: 'Bring ID',
+      };
+      const selection = { ...schedule, meetingPointId: id };
+      await updateMeeting(departureId, selection);
+
+      const owner = 'customer-a';
+      const booked = await post(
+        '/bookings?locale=en',
+        { ...fixture.body, departureId, customerUserId: owner },
+        { 'Idempotency-Key': randomUUID() },
+      );
+      expect(booked.status).toBe(201);
+      const booking = (await booked.json()) as Booking;
+      expect(
+        (await post('/bookings/' + booking.id + '/confirm', {})).status,
+      ).toBe(201);
+
+      const latest = {
+        ...point,
+        nameEn: 'North Station',
+        directionsEn: 'Use west gate',
+      };
+      const edited = await fetch(base + '/meeting-points/' + id, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(latest),
+      });
+      expect(edited.status).toBe(200);
+      const customer = async () =>
+        (
+          await fetch(base + '/account/bookings/' + booking.id + '?locale=en', {
+            headers: { 'x-test-actor': owner },
+          })
+        ).json();
+      const saved = {
+        ...schedule,
+        locationName: point.nameVi,
+        locationNameEn: point.nameEn,
+        directionsVi: point.directionsVi,
+        address: point.address,
+        mapsUrl: point.mapsUrl,
+      };
+
+      expect(await customer()).toMatchObject({ meeting: saved });
+      expect(
+        await (await fetch(base + '/bookings/' + booking.id)).json(),
+      ).toMatchObject({ meeting: saved });
+      expect(await (await fetch(base + path)).json()).toEqual({ items: [] });
+
+      const [reminder] = await preview(path);
+
+      expect(reminder?.subject).toContain('Departure reminder');
+      expect(reminder?.text).toContain(point.nameEn);
+      expect(reminder?.text).not.toContain(point.nameVi);
+      expect(reminder?.text).not.toContain(latest.nameEn);
+
+      for (const value of [
+        point.directionsVi,
+        point.mapsUrl,
+        point.address,
+        phone,
+        schedule.notes,
+        schedule.time,
+      ]) {
+        expect(reminder?.text).toContain(value);
+      }
+
+      const response = await post(path, {
+        requestId: randomUUID(),
+        note,
+        selections: [
+          { bookingId: booking.id, previewKey: reminder?.previewKey },
+        ],
+      });
+      expect(response.status).toBe(201);
+      const sent = await historyUntil(path, (rows) =>
+        rows.some(({ status }) => status === 'sent'),
+      );
+
+      expect(sent).toEqual([
+        expect.objectContaining({
+          kind: 'manual_reminder',
+          bookingCode: booking.code,
+          recipient: fixture.body.email,
+        }),
+      ]);
+      expect(
+        reminderEmails().find(({ subject }) => subject === reminder?.subject),
+      ).toMatchObject({
+        text: reminder?.text,
+      });
+
+      expect(
+        await updateMeeting(departureId, {
+          ...selection,
+          reapplyMeetingPoint: true,
+        }),
+      ).toMatchObject({ meetingScheduleChanged: true });
+
+      const updated = {
+        ...saved,
+        locationNameEn: latest.nameEn,
+        directionsEn: latest.directionsEn,
+      };
+      const [change] = await preview(path, 'meeting_change');
+
+      expect(change?.text).toContain(latest.nameEn);
+      expect(change?.text).toContain(latest.directionsEn);
+      expect(change?.text).not.toContain(point.directionsVi);
+      expect(await customer()).toMatchObject({ meeting: updated });
+      expect(await (await fetch(base + path)).json()).toEqual({ items: sent });
+
+      await fixture.postgres.query(
+        "UPDATE departures SET operation_status = 'departed', status = 'closed' WHERE id = $1",
+        [departureId],
+      );
+      const rejected = await fetch(
+        base + departuresPath(departureId) + '/meeting',
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ ...selection, time: '19:00' }),
+        },
+      );
+
+      expect(rejected.status).toBe(409);
+      expect(await rejected.text()).toContain('DEPARTURE_ALREADY_DEPARTED');
+      expect(await customer()).toMatchObject({ meeting: updated });
+      expect(await (await fetch(base + path)).json()).toEqual({ items: sent });
+    }, 20_000);
+
     it('saves meeting edits independently and sends the latest change to the selected bookings', async () => {
       const departureId = await fixture.departure(16, '2029-12-08', 1000, 0);
       const departurePath = departuresPath(departureId);
@@ -851,7 +1009,12 @@ VALUES ($1,$2,$3,1,false)`,
         throw new Error('Expected a meeting change preview');
       }
 
-      const latest = { ...initialChange, address: '42 Station Square' };
+      const latest = {
+        ...initialChange,
+        address: '42 Station Square',
+        directionsVi: 'Bên cạnh quầy vé',
+        directionsEn: 'Next to the ticket desk',
+      };
       await updateMeeting(departureId, latest);
       expect(
         (
@@ -880,6 +1043,8 @@ VALUES ($1,$2,$3,1,false)`,
       expect(current.subject).toMatch(/thay đổi/i);
       expect(current.text).toContain(latest.address);
       expect(current.text).toContain(latest.time);
+      expect(current.text).toContain(latest.directionsVi);
+      expect(current.text).not.toContain(latest.directionsEn);
       expect(current.text).toContain(note);
       const command = {
         kind,
@@ -1197,9 +1362,23 @@ VALUES ($1,$2,$3,1,false)`,
         ),
       ).toHaveLength(1);
 
-      await updateMeeting(departureId, {
+      const linkedMeeting = {
         ...meeting,
         address: '3 Station Square',
+        directionsVi: 'Cổng chính',
+      };
+      const created = await post('/meeting-points', {
+        nameVi: linkedMeeting.locationName,
+        address: linkedMeeting.address,
+        directionsVi: linkedMeeting.directionsVi,
+        active: true,
+      });
+      expect(created.status).toBe(201);
+      const point = (await created.json()) as { id: string };
+
+      await updateMeeting(departureId, {
+        ...linkedMeeting,
+        meetingPointId: point.id,
       });
       const obsolete = (await preview(path)).find(
         ({ bookingId }) => bookingId === failed.id,
@@ -1234,6 +1413,23 @@ VALUES ($1,$2,$3,1,false)`,
       ).toBe(201);
 
       await providerAttempted;
+      expect(await updateMeeting(departureId, linkedMeeting)).toMatchObject({
+        meetingScheduleChanged: false,
+      });
+      const afterUnlink = await fetch(base + path);
+      const pending =
+        (await afterUnlink.json()) as DepartureNotificationHistory;
+
+      expect(pending.items).toContainEqual(
+        expect.objectContaining({
+          bookingCode: failed.code,
+          status: 'pending',
+        }),
+      );
+      expect(await preview(path)).toContainEqual(
+        expect.objectContaining({ bookingId: failed.id, state: 'duplicate' }),
+      );
+
       await updateMeeting(departureId, {
         ...meeting,
         address: '4 Station Square',
@@ -1263,7 +1459,7 @@ VALUES ($1,$2,$3,1,false)`,
         (await departureHistory.json()) as DepartureOperationHistoryResponse;
       expect(
         changes.filter(({ action }) => action === 'meeting_updated'),
-      ).toHaveLength(4);
+      ).toHaveLength(5);
       expect(changes).toEqual(
         expect.arrayContaining([
           expect.objectContaining({
