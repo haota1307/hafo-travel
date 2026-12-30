@@ -32,7 +32,6 @@ import {
   tourBodySections,
   type PublicTourCard,
   type TourPageContent,
-  type AgePolicySource,
   type UpdateGuestAgeRules,
   type TourBlock,
   type TourImage,
@@ -42,7 +41,10 @@ import {
 import { TourBlockProperties } from "./tour-block-properties";
 import { TourOutline } from "./tour-outline";
 import { TourDevicePreview } from "./tour-device-preview";
-import { TourGuestAgeRules } from "./tour-guest-age-rules";
+import {
+  TourGuestAgeRules,
+  type useTourAgeDraft,
+} from "./tour-guest-age-rules";
 import { TourDestinationField } from "./tour-destination-field";
 import type { TourReader } from "../tours.queries";
 
@@ -57,7 +59,7 @@ export function TourCanvas({
   permissions,
   change,
   onBusy,
-  agePolicySource,
+  ages,
   currentAgePolicy,
   onSaveGuestAgeRules,
   savingGuestAgeRules,
@@ -79,7 +81,7 @@ export function TourCanvas({
   permissions: string[];
   change: (page: TourPage) => void;
   onBusy: (value: boolean) => void;
-  agePolicySource?: AgePolicySource;
+  ages: ReturnType<typeof useTourAgeDraft>;
   currentAgePolicy?: AgePolicy;
   onSaveGuestAgeRules?: (rules: UpdateGuestAgeRules) => void;
   savingGuestAgeRules: boolean;
@@ -445,12 +447,10 @@ export function TourCanvas({
       <div className="grid gap-5" key={selection}>
         {selection === "summary" && (
           <TourGuestAgeRules
-            key={JSON.stringify([tour.guestAgeRules, agePolicySource])}
             reader={reader}
             permissions={permissions}
-            source={agePolicySource}
+            ages={ages}
             currentAgePolicy={currentAgePolicy}
-            rules={tour.guestAgeRules}
             onSave={onSaveGuestAgeRules}
             pending={savingGuestAgeRules}
           />

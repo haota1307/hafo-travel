@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { parseISO } from "date-fns";
@@ -87,7 +88,13 @@ export function BookingContactForm({
     },
     resolver: zodResolver(CustomerBookingContactSchema),
   });
-  const { errors } = form.formState;
+  const { errors, isDirty } = form.formState;
+  const { leave, dialog } = useDiscardChanges(isDirty);
+
+  function cancel() {
+    leave(close);
+  }
+
   const fields = [
     { name: "name", type: "text", autoComplete: "name", maxLength: 200 },
     { name: "email", type: "email", autoComplete: "email", maxLength: 254 },
@@ -101,6 +108,7 @@ export function BookingContactForm({
         update.mutate({ section: "contact", input }, { onSuccess: close }),
       )}
     >
+      {dialog}
       {fields.map(({ name, ...attributes }) => (
         <label key={name} className="grid gap-1">
           {t(name)} *
@@ -122,7 +130,7 @@ export function BookingContactForm({
               ? t("saveError")
               : undefined
         }
-        close={close}
+        close={cancel}
       />
     </form>
   );
@@ -157,7 +165,13 @@ export function BookingPassengersForm({
   }
 
   const nextGroup = passengerGroups.find((group) => remaining[group] > 0);
-  const { errors } = form.formState;
+  const { errors, isDirty } = form.formState;
+  const { leave, dialog } = useDiscardChanges(isDirty);
+
+  function cancel() {
+    leave(close);
+  }
+
   const invalidPassengers =
     !!errors.passengers ||
     (update.error instanceof HttpError && update.error.status === 400);
@@ -242,12 +256,13 @@ export function BookingPassengersForm({
             variant="ghost"
             withArrow={false}
             className="ms-auto"
-            onClick={close}
+            onClick={cancel}
           >
             {t("edit.cancel")}
           </PublicButton>
         )}
       </div>
+      {dialog}
       {fields.map(({ id }, index) => (
         <fieldset
           key={id}
@@ -371,7 +386,7 @@ export function BookingPassengersForm({
                 ? t("edit.saveError")
                 : undefined
           }
-          close={close}
+          close={cancel}
         >
           {fields.length > 0 && removeButton(fields.length - 1)}
         </SaveBookingDetails>

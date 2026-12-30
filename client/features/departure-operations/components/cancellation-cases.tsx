@@ -28,6 +28,7 @@ import { canReadBookingPayments } from "@/features/bookings/components/booking-p
 import { BookingStatusBadge } from "@/features/bookings/components/booking-sheet";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -105,6 +106,7 @@ export function CancellationCases({
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const dateId = useId();
   const formId = useId();
+  const [note, setNote] = useState("");
   const [appointmentDate, setAppointmentDate] = useState("");
   const [choice, setChoice] = useState("");
   const items = list.data?.items;
@@ -136,6 +138,7 @@ export function CancellationCases({
 
   function openContact(item: CancellationCase) {
     setActive(key(item));
+    setNote("");
     setAppointmentDate("");
     setChoice("");
     update.reset();
@@ -511,6 +514,9 @@ export function CancellationCases({
                   );
                 }}
               >
+                <SheetDraft
+                  dirty={Boolean(note || appointmentDate || choice)}
+                />
                 <label className="grid gap-2">
                   <span>
                     {t("note")}{" "}
@@ -518,7 +524,13 @@ export function CancellationCases({
                       *
                     </span>
                   </span>
-                  <Textarea name="note" required maxLength={1000} />
+                  <Textarea
+                    name="note"
+                    value={note}
+                    onChange={(event) => setNote(event.target.value)}
+                    required
+                    maxLength={1000}
+                  />
                 </label>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="grid gap-2">

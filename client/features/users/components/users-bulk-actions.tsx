@@ -1,5 +1,7 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
+import { SheetDraftContext } from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { CircleArrowUp, Download, ShieldCheck, Trash2 } from "lucide-react";
@@ -51,6 +53,8 @@ export function UsersBulkActions({
     actorId,
     internalAccountQueries,
   );
+  const [dirtyForms, register] = useState(0);
+  const { leave, dialog } = useDiscardChanges(dirtyForms > 0);
   const [open, setOpen] = useState(false);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [statusChange, setStatusChange] = useState<{
@@ -259,7 +263,7 @@ export function UsersBulkActions({
           open={open}
           onOpenChange={(nextOpen) => {
             if (!nextOpen && !changeRoles.isPending) {
-              setOpen(false);
+              leave(() => setOpen(false));
             }
           }}
         >
@@ -270,12 +274,15 @@ export function UsersBulkActions({
                 {t("bulkRoleDescription", { count: eligible.length })}
               </DialogDescription>
             </DialogHeader>
-            <UserRoleForm
-              actorId={actorId}
-              pending={changeRoles.isPending}
-              onSubmit={changeRole}
-              onCancel={() => setOpen(false)}
-            />
+            <SheetDraftContext.Provider value={{ register, leave }}>
+              {dialog}
+              <UserRoleForm
+                actorId={actorId}
+                pending={changeRoles.isPending}
+                onSubmit={changeRole}
+                onCancel={() => setOpen(false)}
+              />
+            </SheetDraftContext.Provider>
           </DialogContent>
         </Dialog>
       )}

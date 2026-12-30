@@ -7,6 +7,8 @@ import { Controller, useForm } from "react-hook-form";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -51,7 +53,7 @@ export function ReconcileTransaction({
     register,
     control,
     handleSubmit,
-    formState: { isValid, isSubmitting },
+    formState: { isDirty, isValid, isSubmitting },
   } = useForm<ReconciliationInput>({
     mode: "onChange",
     resolver: zodResolver(reconciliationSchema),
@@ -143,6 +145,7 @@ export function ReconcileTransaction({
           className="flex grow shrink-0 flex-col gap-4"
           onSubmit={handleSubmit(submit)}
         >
+          <SheetDraft dirty={isDirty} />
           <p className="text-muted-foreground wrap-anywhere">
             {t(matching ? "matchDescription" : "resolveDescription", {
               amount: format.number(transaction.amount, vndFormatOptions),
@@ -213,14 +216,14 @@ export function ReconcileTransaction({
             />
           </Field>
           <DashboardSheetFooter>
-            <Button
+            <SheetCancelButton
               type="button"
               variant="outline"
               disabled={isSubmitting}
               onClick={close}
             >
               {dashboard("cancel")}
-            </Button>
+            </SheetCancelButton>
             <Button type="submit" disabled={isSubmitting || !isValid}>
               {title}
             </Button>

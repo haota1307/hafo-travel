@@ -35,6 +35,21 @@ export const bookingPassengerDetailSchema = passengerSchema.extend({
 
 export type BookingPassenger = z.infer<typeof passengerSchema>;
 
+export function passengerChanged(
+  original: BookingPassenger,
+  current: BookingPassenger,
+) {
+  return (
+    original.id !== current.id ||
+    original.name !== current.name ||
+    original.ageGroup !== current.ageGroup ||
+    (original.dateOfBirth ?? "") !== (current.dateOfBirth ?? "") ||
+    (original.gender ?? "") !== (current.gender ?? "") ||
+    (original.phoneNumber ?? "") !== (current.phoneNumber ?? "") ||
+    (original.note ?? "") !== (current.note ?? "")
+  );
+}
+
 export const bookingCustomerRequestSchema = z.object({
   proposedDepartureId: z.string().uuid().optional(),
   proposedDepartureDate: z.iso.date().optional(),

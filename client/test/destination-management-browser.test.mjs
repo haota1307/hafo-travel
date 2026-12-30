@@ -7,7 +7,7 @@ import { listen, startNext } from "./support/dashboard-browser.mjs";
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
 
 test(
-  "destinations show empty notes and discard changes without a prompt on desktop and mobile",
+  "destinations show empty notes and confirm discarding changes on desktop and mobile",
   { skip: !playwrightModule },
   async (t) => {
     const destination = {
@@ -103,7 +103,13 @@ test(
     await page.keyboard.press("Escape");
 
     await button(destination.nameVi).click();
-    const sheet = page.getByRole("dialog");
+    const sheet = page
+      .getByRole("dialog")
+      .and(
+        page.locator(
+          '[data-slot="sheet-content"], [data-slot="dialog-content"]',
+        ),
+      );
     await button("Chỉnh sửa").click();
     assert.equal(
       await sheet.evaluate(
@@ -120,6 +126,10 @@ test(
     assert.equal(await sheet.getByText("Ảnh đại diện").count(), 0);
     await en.fill("West Lake, Hanoi");
     await button("Hủy").click();
+    await button("Tiếp tục chỉnh sửa").click();
+    assert.equal(await en.inputValue(), "West Lake, Hanoi");
+    await button("Hủy").click();
+    await button("Bỏ thay đổi").click();
     await sheet.getByText(destination.nameEn).waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });
@@ -129,6 +139,7 @@ test(
     await vi.fill("Hội An");
     assert.equal(await sheet.evaluate((node) => node.offsetWidth), 390);
     await page.keyboard.press("Escape");
+    await button("Bỏ thay đổi").click();
     await sheet.waitFor({ state: "hidden" });
   },
 );

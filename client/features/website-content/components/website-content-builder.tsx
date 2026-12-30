@@ -1,5 +1,7 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
+import { useUnsavedNavigation } from "@/hooks/use-unsaved-navigation";
 import { TooltipButton } from "@/components/shared/tooltip-button";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -149,6 +151,8 @@ export function WebsiteContentBuilder({
   const messages = useMessages();
   const uiLocale = useLocale() === "en" ? "en" : "vi";
   const router = useRouter();
+  const dashboard = useTranslations("dashboard");
+  const { request, dialog } = useDiscardDialog();
   const { container } = useDashboardLayout();
   const isMobile = useIsMobile();
   const canvas = useRef<HTMLDivElement>(null);
@@ -222,50 +226,7 @@ export function WebsiteContentBuilder({
     }
   }, [scrollTarget]);
 
-  useEffect(() => {
-    if (!pending) {
-      return;
-    }
-
-    function preventLeave(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-
-    function checkLink(event: MouseEvent) {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      ) {
-        return;
-      }
-
-      const link = event.target.closest<HTMLAnchorElement>("a[href]");
-
-      if (
-        link &&
-        !link.closest("[data-content-surface]") &&
-        !link.download &&
-        (!link.target || link.target === "_self") &&
-        !window.confirm(workspace("discard"))
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-
-    window.addEventListener("beforeunload", preventLeave);
-    document.addEventListener("click", checkLink, true);
-
-    return () => {
-      window.removeEventListener("beforeunload", preventLeave);
-      document.removeEventListener("click", checkLink, true);
-    };
-  }, [pending, workspace]);
+  useUnsavedNavigation(pending, request, "[data-content-surface]");
 
   if (!canRead) {
     return <PageError status={403} />;
@@ -459,13 +420,13 @@ export function WebsiteContentBuilder({
 
   async function retry() {
     if (entry?.error === "conflict") {
-      if (window.confirm(workspace("discard"))) {
+      request(async () => {
         const result = await detail.refetch();
 
         if (result.isSuccess) {
           session.reset(locale);
         }
-      }
+      });
     } else if (entry?.failedPublish) {
       await publish();
     } else {
@@ -564,9 +525,12 @@ export function WebsiteContentBuilder({
       variant="outline"
       disabled={busy}
       onClick={() => {
-        if (window.confirm(workspace("confirmUnpublish"))) {
-          unpublish.mutate();
-        }
+        request(() => unpublish.mutate(), {
+          title: workspace("unpublish"),
+          description: workspace("confirmUnpublish"),
+          confirmLabel: workspace("unpublish"),
+          cancelLabel: dashboard("cancel"),
+        });
       }}
     >
       {workspace("unpublish")}
@@ -648,6 +612,7 @@ export function WebsiteContentBuilder({
   if (!canEdit) {
     return (
       <>
+        {dialog}
         {unpublish.isError && (
           <p role="alert" className="text-sm text-destructive">
             {t("failed")}
@@ -728,6 +693,7 @@ export function WebsiteContentBuilder({
       className="content-workspace fixed inset-0 z-40 flex h-dvh min-h-0 flex-col bg-background text-foreground"
       aria-label={t("edit")}
     >
+      {dialog}
       <header className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-4">
         <TooltipButton
           variant="ghost"

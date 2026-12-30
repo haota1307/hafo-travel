@@ -581,6 +581,12 @@
     }
   },
   "dashboard": {
+    "deleteBlockTitle": "Delete this block?",
+    "deleteBlockDescription": "The block and its content will be removed from this draft.",
+    "discardTitle": "Discard unsaved changes?",
+    "discardDescription": "If you continue, your unsaved changes will be lost.",
+    "keepEditing": "Keep editing",
+    "discardChanges": "Discard changes",
     "overview": {
       "businessResults": "Business results",
       "businessTrends": "Business trends",

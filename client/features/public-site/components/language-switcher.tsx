@@ -1,5 +1,6 @@
 "use client";
 
+import { requestNavigation } from "@/hooks/use-unsaved-navigation";
 import { useContext, useEffect, useTransition } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -42,9 +43,11 @@ export function LanguageSwitcher() {
 
     const href = `${nextPath}${window.location.search}${window.location.hash}`;
 
-    startTransition(() => {
-      router.replace(href, { locale: nextLocale, scroll: false });
-    });
+    requestNavigation(() =>
+      startTransition(() => {
+        router.replace(href, { locale: nextLocale, scroll: false });
+      }),
+    );
   }
 
   return (

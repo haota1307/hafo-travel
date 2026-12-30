@@ -28,7 +28,10 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { DashboardSheet } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  SheetDraft,
+  DashboardSheet,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { FormCombobox } from "@/features/dashboard/components/form-combobox";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
@@ -76,7 +79,9 @@ export function WebsiteContentScreen({
   const router = useRouter();
   const { container } = useDashboardLayout();
   const { search, debouncedSearch, setSearch } = useDebounceSearch();
+  const [createTitle, setCreateTitle] = useState("");
   const [creating, setCreating] = useState(false);
+  const [ownerId, setOwnerId] = useState(unassigned);
   const [targetOwner, setTargetOwner] = useState<ContentSummary>();
   const [target, setTarget] = useState<ContentSummary>();
   const [pagination, setPagination] = useState<PaginationState>({
@@ -167,6 +172,7 @@ export function WebsiteContentScreen({
     }
 
     if (action === "owner") {
+      setOwnerId(page.ownerId ?? unassigned);
       setTargetOwner(page);
 
       return;
@@ -238,7 +244,12 @@ export function WebsiteContentScreen({
         description={dashboard("descriptions.content")}
         action={
           access.canCreate && (
-            <Button onClick={() => setCreating(true)}>
+            <Button
+              onClick={() => {
+                setCreateTitle("");
+                setCreating(true);
+              }}
+            >
               <Plus /> {t("create")}
             </Button>
           )
@@ -363,6 +374,7 @@ export function WebsiteContentScreen({
               }
             }}
           >
+            <SheetDraft dirty={Boolean(createTitle)} />
             <Field>
               <FieldLabel htmlFor="content-title">
                 {t("titleVi")}
@@ -372,6 +384,8 @@ export function WebsiteContentScreen({
               </FieldLabel>
               <Input
                 id="content-title"
+                value={createTitle}
+                onChange={(event) => setCreateTitle(event.target.value)}
                 name="title"
                 required
                 maxLength={240}
@@ -400,9 +414,6 @@ export function WebsiteContentScreen({
             className="grid gap-4 px-5 pb-5"
             onSubmit={(event) => {
               event.preventDefault();
-              const ownerId = String(
-                new FormData(event.currentTarget).get("owner") ?? unassigned,
-              );
               assign.mutate(
                 {
                   id: targetOwner.id,
@@ -415,10 +426,13 @@ export function WebsiteContentScreen({
               );
             }}
           >
+            <SheetDraft
+              dirty={ownerId !== (targetOwner.ownerId ?? unassigned)}
+            />
             <FormCombobox
               name="owner"
               label={dashboard("fields.owner")}
-              defaultValue={targetOwner.ownerId ?? unassigned}
+              selection={{ value: ownerId, onChange: setOwnerId }}
               options={assignOptions}
             />
             <Button

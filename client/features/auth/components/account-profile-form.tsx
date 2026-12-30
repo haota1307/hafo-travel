@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Camera, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
@@ -95,6 +96,8 @@ export function AccountProfileForm({
   const { dirtyFields, errors } = form.formState;
   const hasChanges =
     avatar.file !== undefined || Object.keys(dirtyFields).length > 0;
+  const { leave, dialog } = useDiscardChanges(hasChanges);
+
   const submit = form.handleSubmit((changes) => {
     if (!editable || !hasChanges || update.isPending) {
       return;
@@ -111,6 +114,7 @@ export function AccountProfileForm({
 
   return (
     <form noValidate onSubmit={submit}>
+      {dialog}
       <fieldset disabled={update.isPending}>
         <FieldGroup>
           {editable && (
@@ -223,7 +227,7 @@ export function AccountProfileForm({
                 type="button"
                 variant="outline"
                 withArrow={false}
-                onClick={close}
+                onClick={() => leave(close)}
               >
                 {t("profileCancel")}
               </PublicButton>

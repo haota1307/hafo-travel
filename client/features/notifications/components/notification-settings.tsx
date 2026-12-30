@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { Settings } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useState } from "react";
@@ -21,6 +22,14 @@ import {
 } from "../notifications.queries";
 import type { NotificationPreferences } from "../notifications.schema";
 
+const preferences = [
+  "toast",
+  "sound",
+  "newInquiries",
+  "newBookings",
+  "reminders",
+] as const;
+
 export function NotificationSettings({
   userId,
   dashboard,
@@ -36,9 +45,26 @@ export function NotificationSettings({
   const [draft, setDraft] = useState<NotificationPreferences>();
   const values = draft ?? query.data;
 
-  function toggle(next: boolean) {
+  const dirty = Boolean(
+    draft && preferences.some((key) => draft[key] !== query.data?.[key]),
+  );
+  const { leave, dialog } = useDiscardChanges(open && dirty);
+
+  function close() {
     setDraft(undefined);
-    setOpen(next);
+    setOpen(false);
+  }
+
+  function toggle(next: boolean) {
+    if (save.isPending) {
+      return;
+    }
+
+    if (next) {
+      setOpen(true);
+    } else {
+      leave(close);
+    }
   }
 
   return (
@@ -53,21 +79,14 @@ export function NotificationSettings({
       </Button>
       {container && (
         <DialogContent portalContainer={container}>
+          {dialog}
           <DialogHeader>
             <DialogTitle>{t("settings.title")}</DialogTitle>
             <DialogDescription>{t("settings.description")}</DialogDescription>
           </DialogHeader>
           {values ? (
             <div className="divide-y">
-              {(
-                [
-                  "toast",
-                  "sound",
-                  "newInquiries",
-                  "newBookings",
-                  "reminders",
-                ] as const
-              ).map((key) => (
+              {preferences.map((key) => (
                 <label
                   className="flex cursor-pointer items-center justify-between gap-3 py-3 text-sm font-medium"
                   key={key}
@@ -110,16 +129,15 @@ export function NotificationSettings({
               {t("cancel")}
             </Button>
             <Button
-              disabled={!draft || save.isPending}
+              disabled={!dirty || save.isPending}
               onClick={() => {
                 if (!draft) {
                   return;
                 }
 
                 save.mutate(draft, {
-                  onSuccess: () => toggle(false),
+                  onSuccess: close,
                   onError: () => {
-                    setDraft(undefined);
                     toast.add({
                       type: "error",
                       title: t("settings.saveError"),

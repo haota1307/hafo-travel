@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useId, useState } from "react";
 import { useTranslations } from "next-intl";
 
@@ -35,6 +36,7 @@ export function DepartureReopen({
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState("");
   const mutation = useReopenDeparture(reader, id, completion);
+  const { leave, dialog } = useDiscardChanges(open && Boolean(reason));
   const title = completion ? t("openCompletion") : t("open");
 
   return (
@@ -43,11 +45,12 @@ export function DepartureReopen({
         open={open}
         onOpenChange={(next) => {
           if (!mutation.isPending) {
-            setOpen(next);
-
             if (next) {
+              setOpen(true);
               setReason("");
               mutation.reset();
+            } else {
+              leave(() => setOpen(false));
             }
           }
         }}
@@ -56,6 +59,7 @@ export function DepartureReopen({
           {title}
         </DialogTrigger>
         <DialogContent portalContainer={container} showCloseButton={false}>
+          {dialog}
           <DialogHeader>
             <DialogTitle>{title}</DialogTitle>
             <DialogDescription>
@@ -100,7 +104,7 @@ export function DepartureReopen({
                 type="button"
                 variant="outline"
                 disabled={mutation.isPending}
-                onClick={() => setOpen(false)}
+                onClick={() => leave(() => setOpen(false))}
               >
                 {t("cancel")}
               </Button>

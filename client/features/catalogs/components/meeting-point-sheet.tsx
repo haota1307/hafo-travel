@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -72,7 +73,7 @@ export function MeetingPointSheet({
     setError,
     handleSubmit,
     control,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<MeetingPointForm>({
     resolver: zodResolver(MeetingPointFormSchema),
     defaultValues: point ?? {
@@ -170,6 +171,7 @@ export function MeetingPointSheet({
               void handleSubmit(save)(event);
             }}
           >
+            <SheetDraft dirty={isDirty} />
             {fields.map(({ name, required, maxLength }) => {
               const fieldId = id + "-" + name;
               const props = {

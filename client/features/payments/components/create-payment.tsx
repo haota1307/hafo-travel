@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetFooter,
@@ -108,7 +109,7 @@ export function PaymentForm({
     control,
     setValue,
     handleSubmit,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<PaymentFormValues>({
     defaultValues: {
       bookingId: bookingId ?? "",
@@ -215,6 +216,7 @@ export function PaymentForm({
         className="flex grow shrink-0 flex-col gap-4 px-5"
         onSubmit={handleSubmit(submit)}
       >
+        <SheetDraft dirty={isDirty} />
         {!bookingId && (
           <Controller
             control={control}

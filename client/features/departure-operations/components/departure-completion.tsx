@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -142,7 +144,7 @@ export function DepartureCompletionForm({
     register,
     control,
     handleSubmit,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<z.infer<typeof formSchema>>({
     resolver: zodResolver(formSchema),
     defaultValues: {
@@ -227,6 +229,7 @@ export function DepartureCompletionForm({
         );
       })}
     >
+      <SheetDraft dirty={isDirty} />
       <div className="grid gap-3 sm:grid-cols-2">
         <Field>
           <FieldLabel htmlFor="return-date">
@@ -500,14 +503,14 @@ export function DepartureCompletionForm({
         </p>
       )}
       <DashboardSheetFooter>
-        <Button
+        <SheetCancelButton
           type="button"
           variant="outline"
           disabled={mutation.isPending || loadingProof}
           onClick={onCancel}
         >
           {actions("cancelEdit")}
-        </Button>
+        </SheetCancelButton>
         <Button
           type="submit"
           disabled={

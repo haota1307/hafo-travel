@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
@@ -55,6 +56,10 @@ export function AccountPasswordForm({
       confirmPassword: "",
     },
   });
+  const { dialog } = useDiscardChanges(
+    form.formState.isDirty && !mutation.isSuccess,
+  );
+
   const errorStatus =
     mutation.error instanceof HttpError ? mutation.error.status : undefined;
   const invalidLink = errorStatus === 400 || !!form.formState.errors.root;
@@ -115,6 +120,7 @@ export function AccountPasswordForm({
 
   return (
     <form noValidate onSubmit={submit}>
+      {dialog}
       <FieldGroup>
         {verify && (
           <Field data-invalid={Boolean(form.formState.errors.fullName)}>

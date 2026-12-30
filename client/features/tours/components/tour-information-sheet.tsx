@@ -4,6 +4,7 @@ import { useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useTranslations } from "next-intl";
 import { Controller, useForm, type UseFormReturn } from "react-hook-form";
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
 import { IntegerInput } from "@/components/shared/integer-input";
 import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
@@ -16,6 +17,7 @@ import {
 } from "@/components/ui/sheet";
 import { toast } from "@/components/ui/toast";
 import {
+  SheetDraft,
   DashboardEditFooter,
   DashboardSheet,
   DashboardSheetFooter,
@@ -209,6 +211,7 @@ export function CreateTourSheet({
           );
         })}
       >
+        <SheetDraft dirty={form.formState.isDirty || ages.dirty} />
         <TourInformationFields
           reader={reader}
           permissions={permissions}
@@ -261,10 +264,6 @@ export function EditTourSheet({
     write.error instanceof HttpError && write.error.status === 409;
 
   async function loadLatest() {
-    if (!window.confirm(t("discardEdits"))) {
-      return;
-    }
-
     const result = await detail.refetch();
 
     if (result.isSuccess) {
@@ -371,6 +370,7 @@ function EditTourForm({
   reloading: boolean;
 }) {
   const t = useTranslations("tourManagement");
+  const { request, dialog } = useDiscardDialog();
   const [base] = useState(detail);
   const { page, locale, tour } = base;
   const form = useForm<CreateTourInput>({
@@ -394,15 +394,20 @@ function EditTourForm({
         }
       })}
     >
+      <SheetDraft dirty={form.formState.isDirty} />
+      {dialog}
       <div className="flex flex-wrap items-center gap-2">
         <TourLanguageSwitch
           locale={locale}
           disabled={pending}
           onChange={(next) => {
-            if (
-              next !== locale &&
-              (!isDirty || window.confirm(t("discardEdits")))
-            ) {
+            if (next === locale) {
+              return;
+            }
+
+            if (isDirty) {
+              request(() => onLanguageChange(next));
+            } else {
               onLanguageChange(next);
             }
           }}
@@ -429,7 +434,7 @@ function EditTourForm({
             variant="outline"
             size="sm"
             disabled={reloading}
-            onClick={onReload}
+            onClick={() => request(onReload)}
           >
             {t("loadLatest")}
           </Button>

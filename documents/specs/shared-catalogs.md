@@ -64,7 +64,7 @@ Mở rộng **Quản lý danh mục** thành nơi quản lý dữ liệu dùng c
 
 - Trong nhóm **Quản trị**, đặt **Quản lý danh mục** giữa **Nội dung website** và **Tài khoản**. Menu mở rộng và thu gọn như **Tài khoản**, chỉ hiện các trang con được phép xem theo thứ tự **Điểm đến**, **Điểm tập trung**, **Chính sách độ tuổi**. Mỗi trang có đường dẫn, bảng và biểu mẫu riêng. Tìm kiếm trên Dashboard mở thẳng từng trang được cấp quyền.
 - Chỉ cho chọn mới các mục đang hoạt động. Ngừng sử dụng giữ nguyên dữ liệu đã áp dụng. Kích hoạt lại cho phép chọn trở lại. Cho phép xóa khi không còn tham chiếu và mục không phải chính sách mặc định. Nếu bị chặn, báo lý do và giữ nguyên dữ liệu.
-- Dùng chung bố cục xem, thêm và sửa trong khung bên phải trên máy tính, toàn màn hình trên điện thoại. Hiển thị các trường VI và EN trong cùng biểu mẫu. Đóng hoặc hủy chỉnh sửa bỏ ngay thay đổi chưa lưu, kể cả khi tạo nhanh. Các ô trong bảng không có dữ liệu để trống.
+- Dùng chung bố cục xem, thêm và sửa trong khung bên phải trên máy tính, toàn màn hình trên điện thoại. Hiển thị các trường VI và EN trong cùng biểu mẫu. Khi đóng hoặc hủy một biểu mẫu có thay đổi chưa lưu, người dùng chọn tiếp tục chỉnh sửa hoặc bỏ thay đổi, kể cả khi tạo nhanh. Các ô trong bảng không có dữ liệu để trống.
 - Ba bảng bắt đầu bằng ô chọn từng dòng hoặc chọn cả trang, tiếp theo là tên, thông tin riêng của từng danh mục, **Đang sử dụng**, **Trạng thái** và menu thao tác. Cột **Đang sử dụng** hiển thị tổng số tham chiếu, kể cả nơi nhân viên không có quyền xem chi tiết. Nhấn vào số lượng để mở khung liệt kê các hành trình liên kết với điểm đến hoặc chính sách độ tuổi, hoặc các chuyến liên kết với điểm tập trung, ưu tiên chuyến sắp đi. Chỉ hiển thị chi tiết và liên kết điều hướng trong phạm vi quyền xem nghiệp vụ tương ứng.
 - Thanh thao tác hàng loạt chỉ tính các dòng đã chọn còn khớp bộ lọc. Cho phép xuất CSV theo các cột đang hiện, kích hoạt hoặc ngừng sử dụng với quyền sửa và xóa với quyền xóa. Trước khi ghi, hiển thị số mục đủ điều kiện để xác nhận. Bỏ qua chính sách mặc định khi thay đổi dữ liệu và bỏ qua mục đang được sử dụng khi xóa. Ô chọn dòng độc lập với ô **Mặc định**.
 - Trong bộ chọn của cả ba loại, nhân viên có quyền tạo tương ứng có thể thêm nhanh một mục. Khi tạo thành công, tự chọn mục mới và giữ các dữ liệu khác đang nhập trên biểu mẫu chính.
@@ -143,7 +143,7 @@ Dùng các bài kiểm thử tích hợp hiện có đi từ HTTP của BFF qua 
 
 ### Tương tác trên trình duyệt
 
-Dùng lại cách kiểm thử chỉnh sửa thông tin hành trình song ngữ từ danh sách trên Dashboard. Kiểm tra trang đầu tiên theo quyền, biểu mẫu trên máy tính và điện thoại, giữ nội dung khi tạo nhanh, đóng biểu mẫu không cần xác nhận, so sánh thay đổi, xác nhận đổi mặc định và hiển thị từng trường khi thiếu bản dịch.
+Dùng lại cách kiểm thử chỉnh sửa thông tin hành trình song ngữ từ danh sách trên Dashboard. Kiểm tra trang đầu tiên theo quyền, biểu mẫu trên máy tính và điện thoại, giữ nội dung khi tạo nhanh, đóng ngay biểu mẫu chưa thay đổi, xác nhận khi bỏ thay đổi chưa lưu, so sánh thay đổi, xác nhận đổi mặc định và hiển thị từng trường khi thiếu bản dịch.
 
 ## Tiêu chí nghiệm thu
 
@@ -168,7 +168,7 @@ Dùng lại cách kiểm thử chỉnh sửa thông tin hành trình song ngữ 
 - [x] Vai trò cũ giữ quyền Điểm đến và không tự nhận quyền mới. Nhân viên chỉ có quyền xem Chính sách độ tuổi vào thẳng trang đó và không thể đổi mặc định qua giao diện hoặc API.
 - [x] Nhân viên có quyền Sửa chính sách độ tuổi thấy ảnh hưởng trước khi xác nhận đổi mặc định. Hủy xác nhận giữ nguyên mặc định cũ.
 - [x] Trong cả ba bộ chọn, người có quyền Tạo thêm nhanh được mục mới mà không mất dữ liệu đang nhập. Người thiếu quyền Tạo không thấy thao tác và bị từ chối nếu gọi API tạo.
-- [x] Biểu mẫu danh mục mở bên phải trên máy tính, toàn màn hình trên điện thoại và cho nhập các bản dịch cùng lúc. Đóng hoặc hủy chỉnh sửa bỏ thay đổi chưa lưu ngay trên cả ba trang và khi tạo nhanh.
+- [x] Biểu mẫu danh mục mở bên phải trên máy tính, toàn màn hình trên điện thoại và cho nhập các bản dịch cùng lúc. Cả ba trang và các biểu mẫu tạo nhanh yêu cầu xác nhận trước khi bỏ thay đổi chưa lưu.
 - [x] Nhân viên xem được tổng số nơi sử dụng nhưng chỉ mở được chi tiết trong phạm vi quyền. Chuyến sắp đi được ưu tiên trong danh sách của điểm tập trung.
 - [x] Khi chỉ thiếu hướng dẫn tiếng Anh, chi tiết đơn và email tiếng Anh dùng tên tiếng Anh kèm hướng dẫn tiếng Việt. Khách không thấy tên chính sách nội bộ.
 - [x] Mục đã ngừng sử dụng vẫn có nhãn tại nơi liên kết. Có thể chỉnh thông tin riêng và đổi sang mục đang hoạt động nhưng không thể áp dụng lại từ mục đã ngừng.
