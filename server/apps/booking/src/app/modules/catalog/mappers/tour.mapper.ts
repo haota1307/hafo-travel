@@ -89,6 +89,8 @@ export function mapTourDetail(
     publicPath: row[`${locale}PublishedAt`]
       ? publicTourPath(row.publicId, row.slug, row.publishedTitle)
       : undefined,
+    agePolicySource: row.agePolicySource ?? undefined,
+    currentAgePolicy: row.currentAgePolicy ?? undefined,
     guestAgeRules: mapGuestAgeRules(row),
     ...mapDepartures(row.departures),
   };

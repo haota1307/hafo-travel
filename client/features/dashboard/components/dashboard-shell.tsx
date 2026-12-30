@@ -13,7 +13,7 @@ import {
   watchManagedCreateSession,
 } from "@/lib/create-idempotency";
 import { cn } from "@/lib/utils";
-import type { Destination } from "../sections";
+import type { Destination, visibleNavigation } from "../sections";
 import { DashboardLayoutProvider } from "./dashboard-layout-context";
 import { DashboardSidebar } from "./dashboard-sidebar";
 import { DashboardToolbar } from "./dashboard-toolbar";
@@ -34,7 +34,7 @@ function subscribeSystemTheme(notify: () => void) {
 
 export function DashboardShell({
   destinations,
-  showCancellations,
+  navigation,
   siteName,
   logo,
   initialPreferences,
@@ -43,7 +43,7 @@ export function DashboardShell({
   children,
 }: {
   destinations: Destination[];
-  showCancellations: boolean;
+  navigation: ReturnType<typeof visibleNavigation>;
   siteName: string;
   logo: MediaImage | null;
   initialPreferences: DashboardPreferences;
@@ -87,7 +87,7 @@ export function DashboardShell({
       <DashboardLayoutProvider
         container={container}
         destinations={destinations}
-        showCancellations={showCancellations}
+        navigation={navigation}
       >
         <SidebarProvider defaultOpen={sidebarOpen}>
           <DashboardSidebar

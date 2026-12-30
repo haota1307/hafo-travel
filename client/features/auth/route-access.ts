@@ -1,6 +1,7 @@
 import { isBookingPath } from "@/features/customer-bookings/booking-selection";
 import { CustomerBookingDetailSchema } from "@/features/customer-bookings/customer-bookings.schema";
 import {
+  accessibleCatalogs,
   accessibleDestinations,
   canViewBookingCancellations,
   dashboardPath,
@@ -15,6 +16,8 @@ export function signedInPath(
   const paths = accessibleDestinations(permissions).map((page) =>
     dashboardPath(page),
   );
+
+  paths.push(...accessibleCatalogs(permissions).map(navigationPath));
 
   if (canViewBookingCancellations(permissions)) {
     paths.push(navigationPath("booking-cancellations"));

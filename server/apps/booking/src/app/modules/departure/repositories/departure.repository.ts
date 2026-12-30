@@ -218,7 +218,12 @@ export class DepartureRepository {
       const result = await manager.update(
         DepartureEntity,
         { id: In(ids), deletedAt: IsNull() },
-        { deletedAt: () => 'CURRENT_TIMESTAMP', deletedBy },
+        {
+          deletedAt: () => 'CURRENT_TIMESTAMP',
+          deletedBy,
+          meetingPointId: null,
+          meetingPointSource: null,
+        },
       );
 
       const context = staffBookingAudit(deletedBy, this.clock.now(), processId);

@@ -11,6 +11,31 @@ type Page = {
   delete?: string[];
 };
 
+const catalogActions = {
+  destinations: {
+    view: ['destination.get_all'],
+    create: ['destination.create'],
+    edit: ['destination.update'],
+    delete: ['destination.delete'],
+  },
+  meetingPoints: {
+    view: ['meeting_point.get_all'],
+    create: ['meeting_point.create'],
+    edit: ['meeting_point.update'],
+    delete: ['meeting_point.delete'],
+  },
+  agePolicies: {
+    view: ['age_policy.get_all'],
+    create: ['age_policy.create'],
+    edit: ['age_policy.update'],
+    delete: ['age_policy.delete'],
+  },
+};
+
+export type CatalogTab = keyof typeof catalogActions;
+
+export const catalogTabs = Object.keys(catalogActions) as CatalogTab[];
+
 const pages = {
   overview: {},
   inquiries: {
@@ -43,13 +68,6 @@ const pages = {
     group: 'tourManagement',
     read: ['review.get_all'],
     edit: ['review.reply', 'review.moderate'],
-  },
-  catalogs: {
-    group: 'tourManagement',
-    read: ['destination.get_all'],
-    create: ['destination.create'],
-    edit: ['destination.update'],
-    delete: ['destination.delete'],
   },
   departures: {
     group: 'tourManagement',
@@ -98,6 +116,7 @@ const pages = {
       'website-content.archive',
     ],
   },
+  catalogs: { group: 'administration' },
   users: {
     group: 'administration',
     read: ['user.get_all'],
@@ -148,11 +167,25 @@ export function dashboardPermission(page: Destination) {
   return 'UI:' + dashboardPath(page).slice(1);
 }
 
-export function pageActions(page: Destination) {
+export function pageActions(page: Destination, tab?: CatalogTab) {
+  if (page === 'catalogs' && tab) {
+    return catalogActions[tab];
+  }
+
   const { create = [], edit = [], delete: remove = [] } = dashboardPages[page];
 
   return { view: [dashboardPermission(page)], create, edit, delete: remove };
 }
+
+export const permissionRows = permissionDestinations.flatMap<{
+  page: Destination;
+  tab?: CatalogTab;
+  actions: Record<PermissionAction, string[]>;
+}>((page) =>
+  page === 'catalogs'
+    ? catalogTabs.map((tab) => ({ page, tab, actions: catalogActions[tab] }))
+    : [{ page, actions: pageActions(page) }],
+);
 
 export const requiredPermissions = new Map<string, string[]>([
   ['destination.create', ['media.upload']],
@@ -165,21 +198,26 @@ export const requiredPermissions = new Map<string, string[]>([
 
 const pageOperations = new Map<string, string[]>();
 
-for (const page of permissionDestinations) {
+for (const { page, actions } of permissionRows) {
   const access = dashboardPermission(page);
   const { read = [], details = [] } = dashboardPages[page];
-  const { create, edit, delete: remove } = pageActions(page);
+  const {
+    view: [view],
+    create,
+    edit,
+    delete: remove,
+  } = actions;
   const operations = [...create, ...edit, ...remove];
+  const dependencies = view === access ? [...read, ...details] : [access];
 
-  requiredPermissions.set(access, [...read, ...details]);
-  pageOperations.set(access, operations);
+  requiredPermissions.set(view, dependencies);
+  pageOperations.set(view, operations);
 
   for (const code of operations) {
     if (code !== 'user.assign_roles' && code !== 'media.upload') {
       requiredPermissions.set(code, [
-        access,
-        ...read,
-        ...details,
+        view,
+        ...dependencies,
         ...(requiredPermissions.get(code) ?? []),
       ]);
     }
@@ -217,16 +255,25 @@ export function applyPermissionChanges(
     }
   }
 
-  for (const page of permissionDestinations) {
+  for (const { page, actions } of permissionRows) {
     const access = dashboardPermission(page);
+    const [view] = actions.view;
     const readRevoked = dashboardPages[page].read?.some(
       (code) => changes.get(code) === false,
     );
 
-    if (changes.get(access) === false || readRevoked) {
-      revoke(access);
+    if (
+      changes.get(access) === false ||
+      changes.get(view) === false ||
+      readRevoked
+    ) {
+      if (changes.get(access) === false) {
+        revoke(access);
+      }
 
-      for (const code of pageOperations.get(access) ?? []) {
+      revoke(view);
+
+      for (const code of pageOperations.get(view) ?? []) {
         revoke(code);
       }
     }

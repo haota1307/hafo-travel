@@ -23,6 +23,7 @@ import type {
   DepartureTourOption,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { currentMeetingPoint } from '@booking/catalog/repositories/meeting-point.repository';
 import { BookingClock } from '@booking/common/booking-clock';
 import { departureSeatsAt } from '@booking/common/departure-capacity.expression';
 import {
@@ -373,7 +374,8 @@ export class DepartureOperationsRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [departure] = await manager.query<DepartureOperation[]>(
-      `SELECT ${fields}
+      `SELECT ${fields}, departure.meeting_point_source AS "meetingPointSource",
+        ${currentMeetingPoint} AS "meetingPointCurrent"
        ${departureTourRows}
        ${seatRows}
        ${manifestRows}
@@ -416,7 +418,9 @@ export class DepartureOperationsRepository {
   updateMeeting(
     id: string,
     locale: TourLocale,
-    meeting: DepartureMeeting,
+    meeting: DepartureMeeting | undefined,
+    meetingPointId: string | undefined,
+    reapplyMeetingPoint: boolean,
     actorUserId: string,
     processId?: string,
   ) {
@@ -425,6 +429,8 @@ export class DepartureOperationsRepository {
         manager,
         id,
         meeting,
+        meetingPointId,
+        reapplyMeetingPoint,
         actorUserId,
         this.clock,
         processId,

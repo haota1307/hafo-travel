@@ -9,6 +9,7 @@ import {
   Param,
   Post,
   Put,
+  Query,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiOperation, ApiTags } from '@nestjs/swagger';
@@ -23,6 +24,7 @@ import { UserData } from '@common/decorators/user-data.decorator';
 import type { AuthenticatedActor } from '@common/interfaces/common/authorization.interface';
 import {
   CatalogIdDto,
+  CatalogLocaleQueryDto,
   WriteDestinationDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
@@ -60,6 +62,30 @@ export class DestinationsController implements OnModuleInit {
   @ApiOperation({ summary: 'List managed destinations' })
   list(@ReadGrpcContext() context: GrpcReadContext) {
     return requestGrpcRead(this.destinations.listDestinations, {}, context);
+  }
+
+  @Get(':id/usage')
+  @Permissions(view)
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Count linked tours and list those the staff member can view',
+  })
+  usage(
+    @Param() { id }: CatalogIdDto,
+    @Query() { locale }: CatalogLocaleQueryDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    const includeDetails = [
+      PERMISSION.UI_DASHBOARD_TOURS,
+      PERMISSION.TOUR_GET_ALL,
+    ].every((permission) => actor.permissions.includes(permission));
+
+    return requestGrpcRead(
+      this.destinations.getDestinationUsage,
+      { id, locale, includeDetails },
+      context,
+    );
   }
 
   @Post()

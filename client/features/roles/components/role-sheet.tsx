@@ -177,11 +177,13 @@ function RoleDetail({
   const t = useTranslations("roles");
   const dashboard = useTranslations("dashboard");
   const format = useFormatter();
+  const tabs = useTranslations("catalogs.tabs");
   const selected = new Set(role.permissions);
   const rows = getPermissionRows();
   const grantedPermissions = rows
-    .map(({ page, actions }) => ({
+    .map(({ page, tab, actions }) => ({
       page,
+      tab,
       actions: [...actions]
         .map(([action, permissions]) => ({
           action,
@@ -230,12 +232,12 @@ function RoleDetail({
         <h3 className="font-medium">{t("permissionSummary")}</h3>
         {grantedPermissions.length > 0 ? (
           <ul className="divide-y rounded-lg border px-3">
-            {grantedPermissions.map(({ page, actions }) => (
+            {grantedPermissions.map(({ page, tab, actions }) => (
               <li
-                key={page}
+                key={tab ?? page}
                 className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1.5 py-2"
               >
-                <span>{dashboard(`nav.${page}`)}</span>
+                <span>{tab ? tabs(tab) : dashboard(`nav.${page}`)}</span>
                 <div className="flex flex-wrap gap-1">
                   {actions.map(({ action, partial }) => {
                     const label = t(`permissionControls.${action}`);

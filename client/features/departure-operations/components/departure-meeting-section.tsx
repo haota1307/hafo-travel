@@ -4,7 +4,7 @@ import { useId, useState } from "react";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { format, parseISO, subDays } from "date-fns";
 import { useTranslations } from "next-intl";
-import { Controller, useForm } from "react-hook-form";
+import { Controller, useForm, useWatch } from "react-hook-form";
 
 import {
   AlertDialog,
@@ -19,6 +19,11 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import type { MeetingPointOption } from "@/features/catalogs/meeting-points.schema";
+import {
+  DepartureMeetingPoint,
+  MeetingPointCustomization,
+} from "./departure-meeting-point";
 import { useDepartureOperatorField } from "./departure-operator-form";
 import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
 import { FormDatePicker } from "@/features/dashboard/components/form-date-picker";
@@ -37,6 +42,7 @@ import { DepartureNotificationForm } from "./departure-notifications";
 const inputs = [
   { name: "time", type: "time", required: true },
   { name: "locationName", type: "text", required: true, maxLength: 160 },
+  { name: "locationNameEn", type: "text", required: false, maxLength: 160 },
   { name: "address", type: "text", required: true, maxLength: 300 },
   { name: "mapsUrl", type: "url", required: false, maxLength: 1000 },
   { name: "contactPhone", type: "tel", required: false, maxLength: 40 },
@@ -61,7 +67,14 @@ export function DepartureMeetingSection({
 
   return (
     <section className="grid min-w-0 gap-4">
-      <DepartureMeetingDetails meeting={operation.meeting} />
+      <div className="flex flex-wrap gap-2">
+        <MeetingPointCustomization
+          meeting={operation.meeting}
+          source={operation.meetingPointSource}
+          latest={operation.meetingPointCurrent}
+        />
+      </div>
+      <DepartureMeetingDetails meeting={operation.meeting} showTranslations />
       {canNotify && (
         <AlertDialog
           open={noticeStep === "prompt"}
@@ -107,6 +120,7 @@ export function DepartureMeetingSection({
 
 export function DepartureOperationForm({
   canEditMeeting,
+  canCreatePoint,
   onPendingChange,
   reader,
   locale,
@@ -119,10 +133,14 @@ export function DepartureOperationForm({
   operation: DepartureOperation;
   close: () => void;
   canEditMeeting: boolean;
+  canCreatePoint: boolean;
   onPendingChange: (pending: boolean) => void;
   onSaved: (scheduleChanged: boolean) => void;
 }) {
   const t = useTranslations("departureMeeting");
+  const pointLabels = useTranslations("meetingPoints");
+  const [source, setSource] = useState(operation.meetingPointSource);
+  const [reapply, setReapply] = useState(false);
   const actions = useTranslations("dashboard.departureOperations");
   const [partial, setPartial] = useState(false);
   const formId = useId();
@@ -137,6 +155,7 @@ export function DepartureOperationForm({
   );
   const {
     register,
+    setValue,
     control,
     handleSubmit,
     formState: { errors, isDirty, isSubmitting },
@@ -152,6 +171,9 @@ export function DepartureOperationForm({
       date: meeting?.date ?? departureDate,
       time: meeting?.time ?? "",
       locationName: meeting?.locationName ?? "",
+      locationNameEn: meeting?.locationNameEn ?? "",
+      directionsVi: meeting?.directionsVi ?? "",
+      directionsEn: meeting?.directionsEn ?? "",
       address: meeting?.address ?? "",
       mapsUrl: meeting?.mapsUrl ?? "",
       contactPhone: meeting?.contactPhone ?? "",
@@ -160,9 +182,30 @@ export function DepartureOperationForm({
   });
   const disabled = isSubmitting || mutation.isPending;
   const operator = useDepartureOperatorField(reader, operation, disabled);
-  const meetingChanged = canEditMeeting && isDirty;
+  const current = useWatch({ control });
+  const meetingChanged =
+    canEditMeeting &&
+    (isDirty || reapply || source?.id !== operation.meetingPointSource?.id);
   const blocked =
     disabled || operator.blocked || (!operator.changed && !meetingChanged);
+
+  function selectPoint(point?: MeetingPointOption) {
+    setSource(point);
+    setReapply(Boolean(point && point.id === operation.meetingPointSource?.id));
+
+    if (!point) {
+      return;
+    }
+
+    const options = { shouldDirty: true, shouldValidate: true };
+
+    setValue("locationName", point.nameVi, options);
+    setValue("locationNameEn", point.nameEn, options);
+    setValue("address", point.address, options);
+    setValue("mapsUrl", point.mapsUrl, options);
+    setValue("directionsVi", point.directionsVi, options);
+    setValue("directionsEn", point.directionsEn, options);
+  }
 
   async function save(values?: DepartureMeeting) {
     if (blocked) {
@@ -178,7 +221,13 @@ export function DepartureOperationForm({
         setPartial(true);
       }
 
-      const saved = values ? await mutation.mutateAsync(values) : undefined;
+      const saved = values
+        ? await mutation.mutateAsync({
+            ...values,
+            meetingPointId: source?.id,
+            reapplyMeetingPoint: reapply,
+          })
+        : undefined;
       onSaved(Boolean(saved?.meetingScheduleChanged));
     } catch {
       return;
@@ -190,6 +239,8 @@ export function DepartureOperationForm({
   const errorMessage =
     mutation.error instanceof HttpError ? mutation.error.message : "";
   const errorKey = {
+    MEETING_POINT_NOT_FOUND: "unavailable",
+    MEETING_POINT_INACTIVE: "unavailable",
     INVALID_DEPARTURE_MEETING_DATE: "invalidDate",
     INVALID_DEPARTURE_MEETING_MAPS_URL: "invalidMaps",
     DEPARTURE_ALREADY_DEPARTED: "departed",
@@ -206,7 +257,23 @@ export function DepartureOperationForm({
       {operator.field}
       {canEditMeeting && (
         <div className="grid gap-4 sm:grid-cols-2">
-          <h3 className="font-semibold sm:col-span-2">{t("edit")}</h3>
+          <div className="flex flex-wrap items-center gap-2 sm:col-span-2">
+            <h3 className="font-semibold">{t("edit")}</h3>
+            <MeetingPointCustomization
+              meeting={current}
+              source={source}
+              latest={operation.meetingPointCurrent}
+              onReapply={selectPoint}
+              disabled={disabled}
+            />
+          </div>
+          <DepartureMeetingPoint
+            reader={reader}
+            source={source}
+            disabled={disabled}
+            canCreate={canCreatePoint}
+            onSelect={selectPoint}
+          />
           <Controller
             name="date"
             control={control}
@@ -270,6 +337,21 @@ export function DepartureOperationForm({
               </Field>
             );
           })}
+          {(["directionsVi", "directionsEn"] as const).map((name) => (
+            <Field key={name} data-invalid={Boolean(errors[name])}>
+              <FieldLabel htmlFor={formId + "-" + name}>
+                {pointLabels(name)}
+              </FieldLabel>
+              <Textarea
+                id={formId + "-" + name}
+                maxLength={1000}
+                disabled={disabled}
+                aria-invalid={Boolean(errors[name])}
+                {...register(name)}
+              />
+              {errors[name] && <FieldError>{t("invalidValue")}</FieldError>}
+            </Field>
+          ))}
           <Field className="sm:col-span-2" data-invalid={Boolean(errors.notes)}>
             <FieldLabel htmlFor={formId + "-notes"}>{t("notes")}</FieldLabel>
             <Textarea

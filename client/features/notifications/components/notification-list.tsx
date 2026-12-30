@@ -1,6 +1,6 @@
 "use client";
 
-import { useFormatter, useTranslations } from "next-intl";
+import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { usePortalContainer } from "@/components/shared/portal-container";
@@ -32,7 +32,7 @@ export function NotificationIcon({
   showUnread?: boolean;
 }) {
   const t = useTranslations("notifications");
-  const { Icon } = notificationContent(item, t);
+  const { Icon } = notificationContent(item, t, useLocale());
   const priority = t(`priorities.${item.priority}`);
 
   return (
@@ -57,7 +57,7 @@ export function NotificationIcon({
 
 export function NotificationDetails({ item }: { item: NotificationItem }) {
   const t = useTranslations("notifications");
-  const { description } = notificationContent(item, t);
+  const { description } = notificationContent(item, t, useLocale());
   const work = "workStatus" in item.data ? item.data : undefined;
 
   return (
@@ -80,7 +80,7 @@ export function NotificationDetails({ item }: { item: NotificationItem }) {
 
 function NotificationContent({ item }: { item: NotificationItem }) {
   const t = useTranslations("notifications");
-  const { title } = notificationContent(item, t);
+  const { title } = notificationContent(item, t, useLocale());
 
   return (
     <>
@@ -116,6 +116,7 @@ function NotificationContent({ item }: { item: NotificationItem }) {
 
 export function useNotificationActions(userId: string, onOpen?: () => void) {
   const t = useTranslations("notifications");
+  const locale = useLocale();
   const navigateToTarget = useNotificationNavigation(userId);
   const container = usePortalContainer();
   const update = useUpdateNotificationHistory(userId);
@@ -146,7 +147,7 @@ export function useNotificationActions(userId: string, onOpen?: () => void) {
       <DataTableRowActionsMenu<"read" | "unread" | "delete">
         container={container}
         label={t("actions", {
-          title: notificationContent(item, t).title,
+          title: notificationContent(item, t, locale).title,
         })}
         actions={[
           ...("workStatus" in item.data && item.data.workStatus

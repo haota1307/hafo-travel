@@ -35,6 +35,8 @@ import {
   WriteTourPageDto,
 } from '@common/interfaces/gateway/booking/booking-request.dto';
 import {
+  AGE_POLICY_SERVICE_NAME,
+  type AgePolicyServiceClient,
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
   DESTINATION_SERVICE_NAME,
@@ -53,6 +55,7 @@ import { IdempotencyKey } from '@bff/common/decorators/idempotency-key.decorator
 @Authorization({ secured: true })
 @Controller('tours')
 export class ToursController implements OnModuleInit {
+  private agePolicies: AgePolicyServiceClient;
   private catalog: CatalogServiceClient;
   private destinations: DestinationServiceClient;
 
@@ -62,6 +65,9 @@ export class ToursController implements OnModuleInit {
   ) {}
 
   onModuleInit() {
+    this.agePolicies = this.bookingClient.getService<AgePolicyServiceClient>(
+      AGE_POLICY_SERVICE_NAME,
+    );
     this.catalog =
       this.bookingClient.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
     this.destinations = this.bookingClient.getService<DestinationServiceClient>(
@@ -78,7 +84,7 @@ export class ToursController implements OnModuleInit {
   @ApiOperation({ summary: 'Update the guest age rules for both languages' })
   updateGuestAgeRules(
     @Param() { id }: CatalogIdDto,
-    @Body() { guestAgeRules }: UpdateTourGuestAgeRulesDto,
+    @Body() { guestAgeRules, agePolicyId }: UpdateTourGuestAgeRulesDto,
     @UserData() actor: AuthenticatedActor,
     @ProcessId() processId: string,
   ) {
@@ -94,12 +100,17 @@ export class ToursController implements OnModuleInit {
       {
         id,
         guestAgeRules: guestAgeRules ?? undefined,
-        clearGuestAgeRules: guestAgeRules === null,
+        useDefaultAgePolicy: guestAgeRules === null,
+        agePolicyId: agePolicyId ?? undefined,
+        unlinkAgePolicy: agePolicyId === null,
         actorUserId: actor.userId,
       },
       { processId },
     ).pipe(
-      map((response) => ({ guestAgeRules: response.guestAgeRules ?? null })),
+      map(({ guestAgeRules, agePolicySource }) => ({
+        guestAgeRules,
+        agePolicySource: agePolicySource ?? undefined,
+      })),
     );
   }
 
@@ -116,6 +127,27 @@ export class ToursController implements OnModuleInit {
       this.catalog.listTours,
       { locale, page, limit, search, status, sortBy, sortOrder },
       grpcContext,
+    );
+  }
+
+  @Get('age-policies')
+  @Permissions([PERMISSION.UI_DASHBOARD_TOURS, PERMISSION.TOUR_GET_ALL])
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({ summary: 'List active age policies for tour editors' })
+  agePolicyOptions(@ReadGrpcContext() context: GrpcReadContext) {
+    return requestGrpcRead(this.agePolicies.listAgePolicies, {}, context).pipe(
+      map(({ items }) => ({
+        items: items
+          .filter((item) => item.active)
+          .map(({ id, name, childMinAge, adultMinAge, active, isDefault }) => ({
+            id,
+            name,
+            childMinAge,
+            adultMinAge,
+            active,
+            isDefault,
+          })),
+      })),
     );
   }
 
@@ -161,7 +193,14 @@ export class ToursController implements OnModuleInit {
   @ApiOperation({ summary: 'Create a tour with a Vietnamese draft' })
   create(
     @Body()
-    { title, locationLabel, durationDays, destinationIds }: CreateTourDto,
+    {
+      title,
+      locationLabel,
+      durationDays,
+      destinationIds,
+      agePolicyId,
+      guestAgeRules,
+    }: CreateTourDto,
     @UserData() actor: AuthenticatedActor,
     @IdempotencyKey() idempotencyKey: string | undefined,
     @ProcessId() processId: string,
@@ -173,6 +212,8 @@ export class ToursController implements OnModuleInit {
         locationLabel,
         destinationIds,
         durationDays,
+        agePolicyId: agePolicyId ?? undefined,
+        guestAgeRules: guestAgeRules ?? undefined,
         actorUserId: actor.userId,
         idempotencyKey,
       },

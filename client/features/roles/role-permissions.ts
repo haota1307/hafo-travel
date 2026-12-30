@@ -1,9 +1,7 @@
 import {
-  pageActions,
   permissionActions,
-  permissionDestinations,
+  permissionRows,
   requiredPermissions,
-  type Destination,
   type PermissionAction,
 } from "@/features/dashboard/permissions.generated";
 
@@ -13,11 +11,7 @@ export {
 } from "@/features/dashboard/permissions.generated";
 
 export function getPermissionRows(catalog?: ReadonlySet<string>) {
-  return permissionDestinations.flatMap<{
-    page: Destination;
-    actions: Map<PermissionAction, string[]>;
-  }>((page) => {
-    const group = pageActions(page);
+  return permissionRows.flatMap(({ page, tab, actions: group }) => {
     const actions = new Map<PermissionAction, string[]>();
 
     for (const action of permissionActions) {
@@ -30,7 +24,7 @@ export function getPermissionRows(catalog?: ReadonlySet<string>) {
       }
     }
 
-    return actions.size > 0 ? [{ page, actions }] : [];
+    return actions.size > 0 ? [{ page, tab, actions }] : [];
   });
 }
 

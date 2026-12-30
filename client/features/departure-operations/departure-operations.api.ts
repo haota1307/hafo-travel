@@ -28,7 +28,7 @@ import {
 
 import { DepartureReadinessSchema } from "./departure-readiness.schema";
 
-import type { DepartureMeeting } from "./departure-meeting.schema";
+import type { UpdateDepartureMeeting } from "./departure-meeting.schema";
 
 import {
   DepartureAttendanceInputSchema,
@@ -134,7 +134,11 @@ export const departureOperationsApi = {
     setTimeout(() => URL.revokeObjectURL(url), 1000);
   },
 
-  async updateMeeting(id: string, locale: string, meeting: DepartureMeeting) {
+  async updateMeeting(
+    id: string,
+    locale: string,
+    meeting: UpdateDepartureMeeting,
+  ) {
     const { payload } = await http.put(
       localized(path + "/" + encodeURIComponent(id) + "/meeting", locale),
       meeting,

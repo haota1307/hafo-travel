@@ -3,6 +3,8 @@ const tour = {
   target: 'tour',
   module: 'tours',
   labels: {
+    agePolicyId: { vi: 'Mã chính sách độ tuổi', en: 'Age policy ID' },
+    agePolicySource: { vi: 'Chính sách đã áp dụng', en: 'Applied age policy' },
     childMinAge: { vi: 'Tuổi tối thiểu của trẻ em', en: 'Minimum child age' },
     adultMinAge: {
       vi: 'Tuổi tối thiểu của người lớn',
@@ -22,7 +24,23 @@ const destination = {
   source: 'booking',
   target: 'destination',
   module: 'tours',
-  fields: {},
+  fields: {
+    nameVi: 'catalogText',
+    nameEn: 'catalogText',
+    description: 'catalogText',
+    active: ['true', 'false'],
+    mediaId: 'id',
+  },
+  labels: {
+    destination: { vi: 'Điểm đến', en: 'Destination' },
+    nameVi: { vi: 'Tên tiếng Việt', en: 'Vietnamese name' },
+    nameEn: { vi: 'Tên tiếng Anh', en: 'English name' },
+    description: { vi: 'Mô tả', en: 'Description' },
+    active: { vi: 'Trạng thái', en: 'Status' },
+    true: { vi: 'Hoạt động', en: 'Active' },
+    false: { vi: 'Đã ngừng sử dụng', en: 'Inactive' },
+    mediaId: { vi: 'Mã ảnh đại diện', en: 'Cover image ID' },
+  },
 } as const;
 
 export const toursActions = {
@@ -58,7 +76,12 @@ export const toursActions = {
     ...tour,
     vi: 'Thay đổi mốc tuổi hành trình',
     en: 'Change tour age rules',
-    fields: { childMinAge: 'integer', adultMinAge: 'integer' },
+    fields: {
+      childMinAge: 'integer',
+      adultMinAge: 'integer',
+      agePolicyId: 'id',
+      agePolicySource: 'changed',
+    },
   },
   'tour.delete': {
     ...tour,

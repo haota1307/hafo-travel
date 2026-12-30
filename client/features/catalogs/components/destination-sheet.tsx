@@ -1,6 +1,5 @@
 "use client";
 
-import { useState } from "react";
 import { Controller, useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
@@ -18,8 +17,6 @@ import {
   DashboardEditFooter,
   DetailList,
 } from "@/features/dashboard/components/dashboard-sheet";
-import { PublicImage } from "@/features/public-site/components/public-image";
-import { TourImageField } from "@/features/tours/components/tour-editor-fields";
 import {
   DestinationFormSchema,
   type Destination,
@@ -39,7 +36,8 @@ export function DestinationStatus({ active }: { active: boolean }) {
 export function DestinationSheet({
   destination,
   editing,
-  canUpload,
+  quickCreate = false,
+  initialName = "",
   pending,
   onClose,
   onDelete,
@@ -48,7 +46,8 @@ export function DestinationSheet({
 }: {
   destination?: Destination;
   editing: boolean;
-  canUpload: boolean;
+  quickCreate?: boolean;
+  initialName?: string;
   pending: boolean;
   onClose: () => void;
   onDelete?: () => void;
@@ -57,8 +56,6 @@ export function DestinationSheet({
 }) {
   const locale = useLocale();
   const t = useTranslations("catalogs");
-  const [uploading, setUploading] = useState(false);
-  const busy = uploading || pending;
   const {
     register,
     handleSubmit,
@@ -67,17 +64,18 @@ export function DestinationSheet({
   } = useForm<DestinationForm>({
     resolver: zodResolver(DestinationFormSchema),
     defaultValues: destination ?? {
-      nameVi: "",
-      nameEn: "",
+      nameVi: locale === "vi" ? initialName : "",
+      nameEn: locale === "en" ? initialName : "",
       description: "",
       active: true,
     },
   });
+
   const remove = onDelete && (
     <Button
       type="button"
       variant="destructive"
-      disabled={busy}
+      disabled={pending}
       onClick={onDelete}
     >
       {t("delete")}
@@ -85,9 +83,9 @@ export function DestinationSheet({
   );
 
   return (
-    <DashboardSheet pending={busy} onClose={onClose}>
+    <DashboardSheet pending={pending} onClose={onClose}>
       <DashboardSheetHeader
-        description={t("tab")}
+        description={t("tabs.destinations")}
         title={
           destination
             ? locale === "vi"
@@ -100,13 +98,6 @@ export function DestinationSheet({
       {destination && !editing ? (
         <>
           <DashboardSheetBody>
-            {destination.image && (
-              <PublicImage
-                src={destination.image}
-                alt={t("image")}
-                className="aspect-video w-full rounded-md object-cover"
-              />
-            )}
             <DetailList
               items={[
                 { label: t("nameVi"), value: destination.nameVi },
@@ -126,7 +117,11 @@ export function DestinationSheet({
           <form
             noValidate
             className="flex grow flex-col gap-4"
-            onSubmit={handleSubmit(onSave)}
+            onSubmit={(event) => {
+              event.stopPropagation();
+
+              void handleSubmit(onSave)(event);
+            }}
           >
             {(["nameVi", "nameEn"] as const).map((name) => (
               <Field key={name} data-invalid={!!errors[name]}>
@@ -156,44 +151,33 @@ export function DestinationSheet({
                 {...register("description")}
               />
             </Field>
-            <Controller
-              control={control}
-              name="image"
-              render={({ field }) => (
-                <TourImageField
-                  label={t("image")}
-                  image={field.value}
-                  onChange={field.onChange}
-                  canUpload={canUpload}
-                  onBusy={setUploading}
+            {!quickCreate && (
+              <Field orientation="horizontal">
+                <Controller
+                  control={control}
+                  name="active"
+                  render={({ field }) => (
+                    <Switch
+                      id="destination-active"
+                      checked={field.value}
+                      onCheckedChange={field.onChange}
+                    />
+                  )}
                 />
-              )}
-            />
-            <Field orientation="horizontal">
-              <Controller
-                control={control}
-                name="active"
-                render={({ field }) => (
-                  <Switch
-                    id="destination-active"
-                    checked={field.value}
-                    onCheckedChange={field.onChange}
-                  />
-                )}
-              />
-              <FieldLabel htmlFor="destination-active">
-                {t("active")}
-              </FieldLabel>
-            </Field>
+                <FieldLabel htmlFor="destination-active">
+                  {t("active")}
+                </FieldLabel>
+              </Field>
+            )}
             {destination ? (
               <DashboardEditFooter
-                pending={busy}
+                pending={pending}
                 start={remove}
-                onCancel={() => onEdit?.(false)}
+                onCancel={onEdit ? () => onEdit(false) : onClose}
               />
             ) : (
-              <DashboardSheetFooter pending={busy} onClose={onClose}>
-                <Button disabled={busy} type="submit">
+              <DashboardSheetFooter pending={pending} onClose={onClose}>
+                <Button disabled={pending} type="submit">
                   {t("add")}
                 </Button>
               </DashboardSheetFooter>

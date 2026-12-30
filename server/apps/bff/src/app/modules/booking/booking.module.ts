@@ -18,7 +18,9 @@ import { CustomerPaymentEventsController } from '@bff/booking/controllers/custom
 import { ReviewsController } from '@bff/booking/controllers/reviews.controller';
 import { PublicToursController } from '@bff/booking/controllers/public-tours.controller';
 import { ToursController } from '@bff/booking/controllers/tours.controller';
+import { AgePoliciesController } from '@bff/booking/controllers/age-policies.controller';
 import { DestinationsController } from '@bff/booking/controllers/destinations.controller';
+import { MeetingPointsController } from '@bff/booking/controllers/meeting-points.controller';
 import { CustomerPaymentEventsService } from '@bff/booking/services/customer-payment-events.service';
 import { PaymentCreateController } from '@bff/payment/controllers/payment-create.controller';
 
@@ -32,7 +34,9 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
   ],
   controllers: [
     ToursController,
+    AgePoliciesController,
     DestinationsController,
+    MeetingPointsController,
     DeparturesController,
     DepartureOperationsController,
     DepartureNotificationsController,

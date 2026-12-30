@@ -516,7 +516,10 @@ export function BookingSheet({
                     },
                   ]}
                 />
-                <DepartureMeetingDetails meeting={record.meeting} />
+                <DepartureMeetingDetails
+                  meeting={record.meeting}
+                  showTranslations
+                />
                 <section className="grid gap-2">
                   <h3 className="font-semibold">{t("contactSection")}</h3>
                   <DetailList

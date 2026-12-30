@@ -129,6 +129,9 @@ export function DepartureSelectionFields({
           </label>
         ))}
       </RadioGroup>
+      {guestAgeRules && (
+        <p className="text-sm text-muted-foreground">{t("ageOnDeparture")}</p>
+      )}
       {groups.map(({ name, price }) => {
         const value = guestCounts[name];
         const minimum = name === "adultCount" ? MIN_ADULT_COUNT : 0;

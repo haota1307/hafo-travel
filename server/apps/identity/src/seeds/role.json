@@ -95,7 +95,15 @@
         "UI:dashboard/sagas",
         "saga.read",
         "saga.retry",
-        "saga.resolve"
+        "saga.resolve",
+        "meeting_point.get_all",
+        "meeting_point.create",
+        "meeting_point.update",
+        "meeting_point.delete",
+        "age_policy.get_all",
+        "age_policy.create",
+        "age_policy.update",
+        "age_policy.delete"
       ]
     },
     {

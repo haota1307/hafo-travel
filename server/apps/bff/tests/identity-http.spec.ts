@@ -1814,6 +1814,63 @@ describe('BFF HTTP over real gRPC services', () => {
     ).toBe(403);
   });
 
+  it('keeps legacy destination grants and manages catalog access independently by type', async () => {
+    const existing = [
+      PERMISSION.UI_DASHBOARD_CATALOGS,
+      PERMISSION.DESTINATION_GET_ALL,
+      PERMISSION.DESTINATION_DELETE,
+    ];
+    const { id } = await roleRepository.create({
+      name: 'catalog-editor',
+      description: 'Catalog editor',
+      permissions: [...existing],
+    });
+
+    async function readPermissions() {
+      const result = await getProtected('role/' + id);
+
+      expect(result.status).toBe(200);
+
+      const { data } = (await result.json()) as {
+        data: { permissions: string[] };
+      };
+
+      return new Set(data.permissions);
+    }
+
+    expect(await readPermissions()).toEqual(new Set(existing));
+
+    const granted = await writeRole('PATCH', id, {
+      grantPermissions: ['meeting_point.update', 'age_policy.get_all'],
+    });
+
+    expect(granted.status).toBe(200);
+    expect(await readPermissions()).toEqual(
+      new Set([
+        ...existing,
+        'meeting_point.get_all',
+        'meeting_point.update',
+        'age_policy.get_all',
+      ]),
+    );
+
+    const revoked = await writeRole('PATCH', id, {
+      revokePermissions: ['meeting_point.get_all', 'destination.get_all'],
+    });
+
+    expect(revoked.status).toBe(200);
+    expect(await readPermissions()).toEqual(
+      new Set([PERMISSION.UI_DASHBOARD_CATALOGS, 'age_policy.get_all']),
+    );
+
+    const last = await writeRole('PATCH', id, {
+      revokePermissions: ['age_policy.get_all'],
+    });
+
+    expect(last.status).toBe(200);
+    expect(await readPermissions()).toEqual(new Set());
+  });
+
   it('grants payment page access with actions and revokes only that page and its actions', async () => {
     const { id } = await roleRepository.create({
       name: 'cashier',

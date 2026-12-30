@@ -1,6 +1,6 @@
 "use client";
 
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 
 import { DetailList } from "@/features/dashboard/components/dashboard-sheet";
 import { formatDateTime } from "@/lib/format-date-time";
@@ -20,11 +20,17 @@ export function DepartureMeetingTime({
 export function DepartureMeetingDetails({
   meeting,
   title,
+  showTranslations = false,
 }: {
   meeting?: DepartureMeeting | null;
   title?: string;
+  showTranslations?: boolean;
 }) {
   const t = useTranslations("departureMeeting");
+  const point = useTranslations("meetingPoints");
+  const english = useLocale() === "en" && !showTranslations;
+  const directions =
+    (english && meeting?.directionsEn) || meeting?.directionsVi;
 
   return (
     <div className="grid min-w-0 gap-2">
@@ -36,7 +42,14 @@ export function DepartureMeetingDetails({
               label: t("date"),
               value: <DepartureMeetingTime meeting={meeting} />,
             },
-            { label: t("locationName"), value: meeting.locationName },
+            {
+              label: t("locationName"),
+              value:
+                (english && meeting.locationNameEn) || meeting.locationName,
+            },
+            ...(showTranslations && meeting.locationNameEn
+              ? [{ label: t("locationNameEn"), value: meeting.locationNameEn }]
+              : []),
             { label: t("address"), value: meeting.address },
             ...(meeting.mapsUrl
               ? [
@@ -54,6 +67,19 @@ export function DepartureMeetingDetails({
                     ),
                   },
                 ]
+              : []),
+            ...(directions
+              ? [
+                  {
+                    label: showTranslations
+                      ? point("directionsVi")
+                      : t("directions"),
+                    value: directions,
+                  },
+                ]
+              : []),
+            ...(showTranslations && meeting.directionsEn
+              ? [{ label: point("directionsEn"), value: meeting.directionsEn }]
               : []),
             ...(meeting.contactPhone
               ? [

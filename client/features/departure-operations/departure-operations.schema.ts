@@ -1,5 +1,9 @@
 import { z } from "zod";
 
+import {
+  MeetingPointOptionSchema,
+  MeetingPointSchema,
+} from "@/features/catalogs/meeting-points.schema";
 import { DepartureMeetingSchema } from "./departure-meeting.schema";
 
 export const caseStatus = z.enum([
@@ -111,6 +115,8 @@ export const DepartureOperationSchema = z.object({
   canCancel: z.boolean().optional(),
   canStartGathering: z.boolean(),
   meeting: DepartureMeetingSchema.nullish(),
+  meetingPointSource: MeetingPointOptionSchema.nullish(),
+  meetingPointCurrent: MeetingPointSchema.nullish(),
   meetingRevision: z.int().nonnegative(),
   meetingScheduleChanged: z.boolean().optional(),
   operatorId: z.string().optional(),

@@ -55,7 +55,7 @@ const {
   dashboardPages,
   permissionDestinations,
   dashboardPermission,
-  pageActions,
+  permissionRows,
   permissionActions,
   requiredPermissions,
   applyPermissionChanges,
@@ -184,9 +184,8 @@ for (const folder of ['client/features', 'client/app']) {
 
 const owners = new Map();
 
-for (const page of permissionDestinations) {
+for (const { page, actions: cells } of permissionRows) {
   const access = dashboardPermission(page);
-  const cells = pageActions(page);
   const config = dashboardPages[page];
 
   for (const field of Object.keys(config)) {
@@ -208,6 +207,7 @@ for (const page of permissionDestinations) {
     );
     const expectedGrants = [
       access,
+      ...cells.view,
       ...permissions,
       ...(config.read ?? []),
       ...(config.details ?? []),
