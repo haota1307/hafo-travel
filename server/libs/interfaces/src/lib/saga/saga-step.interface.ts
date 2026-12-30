@@ -9,6 +9,7 @@ export type SagaSignal<Result = unknown> = {
 
 export interface SagaRetryPolicy {
   safe: true;
+  manual?: true;
   maxAttempts?: number;
 }
 
@@ -52,6 +53,8 @@ export interface SagaStep<
   Results = Record<string, unknown>,
 > extends SagaCommandPolicy {
   name: string;
+  references?(result: Result): readonly string[];
+  supersedes?: readonly string[];
   onUnknown: SagaUnknownPolicy<SagaContext<Input, Results>, Result>;
   compensate?: SagaCompensation<Input, Result, Results>;
   when?(context: SagaContext<Input, Results>): boolean;

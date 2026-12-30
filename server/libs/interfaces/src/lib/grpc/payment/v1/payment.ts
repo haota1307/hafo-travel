@@ -190,8 +190,19 @@ export interface ReviseBookingCollectionsRequest {
   cancelled?: boolean | undefined;
   unpaidOnly?: boolean | undefined;
   closeRequests?: boolean | undefined;
-  cancelledDepartureId?: string | undefined;
   rejectedTransfer?: RejectedBookingTransfer | undefined;
+  cancelledDepartureId?: string | undefined;
+  cancelledCollections?: CancelledBookingCollections | undefined;
+  departureChange?: BookingDepartureChange | undefined;
+}
+
+export interface BookingDepartureChange {
+  id: string;
+  collectionIds: string[];
+}
+
+export interface CancelledBookingCollections {
+  collectionIds: string[];
 }
 
 export interface RejectedBookingTransfer {
@@ -207,6 +218,8 @@ export interface BookingCollectionsRequest {
   collectionId?: string | undefined;
   includeCurrent?: boolean | undefined;
   includeTransferReview?: boolean | undefined;
+  cancelledDepartureId?: string | undefined;
+  departureChangeId?: string | undefined;
 }
 
 export interface BookingCollections {
@@ -217,6 +230,8 @@ export interface BookingCollections {
   current?: Payment | undefined;
   transferNeedsReview?: boolean | undefined;
   retainedVnd?: number | undefined;
+  departureCancellationApplied?: boolean | undefined;
+  departureChangeApplied?: boolean | undefined;
 }
 
 export interface PaymentActivity {
@@ -481,6 +496,10 @@ export interface PaymentServiceClient {
     request: CreateRefundRequest,
     metadata?: Metadata,
   ): Observable<CreateRefundResponse>;
+  findRefundByOperation(
+    request: CreateRefundRequest,
+    metadata?: Metadata,
+  ): Observable<CreateRefundResponse>;
   listBookingRefunds(
     request: BookingRefundsRequest,
     metadata?: Metadata,
@@ -611,6 +630,13 @@ export interface PaymentServiceController {
     | Promise<CreateRefundResponse>
     | Observable<CreateRefundResponse>
     | CreateRefundResponse;
+  findRefundByOperation(
+    request: CreateRefundRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<CreateRefundResponse>
+    | Observable<CreateRefundResponse>
+    | CreateRefundResponse;
   listBookingRefunds(
     request: BookingRefundsRequest,
     metadata?: Metadata,
@@ -665,6 +691,7 @@ export const PAYMENT_SERVICE_METHODS = {
   LIST_TRANSACTIONS: 'ListTransactions',
   SYNC_TRANSACTIONS: 'SyncTransactions',
   CREATE_REFUND: 'CreateRefund',
+  FIND_REFUND_BY_OPERATION: 'FindRefundByOperation',
   LIST_BOOKING_REFUNDS: 'ListBookingRefunds',
   LIST_REFUNDS: 'ListRefunds',
   GET_REFUND: 'GetRefund',

@@ -25,6 +25,13 @@ export const paymentStatus = `CASE
   WHEN balance.payment_amount = ${bookingTotal} THEN 'paid'
   ELSE 'partial' END`;
 
+export const hasUnverifiedTransfer = `EXISTS (
+  SELECT 1 FROM saga_runs
+  WHERE state->>'name' = 'BookingPaymentSettlementSaga'
+    AND state->>'status' IN ('reconciling', 'compensation_failed')
+    AND state#>>'{input,event,referenceId}' = booking.id::text
+)`;
+
 export const remainingVnd = `CASE WHEN booking.status = 'cancelled' OR departure.operation_status='cancelled' THEN 0
   ELSE greatest(0, ${bookingTotal} - balance.retained) END`;
 
@@ -65,7 +72,8 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'status', booking.status, 'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'),
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
   ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}, 'meeting', departure.meeting_details))
-  AS item, departure.operation_status AS "departureOperationStatus"
+  AS item, departure.operation_status AS "departureOperationStatus",
+  booking.departure_change_run_id IS NOT NULL AS "updatingFare"
   FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
   ${bookingReceiptBalance}
   ${bookingRefundBalance}`;
@@ -104,7 +112,11 @@ export async function getBookingWithDepartureOperation(
   customerUserId?: string,
 ) {
   const [row] = await manager.query<
-    { item: Booking; departureOperationStatus: DepartureOperationStatus }[]
+    {
+      item: Booking;
+      departureOperationStatus: DepartureOperationStatus;
+      updatingFare: boolean;
+    }[]
   >(
     `${bookingSelect} WHERE booking.id = $2
       AND ($3::text IS NULL OR booking.data->>'customerUserId' = $3)`,

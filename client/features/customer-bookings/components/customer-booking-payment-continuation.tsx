@@ -18,6 +18,7 @@ import {
   customerBookingsQueryKeys,
   useCreateCustomerBookingPayment,
   useCurrentCustomerBookingPayment,
+  useRetryCheckout,
   useUpdateCustomerBookingPayment,
 } from "../customer-bookings.queries";
 import {
@@ -37,11 +38,13 @@ export function CustomerBookingPaymentContinuation({
   userId: string;
 }) {
   const t = useTranslations("customerBookings.continuePayment");
+  const checkout = useTranslations("publicSite.booking");
   const portalContainer = usePublicPortalContainer();
   const locale = useLocale();
   const queryClient = useQueryClient();
   const { id } = booking;
   const current = useCurrentCustomerBookingPayment(userId, id);
+  const retry = useRetryCheckout(userId, id);
   const create = useCreateCustomerBookingPayment(id, userId);
   const update = useUpdateCustomerBookingPayment(userId, id);
   const [confirmSwitch, setConfirmSwitch] = useState(false);
@@ -63,7 +66,11 @@ export function CustomerBookingPaymentContinuation({
   if (current.data !== lastCurrent) {
     setLastCurrent(current.data);
 
-    if (currentPayment) {
+    if (
+      currentPayment ||
+      current.data?.paymentNotice ||
+      current.data?.transferNeedsReview
+    ) {
       setTracked(currentPayment);
     }
   }
@@ -130,8 +137,19 @@ export function CustomerBookingPaymentContinuation({
     );
   }
 
+  if (current.data?.paymentNotice) {
+    return (
+      <Card>
+        <CardContent role="status">
+          {checkout(current.data.paymentNotice)}
+        </CardContent>
+      </Card>
+    );
+  }
+
   if (
     !current.isError &&
+    !current.data?.paymentCreating &&
     !displayedPayment &&
     !canCreate &&
     !failed &&
@@ -143,6 +161,9 @@ export function CustomerBookingPaymentContinuation({
   return (
     <Card>
       <CardContent className="grid gap-4">
+        {current.data?.paymentCreating && (
+          <p role="status">{checkout("paymentCreating")}</p>
+        )}
         {switched && payment && <p role="status">{t("discardPreviousQr")}</p>}
         {!displayedPayment && transferNeedsReview && (
           <CustomerBookingTransferReview code={booking.code} />
@@ -156,16 +177,31 @@ export function CustomerBookingPaymentContinuation({
             onStatusChange={checkStatus}
           />
         )}
-        {(failed || current.isError) && (
+        {(failed ||
+          current.isError ||
+          (current.data?.paymentCreating && retry.isError)) && (
           <p role="alert" className="text-destructive">
             {t("error")}
           </p>
         )}
         <div className="flex flex-wrap gap-3">
-          {current.isError && (
-            <PublicButton type="button" onClick={() => void current.refetch()}>
-              {t("retry")}
+          {current.data?.paymentCreating ? (
+            <PublicButton
+              type="button"
+              disabled={retry.isPending}
+              onClick={() => retry.mutate()}
+            >
+              {checkout("retryPayment")}
             </PublicButton>
+          ) : (
+            current.isError && (
+              <PublicButton
+                type="button"
+                onClick={() => void current.refetch()}
+              >
+                {t("retry")}
+              </PublicButton>
+            )
           )}
           {canCreate && (
             <PublicButton

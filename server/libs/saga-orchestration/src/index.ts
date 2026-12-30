@@ -25,6 +25,8 @@ export type {
   SagaSignalTrace,
   SagaStepData,
 } from '@common/schemas/saga.schema';
+export type { SagaListQuery, SagaListStatus } from './lib/saga-list';
+export type { SagaDecision } from './lib/saga-signal';
 export type { SagaConfirmation } from './lib/saga-reconciliation';
 export {
   SagaOrchestrationRepository,
@@ -36,6 +38,7 @@ export { SagaOrchestrationModule } from './lib/saga-orchestration.module';
 export {
   SagaOrchestrationService,
   SagaStartConflictError,
+  type SagaGroupOptions,
   type SagaOrchestrationModuleOptions,
   type SagaStartOptions,
 } from './lib/saga-orchestration.service';

@@ -12,6 +12,10 @@ import {
 import { createInAppNotification } from '@common/notification-delivery/topic';
 import { accountNotification } from '@notification/consumers/account-notification';
 import { InboxService } from '@notification/services/inbox.service';
+import {
+  sagaAlertKind,
+  staffTargetKinds,
+} from '@notification/services/staff-recipients';
 
 const caseActions = new Map([
   ['CANCELLATION_CASE_OPENED', 'ASSIGN'],
@@ -52,6 +56,32 @@ function validatedCommand(
 
   if (target.id !== key) {
     throw new Error('Invalid notification key');
+  }
+
+  if (
+    source === 'booking' &&
+    type === 'SAGA_INTERVENTION_REQUIRED' &&
+    target.kind === 'SAGA' &&
+    command.priority === 'ATTENTION' &&
+    isUUID(key, 4) &&
+    command.occurrenceId.startsWith(key + ':') &&
+    /^[1-9]\d*$/.test(command.occurrenceId.slice(key.length + 1)) &&
+    !recipientUserId &&
+    !command.assigneeUserId &&
+    !command.actorUserId &&
+    !command.work &&
+    typeof data.step === 'string' &&
+    (data.action === 'retry' || data.action === 'verify')
+  ) {
+    const kind = sagaAlertKind(data.step, data.action);
+
+    if (staffTargetKinds.includes(kind)) {
+      return {
+        ...command,
+        target: { kind, id: key },
+        data: { step: data.step, action: data.action },
+      };
+    }
   }
 
   if (

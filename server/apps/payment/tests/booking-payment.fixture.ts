@@ -1,8 +1,10 @@
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
+import type { ClientGrpc } from '@nestjs/microservices';
 import { DataSource } from 'typeorm';
 
+import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import {
   RedisConfiguration,
   RedisProvider,
@@ -10,11 +12,17 @@ import {
 import type { Payment } from '@common/interfaces/grpc/payment/v1/payment';
 import type { PaymentSucceededDto } from '@common/interfaces/kafka/payment-events.dto';
 import { KafkaService } from '@common/kafka';
+import { SagaOrchestrationWorker } from '@common/saga-orchestration';
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
-import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
+import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
+import {
+  BookingSagaOptions,
+  bookingSagaServiceProviders,
+} from '@booking/reservation/sagas/booking-saga.providers';
+import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
 import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
@@ -87,27 +95,27 @@ export async function replayPayment(paymentId: string, conflicting?: Payment) {
 
   if (conflicting) {
     const { paymentId, referenceId, collectionId, amount } = conflicting;
+    const unmatched = {
+      ...event,
+      paymentId,
+      referenceId,
+      collectionId,
+      amount,
+      transactionId: randomUUID(),
+    };
 
-    await producer.publish(
-      topic,
-      {
-        ...event,
-        paymentId,
-        referenceId,
-        collectionId,
-        amount,
-        transactionId: randomUUID(),
-      },
-      { key: paymentId, messageId: message.metadata.messageId },
-    );
+    await producer.publish(topic, unmatched, {
+      key: paymentId,
+      messageId: message.metadata.messageId,
+    });
+    await producer.publish(topic, unmatched, { key: paymentId });
   }
 
   await kafka.closeApp(app);
   await waitForReceipts();
 }
 
-export async function waitForReceipts() {
-  const topic = kafka.topics.succeeded;
+export async function waitForReceipts(topic: string = kafka.topics.succeeded) {
   const [{ high }] = await kafka.admin.fetchTopicOffsets(topic);
 
   await waitForKafka(async () => {
@@ -123,6 +131,7 @@ export async function waitForReceipts() {
 export async function startBookingConsumer(
   database: DataSource,
   now: () => Date,
+  payment: ClientGrpc,
 ) {
   const { PaymentConsumer } = jest.requireActual<
     typeof import('@booking/reservation/consumers/payment.consumer')
@@ -139,7 +148,16 @@ export async function startBookingConsumer(
       PaymentConsumer,
       BookingReceiptService,
       BookingRefundService,
-      BookingReceiptRepository,
+      BookingPaymentRepository,
+      BookingPaymentService,
+      { provide: GRPC_SERVICES.PAYMENT_SERVICE, useValue: payment },
+      ...bookingSagaServiceProviders,
+      {
+        provide: SagaOrchestrationWorker,
+        inject: [BookingSagaOptions],
+        useFactory: (options: BookingSagaOptions) =>
+          new SagaOrchestrationWorker({ ...options, worker: undefined }),
+      },
       BookingPaymentUpdatesService,
       {
         provide: RedisProvider,

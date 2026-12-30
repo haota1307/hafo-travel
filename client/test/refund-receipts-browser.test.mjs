@@ -533,7 +533,7 @@ test(
 
     const exporter = await open("reader", "refunds", "vi");
     const visibleColumn = (name) =>
-      exporter.locator("th").and(exporter.getByText(name, { exact: true }));
+      exporter.locator("thead").getByText(name, { exact: true });
     const exportButton = exporter.getByRole("button", {
       name: "Xuất các dòng đã chọn ra CSV",
     });
@@ -585,25 +585,21 @@ test(
     await checkbox(dropped.code).uncheck();
     assert.equal(await checkbox(firstItem.code).isChecked(), true);
 
-    await exporter
-      .getByRole("button", { name: "Hiển thị", exact: true })
-      .click();
-    await exporter
-      .getByRole("menuitemcheckbox", { name: "Mã giao dịch ngân hàng" })
-      .click();
-    await exporter.keyboard.press("Escape");
-    await visibleColumn("Mã giao dịch ngân hàng").waitFor();
-    assert.equal(await visibleColumn("Thời điểm ghi nhận").count(), 0);
+    async function showColumn(name) {
+      await exporter
+        .getByRole("menuitemcheckbox", { name, exact: true })
+        .click();
+      await visibleColumn(name).waitFor();
+    }
 
     await exporter
       .getByRole("button", { name: "Hiển thị", exact: true })
       .click();
-    await exporter
-      .getByRole("menuitemcheckbox", { name: "Thời điểm ghi nhận" })
-      .click();
-    await exporter
-      .getByRole("menuitemcheckbox", { name: "Lý do hoàn" })
-      .click();
+    await showColumn("Mã giao dịch ngân hàng");
+    assert.equal(await visibleColumn("Thời điểm ghi nhận").count(), 0);
+
+    await showColumn("Thời điểm ghi nhận");
+    await showColumn("Lý do hoàn");
     await exporter.keyboard.press("Escape");
     assert.equal(await visibleColumn("Tên tour").count(), 0);
     await visibleColumn("Thời điểm ghi nhận").waitFor();

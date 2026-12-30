@@ -136,6 +136,7 @@ export function BookingSelectionScreen({
         expectedChildPriceVnd: departure.childPriceVnd,
         expectedInfantPriceVnd: departure.infantPriceVnd,
         allowAdditionalBooking: additional,
+        paymentChoice: total > BigInt(0) ? paymentChoice : undefined,
       },
       {
         onSuccess: setResult,
@@ -184,7 +185,6 @@ export function BookingSelectionScreen({
               <CustomerBookingCreated
                 key={result.booking.id}
                 booking={result.booking}
-                paymentChoice={paymentChoice}
                 reopened={result.outcome === "reopened"}
                 userId={booker.userId}
               />

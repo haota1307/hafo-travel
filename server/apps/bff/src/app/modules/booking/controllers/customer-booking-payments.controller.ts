@@ -87,7 +87,13 @@ export class CustomerBookingPaymentsController implements OnModuleInit {
         idempotencyKey,
       },
       { processId, retryOwned: true },
-    ).pipe(map(({ booking, payment }) => ({ booking, payment })));
+    ).pipe(
+      map(({ booking, payment, paymentCreating }) => ({
+        booking,
+        payment,
+        paymentCreating,
+      })),
+    );
   }
 
   @Get('current')
@@ -107,6 +113,8 @@ export class CustomerBookingPaymentsController implements OnModuleInit {
         ({
           booking,
           payment,
+          paymentCreating,
+          paymentNotice,
           canCreate,
           canReissue,
           canSwitchToFull,
@@ -114,6 +122,8 @@ export class CustomerBookingPaymentsController implements OnModuleInit {
         }) => ({
           booking,
           payment,
+          paymentCreating,
+          paymentNotice,
           canCreate,
           canReissue,
           canSwitchToFull,

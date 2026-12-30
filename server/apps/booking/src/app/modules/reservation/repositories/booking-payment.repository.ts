@@ -1,4 +1,3 @@
-import { setNotificationProcessId } from '@common/notification-delivery/postgres';
 import { randomUUID } from 'node:crypto';
 
 import {
@@ -17,7 +16,6 @@ import type {
 } from '@common/interfaces/grpc/booking/v1/booking';
 import type {
   BookingReceiptTotal,
-  CreateRefundResponse,
   ReviseBookingCollectionsRequest,
 } from '@common/interfaces/grpc/payment/v1/payment';
 import type { RefundChangedDto } from '@common/interfaces/kafka/payment-events.dto';
@@ -30,7 +28,9 @@ import {
 import {
   bookingCode,
   bookingRefundBalance,
+  getBookingWithDepartureOperation,
   getBooking,
+  hasUnverifiedTransfer,
   joins,
   remainingVnd,
 } from '@booking/reservation/repositories/booking-query';
@@ -109,7 +109,10 @@ export async function enqueuePaymentRevision(
 ) {
   await manager.query(
     `INSERT INTO booking_payment_revisions (booking_id, request, process_id)
-     SELECT $1, $2, $3 WHERE EXISTS (SELECT 1 FROM booking_collections WHERE booking_id = $1)`,
+     SELECT $1, $2, $3 WHERE EXISTS (
+       SELECT 1 FROM booking_collections
+       WHERE booking_id = $1 AND cancelled_departure_id IS NULL
+     )`,
     [request.referenceId, JSON.stringify(request), processId],
   );
 }
@@ -135,38 +138,26 @@ export class BookingPaymentRepository {
     return hasBookingCollections(this.database.manager, id);
   }
 
-  createRefund(
-    id: string,
-    create: (booking: Booking) => Promise<CreateRefundResponse>,
-    processId?: string,
-  ) {
-    return this.database.transaction(async (manager) => {
-      await manager.query(
-        'SELECT id FROM bookings WHERE id = $1 FOR NO KEY UPDATE',
-        [id],
-      );
+  async departureChangeLimits(bookingId: string, runId: string) {
+    const [limits] = await this.database.query<
+      { totalVnd: number; holdExpiresAt: Date | null }[]
+    >(
+      `SELECT (booking.data->>'totalVnd')::float8 AS "totalVnd",
+              CASE WHEN booking.status='pending' THEN booking.hold_expires_at END AS "holdExpiresAt"
+         FROM bookings booking JOIN departures departure ON departure.id=booking.departure_id
+        WHERE booking.id=$1 AND booking.departure_change_run_id=$2
+          AND booking.status <> 'cancelled' AND departure.operation_status <> 'cancelled'`,
+      [bookingId, runId],
+    );
 
-      const booking = await getBooking(manager, id, 'vi');
-      const result = await create(booking);
+    return limits;
+  }
 
-      if (result.refund) {
-        const { refundId, amount, voidedAt, code, method, occurredAt } =
-          result.refund;
-
-        await setNotificationProcessId(manager, processId);
-        await applyBookingRefund(manager, {
-          refundId,
-          bookingId: id,
-          amount,
-          voided: Boolean(voidedAt),
-          code,
-          method,
-          occurredAt,
-        });
-      }
-
-      return result;
-    });
+  async finishDepartureChange(bookingId: string, runId: string) {
+    await this.database.query(
+      'UPDATE bookings SET departure_change_run_id=NULL WHERE id=$1 AND departure_change_run_id=$2',
+      [bookingId, runId],
+    );
   }
 
   async pendingRevisions(id?: string) {
@@ -245,8 +236,14 @@ export class BookingPaymentRepository {
     return { items };
   }
 
-  get(id: string) {
-    return getBooking(this.database.manager, id, 'vi');
+  async get(id: string) {
+    const { item, updatingFare } = await getBookingWithDepartureOperation(
+      this.database.manager,
+      id,
+      'vi',
+    );
+
+    return { ...item, updatingFare };
   }
 
   async getCustomer(
@@ -258,9 +255,13 @@ export class BookingPaymentRepository {
     const [row] = await this.database.query<
       {
         booking: CustomerBookingPaymentSummary;
+        checkoutPaymentChoice: string | null;
+        departureChangeRunId: string | null;
+        checkoutRunId: string | null;
+        unverifiedTransfer: boolean;
         received: boolean;
         cancelledDeparture: boolean;
-        pendingCustomerRequest: boolean;
+        paymentBlocked: boolean;
       }[]
     >(
       `SELECT jsonb_build_object(
@@ -272,7 +273,12 @@ export class BookingPaymentRepository {
         'totalVnd', (booking.data->>'totalVnd')::bigint,
         'remainingVnd', ${remainingVnd},
         'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
-      ) AS booking, departure.operation_status='cancelled' AS "cancelledDeparture", receipts.received, ${hasPendingCustomerRequest} AS "pendingCustomerRequest"
+      ) AS booking, booking.checkout_payment_choice AS "checkoutPaymentChoice",
+        ${hasUnverifiedTransfer} AS "unverifiedTransfer",
+        booking.departure_change_run_id AS "departureChangeRunId",
+        booking.checkout_run_id AS "checkoutRunId",
+        departure.operation_status='cancelled' AS "cancelledDeparture", receipts.received,
+        (booking.departure_change_run_id IS NOT NULL OR ${hasPendingCustomerRequest}) AS "paymentBlocked"
       FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
       CROSS JOIN LATERAL (
         SELECT COALESCE(sum(collection.amount), 0) AS paid,
@@ -330,6 +336,31 @@ export class BookingPaymentRepository {
     return row.id;
   }
 
+  async checkoutCollection(id: string) {
+    const [collection] = await this.database.query<{ id: string }[]>(
+      `SELECT id FROM booking_collections
+       WHERE booking_id = $1 AND idempotency_key = $1`,
+      [id],
+    );
+
+    return collection?.id;
+  }
+
+  prepareQr(
+    request: BookingPaymentIssue,
+    existingId?: string,
+    customerUserId?: string,
+    switchDepositPaymentId?: string,
+  ) {
+    return this.locked(
+      request,
+      existingId,
+      (order, collectionId, amount) => ({ order, collectionId, amount }),
+      customerUserId,
+      switchDepositPaymentId,
+    );
+  }
+
   locked<T>(
     request: BookingPaymentIssue,
     existingId: string | undefined,
@@ -337,15 +368,17 @@ export class BookingPaymentRepository {
       booking: Booking,
       collectionId: string,
       amount: number,
-    ) => Promise<T>,
+    ) => T | Promise<T>,
     customerUserId?: string,
     switchDepositPaymentId?: string,
   ) {
     const id = request.bookingId;
 
     return this.database.transaction(async (manager) => {
-      const [owned] = await manager.query<{ id: string }[]>(
-        `SELECT id FROM bookings WHERE id = $1
+      const [owned] = await manager.query<
+        { id: string; departureChangeRunId: string | null }[]
+      >(
+        `SELECT id, departure_change_run_id AS "departureChangeRunId" FROM bookings WHERE id = $1
          AND ($2::text IS NULL OR data->>'customerUserId' = $2) FOR UPDATE`,
         [id, customerUserId],
       );
@@ -359,13 +392,14 @@ export class BookingPaymentRepository {
         [id],
       );
 
-      if (revision) {
+      if (revision || owned.departureChangeRunId) {
         throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
       }
 
       const booking = await getBooking(manager, id, 'vi');
 
       if (
+        booking.status === 'cancelled' ||
         booking.departureOperationStatus === 'cancelled' ||
         (customerUserId !== undefined &&
           booking.customerRequest?.status === 'pending')

@@ -73,6 +73,11 @@ export class PaymentStatusDto {
 }
 
 export class PaymentSucceededDto extends PaymentStatusDto {
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  paymentCode?: string;
+
   @IsOptional() @IsString() @IsNotEmpty() cashHolderId?: string;
 
   @Equals('SUCCEEDED')

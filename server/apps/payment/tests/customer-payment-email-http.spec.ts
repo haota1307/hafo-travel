@@ -71,7 +71,7 @@ describeBookingPayment('Booking payment emails through BFF HTTP', () => {
        VALUES ($1, 'en', 1, '{}', '{}', now())`,
       [booking.tourId],
     );
-    await startBookingConsumer(booking.postgres, () => now);
+    await startBookingConsumer(booking.postgres, () => now, payment.client);
 
     base = await booking.start({
       now: () => now,

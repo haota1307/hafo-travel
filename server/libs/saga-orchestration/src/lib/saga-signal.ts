@@ -5,11 +5,89 @@ import type {
 } from '@common/schemas/saga.schema';
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 
+import { commandContext } from './saga-command';
 import { confirmFailure } from './saga-compensation';
 import { findDefinition } from './saga-definition';
 import { confirmSuccess } from './saga-execution';
-import { saveTransition } from './saga-orchestration.repository';
+import {
+  saveTransition,
+  type SagaTransaction,
+} from './saga-orchestration.repository';
 import type { SagaOrchestrationModuleOptions } from './saga-orchestration.service';
+
+export interface SagaDecision {
+  transaction: SagaTransaction;
+  runId: string;
+  step: string;
+  result: unknown;
+}
+
+export async function recordDecision(
+  { transaction, runId, step, result }: SagaDecision,
+  options: SagaOrchestrationModuleOptions,
+  now: number,
+) {
+  const run = await options.repository.find(runId, transaction);
+
+  if (
+    !run ||
+    run.pendingChildren ||
+    !['pending', 'running', 'waiting', 'reconciling'].includes(run.status)
+  ) {
+    return false;
+  }
+
+  const definition = findDefinition(options.definitions, run);
+  const index = run.steps.findIndex(({ name }) => name === step);
+  const target = definition?.steps[index];
+  const progress = run.steps[index];
+
+  if (
+    !definition ||
+    !target?.supersedes ||
+    target.name !== step ||
+    ['succeeded', 'skipped', 'failed'].includes(progress.status)
+  ) {
+    return false;
+  }
+
+  for (const previous of run.steps.slice(0, index)) {
+    if (previous.status === 'succeeded' || previous.status === 'skipped') {
+      continue;
+    }
+    if (!target.supersedes.includes(previous.name)) {
+      return false;
+    }
+
+    delete previous.signalTokenFingerprint;
+    previous.status = 'skipped';
+  }
+
+  delete progress.signalTokenFingerprint;
+  confirmSuccess(run, progress, result, now);
+
+  for (const next of definition.steps.slice(index + 1)) {
+    if (!next.when || next.when(commandContext(run, next.name, 'execute'))) {
+      break;
+    }
+
+    const skipped = run.steps.find((item) => item.name === next.name);
+
+    if (!skipped || skipped.status !== 'pending') {
+      return false;
+    }
+
+    skipped.status = 'skipped';
+
+    if (skipped === run.steps.at(-1)) {
+      run.status = 'succeeded';
+      run.dueAt = null;
+      run.result = result;
+    }
+  }
+
+  return saveTransition(options, run, progress, transaction);
+}
 
 function signalTrace(
   signal: SagaSignal,
@@ -69,7 +147,10 @@ export async function receiveSignal(
     const index = run.steps.findIndex(({ name }) => name === step);
     const progress = run.steps[index];
 
-    if (!progress?.attempts || progress.deadlineAt === undefined) {
+    if (
+      progress?.status !== 'succeeded' &&
+      (!progress?.attempts || progress.deadlineAt === undefined)
+    ) {
       return false;
     }
 
@@ -80,7 +161,11 @@ export async function receiveSignal(
       (run.status === 'running' &&
         (progress.status === 'running' || awaitingResend));
 
-    if (!active || receivedAt >= progress.deadlineAt) {
+    if (
+      !active ||
+      progress.deadlineAt === undefined ||
+      receivedAt >= progress.deadlineAt
+    ) {
       const trace = signalTrace(signal, progress, receivedAt);
 
       if (trace) {

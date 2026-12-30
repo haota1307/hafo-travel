@@ -337,6 +337,36 @@ describePostgres('departure changes over BFF HTTP and Booking gRPC', () => {
     }
   });
 
+  it('accepts only one competing decision based on the same booking departure', async () => {
+    const saved = await simple();
+    const targets = [await departure(), await departure()];
+    const move = (departureId: string) =>
+      fetch(`${base}/bookings/${saved.id}/change-departure`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          sourceDepartureId: saved.departureId,
+          departureId,
+        }),
+      });
+    const responses = await Promise.all(targets.map(move));
+
+    expect(responses.map(({ status }) => status).sort()).toEqual([201, 409]);
+    const winner = responses.findIndex(({ status }) => status === 201);
+
+    expect((await move(targets[1 - winner])).status).toBe(409);
+    expect(await read<Booking>(`/${saved.id}`)).toMatchObject({
+      departureId: targets[winner],
+      code: saved.code,
+    });
+
+    const { items } = await read<BookingHistoryList>(`/${saved.id}/history`);
+
+    expect(
+      items.filter(({ action }) => action === 'departure_changed'),
+    ).toHaveLength(1);
+  });
+
   it('serializes competing transfers for last seats and preserves the losing booking and both occupancies', async () => {
     const a = await simple();
     const b = await simple();

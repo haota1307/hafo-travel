@@ -1,17 +1,20 @@
 import type { EntityManager } from 'typeorm';
 
+import type { SagaOrchestrationService } from '@common/saga-orchestration';
 import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
 
 import {
   recordBookingAudit,
   type BookingAuditContext,
 } from '@booking/common/booking-audit';
+import { finishCheckout } from '@booking/reservation/repositories/booking-checkout';
 import { recordHistory } from '@booking/reservation/repositories/booking-history.repository';
 import { getBooking } from '@booking/reservation/repositories/booking-query';
 import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 
 export async function confirmBooking(
   manager: EntityManager,
+  sagas: SagaOrchestrationService,
   current: Booking,
   context: BookingAuditContext & { occurredAt: Date },
   locale: string,
@@ -32,6 +35,8 @@ export async function confirmBooking(
       }),
     ],
   );
+
+  await finishCheckout(manager, sagas, current.id, { status: 'confirmed' });
 
   const saved = await getBooking(manager, current.id, locale);
 

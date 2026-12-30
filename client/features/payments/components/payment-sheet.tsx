@@ -10,6 +10,8 @@ import {
 import { StatusBadge } from "@/components/shared/status-badge";
 import { useFormatter, useTranslations } from "next-intl";
 import { Tabs, TabsList, TabsTrigger, TabsContent } from "@/components/ui/tabs";
+import { useOperationProgress } from "@/features/sagas/sagas.queries";
+import { OperationProgress } from "@/features/sagas/components/operation-progress";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { DashboardRecordLink } from "@/features/dashboard/components/dashboard-record-link";
 import type { ReactNode } from "react";
@@ -134,6 +136,13 @@ export function PaymentDetails({
     permissions,
   ).canView;
   const canViewRequests = usePagePermissions("payments", permissions).canView;
+  const progress = useOperationProgress(
+    "payments",
+    canViewRequests && !receipt ? record.paymentId : undefined,
+    reader,
+    permissions,
+  );
+
   const links = paymentLinks(record, permissions);
   const accounts = useAccountNames(
     reader.actorId,
@@ -285,6 +294,7 @@ export function PaymentDetails({
   return (
     <>
       <DashboardSheetBody>
+        <OperationProgress items={progress.data} />
         {receipt ? (
           overview
         ) : (

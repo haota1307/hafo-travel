@@ -21,9 +21,11 @@ const actionColumn =
 export function DataTableGrid<TData extends object>({
   table,
   empty,
+  onRowClick,
 }: {
   table: DataTable<TData>;
   empty: ReactNode;
+  onRowClick?: (item: TData) => void;
 }) {
   const rows = table.getRowModel().rows;
 
@@ -54,7 +56,22 @@ export function DataTableGrid<TData extends object>({
           {rows.map((row) => (
             <TableRow
               key={row.id}
-              className="group/row"
+              className={cn("group/row", onRowClick && "cursor-pointer")}
+              onClick={
+                onRowClick &&
+                ((event) => {
+                  if (
+                    event.target instanceof Element &&
+                    event.currentTarget.contains(event.target) &&
+                    !event.target.closest(
+                      "a, button, input, select, textarea, [role='button']",
+                    ) &&
+                    !window.getSelection()?.toString()
+                  ) {
+                    onRowClick(row.original);
+                  }
+                })
+              }
               data-state={row.getIsSelected() ? "selected" : undefined}
             >
               {row.getVisibleCells().map((cell) => (

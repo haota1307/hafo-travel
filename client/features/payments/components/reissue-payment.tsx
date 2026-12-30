@@ -39,6 +39,7 @@ export function ReissuePayment({
   onReissued?: (id: string) => void;
 }) {
   const t = useTranslations("dashboard.payment");
+  const progress = useTranslations("operationProgress");
   const dashboard = useTranslations("dashboard");
   const format = useFormatter();
   const id = useId();
@@ -63,6 +64,10 @@ export function ReissuePayment({
         <form
           className="flex grow shrink-0 flex-col gap-4"
           onSubmit={handleSubmit(async (input) => {
+            if (balance.data?.updatingFare) {
+              return;
+            }
+
             try {
               const qr = await reissue.mutateAsync(input);
 
@@ -95,6 +100,9 @@ export function ReissuePayment({
             {errors.expiresInMinutes && (
               <FieldError>{t("durationError")}</FieldError>
             )}
+            {balance.data?.updatingFare && (
+              <p role="status">{progress("departureChange.syncing")}</p>
+            )}
             {balance.data?.status === "pending" && (
               <p className="text-sm text-muted-foreground">
                 {t("hold", {
@@ -117,6 +125,8 @@ export function ReissuePayment({
               disabled={
                 isSubmitting ||
                 reissue.isPending ||
+                balance.isPending ||
+                balance.data?.updatingFare ||
                 balance.data?.status === "cancelled"
               }
             >

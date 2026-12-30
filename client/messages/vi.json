@@ -1,5 +1,7 @@
 {
   "notifications": {
+    "sagaVerify": "Xác minh kết quả thanh toán của Saga {id}.",
+    "sagaRetry": "Kiểm tra bước gặp lỗi của Saga {id} trước khi thử lại.",
     "cancellationOutcomes": {
       "awaiting_choice": "Chuyến {departure} đã hủy. Hãy chọn chuyến mới hoặc yêu cầu hủy đơn {code}.",
       "change_requested": "Chuyến {departure} đã hủy. Yêu cầu đổi chuyến của đơn {code} vẫn đang được xử lý.",
@@ -83,6 +85,7 @@
       "DEPARTURE_REMINDER": "Nhắc giờ tập trung",
       "DEPARTURE_MEETING_CHANGED": "Thay đổi thông tin tập trung",
       "REFUND_REQUIRED": "Đơn cần hoàn tiền",
+      "SAGA_INTERVENTION_REQUIRED": "Saga cần can thiệp",
       "REFUND_RECORDED": "Đã ghi nhận hoàn tiền",
       "REFUND_VOIDED": "Đính chính hoàn tiền",
       "TRANSACTION_RECONCILIATION_REQUIRED": "Giao dịch cần đối soát",
@@ -1144,6 +1147,7 @@
       "customers": "Tài khoản khách hàng",
       "roles": "Vai trò",
       "permissions": "Phân quyền",
+      "sagas": "Quản lý Saga",
       "audit-logs": "Nhật ký hệ thống"
     },
     "descriptions": {
@@ -1161,6 +1165,7 @@
       "users": "Tra cứu tài khoản nội bộ và vai trò được cấp.",
       "roles": "Quản lý vai trò và xem các tài khoản được gán.",
       "permissions": "Xem và cấp quyền cho từng vai trò theo trang.",
+      "sagas": "Theo dõi tiến trình xử lý và các lần chạy cần can thiệp.",
       "audit-logs": "Tra cứu người thực hiện, thời điểm và thay đổi trên các phân hệ."
     },
     "primary": {
@@ -1951,6 +1956,10 @@
       "customer_get_all": "Xem danh sách tài khoản khách hàng",
       "dashboard_roles": "Vai trò",
       "dashboard_permissions": "Phân quyền",
+      "dashboard_sagas": "Quản lý Saga",
+      "saga_read": "Xem Saga",
+      "saga_retry": "Thử lại bước an toàn",
+      "saga_resolve": "Tra cứu và xác nhận kết quả",
       "dashboard_audit-logs": "Nhật ký hệ thống",
       "dashboard_site-settings": "Cài đặt website",
       "audit_get_all": "Xem nhật ký hệ thống",
@@ -1986,6 +1995,130 @@
       "notFound": "Không tìm thấy vai trò.",
       "rateLimit": "Quá nhiều yêu cầu. Hãy thử lại sau.",
       "unavailable": "Chưa thể hoàn tất yêu cầu. Hãy thử lại."
+    }
+  },
+  "operationProgress": {
+    "syncing": "Đang đồng bộ",
+    "review": "Cần kiểm tra",
+    "completed": "Đã đồng bộ",
+    "details": "Xem Saga",
+    "cancellationCompleted": "Đã hoàn tất xử lý hệ thống. Theo dõi quyền lợi của từng khách trong danh sách đơn bị ảnh hưởng.",
+    "checkout": {
+      "syncing": "Đang tạo yêu cầu thanh toán.",
+      "review": "Kiểm tra yêu cầu thanh toán trước khi tạo lại."
+    },
+    "closePayment": {
+      "syncing": "Đang đóng yêu cầu thanh toán.",
+      "review": "Kiểm tra việc đóng yêu cầu thanh toán."
+    },
+    "departureChange": {
+      "syncing": "Đang cập nhật giá sau khi đổi chuyến. Tạm dừng thu tiền.",
+      "review": "Cần kiểm tra giá sau khi đổi chuyến. Tạm dừng thu tiền."
+    },
+    "transfer": {
+      "syncing": "Đang xác minh giao dịch nhận tiền.",
+      "review": "Kiểm tra giao dịch nhận tiền trước khi thu thêm."
+    },
+    "refund": {
+      "syncing": "Đang đồng bộ phiếu hoàn tiền.",
+      "review": "Kiểm tra phiếu hoàn tiền đã ghi nhận. Không lập lại phiếu."
+    },
+    "cancellation": {
+      "syncing": "Đang xử lý các đơn của chuyến đã hủy.",
+      "review": "Kiểm tra tiến độ hủy chuyến."
+    },
+    "cancelBooking": {
+      "syncing": "Đang xử lý đơn sau khi hủy chuyến.",
+      "review": "Kiểm tra đơn này. Không cần hủy lại chuyến."
+    }
+  },
+  "sagas": {
+    "runId": "Mã Saga",
+    "startedAt": "Bắt đầu",
+    "parent": "Saga cha",
+    "booking": "Xem đơn",
+    "children": "Đơn đã xử lý ({done}/{total})",
+    "timeline": "Tiến trình từng bước",
+    "history": "Lịch sử bước",
+    "execute": "Thực hiện",
+    "compensate": "Bù trừ",
+    "attempts": "Số lần thử ({count})",
+    "signals": "Tín hiệu không áp dụng",
+    "late": "Đến muộn",
+    "conflict": "Mâu thuẫn",
+    "interventions": "Lịch sử can thiệp",
+    "noInterventions": "Chưa có can thiệp.",
+    "retryCompensation": "Thử lại bước bù",
+    "retry": "Thử lại bước",
+    "verify": "Tra cứu tại Payment",
+    "reason": "Lý do",
+    "requiredReason": "Nhập lý do can thiệp.",
+    "observed": "Payment ghi nhận kết quả {outcome}.",
+    "stale": "Bước xử lý hoặc kết quả thanh toán đã thay đổi. Vui lòng xem lại tiến độ mới.",
+    "failure": "Không thể áp dụng thao tác. Vui lòng kiểm tra tiến độ hiện tại.",
+    "cancel": "Hủy",
+    "confirm": "Xác nhận kết quả",
+    "queued": "Đã lên lịch",
+    "progress": {
+      "unknown": "Chưa xác minh được",
+      "scheduled": "Đã lên lịch",
+      "pending": "Chưa thực hiện",
+      "running": "Đang xử lý",
+      "waiting": "Đang chờ",
+      "succeeded": "Thành công",
+      "failed": "Thất bại",
+      "reconciling": "Chờ xác minh",
+      "verifying": "Đang xác minh",
+      "compensating": "Đang bù trừ",
+      "compensated": "Đã bù trừ",
+      "compensation_failed": "Bù trừ thất bại",
+      "skipped": "Đã bỏ qua",
+      "rejected": "Bị từ chối"
+    },
+    "errors": {
+      "response_lost": "Không nhận được phản hồi.",
+      "signal_timeout": "Quá hạn chờ tín hiệu.",
+      "lease_expired": "Hết thời gian giữ quyền xử lý.",
+      "transient": "Dịch vụ gặp lỗi tạm thời.",
+      "rejected": "Yêu cầu bị từ chối.",
+      "expired": "Bước xử lý đã quá hạn."
+    },
+    "search": "Mã Saga, đơn, chuyến hoặc thanh toán",
+    "empty": "Chưa có lần chạy Saga nào.",
+    "loading": "Đang tải…",
+    "fields": {
+      "name": "Nghiệp vụ",
+      "references": "Mã tham chiếu",
+      "step": "Bước hiện tại",
+      "status": "Trạng thái",
+      "attempts": "Số lần thử",
+      "updatedAt": "Cập nhật"
+    },
+    "names": {
+      "BookingCheckoutSaga": "Đặt tour",
+      "BookingPaymentSettlementSaga": "Xử lý chuyển khoản",
+      "DepartureCancellationSaga": "Hủy chuyến",
+      "DepartureCancellationBookingSaga": "Xử lý đơn khi hủy chuyến",
+      "BookingDepartureChangeSaga": "Đổi chuyến",
+      "BookingRefundSaga": "Hoàn tiền"
+    },
+    "statuses": {
+      "processing": "Đang xử lý",
+      "waiting": "Đang chờ",
+      "intervention": "Cần can thiệp",
+      "completed": "Hoàn thành"
+    },
+    "steps": {
+      "createPayment": "Tạo thanh toán",
+      "awaitConfirmation": "Chờ xác nhận",
+      "closePayments": "Đóng yêu cầu thanh toán",
+      "settleTransfer": "Ghi nhận chuyển khoản",
+      "confirmSettlement": "Xác nhận giao dịch",
+      "completeCancellation": "Hoàn tất hủy chuyến",
+      "queueCancellationNotices": "Gửi thông báo hủy chuyến",
+      "closeDepartureCollections": "Đóng khoản cần thu",
+      "syncBookingLimits": "Đồng bộ chênh lệch",
+      "syncRefund": "Đồng bộ phiếu hoàn"
     }
   },
   "auditLogs": {
@@ -3109,7 +3242,9 @@
       "transferReviewTitle": "Giao dịch cần kiểm tra",
       "transferReviewGuidance": "Nếu tài khoản đã bị trừ tiền, hãy cung cấp mã đơn {code} khi liên hệ để xác minh trước khi chuyển lại.",
       "transferReviewContact": "Liên hệ hỗ trợ",
-      "paymentCreating": "Đang chuẩn bị mã QR thanh toán…",
+      "contactSupport": "Chưa thể xác minh yêu cầu thanh toán. Vui lòng liên hệ hỗ trợ và cung cấp mã đơn. Nếu đã chuyển tiền, bạn đừng chuyển thêm.",
+      "updatingFare": "Đang cập nhật giá sau khi đổi chuyến. Vui lòng chờ và không chuyển tiền theo mã QR cũ.",
+      "paymentCreating": "Đang tạo thanh toán",
       "paymentCreateFailed": "Không thể mở yêu cầu thanh toán.",
       "retryPayment": "Thử lại",
       "paymentProcessing": "Đang xác nhận khoản thanh toán.",
@@ -3125,7 +3260,6 @@
       "accountNumber": "Số tài khoản",
       "holdCountdown": "Còn giữ chỗ {time}",
       "qrCountdown": "Mã QR còn hiệu lực {time}",
-      "sharedQrCountdown": "Giữ chỗ và mã QR còn hiệu lực {time}",
       "paymentCountdown": "Yêu cầu thanh toán còn hiệu lực {time}",
       "mockPaymentNotice": "Thanh toán mô phỏng · Mã {code}. Yêu cầu này dùng để thử luồng đặt tour. Vui lòng không chuyển tiền.",
       "qrImage": "Mã QR chuyển khoản",

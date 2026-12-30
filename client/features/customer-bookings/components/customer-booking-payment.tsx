@@ -45,10 +45,6 @@ function CustomerTransfer({
   const transfer = payment.transfer;
   const isMock = transfer?.bankCode === "MOCK";
   const pending = payment.status === "PENDING";
-  const sameDeadline =
-    holding &&
-    pending &&
-    Date.parse(booking.holdExpiresAt) === Date.parse(payment.expiresAt);
   const ready =
     pending &&
     transfer &&
@@ -64,14 +60,9 @@ function CustomerTransfer({
     <div className="space-y-4">
       <div className="flex flex-wrap gap-x-5 gap-y-1 text-sm text-muted-foreground tabular-nums">
         {holding && (
-          <p role="timer">
-            {t(
-              sameDeadline && !isMock ? "sharedQrCountdown" : "holdCountdown",
-              { time: holdTime },
-            )}
-          </p>
+          <p role="timer">{t("holdCountdown", { time: holdTime })}</p>
         )}
-        {pending && !sameDeadline && (
+        {pending && (
           <p role="timer">
             {t(isMock ? "paymentCountdown" : "qrCountdown", { time: qrTime })}
           </p>

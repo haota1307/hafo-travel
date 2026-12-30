@@ -7,6 +7,7 @@ import {
   Link2,
   MessageSquareText,
   Star,
+  TriangleAlert,
   UserCheck,
 } from "lucide-react";
 import { useQueryClient } from "@tanstack/react-query";
@@ -50,6 +51,8 @@ export function notificationHref(item: NotificationItem) {
   }
 
   switch (target.kind) {
+    case "SAGA":
+      return "/dashboard/sagas?record=" + target.id;
     case "TRANSACTION":
       return "/dashboard/transactions?record=" + target.id;
     case "BOOKING_REFUND":
@@ -108,6 +111,17 @@ export function notificationContent(
   t: ReturnType<typeof useTranslations<"notifications">>,
 ) {
   switch (item.type) {
+    case "SAGA_INTERVENTION_REQUIRED":
+      return {
+        Icon: TriangleAlert,
+        title: t("types.SAGA_INTERVENTION_REQUIRED"),
+        description: t(
+          item.data.action === "verify" ? "sagaVerify" : "sagaRetry",
+          {
+            id: item.target.id,
+          },
+        ),
+      };
     case "TOUR_REVIEW_INVITATION":
       return {
         Icon: Star,

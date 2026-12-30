@@ -456,6 +456,11 @@ export class CreateCustomerBookingDto extends PickType(CreateBookingDto, [
   @IsOptional()
   @IsBoolean()
   allowAdditionalBooking?: boolean;
+
+  @ApiPropertyOptional({ enum: ['deposit', 'full'] })
+  @IsOptional()
+  @IsIn(['deposit', 'full'])
+  paymentChoice?: 'deposit' | 'full';
 }
 
 export class ConfirmBookingDto {

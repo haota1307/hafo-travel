@@ -9,6 +9,7 @@ import { DepartureOperationsController } from '@bff/booking/controllers/departur
 import { DepartureReadinessController } from '@bff/booking/controllers/departure-readiness.controller';
 import { DeparturesController } from '@bff/booking/controllers/departures.controller';
 import { BookingCustomersController } from '@bff/booking/controllers/booking-customers.controller';
+import { SagasController } from '@bff/booking/controllers/sagas.controller';
 import { BookingsController } from '@bff/booking/controllers/bookings.controller';
 import { BookingOverviewController } from '@bff/booking/controllers/booking-overview.controller';
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
@@ -39,6 +40,7 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
     PublicToursController,
     ReviewsController,
     BookingCustomersController,
+    SagasController,
     BookingsController,
     BookingOverviewController,
     CustomerBookingsController,

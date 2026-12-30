@@ -164,6 +164,36 @@ export function lockBookingRefunds(
   );
 }
 
+type RefundRequest = CreateRefundRequest & {
+  refund: NonNullable<CreateRefundRequest['refund']>;
+};
+
+function refundFingerprint(input: RefundRequest['refund']) {
+  const {
+    amount,
+    method,
+    reason,
+    reasonDetail,
+    note,
+    bankReference,
+    occurredAt,
+    attachmentIds,
+  } = input;
+
+  return fingerprintCreateInput({
+    amount,
+    method,
+    reason,
+    reasonDetail,
+    note,
+    bankReference,
+    occurredAt: occurredAt ? new Date(occurredAt).toISOString() : undefined,
+    attachmentIds: attachmentIds?.length
+      ? attachmentIds.map((id) => id.toLowerCase()).sort()
+      : undefined,
+  });
+}
+
 @Injectable()
 export class RefundRepository {
   constructor(
@@ -171,19 +201,64 @@ export class RefundRepository {
     private readonly events: PaymentEvents,
   ) {}
 
+  async findByOperation(
+    { refund: input, bookingStatus, totalVnd }: RefundRequest,
+    transaction = this.database.manager,
+  ) {
+    const { actorUserId, bookingId } = input;
+    const [existing] = await transaction.query<
+      (RefundRow & { fingerprint: string })[]
+    >(
+      `SELECT ${refundColumns}, fingerprint FROM payment_refunds
+         WHERE created_by = $1 AND idempotency_key = $2`,
+      [actorUserId, input.idempotencyKey],
+    );
+
+    if (
+      existing &&
+      (existing.bookingId !== bookingId ||
+        existing.fingerprint !== refundFingerprint(input))
+    ) {
+      throw new ConflictException(IDEMPOTENCY_CONFLICT);
+    }
+
+    const [{ retained }] = await transaction.query<{ retained: string }[]>(
+      `SELECT
+           (SELECT coalesce(sum(amount), 0) FROM payments
+            WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED')
+           - ${bookingRefundTotal} AS retained`,
+      [bookingId],
+    );
+    const active = bookingStatus === 'pending' || bookingStatus === 'confirmed';
+    const retainedVnd = Number(retained);
+    const refundableVnd =
+      bookingStatus === 'cancelled'
+        ? Math.max(0, retainedVnd)
+        : active
+          ? Math.max(0, retainedVnd - totalVnd)
+          : 0;
+
+    if (existing) {
+      const files = await readRefundAttachments(transaction, [
+        existing.refundId,
+      ]);
+
+      return {
+        refund: toRefund(existing, files.get(existing.refundId)),
+        refundableVnd,
+      };
+    }
+
+    return { refundableVnd, refund: undefined };
+  }
+
   create(
-    {
-      refund: input,
-      bookingCode,
-      bookingStatus,
-      totalVnd,
-    }: Omit<CreateRefundRequest, 'refund'> & {
-      refund: NonNullable<CreateRefundRequest['refund']>;
-    },
+    request: RefundRequest,
     now: Date,
     processId: string,
     attachments: RefundAttachment[],
   ) {
+    const { refund: input, bookingCode } = request;
     const {
       bookingId,
       amount,
@@ -197,18 +272,7 @@ export class RefundRepository {
     const occurredAt = input.occurredAt
       ? new Date(input.occurredAt)
       : undefined;
-    const fingerprint = fingerprintCreateInput({
-      amount,
-      method,
-      reason,
-      reasonDetail,
-      note,
-      bankReference,
-      occurredAt: occurredAt?.toISOString(),
-      attachmentIds: attachments.length
-        ? attachments.map(({ mediaId }) => mediaId).sort()
-        : undefined,
-    });
+    const fingerprint = refundFingerprint(input);
 
     return this.database.transaction(async (transaction) => {
       await transaction.query(
@@ -217,48 +281,11 @@ export class RefundRepository {
       );
       await lockBookingRefunds(transaction, bookingId);
 
-      const [existing] = await transaction.query<
-        (RefundRow & { fingerprint: string })[]
-      >(
-        `SELECT ${refundColumns}, fingerprint FROM payment_refunds
-         WHERE created_by = $1 AND idempotency_key = $2`,
-        [actorUserId, input.idempotencyKey],
-      );
+      const result = await this.findByOperation(request, transaction);
+      const { refundableVnd } = result;
 
-      if (
-        existing &&
-        (existing.bookingId !== bookingId ||
-          existing.fingerprint !== fingerprint)
-      ) {
-        throw new ConflictException(IDEMPOTENCY_CONFLICT);
-      }
-
-      const [{ retained }] = await transaction.query<{ retained: string }[]>(
-        `SELECT
-           (SELECT coalesce(sum(amount), 0) FROM payments
-            WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED')
-           - ${bookingRefundTotal} AS retained`,
-        [bookingId],
-      );
-      const active =
-        bookingStatus === 'pending' || bookingStatus === 'confirmed';
-      const retainedVnd = Number(retained);
-      const refundableVnd =
-        bookingStatus === 'cancelled'
-          ? Math.max(0, retainedVnd)
-          : active
-            ? Math.max(0, retainedVnd - totalVnd)
-            : 0;
-
-      if (existing) {
-        const files = await readRefundAttachments(transaction, [
-          existing.refundId,
-        ]);
-
-        return {
-          refund: toRefund(existing, files.get(existing.refundId)),
-          refundableVnd,
-        };
+      if (result.refund) {
+        return result;
       }
 
       if (amount > refundableVnd) {

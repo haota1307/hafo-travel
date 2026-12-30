@@ -14,6 +14,8 @@ import { PageError } from "@/components/shared/page-error";
 import { Button } from "@/components/ui/button";
 import { PassengerProgress } from "./passenger-status";
 import { CancellationCases } from "./cancellation-cases";
+import { useOperationProgress } from "@/features/sagas/sagas.queries";
+import { OperationProgress } from "@/features/sagas/components/operation-progress";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 import { formatDateOnly } from "@/lib/format-date-time";
@@ -84,6 +86,13 @@ export function DepartureOperationSheet({
       id === mode &&
       (id !== "cases" || operation?.operationStatus === "cancelled"),
   );
+  const progress = useOperationProgress(
+    "departures",
+    operation?.operationStatus === "cancelled" ? id : undefined,
+    reader,
+    permissions,
+  );
+
   const showOverview = !showEditor && !section;
   const canEditMeeting =
     !!operation &&
@@ -165,6 +174,7 @@ export function DepartureOperationSheet({
           />
         ) : operation ? (
           <>
+            <OperationProgress items={progress.data} />
             {showOverview && (
               <>
                 <DetailList

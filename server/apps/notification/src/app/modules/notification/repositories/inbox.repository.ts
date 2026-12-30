@@ -176,6 +176,10 @@ export class InboxRepository {
       ...result,
       items: result.items.map((item) => ({
         ...item,
+        target:
+          item.type === 'SAGA_INTERVENTION_REQUIRED' && item.target
+            ? { kind: 'SAGA', id: item.target.id }
+            : item.target,
         occurredAt: new Date(item.occurredAt).toISOString(),
         readAt: item.readAt ? new Date(item.readAt).toISOString() : undefined,
       })),

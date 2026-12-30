@@ -36,6 +36,7 @@ function useRefreshBooking(
 
     return Promise.all(
       [
+        "sagas",
         "bookings",
         "booking",
         "booking-history",

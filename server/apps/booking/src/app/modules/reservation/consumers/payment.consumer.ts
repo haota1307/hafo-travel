@@ -64,7 +64,7 @@ export class PaymentConsumer {
   }
 
   @KafkaEvent(refundChanged)
-  refundChanged(event: RefundChangedDto, { metadata }: KafkaMessageContext) {
-    return this.refunds.apply(event, metadata);
+  refundChanged(event: RefundChangedDto, context: KafkaMessageContext) {
+    return this.refunds.apply(event, context);
   }
 }

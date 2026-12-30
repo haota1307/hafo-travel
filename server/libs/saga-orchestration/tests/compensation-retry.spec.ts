@@ -114,14 +114,20 @@ describeSaga('compensation retry', (fixture) => {
     async ({ retry, timeoutMs, attempts }) => {
       let now = 0;
       const { booking, refundKeys } = reservation({ retry, timeoutMs });
+      const alerts: string[] = [];
       const { saga, worker } = await fixture.open({
         definitions: [booking],
         now: () => now,
+        async onIntervention(run) {
+          alerts.push(run.id);
+        },
       });
       const id = await reachRefund(saga, worker, booking);
 
+      expect(alerts).toEqual(attempts === 1 ? [id] : []);
       now = 1000;
       await worker.runDue();
+      expect(alerts).toEqual([id]);
       const stopped = await saga.inspect(id);
       ok(stopped);
       expect(stopped.status).toBe('compensation_failed');

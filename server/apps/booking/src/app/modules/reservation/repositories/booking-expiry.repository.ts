@@ -2,6 +2,8 @@ import { syncRefundWork } from '@booking/reservation/repositories/booking-notifi
 import { Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager } from 'typeorm';
 
+import { SagaOrchestrationService } from '@common/saga-orchestration';
+import { finishCheckout } from '@booking/reservation/repositories/booking-checkout';
 import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { getProcessId } from '@common/utils/string.util';
@@ -28,6 +30,7 @@ export class BookingExpiryRepository {
   constructor(
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
+    private readonly sagas: SagaOrchestrationService,
   ) {}
 
   async expire(
@@ -142,11 +145,18 @@ export class BookingExpiryRepository {
   ) {
     const { processId = getProcessId() } = context;
 
-    await enqueuePaymentRevision(
-      manager,
-      { referenceId: current.id, cancelled: true },
+    const recorded = await finishCheckout(manager, this.sagas, current.id, {
+      status: 'expired',
       processId,
-    );
+    });
+
+    if (!recorded) {
+      await enqueuePaymentRevision(
+        manager,
+        { referenceId: current.id, cancelled: true },
+        processId,
+      );
+    }
 
     await manager.query(
       `UPDATE bookings SET status = 'cancelled', data = data || '{"cancellationReason":"hold_expired"}'::jsonb WHERE id = $1`,
