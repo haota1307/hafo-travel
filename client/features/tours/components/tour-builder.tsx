@@ -42,12 +42,13 @@ import {
   getTourLayout,
   newTourBlock,
   syncTourTitle,
-  type GuestAgeRules,
+  type UpdateGuestAgeRules,
   type TourLocale,
   type TourPage,
 } from "../tours.schema";
 import { TourVersionBadge } from "./tour-columns";
 import { TourCanvas } from "./tour-canvas";
+import { TourAgePolicyStatus } from "./tour-guest-age-rules";
 import { TourLanguageSwitch } from "./tour-language-switch";
 
 export function TourBuilder({
@@ -205,7 +206,7 @@ export function TourBuilder({
     guestAgeRules,
   };
 
-  function saveGuestAgeRules(rules: GuestAgeRules | null) {
+  function saveGuestAgeRules(rules: UpdateGuestAgeRules) {
     updateGuestAgeRules.mutate(rules, {
       onSuccess: () =>
         toast.add({ type: "success", title: t("guestAgeRules.saved") }),
@@ -325,6 +326,18 @@ export function TourBuilder({
         <div className="flex flex-wrap items-center gap-3 rounded-xl border bg-card p-3">
           {languages}
           <TourVersionBadge state={publication} />
+          {detail.data.agePolicySource && guestAgeRules && (
+            <>
+              <span className="text-sm font-medium wrap-anywhere">
+                {detail.data.agePolicySource.name}
+              </span>
+              <TourAgePolicyStatus
+                source={detail.data.agePolicySource}
+                current={detail.data.currentAgePolicy}
+                rules={guestAgeRules}
+              />
+            </>
+          )}
           <div className="ms-auto flex gap-2">
             {publicPath && (
               <Button
@@ -568,12 +581,14 @@ export function TourBuilder({
         key={locale}
         reader={reader}
         tour={publicDetail}
+        agePolicySource={detail.data.agePolicySource}
+        currentAgePolicy={detail.data.currentAgePolicy}
         onSaveGuestAgeRules={canPublish ? saveGuestAgeRules : undefined}
         savingGuestAgeRules={updateGuestAgeRules.isPending}
         locale={locale}
         messages={previewMessages[locale]}
         relatedOptions={relatedOptions}
-        canUpload={permissions.includes("media.upload")}
+        permissions={permissions}
         change={edit}
         onBusy={setUploading}
         busy={busy}

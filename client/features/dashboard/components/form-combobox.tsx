@@ -1,6 +1,6 @@
 "use client";
 
-import { useId } from "react";
+import { useId, type ReactNode } from "react";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -15,7 +15,12 @@ import {
 } from "@/components/ui/combobox";
 import { usePortalContainer } from "@/components/shared/portal-container";
 
-type Option = { value: string; label: string; disabled?: boolean };
+type Option = {
+  value: string;
+  label: string;
+  disabled?: boolean;
+  icon?: ReactNode;
+};
 
 export function FormCombobox({
   name,
@@ -39,6 +44,7 @@ export function FormCombobox({
   searchable?: boolean;
   remoteSearch?: {
     placeholder: string;
+    maxLength?: number;
     onChange: (value: string) => void;
     results?: Option[];
   };
@@ -114,6 +120,7 @@ export function FormCombobox({
               <ComboboxInput
                 aria-label={label}
                 placeholder={remoteSearch?.placeholder ?? t("filterSearch")}
+                maxLength={remoteSearch?.maxLength}
                 showTrigger={false}
               />
             )}
@@ -125,6 +132,7 @@ export function FormCombobox({
                   value={option}
                   disabled={option.disabled}
                 >
+                  {option.icon}
                   {option.label}
                 </ComboboxItem>
               )}

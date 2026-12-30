@@ -155,6 +155,19 @@ export function BookingSelectionScreen({
     );
   });
 
+  function guestGroupLabel(name: "adultCount" | "childCount" | "infantCount") {
+    return (
+      <dt>
+        {departureText(name)}
+        {!finished && tour.guestAgeRules && (
+          <span className="block text-sm text-muted-foreground">
+            {departureText(`${name}Age`, tour.guestAgeRules)}
+          </span>
+        )}
+      </dt>
+    );
+  }
+
   return (
     <section className="mx-auto w-full max-w-6xl space-y-6 px-5 pt-10 pb-36 sm:px-6 md:py-14">
       <ol
@@ -377,19 +390,19 @@ export function BookingSelectionScreen({
                 <dl className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 gap-y-2">
                   <dt>{departureText("departure")}</dt>
                   <dd>{formatDateOnly(departure.departureDate)}</dd>
-                  <dt>{departureText("adultCount")}</dt>
+                  {guestGroupLabel("adultCount")}
                   <dd>
                     {selection.adultCount} ×{" "}
                     {format.number(departure.priceVnd, vndFormatOptions)}
                   </dd>
-                  <dt>{departureText("childCount")}</dt>
+                  {guestGroupLabel("childCount")}
                   <dd>
                     {selection.childCount}
                     {selection.childCount > 0 &&
                       departure.childPriceVnd !== undefined &&
                       ` × ${format.number(departure.childPriceVnd, vndFormatOptions)}`}
                   </dd>
-                  <dt>{departureText("infantCount")}</dt>
+                  {guestGroupLabel("infantCount")}
                   <dd>
                     {selection.infantCount}
                     {selection.infantCount > 0 &&
@@ -407,6 +420,11 @@ export function BookingSelectionScreen({
                     </>
                   )}
                 </dl>
+                {!finished && tour.guestAgeRules && (
+                  <p className="text-sm text-muted-foreground">
+                    {departureText("ageOnDeparture")}
+                  </p>
+                )}
                 {displayTotal !== undefined && (
                   <p className="flex flex-wrap justify-between gap-2 border-t border-border pt-3">
                     {finished ? t("bookingTotal") : departureText("estimate")}

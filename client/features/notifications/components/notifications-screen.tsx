@@ -1,7 +1,7 @@
 "use client";
 
 import type { ColumnFiltersState } from "@tanstack/react-table";
-import { useTranslations } from "next-intl";
+import { useLocale, useTranslations } from "next-intl";
 import { useState } from "react";
 import {
   DataTableDateRangeFilter,
@@ -85,6 +85,7 @@ export function NotificationsScreen({
   dashboard?: boolean;
 }) {
   const t = useTranslations("notifications");
+  const locale = useLocale();
   const template = useTranslations("template");
   const container = usePortalContainer();
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
@@ -139,7 +140,7 @@ export function NotificationsScreen({
           >
             <NotificationIcon item={item} showUnread={false} />
             <span className={item.readAt ? "font-medium" : "font-semibold"}>
-              {notificationContent(item, t).title}
+              {notificationContent(item, t, locale).title}
             </span>
           </button>
         ),

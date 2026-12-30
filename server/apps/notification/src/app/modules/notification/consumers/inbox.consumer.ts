@@ -287,6 +287,10 @@ function validatedCommand(
             meetingDate: data.meetingDate,
             meetingTime: data.meetingTime,
             locationName: data.locationName,
+            ...(typeof data.locationNameEn === 'string' &&
+              data.locationNameEn.trim() && {
+                locationNameEn: data.locationNameEn,
+              }),
           },
         };
       }

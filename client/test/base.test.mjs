@@ -506,12 +506,15 @@ test("navigation, icons and permission rows cover the same pages once", async ()
     [...permissionDestinations].sort(),
   );
   assert.deepEqual(
-    rows.map((row) => row.page),
+    [...new Set(rows.map((row) => row.page))],
     permissionDestinations,
   );
 
-  for (const { page, actions } of rows) {
-    assert.deepEqual(actions.get("view"), [dashboardPermission(page)]);
+  for (const { page, tab, actions } of rows) {
+    if (!tab) {
+      assert.deepEqual(actions.get("view"), [dashboardPermission(page)]);
+    }
+
     assert.ok(
       [...actions.keys()].every((action) => permissionActions.includes(action)),
     );
@@ -709,6 +712,90 @@ test("Review readers can only open the review dashboard and need both view permi
   );
 });
 
+test("catalog navigation shows only readable pages under Administration before accounts", async () => {
+  const {
+    accessibleCatalogs,
+    accessibleDestinations,
+    navigationPath,
+    visibleNavigation,
+  } = await import(moduleUrl("features/dashboard/sections"));
+  const permissions = [
+    "UI:dashboard/users",
+    "UI:dashboard/catalogs",
+    "age_policy.get_all",
+    "meeting_point.get_all",
+    "UI:dashboard/content",
+  ];
+  const catalogs = accessibleCatalogs(permissions);
+  const destinations = accessibleDestinations(permissions);
+
+  assert.deepEqual(visibleNavigation(destinations, false, catalogs), [
+    {
+      label: "administration",
+      pages: ["content", "meetingPoints", "agePolicies", "users"],
+    },
+  ]);
+  assert.deepEqual(catalogs.map(navigationPath), [
+    "/dashboard/catalogs/meeting-points",
+    "/dashboard/catalogs/age-policies",
+  ]);
+  assert.deepEqual(accessibleCatalogs(["meeting_point.get_all"]), []);
+});
+
+test("Catalog pages grant and revoke actions independently under one dashboard entry", async () => {
+  const { applyPermissionChanges, getPermissionRows, permissionActions } =
+    await import(moduleUrl("features/roles/role-permissions"));
+  const { accessibleDestinations } = await import(
+    moduleUrl("features/dashboard/sections")
+  );
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const rows = getPermissionRows().filter(({ page }) => page === "catalogs");
+
+  assert.deepEqual(
+    rows.map(({ tab }) => tab),
+    ["destinations", "meetingPoints", "agePolicies"],
+  );
+  assert.deepEqual(accessibleDestinations(["UI:dashboard/catalogs"]), []);
+
+  let grants = [];
+
+  for (const { actions } of rows) {
+    assert.deepEqual([...actions.keys()], permissionActions);
+
+    grants = applyPermissionChanges(
+      grants,
+      new Map(actions.get("edit").map((code) => [code, true])),
+    );
+
+    assert.deepEqual(accessibleDestinations(grants), ["catalogs"]);
+  }
+
+  for (const { tab, actions } of rows) {
+    const remaining = applyPermissionChanges(
+      grants,
+      new Map(actions.get("view").map((code) => [code, false])),
+    );
+
+    assert.deepEqual(accessibleDestinations(remaining), ["catalogs"]);
+
+    for (const other of rows) {
+      const access = getPagePermissions("catalogs", remaining, other.tab);
+
+      assert.equal(access.canView, tab !== other.tab);
+      assert.equal(access.canEdit, tab !== other.tab);
+      assert.equal(access.canCreate, false);
+      assert.equal(access.canDelete, false);
+    }
+  }
+
+  assert.deepEqual(
+    applyPermissionChanges(grants, new Map([["UI:dashboard/catalogs", false]])),
+    [],
+  );
+});
+
 test("Catalog grants expose only the requested destination actions and retain shared uploads", async () => {
   const { applyPermissionChanges, getPermissionRows } = await import(
     moduleUrl("features/roles/role-permissions")
@@ -716,7 +803,7 @@ test("Catalog grants expose only the requested destination actions and retain sh
   const { getPagePermissions } = await import(
     moduleUrl("features/dashboard/page-permissions")
   );
-  const row = getPermissionRows().find(({ page }) => page === "catalogs");
+  const row = getPermissionRows().find(({ tab }) => tab === "destinations");
 
   assert.deepEqual(
     [...row.actions.keys()],
@@ -735,7 +822,7 @@ test("Catalog grants expose only the requested destination actions and retain sh
     ["delete", "canDelete"],
   ]) {
     const codes = change([], action, true);
-    const access = getPagePermissions("catalogs", codes);
+    const access = getPagePermissions("catalogs", codes, "destinations");
 
     assert.equal(access.canView, true);
     assert.equal(access[property], true);
@@ -749,7 +836,10 @@ test("Catalog grants expose only the requested destination actions and retain sh
   const both = change(change([], "create", true), "edit", true);
   const editing = change(both, "create", false);
 
-  assert.equal(getPagePermissions("catalogs", editing).canCreate, false);
+  assert.equal(
+    getPagePermissions("catalogs", editing, "destinations").canCreate,
+    false,
+  );
   assert.equal(editing.includes("media.upload"), true);
   assert.equal(change(editing, "edit", false).includes("media.upload"), false);
 });

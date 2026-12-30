@@ -1,5 +1,6 @@
 import { idempotentPost, resetCreateKey } from "@/lib/create-idempotency";
 import http, { HttpError } from "@/lib/http";
+import { AgePolicyListSchema } from "@/features/catalogs/age-policies.schema";
 import { DestinationSchema } from "@/features/catalogs/destinations.schema";
 import { tourSearchParams } from "./tour-search";
 import {
@@ -18,7 +19,7 @@ import {
   UpdateGuestAgeRulesSchema,
   toTourPageInput,
   type CreateTourInput,
-  type GuestAgeRules,
+  type UpdateGuestAgeRules,
   type TourListParams,
   type TourLocale,
   type TourPage,
@@ -38,6 +39,14 @@ function tourPath(id: string) {
 }
 
 export const toursApi = {
+  async agePolicies(signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated("/tours/age-policies", {
+      signal,
+    });
+
+    return AgePolicyListSchema.parse(payload).items;
+  },
+
   async destinations(signal: AbortSignal) {
     const { payload } = await http.getAuthenticated<{ items: unknown }>(
       "/tours/destinations",
@@ -88,13 +97,13 @@ export const toursApi = {
 
     return BulkDeleteToursResultSchema.parse(payload);
   },
-  async updateGuestAgeRules(id: string, guestAgeRules: GuestAgeRules | null) {
+  async updateGuestAgeRules(id: string, input: UpdateGuestAgeRules) {
     const { payload } = await http.patch(
       `${tourPath(id)}/guest-age-rules`,
-      UpdateGuestAgeRulesSchema.parse({ guestAgeRules }),
+      UpdateGuestAgeRulesSchema.parse(input),
     );
 
-    return GuestAgeRulesResponseSchema.parse(payload ?? {}).guestAgeRules;
+    return GuestAgeRulesResponseSchema.parse(payload);
   },
   async write(
     id: string,

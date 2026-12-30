@@ -43,10 +43,15 @@ export function DepartureMeetingHistory({
       <summary className="cursor-pointer text-sm">{t("viewChanges")}</summary>
       <div className="mt-3 grid gap-4 sm:grid-cols-2">
         <DepartureMeetingDetails
+          showTranslations
           title={t("previous")}
           meeting={change.data.previous}
         />
-        <DepartureMeetingDetails title={t("next")} meeting={change.data.next} />
+        <DepartureMeetingDetails
+          showTranslations
+          title={t("next")}
+          meeting={change.data.next}
+        />
       </div>
     </details>
   );

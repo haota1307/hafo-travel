@@ -2,9 +2,11 @@ import { status } from '@grpc/grpc-js';
 import { loadSync, type ServiceDefinition } from '@grpc/proto-loader';
 import { type INestApplication, ValidationPipe } from '@nestjs/common';
 import { Test } from '@nestjs/testing';
+import type { RequestHandler } from 'express';
 import { of, throwError } from 'rxjs';
 
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
+import { MetadataKeys } from '@common/constants/common.constants';
 import { RedisProvider } from '@common/configuration/redis.config';
 import {
   BOOKING_V1_PACKAGE_NAME,
@@ -160,6 +162,13 @@ describe('BFF departure pricing and inquiry contract', () => {
       ],
     }).compile();
     app = module.createNestApplication({ logger: false });
+    const authenticate: RequestHandler = (request, _response, next) => {
+      Reflect.set(request, MetadataKeys.USER_DATA, { userId: 'tour-staff' });
+
+      next();
+    };
+
+    app.use(authenticate);
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
     await app.listen(0, '127.0.0.1');
     baseUrl = await app.getUrl();
@@ -202,7 +211,7 @@ describe('BFF departure pricing and inquiry contract', () => {
     });
   });
 
-  it('writes and clears age rules through the dedicated route', async () => {
+  it('writes and resets age rules to the current default through the dedicated route', async () => {
     const url = `tours/${tourId}/guest-age-rules`;
     const guestAgeRules = { childMinAge: 2, adultMinAge: 12 };
     const changed = await send('PATCH', url, { guestAgeRules });
@@ -213,7 +222,7 @@ describe('BFF departure pricing and inquiry contract', () => {
     expect(cleared.status).toBe(200);
     await cleared.arrayBuffer();
     expect(updateTourGuestAgeRules).toHaveBeenLastCalledWith(
-      expect.objectContaining({ id: tourId, clearGuestAgeRules: true }),
+      expect.objectContaining({ id: tourId, useDefaultAgePolicy: true }),
       expect.anything(),
       expect.anything(),
     );

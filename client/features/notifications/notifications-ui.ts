@@ -109,6 +109,7 @@ export function notificationHref(item: NotificationItem) {
 export function notificationContent(
   item: NotificationItem,
   t: ReturnType<typeof useTranslations<"notifications">>,
+  locale: string,
 ) {
   switch (item.type) {
     case "SAGA_INTERVENTION_REQUIRED":
@@ -173,7 +174,9 @@ export function notificationContent(
           code: item.data.bookingCode,
           date: formatDateOnly(item.data.meetingDate),
           time: item.data.meetingTime,
-          location: item.data.locationName,
+          location:
+            (locale === "en" && item.data.locationNameEn) ||
+            item.data.locationName,
         }),
       };
     case "DEPARTURE_ASSIGNED":

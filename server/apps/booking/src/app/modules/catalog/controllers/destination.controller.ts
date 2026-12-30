@@ -5,6 +5,7 @@ import { GrpcMethod } from '@nestjs/microservices';
 import {
   DESTINATION_SERVICE_METHODS,
   DESTINATION_SERVICE_NAME,
+  type CatalogUsageQuery,
   type Destination,
   type WriteDestinationRequest,
   type DeleteDestinationRequest,
@@ -23,6 +24,14 @@ export class DestinationController {
   )
   listDestinations() {
     return this.destinations.list();
+  }
+
+  @GrpcMethod(
+    DESTINATION_SERVICE_NAME,
+    DESTINATION_SERVICE_METHODS.GET_DESTINATION_USAGE,
+  )
+  getDestinationUsage(request: CatalogUsageQuery) {
+    return this.destinations.usage(request);
   }
 
   @GrpcMethod(

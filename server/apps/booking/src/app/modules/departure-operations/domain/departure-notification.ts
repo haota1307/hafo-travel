@@ -60,6 +60,8 @@ export function composeDepartureMeetingNotice(
   const { meeting } = departure;
   const en = booking.locale === 'en';
   const title = en ? departure.tourTitleEn : departure.tourTitleVi;
+  const locationName = (en && meeting.locationNameEn) || meeting.locationName;
+  const directions = (en && meeting.directionsEn) || meeting.directionsVi;
   const changed = kind === 'meeting_change';
   const date = new Intl.DateTimeFormat(en ? 'en-GB' : 'vi-VN', {
     dateStyle: 'long',
@@ -93,8 +95,9 @@ export function composeDepartureMeetingNotice(
       ];
 
   lines.push(
-    `${meeting.locationName}\n${meeting.address}`,
+    `${locationName}\n${meeting.address}`,
     ...(meeting.mapsUrl ? [meeting.mapsUrl] : []),
+    ...(directions ? [directions] : []),
     ...(meeting.contactPhone
       ? [`${en ? 'Contact' : 'Liên hệ'}: ${meeting.contactPhone}`]
       : []),

@@ -185,15 +185,43 @@ export class UpdateDepartureMeetingDto {
   @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
   time: string;
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsUUID()
+  meetingPointId?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  reapplyMeetingPoint?: boolean;
+
+  @ApiPropertyOptional()
   @IsString()
   @MaxLength(160)
-  locationName: string;
+  locationName = '';
 
-  @ApiProperty()
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(160)
+  locationNameEn?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  directionsVi?: string;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsString()
+  @MaxLength(1000)
+  directionsEn?: string;
+
+  @ApiPropertyOptional()
   @IsString()
   @MaxLength(300)
-  address: string;
+  address = '';
 
   @ApiPropertyOptional()
   @IsOptional()

@@ -29,7 +29,6 @@ import {
   requireListRange,
   requireTourLocale,
 } from '@booking/common/booking.validation';
-import { requireDepartureMeeting } from '@booking/departure-operations/domain/departure-meeting';
 import { DepartureOperationsRepository } from '@booking/departure-operations/repositories/departure-operations.repository';
 
 function validDate(value: string | undefined) {
@@ -180,7 +179,14 @@ export class DepartureOperationsService {
   }
 
   updateMeeting(
-    { id, locale, actorUserId, meeting }: UpdateDepartureMeetingRequest,
+    {
+      id,
+      locale,
+      actorUserId,
+      meeting,
+      meetingPointId,
+      reapplyMeetingPoint,
+    }: UpdateDepartureMeetingRequest,
     processId?: string,
   ) {
     if (!actorUserId || actorUserId.length > 128) {
@@ -190,7 +196,9 @@ export class DepartureOperationsService {
     return this.operations.updateMeeting(
       requireBookingId(id),
       requireTourLocale(locale),
-      requireDepartureMeeting(meeting),
+      meeting,
+      meetingPointId ? requireBookingId(meetingPointId) : undefined,
+      reapplyMeetingPoint ?? false,
       actorUserId,
       processId,
     );

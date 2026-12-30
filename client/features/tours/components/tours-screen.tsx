@@ -371,10 +371,15 @@ export function ToursScreen({
         </div>
       )}
       {create && (
-        <CreateTourSheet reader={reader} onClose={() => setCreate(false)} />
+        <CreateTourSheet
+          permissions={permissions}
+          reader={reader}
+          onClose={() => setCreate(false)}
+        />
       )}
       {canEdit && editing && (
         <EditTourSheet
+          permissions={permissions}
           reader={reader}
           tour={editing.tour}
           initialLanguage={editing.language}

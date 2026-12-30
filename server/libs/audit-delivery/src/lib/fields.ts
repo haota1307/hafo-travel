@@ -72,16 +72,18 @@ export function auditFields(action: AuditAction, fields: AuditField[]) {
 
       if (
         typeof value !== 'string' ||
-        !(rule === 'sagaReason'
-          ? value.trim().length > 0 && value.length <= 500
-          : rule === 'id'
-            ? isAuditIdentifier(value)
-            : rule === 'integer'
-              ? /^-?\d+$/.test(value)
-              : rule === 'timestamp'
-                ? isISO8601(value, { strict: true, strictSeparator: true }) &&
-                  /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
-                : rule.includes(value))
+        !(rule === 'catalogText'
+          ? Array.from(value).length <= 2000
+          : rule === 'sagaReason'
+            ? value.trim().length > 0 && value.length <= 500
+            : rule === 'id'
+              ? isAuditIdentifier(value)
+              : rule === 'integer'
+                ? /^-?\d+$/.test(value)
+                : rule === 'timestamp'
+                  ? isISO8601(value, { strict: true, strictSeparator: true }) &&
+                    /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/.test(value)
+                  : rule.includes(value))
       ) {
         throw new BadRequestException('Invalid audit field value');
       }

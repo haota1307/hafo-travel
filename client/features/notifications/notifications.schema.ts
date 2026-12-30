@@ -192,6 +192,7 @@ const meetingSchema = itinerarySchema.extend({
     meetingDate: z.iso.date(),
     meetingTime: z.string().min(1),
     locationName: z.string().min(1),
+    locationNameEn: z.string().optional(),
   }),
 });
 

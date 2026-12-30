@@ -9,7 +9,7 @@ import { listen, startNext } from "./support/dashboard-browser.mjs";
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
 
 test(
-  "checkout sends one payment choice and the held booking reopens with its QR",
+  "guests review localized age ranges, send one payment choice and reopen the held booking with its QR",
   { skip: !playwrightModule },
   async (t) => {
     const departureId = randomUUID();
@@ -110,6 +110,7 @@ test(
           publicPath: "/retreats/mountain-tour-12",
           publicPaths: {},
           slug: "mountain-tour",
+          guestAgeRules: { childMinAge: 3, adultMinAge: 10 },
           page: {
             title: booking.tourTitle,
             description: "",
@@ -124,6 +125,8 @@ test(
               departureDate: booking.departureDate,
               remainingSeats: 5,
               priceVnd: booking.totalVnd,
+              childPriceVnd: 450000,
+              infantPriceVnd: 0,
             },
           ],
         };
@@ -174,6 +177,25 @@ test(
     const browser = await chromium.launch({ channel: "chrome" });
     t.after(() => browser.close());
 
+    const visitor = await browser.newPage();
+    await visitor.goto(origin + "/vi/retreats/mountain-tour-12", {
+      timeout: 120000,
+      waitUntil: "domcontentloaded",
+    });
+    await visitor.getByRole("button", { name: "Từ chối", exact: true }).click();
+    const children = visitor.getByRole("button", {
+      name: "Xem mốc tuổi của nhóm Trẻ em",
+    });
+
+    await children.hover();
+    await visitor.getByText("Từ 3 đến dưới 10 tuổi", { exact: true }).waitFor();
+    const selection = await visitor.locator("body").innerText();
+
+    assert.match(selection, /Tuổi tính vào ngày khởi hành/);
+    assert.match(selection, /Trẻ em\s+450\.000\s+VND/);
+    assert.match(selection, /Em bé\s+Miễn phí/);
+    await visitor.close();
+
     const context = await browser.newContext();
     await context.addCookies([
       { name: "session_access", value: "test.customer-a.token", url: origin },
@@ -192,6 +214,15 @@ test(
     });
     await page.getByRole("button", { name: "Decline", exact: true }).click();
     await page.locator('input[name="phoneNumber"]').fill("0901234567");
+    const summary = await page.locator("dl").innerText();
+
+    assert.match(summary, /Adults\s+Ages 10 and up/);
+    assert.match(summary, /Children\s+Ages 3 to under 10/);
+    assert.match(summary, /Infants\s+Under 3/);
+    assert.match(
+      await page.locator("body").innerText(),
+      /Age is calculated on the departure date/,
+    );
     await page.locator('input[value="full"]').check();
     await page.getByRole("button", { name: "Confirm booking" }).click();
     await page.getByText("Booking DT-031", { exact: true }).waitFor();

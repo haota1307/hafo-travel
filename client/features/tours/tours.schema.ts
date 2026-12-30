@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { AgePolicySchema } from "@/features/catalogs/age-policies.schema";
 import { TourDepartureSchema } from "@/features/departures/departures.schema";
 
 export const TourLocaleSchema = z.enum(["vi", "en"]);
@@ -122,12 +123,23 @@ export const GuestAgeRulesSchema = z
   });
 
 export const UpdateGuestAgeRulesSchema = z.object({
-  guestAgeRules: GuestAgeRulesSchema.nullable(),
+  guestAgeRules: GuestAgeRulesSchema,
+  agePolicyId: z.uuid().nullable().optional(),
 });
 
-export const GuestAgeRulesResponseSchema = UpdateGuestAgeRulesSchema.extend({
-  guestAgeRules: GuestAgeRulesSchema.nullable().default(null),
+const AgePolicySourceSchema = GuestAgeRulesSchema.safeExtend({
+  id: z.uuid(),
+  name: z.string(),
 });
+
+export const GuestAgeRulesResponseSchema = z.object({
+  guestAgeRules: GuestAgeRulesSchema,
+  agePolicySource: AgePolicySourceSchema.optional(),
+});
+
+export type AgePolicySource = z.infer<typeof AgePolicySourceSchema>;
+
+export type UpdateGuestAgeRules = z.infer<typeof UpdateGuestAgeRulesSchema>;
 
 export type GuestAgeRules = z.infer<typeof GuestAgeRulesSchema>;
 
@@ -217,6 +229,8 @@ export const TourDetailSchema = z.object({
   departures,
   fromPriceVnd: z.int().nonnegative().optional(),
   guestAgeRules: GuestAgeRulesSchema.optional(),
+  agePolicySource: AgePolicySourceSchema.optional(),
+  currentAgePolicy: AgePolicySchema.optional(),
   tour: TourSummarySchema,
   locale: TourLocaleSchema,
   version: z.int().nonnegative(),
@@ -224,7 +238,7 @@ export const TourDetailSchema = z.object({
   publicPath: publicTourPath.optional(),
 });
 
-export const CreateTourSchema = z.object({
+export const CreateTourSchema = UpdateGuestAgeRulesSchema.partial().extend({
   destinationIds: z.array(z.uuid()).min(1),
   title: z.string().trim().min(1).max(256),
   locationLabel: z.string().trim().min(1).max(256),

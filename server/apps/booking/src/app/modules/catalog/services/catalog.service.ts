@@ -22,6 +22,7 @@ import type {
   PublicTourRequest,
   PublicTourReviewsQuery,
   PublicTourSearchQuery,
+  TourGuestAgeRules,
   TourDetail,
   TourListQuery,
   TourLocaleRequest,
@@ -59,6 +60,26 @@ import {
   requireListRange,
   requireListSort,
 } from '@booking/common/booking.validation';
+
+function validateTourAges(
+  guestAgeRules?: TourGuestAgeRules,
+  agePolicyId?: string,
+) {
+  if (agePolicyId !== undefined) {
+    requireBookingId(agePolicyId);
+  }
+
+  if (
+    guestAgeRules &&
+    (!Number.isInteger(guestAgeRules.childMinAge) ||
+      !Number.isInteger(guestAgeRules.adultMinAge) ||
+      guestAgeRules.childMinAge < 1 ||
+      guestAgeRules.adultMinAge <= guestAgeRules.childMinAge ||
+      guestAgeRules.adultMinAge > 0x7fffffff)
+  ) {
+    throw new BadRequestException('Invalid tour guest age rules');
+  }
+}
 
 @Injectable()
 export class CatalogService {
@@ -106,41 +127,33 @@ export class CatalogService {
     return mapTourDetail(tour, locale);
   }
 
-  async updateGuestAgeRules(
+  updateGuestAgeRules(
     {
       id,
       guestAgeRules,
-      clearGuestAgeRules,
+      useDefaultAgePolicy,
+      agePolicyId,
+      unlinkAgePolicy,
       actorUserId,
     }: UpdateTourGuestAgeRulesRequest,
     processId?: string,
   ) {
     if (
-      (guestAgeRules && clearGuestAgeRules) ||
-      (!guestAgeRules && !clearGuestAgeRules)
+      (useDefaultAgePolicy &&
+        (guestAgeRules || agePolicyId || unlinkAgePolicy)) ||
+      (unlinkAgePolicy && (agePolicyId || !guestAgeRules)) ||
+      (!useDefaultAgePolicy && !guestAgeRules && !agePolicyId)
     ) {
-      throw new BadRequestException(
-        'Provide tour guest age rules or clear them',
-      );
-    }
-    if (
-      guestAgeRules &&
-      (!Number.isInteger(guestAgeRules.childMinAge) ||
-        !Number.isInteger(guestAgeRules.adultMinAge) ||
-        guestAgeRules.childMinAge < 1 ||
-        guestAgeRules.adultMinAge <= guestAgeRules.childMinAge ||
-        guestAgeRules.adultMinAge > 0x7fffffff)
-    ) {
-      throw new BadRequestException('Invalid tour guest age rules');
+      throw new BadRequestException('Invalid age policy selection');
     }
 
-    await this.catalog.updateGuestAgeRules(
+    validateTourAges(guestAgeRules, agePolicyId);
+
+    return this.catalog.updateGuestAgeRules(
       requireBookingId(id),
-      guestAgeRules ?? null,
+      { guestAgeRules, agePolicyId, useDefaultAgePolicy, unlinkAgePolicy },
       staffBookingAudit(actorUserId, new Date(), processId),
     );
-
-    return { guestAgeRules };
   }
 
   async bulkDelete(
@@ -172,6 +185,8 @@ export class CatalogService {
       title: name,
       locationLabel: destination,
       destinationIds = [],
+      agePolicyId,
+      guestAgeRules,
       durationDays,
       actorUserId,
       idempotencyKey,
@@ -189,6 +204,8 @@ export class CatalogService {
     if (!title || !locationLabel) {
       throw new BadRequestException('Provide a tour title and destination');
     }
+
+    validateTourAges(guestAgeRules, agePolicyId);
 
     const baseSlug = toTourSlug(title) || 'hanh-trinh';
     const introduction = `Gợi ý hành trình ${days} ngày khám phá ${locationLabel}. Lịch trình và trải nghiệm sẽ được trao đổi theo nhu cầu của bạn.`;
@@ -230,10 +247,15 @@ export class CatalogService {
         title: name,
         locationLabel: destination,
         durationDays,
+        ...(agePolicyId ? { agePolicyId } : {}),
+        ...(guestAgeRules ? { guestAgeRules } : {}),
         ...(destinationIds.length ? { destinationIds } : {}),
       },
       async (manager) => {
-        const tour = await this.catalog.create(baseSlug, draft, manager);
+        const tour = await this.catalog.create(baseSlug, draft, manager, {
+          agePolicyId,
+          guestAgeRules,
+        });
 
         await recordBookingAudit(
           manager,

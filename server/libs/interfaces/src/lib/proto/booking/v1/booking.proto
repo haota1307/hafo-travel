@@ -17,10 +17,122 @@ service InquiryService {
   rpc GetInquiryOverview(GetInquiryOverviewRequest) returns (InquiryOverview);
 }
 
+service AgePolicyService {
+  rpc ListAgePolicies(AgePolicyListQuery) returns (AgePolicyList);
+  rpc GetAgePolicyUsage(CatalogUsageQuery) returns (TourUsageList);
+  rpc SaveAgePolicy(WriteAgePolicyRequest) returns (AgePolicy);
+  rpc SetDefaultAgePolicy(AgePolicyActionRequest) returns (AgePolicy);
+  rpc DeleteAgePolicy(AgePolicyActionRequest) returns (AgePolicyId);
+}
+
+message AgePolicyId { string id = 1; }
+
+message AgePolicyActionRequest {
+  string id = 1;
+  string actor_user_id = 2;
+}
+
+message AgePolicyListQuery {}
+
+message AgePolicyList {
+  repeated AgePolicy items = 1;
+}
+
+message AgePolicy {
+  string id = 1;
+  string name = 2;
+  int32 child_min_age = 3;
+  int32 adult_min_age = 4;
+  bool active = 5;
+  bool is_default = 6;
+  optional uint32 usage_count = 7;
+}
+
+message WriteAgePolicyRequest {
+  string name = 1;
+  int32 child_min_age = 2;
+  int32 adult_min_age = 3;
+  bool active = 4;
+  string actor_user_id = 5;
+  optional string id = 6;
+  bool confirm_duplicate_ages = 7;
+}
+
 service DestinationService {
   rpc ListDestinations(DestinationListQuery) returns (DestinationList);
+  rpc GetDestinationUsage(CatalogUsageQuery) returns (TourUsageList);
   rpc SaveDestination(WriteDestinationRequest) returns (Destination);
   rpc DeleteDestination(DeleteDestinationRequest) returns (DestinationId);
+}
+
+service MeetingPointService {
+  rpc ListMeetingPoints(MeetingPointListQuery) returns (MeetingPointList);
+  rpc GetMeetingPointUsage(CatalogUsageQuery) returns (DepartureUsageList);
+  rpc SaveMeetingPoint(WriteMeetingPointRequest) returns (MeetingPoint);
+  rpc DeleteMeetingPoint(DeleteMeetingPointRequest) returns (MeetingPointId);
+}
+
+message MeetingPointId { string id = 1; }
+
+message DeleteMeetingPointRequest {
+  string id = 1;
+  string actor_user_id = 2;
+}
+
+message MeetingPointListQuery {}
+message MeetingPointList { repeated MeetingPoint items = 1; }
+
+message MeetingPoint {
+  string id = 1;
+  string name_vi = 2;
+  string name_en = 3;
+  string address = 4;
+  string maps_url = 5;
+  string directions_vi = 6;
+  string directions_en = 7;
+  bool active = 8;
+  optional uint32 usage_count = 9;
+}
+
+message DepartureUsageList {
+  uint32 total = 1;
+  repeated DepartureUsage items = 2;
+}
+
+message DepartureUsage {
+  string id = 1;
+  string code = 2;
+  string title = 3;
+  string departure_date = 4;
+}
+
+message WriteMeetingPointRequest {
+  string actor_user_id = 1;
+  string name_vi = 2;
+  string name_en = 3;
+  string address = 4;
+  string maps_url = 5;
+  string directions_vi = 6;
+  string directions_en = 7;
+  bool active = 8;
+  optional string id = 9;
+}
+
+message CatalogUsageQuery {
+  string id = 1;
+  string locale = 2;
+  bool include_details = 3;
+}
+
+message TourUsageList {
+  uint32 total = 1;
+  repeated TourUsage items = 2;
+}
+
+message TourUsage {
+  string id = 1;
+  string title = 2;
+  optional string locale = 3;
 }
 
 message DestinationId { string id = 1; }
@@ -40,6 +152,7 @@ message Destination {
   string description = 4;
   bool active = 5;
   optional TourImage image = 6;
+  optional uint32 usage_count = 7;
 }
 
 message WriteDestinationRequest {
@@ -418,6 +531,15 @@ message TourDetail {
   optional uint32 from_price_vnd = 6;
   optional TourGuestAgeRules guest_age_rules = 7;
   optional string public_path = 8;
+  optional TourAgePolicySource age_policy_source = 9;
+  optional AgePolicy current_age_policy = 10;
+}
+
+message TourAgePolicySource {
+  string id = 1;
+  string name = 2;
+  uint32 child_min_age = 3;
+  uint32 adult_min_age = 4;
 }
 
 message TourGuestAgeRules {
@@ -428,12 +550,15 @@ message TourGuestAgeRules {
 message UpdateTourGuestAgeRulesRequest {
   string id = 1;
   optional TourGuestAgeRules guest_age_rules = 2;
-  bool clear_guest_age_rules = 3;
+  bool use_default_age_policy = 3;
   string actor_user_id = 4;
+  optional string age_policy_id = 5;
+  bool unlink_age_policy = 6;
 }
 
 message TourGuestAgeRulesResponse {
-  optional TourGuestAgeRules guest_age_rules = 1;
+  TourGuestAgeRules guest_age_rules = 1;
+  optional TourAgePolicySource age_policy_source = 2;
 }
 
 message CreateTourRequest {
@@ -443,6 +568,8 @@ message CreateTourRequest {
   optional string actor_user_id = 4;
   optional string idempotency_key = 5;
   repeated string destination_ids = 6;
+  optional string age_policy_id = 7;
+  optional TourGuestAgeRules guest_age_rules = 8;
 }
 
 message WriteTourPageRequest {
@@ -708,6 +835,8 @@ message DepartureOperation {
   optional uint32 absent_passengers = 24;
   optional uint32 unmarked_passengers = 25;
   optional bool meeting_schedule_changed = 26;
+  MeetingPoint meeting_point_source = 35;
+  MeetingPoint meeting_point_current = 36;
 }
 
 message DepartureOperationActorRequest {
@@ -735,6 +864,9 @@ message DepartureMeeting {
   optional string maps_url = 5;
   optional string contact_phone = 6;
   optional string notes = 7;
+  optional string location_name_en = 8;
+  optional string directions_vi = 9;
+  optional string directions_en = 10;
 }
 
 message UpdateDepartureMeetingRequest {
@@ -742,6 +874,8 @@ message UpdateDepartureMeetingRequest {
   string locale = 2;
   string actor_user_id = 3;
   DepartureMeeting meeting = 4;
+  optional string meeting_point_id = 5;
+  optional bool reapply_meeting_point = 6;
 }
 
 message DepartureManifestRow {

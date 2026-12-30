@@ -26,7 +26,7 @@ test("tour editors see all selected destinations in order across locales, includ
     assert.match(
       html,
       locale === "vi"
-        ? /Đà Nẵng.*Hội An.*Huế.*Ngừng hoạt động/
+        ? /Đà Nẵng.*Hội An.*Huế.*Đã ngừng sử dụng/
         : /Da Nang.*Hoi An.*Hue City.*Inactive/,
     );
     assert.match(html, /role="combobox"/);

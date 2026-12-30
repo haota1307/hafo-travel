@@ -173,6 +173,25 @@ const {
 const {
   BookingSagas1796256000078,
 } = require('../apps/booking/migrations/1796256000078-booking-sagas.cjs');
+const {
+  CreateAgePolicies1796256000079,
+} = require('../apps/booking/migrations/1796256000079-create-age-policies.cjs');
+
+const {
+  CreateMeetingPoints1796256000080,
+} = require('../apps/booking/migrations/1796256000080-create-meeting-points.cjs');
+
+const {
+  DefaultAgePolicy1796256000081,
+} = require('../apps/booking/migrations/1796256000081-default-age-policy.cjs');
+
+const {
+  DepartureMeetingPoint1796256000082,
+} = require('../apps/booking/migrations/1796256000082-departure-meeting-point.cjs');
+
+const {
+  TourAgePolicies1796256000083,
+} = require('../apps/booking/migrations/1796256000083-tour-age-policies.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -230,4 +249,9 @@ migratePostgres('Booking', [
   TourReviewReplies1796256000076,
   TourReviewModeration1796256000077,
   BookingSagas1796256000078,
+  CreateAgePolicies1796256000079,
+  CreateMeetingPoints1796256000080,
+  DefaultAgePolicy1796256000081,
+  DepartureMeetingPoint1796256000082,
+  TourAgePolicies1796256000083,
 ]);

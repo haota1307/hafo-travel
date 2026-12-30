@@ -19,7 +19,6 @@ import {
   Max,
   MaxLength,
   Min,
-  ValidateIf,
   ValidateNested,
 } from 'class-validator';
 
@@ -81,6 +80,51 @@ export class WriteDestinationDto {
   @IsOptional()
   @IsUUID('4')
   mediaId?: string;
+
+  @ApiProperty()
+  @IsBoolean()
+  active: boolean;
+}
+
+export class WriteMeetingPointDto {
+  @ApiProperty({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  nameVi: string;
+
+  @ApiPropertyOptional({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @MaxLength(160)
+  nameEn = '';
+
+  @ApiProperty({ maxLength: 300 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(300)
+  address: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  mapsUrl = '';
+
+  @ApiProperty({ maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(1000)
+  directionsVi: string;
+
+  @ApiPropertyOptional({ maxLength: 1000 })
+  @Transform(trim)
+  @IsString()
+  @MaxLength(1000)
+  directionsEn = '';
 
   @ApiProperty()
   @IsBoolean()
@@ -334,7 +378,35 @@ export class BulkUpdateDepartureStatusDto extends DepartureBatchDto {
   status: DepartureStatus;
 }
 
-export class CreateTourDto {
+class TourGuestAgeRulesDto {
+  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  childMinAge: number;
+
+  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
+  @IsInt()
+  @Min(1)
+  @Max(0x7fffffff)
+  adultMinAge: number;
+}
+
+export class UpdateTourGuestAgeRulesDto {
+  @ApiPropertyOptional({ format: 'uuid', nullable: true })
+  @IsOptional()
+  @IsUUID('4')
+  agePolicyId?: string | null;
+
+  @ApiPropertyOptional({ type: TourGuestAgeRulesDto, nullable: true })
+  @IsOptional()
+  @IsObject()
+  @ValidateNested()
+  @Type(() => TourGuestAgeRulesDto)
+  guestAgeRules?: TourGuestAgeRulesDto | null;
+}
+
+export class CreateTourDto extends UpdateTourGuestAgeRulesDto {
   @ApiPropertyOptional({ type: [String] })
   @IsArray()
   @ArrayUnique()
@@ -377,28 +449,21 @@ export class WriteTourPageDto {
   page: TourPageDto;
 }
 
-class TourGuestAgeRulesDto {
-  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
-  @IsInt()
-  @Min(1)
-  @Max(0x7fffffff)
-  childMinAge: number;
+export class WriteAgePolicyDto extends TourGuestAgeRulesDto {
+  @ApiProperty({ maxLength: 160 })
+  @Transform(trim)
+  @IsString()
+  @IsNotEmpty()
+  @MaxLength(160)
+  name: string;
 
-  @ApiProperty({ minimum: 1, maximum: 0x7fffffff })
-  @IsInt()
-  @Min(1)
-  @Max(0x7fffffff)
-  adultMinAge: number;
-}
+  @ApiProperty()
+  @IsBoolean()
+  active: boolean;
 
-export class UpdateTourGuestAgeRulesDto {
-  @ApiProperty({ type: TourGuestAgeRulesDto, nullable: true })
-  @ValidateIf((_object, value) => value !== null)
-  @IsDefined()
-  @IsObject()
-  @ValidateNested()
-  @Type(() => TourGuestAgeRulesDto)
-  guestAgeRules: TourGuestAgeRulesDto | null;
+  @ApiPropertyOptional()
+  @IsBoolean()
+  confirmDuplicateAges = false;
 }
 
 export class WriteDepartureDto {

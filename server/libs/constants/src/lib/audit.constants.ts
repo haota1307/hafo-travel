@@ -5,7 +5,9 @@ import { settingsActions } from './audit/settings';
 import { contentActions } from './audit/content';
 import { mediaActions } from './audit/media';
 import { inquiriesActions } from './audit/inquiries';
+import { agePolicyActions } from './audit/age-policies';
 import { toursActions } from './audit/tours';
+import { meetingPointActions } from './audit/meeting-points';
 import { departuresActions } from './audit/departures';
 import { bookingCreationActions } from './audit/booking-creation';
 import { bookingEditActions } from './audit/booking-edit';
@@ -50,6 +52,7 @@ type AuditFieldRule =
   | 'integer'
   | 'timestamp'
   | 'changed'
+  | 'catalogText'
   | 'sagaReason'
   | AuditTransition;
 
@@ -169,7 +172,9 @@ const actions = {
   ...contentActions,
   ...mediaActions,
   ...inquiriesActions,
+  ...agePolicyActions,
   ...toursActions,
+  ...meetingPointActions,
   ...departuresActions,
   ...bookingCreationActions,
   ...bookingEditActions,

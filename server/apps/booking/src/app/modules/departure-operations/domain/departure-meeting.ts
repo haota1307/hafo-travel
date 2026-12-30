@@ -1,7 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { isDateString } from 'class-validator';
 
-import type { DepartureMeeting } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  DepartureMeeting,
+  MeetingPoint,
+} from '@common/interfaces/grpc/booking/v1/booking';
 
 const meetingTime = /^([01]\d|2[0-3]):[0-5]\d$/;
 const meetingDate = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
@@ -15,7 +18,7 @@ export function isMeetingDateForDeparture(date: string, departureDate: string) {
   );
 }
 
-function isGoogleMapsUrl(value: string) {
+export function isGoogleMapsUrl(value: string) {
   const url = URL.parse(value);
 
   if (
@@ -46,15 +49,28 @@ function isGoogleMapsUrl(value: string) {
 
 export function requireDepartureMeeting(
   meeting: DepartureMeeting | undefined,
+  source: MeetingPoint | null,
 ): DepartureMeeting {
   const date = meeting?.date;
   const time = meeting?.time;
-  const locationName = meeting?.locationName?.trim();
-  const address = meeting?.address?.trim();
-  const mapsUrl = meeting?.mapsUrl?.trim() || undefined;
+  const locationName = (meeting?.locationName || source?.nameVi)?.trim();
+  const locationNameEn = (meeting?.locationNameEn ?? source?.nameEn)?.trim();
+  const directionsVi = (meeting?.directionsVi ?? source?.directionsVi)?.trim();
+  const directionsEn = (meeting?.directionsEn ?? source?.directionsEn)?.trim();
+  const address = (meeting?.address || source?.address)?.trim();
+  const mapsUrl = (meeting?.mapsUrl ?? source?.mapsUrl)?.trim() || undefined;
   const contactPhone = meeting?.contactPhone?.trim() || undefined;
   const notes = meeting?.notes?.trim() || undefined;
-  const textFields = [locationName, address, mapsUrl, contactPhone, notes];
+  const textFields = [
+    locationName,
+    locationNameEn,
+    directionsVi,
+    directionsEn,
+    address,
+    mapsUrl,
+    contactPhone,
+    notes,
+  ];
 
   if (
     !date ||
@@ -64,6 +80,9 @@ export function requireDepartureMeeting(
     !meetingTime.test(time) ||
     !locationName ||
     locationName.length > 160 ||
+    (locationNameEn && locationNameEn.length > 160) ||
+    (directionsVi && directionsVi.length > 1000) ||
+    (directionsEn && directionsEn.length > 1000) ||
     !address ||
     address.length > 300 ||
     (contactPhone &&
@@ -84,6 +103,9 @@ export function requireDepartureMeeting(
     date,
     time,
     locationName,
+    ...(locationNameEn && { locationNameEn }),
+    ...(directionsVi && { directionsVi }),
+    ...(directionsEn && { directionsEn }),
     address,
     ...(mapsUrl && { mapsUrl }),
     ...(contactPhone && { contactPhone }),

@@ -10,7 +10,10 @@ import {
 import type { EntityManager } from 'typeorm';
 
 import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
-import type { DepartureMeeting } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  DepartureMeeting,
+  MeetingPoint,
+} from '@common/interfaces/grpc/booking/v1/booking';
 import { getProcessId } from '@common/utils/string.util';
 
 import {
@@ -18,7 +21,11 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import type { BookingClock } from '@booking/common/booking-clock';
-import { isMeetingDateForDeparture } from '@booking/departure-operations/domain/departure-meeting';
+import { selectActiveMeetingPoint } from '@booking/catalog/repositories/meeting-point.repository';
+import {
+  isMeetingDateForDeparture,
+  requireDepartureMeeting,
+} from '@booking/departure-operations/domain/departure-meeting';
 import { cancelObsoleteMeetingNotices } from '@booking/departure-operations/repositories/departure-notifications.repository';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
 import {
@@ -44,6 +51,9 @@ function meetingAuditFields(
 
   for (const name of [
     'locationName',
+    'locationNameEn',
+    'directionsVi',
+    'directionsEn',
     'address',
     'mapsUrl',
     'contactPhone',
@@ -60,7 +70,9 @@ function meetingAuditFields(
 export async function updateDepartureMeeting(
   manager: EntityManager,
   id: string,
-  meeting: DepartureMeeting,
+  input: DepartureMeeting | undefined,
+  meetingPointId: string | undefined,
+  reapplyMeetingPoint: boolean,
   actorUserId: string,
   clock: BookingClock,
   processId?: string,
@@ -72,6 +84,7 @@ export async function updateDepartureMeeting(
       operationStatus: string;
       meetingRevision: number;
       meeting: DepartureMeeting | null;
+      source: MeetingPoint | null;
     }[]
   >(
     `
@@ -79,7 +92,8 @@ export async function updateDepartureMeeting(
       ${departureDateText} AS "departureDate",
       operation_status AS "operationStatus",
       meeting_revision AS "meetingRevision",
-      meeting_details AS meeting
+      meeting_details AS meeting,
+      meeting_point_source AS source
     FROM departures AS departure
     WHERE id = $1 AND deleted_at IS NULL
     FOR UPDATE
@@ -93,14 +107,33 @@ export async function updateDepartureMeeting(
   if (!['preparing', 'gathering'].includes(departure.operationStatus)) {
     throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
   }
+
+  if (
+    reapplyMeetingPoint &&
+    (!meetingPointId || departure.source?.id !== meetingPointId)
+  ) {
+    throw new ConflictException('MEETING_POINT_NOT_FOUND');
+  }
+
+  const source = !meetingPointId
+    ? null
+    : !reapplyMeetingPoint && departure.source?.id === meetingPointId
+      ? departure.source
+      : await selectActiveMeetingPoint(manager, meetingPointId);
+  const meeting = requireDepartureMeeting(input, source);
+  const sourceChanged = departure.source?.id !== source?.id;
+
   if (!isMeetingDateForDeparture(meeting.date, departure.departureDate)) {
     throw new BadRequestException('INVALID_DEPARTURE_MEETING_DATE');
   }
-  if (isDeepStrictEqual(departure.meeting, meeting)) {
+
+  const previous = departure.meeting;
+  const meetingChanged = !isDeepStrictEqual(previous, meeting);
+
+  if (!meetingChanged && isDeepStrictEqual(departure.source, source)) {
     return false;
   }
 
-  const previous = departure.meeting;
   const meetingScheduleChanged = Boolean(
     previous?.date &&
     previous.time &&
@@ -109,15 +142,19 @@ export async function updateDepartureMeeting(
     (previous.date !== meeting.date ||
       previous.time !== meeting.time ||
       previous.locationName !== meeting.locationName ||
+      previous.locationNameEn !== meeting.locationNameEn ||
       previous.address !== meeting.address),
   );
-  const revision = departure.meetingRevision + 1;
+  const revision = meetingChanged
+    ? departure.meetingRevision + 1
+    : departure.meetingRevision;
   const occurredAt = clock.now();
 
   await manager.query(
-    `UPDATE departures SET meeting_details = $2, meeting_revision = $3
+    `UPDATE departures SET meeting_details = $2, meeting_revision = $3,
+       meeting_point_id = $4, meeting_point_source = $5
      WHERE id = $1`,
-    [id, JSON.stringify(meeting), revision],
+    [id, JSON.stringify(meeting), revision, source?.id ?? null, source],
   );
 
   if (meetingScheduleChanged) {
@@ -140,6 +177,9 @@ export async function updateDepartureMeeting(
           meetingDate: meeting.date,
           meetingTime: meeting.time,
           locationName: meeting.locationName,
+          ...(meeting.locationNameEn && {
+            locationNameEn: meeting.locationNameEn,
+          }),
         },
         actorUserId,
         processId,
@@ -152,23 +192,45 @@ export async function updateDepartureMeeting(
     occurredAt,
     actorUserId,
     action: 'meeting_updated',
-    details: { previous: departure.meeting, next: meeting },
+    details: {
+      previous,
+      next: meeting,
+      ...(reapplyMeetingPoint && { reapplyMeetingPoint }),
+      ...(sourceChanged && {
+        previousMeetingPointId: departure.source?.id ?? null,
+        meetingPointId: source?.id ?? null,
+      }),
+    },
   });
+
+  const fields = meetingAuditFields(previous, meeting);
+
+  if (sourceChanged) {
+    fields.push({
+      name: 'meetingPointId',
+      before: departure.source?.id,
+      after: source?.id,
+    });
+  }
+
   await recordBookingAudit(
     manager,
     staffBookingAudit(actorUserId, occurredAt, processId),
     'departure.meeting',
     { id, code: departure.code },
-    meetingAuditFields(departure.meeting, meeting),
+    fields,
   );
-  await cancelObsoleteMeetingNotices(
-    manager,
-    id,
-    revision,
-    actorUserId,
-    occurredAt,
-    processId ?? getProcessId(),
-  );
+
+  if (meetingChanged) {
+    await cancelObsoleteMeetingNotices(
+      manager,
+      id,
+      revision,
+      actorUserId,
+      occurredAt,
+      processId ?? getProcessId(),
+    );
+  }
 
   return meetingScheduleChanged;
 }

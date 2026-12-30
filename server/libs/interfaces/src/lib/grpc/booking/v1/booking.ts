@@ -12,6 +12,109 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface AgePolicyId {
+  id: string;
+}
+
+export interface AgePolicyActionRequest {
+  id: string;
+  actorUserId: string;
+}
+
+export type AgePolicyListQuery = Record<string, never>;
+
+export interface AgePolicyList {
+  items: AgePolicy[];
+}
+
+export interface AgePolicy {
+  id: string;
+  name: string;
+  childMinAge: number;
+  adultMinAge: number;
+  active: boolean;
+  isDefault: boolean;
+  usageCount?: number | undefined;
+}
+
+export interface WriteAgePolicyRequest {
+  name: string;
+  childMinAge: number;
+  adultMinAge: number;
+  active: boolean;
+  actorUserId: string;
+  id?: string | undefined;
+  confirmDuplicateAges: boolean;
+}
+
+export interface MeetingPointId {
+  id: string;
+}
+
+export interface DeleteMeetingPointRequest {
+  id: string;
+  actorUserId: string;
+}
+
+export type MeetingPointListQuery = Record<string, never>;
+
+export interface MeetingPointList {
+  items: MeetingPoint[];
+}
+
+export interface MeetingPoint {
+  id: string;
+  nameVi: string;
+  nameEn: string;
+  address: string;
+  mapsUrl: string;
+  directionsVi: string;
+  directionsEn: string;
+  active: boolean;
+  usageCount?: number | undefined;
+}
+
+export interface DepartureUsageList {
+  total: number;
+  items: DepartureUsage[];
+}
+
+export interface DepartureUsage {
+  id: string;
+  code: string;
+  title: string;
+  departureDate: string;
+}
+
+export interface WriteMeetingPointRequest {
+  actorUserId: string;
+  nameVi: string;
+  nameEn: string;
+  address: string;
+  mapsUrl: string;
+  directionsVi: string;
+  directionsEn: string;
+  active: boolean;
+  id?: string | undefined;
+}
+
+export interface CatalogUsageQuery {
+  id: string;
+  locale: string;
+  includeDetails: boolean;
+}
+
+export interface TourUsageList {
+  total: number;
+  items: TourUsage[];
+}
+
+export interface TourUsage {
+  id: string;
+  title: string;
+  locale?: string | undefined;
+}
+
 export interface DestinationId {
   id: string;
 }
@@ -34,6 +137,7 @@ export interface Destination {
   description: string;
   active: boolean;
   image?: TourImage | undefined;
+  usageCount?: number | undefined;
 }
 
 export interface WriteDestinationRequest {
@@ -360,6 +464,15 @@ export interface TourDetail {
   fromPriceVnd?: number | undefined;
   guestAgeRules?: TourGuestAgeRules | undefined;
   publicPath?: string | undefined;
+  agePolicySource?: TourAgePolicySource | undefined;
+  currentAgePolicy?: AgePolicy | undefined;
+}
+
+export interface TourAgePolicySource {
+  id: string;
+  name: string;
+  childMinAge: number;
+  adultMinAge: number;
 }
 
 export interface TourGuestAgeRules {
@@ -370,12 +483,15 @@ export interface TourGuestAgeRules {
 export interface UpdateTourGuestAgeRulesRequest {
   id: string;
   guestAgeRules?: TourGuestAgeRules | undefined;
-  clearGuestAgeRules: boolean;
+  useDefaultAgePolicy: boolean;
   actorUserId: string;
+  agePolicyId?: string | undefined;
+  unlinkAgePolicy: boolean;
 }
 
 export interface TourGuestAgeRulesResponse {
   guestAgeRules?: TourGuestAgeRules | undefined;
+  agePolicySource?: TourAgePolicySource | undefined;
 }
 
 export interface CreateTourRequest {
@@ -385,6 +501,8 @@ export interface CreateTourRequest {
   actorUserId?: string | undefined;
   idempotencyKey?: string | undefined;
   destinationIds: string[];
+  agePolicyId?: string | undefined;
+  guestAgeRules?: TourGuestAgeRules | undefined;
 }
 
 export interface WriteTourPageRequest {
@@ -657,6 +775,8 @@ export interface DepartureOperation {
   absentPassengers?: number | undefined;
   unmarkedPassengers?: number | undefined;
   meetingScheduleChanged?: boolean | undefined;
+  meetingPointSource?: MeetingPoint | undefined;
+  meetingPointCurrent?: MeetingPoint | undefined;
 }
 
 export interface DepartureOperationActorRequest {
@@ -684,6 +804,9 @@ export interface DepartureMeeting {
   mapsUrl?: string | undefined;
   contactPhone?: string | undefined;
   notes?: string | undefined;
+  locationNameEn?: string | undefined;
+  directionsVi?: string | undefined;
+  directionsEn?: string | undefined;
 }
 
 export interface UpdateDepartureMeetingRequest {
@@ -691,6 +814,8 @@ export interface UpdateDepartureMeetingRequest {
   locale: string;
   actorUserId: string;
   meeting?: DepartureMeeting | undefined;
+  meetingPointId?: string | undefined;
+  reapplyMeetingPoint?: boolean | undefined;
 }
 
 export interface DepartureManifestRow {
@@ -2122,11 +2247,63 @@ export interface InquiryServiceController {
 
 export const INQUIRY_SERVICE_NAME = 'InquiryService';
 
+export interface AgePolicyServiceClient {
+  listAgePolicies(
+    request: AgePolicyListQuery,
+    metadata?: Metadata,
+  ): Observable<AgePolicyList>;
+  getAgePolicyUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ): Observable<TourUsageList>;
+  saveAgePolicy(
+    request: WriteAgePolicyRequest,
+    metadata?: Metadata,
+  ): Observable<AgePolicy>;
+  setDefaultAgePolicy(
+    request: AgePolicyActionRequest,
+    metadata?: Metadata,
+  ): Observable<AgePolicy>;
+  deleteAgePolicy(
+    request: AgePolicyActionRequest,
+    metadata?: Metadata,
+  ): Observable<AgePolicyId>;
+}
+
+export interface AgePolicyServiceController {
+  listAgePolicies(
+    request: AgePolicyListQuery,
+    metadata?: Metadata,
+  ): Promise<AgePolicyList> | Observable<AgePolicyList> | AgePolicyList;
+  getAgePolicyUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ): Promise<TourUsageList> | Observable<TourUsageList> | TourUsageList;
+  saveAgePolicy(
+    request: WriteAgePolicyRequest,
+    metadata?: Metadata,
+  ): Promise<AgePolicy> | Observable<AgePolicy> | AgePolicy;
+  setDefaultAgePolicy(
+    request: AgePolicyActionRequest,
+    metadata?: Metadata,
+  ): Promise<AgePolicy> | Observable<AgePolicy> | AgePolicy;
+  deleteAgePolicy(
+    request: AgePolicyActionRequest,
+    metadata?: Metadata,
+  ): Promise<AgePolicyId> | Observable<AgePolicyId> | AgePolicyId;
+}
+
+export const AGE_POLICY_SERVICE_NAME = 'AgePolicyService';
+
 export interface DestinationServiceClient {
   listDestinations(
     request: DestinationListQuery,
     metadata?: Metadata,
   ): Observable<DestinationList>;
+  getDestinationUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ): Observable<TourUsageList>;
   saveDestination(
     request: WriteDestinationRequest,
     metadata?: Metadata,
@@ -2142,6 +2319,10 @@ export interface DestinationServiceController {
     request: DestinationListQuery,
     metadata?: Metadata,
   ): Promise<DestinationList> | Observable<DestinationList> | DestinationList;
+  getDestinationUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ): Promise<TourUsageList> | Observable<TourUsageList> | TourUsageList;
   saveDestination(
     request: WriteDestinationRequest,
     metadata?: Metadata,
@@ -2153,6 +2334,50 @@ export interface DestinationServiceController {
 }
 
 export const DESTINATION_SERVICE_NAME = 'DestinationService';
+
+export interface MeetingPointServiceClient {
+  listMeetingPoints(
+    request: MeetingPointListQuery,
+    metadata?: Metadata,
+  ): Observable<MeetingPointList>;
+  getMeetingPointUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ): Observable<DepartureUsageList>;
+  saveMeetingPoint(
+    request: WriteMeetingPointRequest,
+    metadata?: Metadata,
+  ): Observable<MeetingPoint>;
+  deleteMeetingPoint(
+    request: DeleteMeetingPointRequest,
+    metadata?: Metadata,
+  ): Observable<MeetingPointId>;
+}
+
+export interface MeetingPointServiceController {
+  listMeetingPoints(
+    request: MeetingPointListQuery,
+    metadata?: Metadata,
+  ):
+    Promise<MeetingPointList> | Observable<MeetingPointList> | MeetingPointList;
+  getMeetingPointUsage(
+    request: CatalogUsageQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<DepartureUsageList>
+    | Observable<DepartureUsageList>
+    | DepartureUsageList;
+  saveMeetingPoint(
+    request: WriteMeetingPointRequest,
+    metadata?: Metadata,
+  ): Promise<MeetingPoint> | Observable<MeetingPoint> | MeetingPoint;
+  deleteMeetingPoint(
+    request: DeleteMeetingPointRequest,
+    metadata?: Metadata,
+  ): Promise<MeetingPointId> | Observable<MeetingPointId> | MeetingPointId;
+}
+
+export const MEETING_POINT_SERVICE_NAME = 'MeetingPointService';
 
 export interface CatalogServiceClient {
   listTours(
@@ -3234,10 +3459,26 @@ export const INQUIRY_SERVICE_METHODS = {
   GET_INQUIRY_OVERVIEW: 'GetInquiryOverview',
 } as const;
 
+export const AGE_POLICY_SERVICE_METHODS = {
+  LIST_AGE_POLICIES: 'ListAgePolicies',
+  GET_AGE_POLICY_USAGE: 'GetAgePolicyUsage',
+  SAVE_AGE_POLICY: 'SaveAgePolicy',
+  SET_DEFAULT_AGE_POLICY: 'SetDefaultAgePolicy',
+  DELETE_AGE_POLICY: 'DeleteAgePolicy',
+} as const;
+
 export const DESTINATION_SERVICE_METHODS = {
   LIST_DESTINATIONS: 'ListDestinations',
+  GET_DESTINATION_USAGE: 'GetDestinationUsage',
   SAVE_DESTINATION: 'SaveDestination',
   DELETE_DESTINATION: 'DeleteDestination',
+} as const;
+
+export const MEETING_POINT_SERVICE_METHODS = {
+  LIST_MEETING_POINTS: 'ListMeetingPoints',
+  GET_MEETING_POINT_USAGE: 'GetMeetingPointUsage',
+  SAVE_MEETING_POINT: 'SaveMeetingPoint',
+  DELETE_MEETING_POINT: 'DeleteMeetingPoint',
 } as const;
 
 export const CATALOG_SERVICE_METHODS = {

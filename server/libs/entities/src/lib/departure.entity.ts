@@ -2,7 +2,10 @@ import { Column, DeleteDateColumn, Entity, PrimaryColumn } from 'typeorm';
 
 import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
 import type { DepartureStatus } from '@common/constants/departure.constants';
-import type { DepartureMeeting } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  DepartureMeeting,
+  MeetingPoint,
+} from '@common/interfaces/grpc/booking/v1/booking';
 
 @Entity('departures')
 export class DepartureEntity {
@@ -62,6 +65,12 @@ export class DepartureEntity {
 
   @Column({ name: 'meeting_details', type: 'jsonb', nullable: true })
   meetingDetails: DepartureMeeting | null;
+
+  @Column({ name: 'meeting_point_id', type: 'uuid', nullable: true })
+  meetingPointId: string | null;
+
+  @Column({ name: 'meeting_point_source', type: 'jsonb', nullable: true })
+  meetingPointSource: MeetingPoint | null;
 
   @Column({ name: 'meeting_revision', type: 'integer', default: 0 })
   meetingRevision: number;

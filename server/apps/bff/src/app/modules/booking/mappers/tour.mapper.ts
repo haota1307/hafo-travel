@@ -26,6 +26,8 @@ export function mapTourDetail(tour: TourDetail): TourDetail {
   return {
     ...tour,
     page: tour.page ? mapPage(tour.page) : undefined,
+    agePolicySource: tour.agePolicySource ?? undefined,
+    currentAgePolicy: tour.currentAgePolicy ?? undefined,
     guestAgeRules: tour.guestAgeRules ?? undefined,
   };
 }

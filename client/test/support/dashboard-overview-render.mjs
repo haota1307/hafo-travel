@@ -35,7 +35,7 @@ export function renderOverview(
         { client: queryClient },
         createElement(
           DashboardLayoutProvider,
-          { container: null, destinations },
+          { container: null, destinations, navigation: [] },
           createElement(Component, props),
         ),
       ),

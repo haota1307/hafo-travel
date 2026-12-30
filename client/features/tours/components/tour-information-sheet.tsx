@@ -39,15 +39,18 @@ import {
 } from "../tours.schema";
 import { TourVersionBadge } from "./tour-columns";
 import { TourDestinationField } from "./tour-destination-field";
+import { TourAgeFields, useTourAgeDraft } from "./tour-guest-age-rules";
 import { TourLanguageSwitch } from "./tour-language-switch";
 
 function TourInformationFields({
   reader,
+  permissions,
   language,
   pending,
   form,
 }: {
   reader: TourReader;
+  permissions: string[];
   language: TourLocale;
   pending: boolean;
   form: UseFormReturn<CreateTourInput>;
@@ -80,6 +83,7 @@ function TourInformationFields({
           render={({ field }) => (
             <TourDestinationField
               reader={reader}
+              permissions={permissions}
               language={language}
               required
               disabled={pending}
@@ -146,12 +150,15 @@ function TourInformationFields({
 
 export function CreateTourSheet({
   reader,
+  permissions,
   onClose,
 }: {
   reader: TourReader;
+  permissions: string[];
   onClose: () => void;
 }) {
   const t = useTranslations("tourManagement");
+  const ages = useTourAgeDraft(reader, true);
   const create = useCreateTour(reader);
   const form = useForm<CreateTourInput>({
     resolver: zodResolver(CreateTourSchema),
@@ -177,30 +184,48 @@ export function CreateTourSheet({
       <form
         noValidate
         className="flex grow flex-col gap-4 px-5"
-        onSubmit={form.handleSubmit((values) =>
-          create.mutate(values, {
-            onSuccess: () => {
-              toast.add({ type: "success", title: t("draftSaved") });
-              onClose();
+        onSubmit={form.handleSubmit((values) => {
+          if (!ages.input) {
+            return;
+          }
+
+          create.mutate(
+            { ...values, ...ages.input },
+            {
+              onSuccess: () => {
+                toast.add({ type: "success", title: t("draftSaved") });
+                onClose();
+              },
+              onError: (error) =>
+                toast.add({
+                  type: "error",
+                  title: t(
+                    isCreateInProgress(error)
+                      ? "createPending"
+                      : "createFailed",
+                  ),
+                }),
             },
-            onError: (error) =>
-              toast.add({
-                type: "error",
-                title: t(
-                  isCreateInProgress(error) ? "createPending" : "createFailed",
-                ),
-              }),
-          }),
-        )}
+          );
+        })}
       >
         <TourInformationFields
           reader={reader}
+          permissions={permissions}
           language="vi"
           form={form}
           pending={create.isPending}
         />
+        <TourAgeFields
+          reader={reader}
+          permissions={permissions}
+          ages={ages}
+          pending={create.isPending}
+          editable
+          submitted={form.formState.submitCount > 0}
+        />
         <DashboardSheetFooter onClose={discard} pending={create.isPending}>
-          <Button type="submit" disabled={create.isPending}>
+          <Button type="submit" disabled={create.isPending || !ages.ready}>
             {t("create")}
           </Button>
         </DashboardSheetFooter>
@@ -211,6 +236,7 @@ export function CreateTourSheet({
 
 type EditTourSheetProps = {
   reader: TourReader;
+  permissions: string[];
   tour: TourSummary;
   initialLanguage: TourLocale;
   onClose: () => void;
@@ -219,6 +245,7 @@ type EditTourSheetProps = {
 
 export function EditTourSheet({
   reader,
+  permissions,
   tour,
   initialLanguage,
   onClose,
@@ -291,6 +318,7 @@ export function EditTourSheet({
         <EditTourForm
           key={`${language}-${revision}`}
           reader={reader}
+          permissions={permissions}
           detail={detail.data}
           pending={write.isPending}
           onLanguageChange={(next) => {
@@ -322,6 +350,7 @@ export function EditTourSheet({
 
 function EditTourForm({
   reader,
+  permissions,
   detail,
   pending,
   onLanguageChange,
@@ -330,7 +359,10 @@ function EditTourForm({
   onDelete,
   onReload,
   reloading,
-}: Pick<EditTourSheetProps, "reader" | "onClose" | "onDelete"> & {
+}: Pick<
+  EditTourSheetProps,
+  "reader" | "permissions" | "onClose" | "onDelete"
+> & {
   detail: TourDetail;
   pending: boolean;
   onLanguageChange: (language: TourLocale) => void;
@@ -381,6 +413,7 @@ function EditTourForm({
       </div>
       <TourInformationFields
         reader={reader}
+        permissions={permissions}
         language={locale}
         form={form}
         pending={pending}

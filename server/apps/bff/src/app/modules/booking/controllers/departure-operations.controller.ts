@@ -381,13 +381,25 @@ export class DepartureOperationsController implements OnModuleInit {
   updateMeeting(
     @Param() { id }: CatalogIdDto,
     @Query() { locale }: CatalogLocaleQueryDto,
-    @Body() meeting: UpdateDepartureMeetingDto,
+    @Body()
+    {
+      meetingPointId,
+      reapplyMeetingPoint,
+      ...meeting
+    }: UpdateDepartureMeetingDto,
     @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
   ) {
     return requestGrpcData(
       this.operations.updateDepartureMeeting,
-      { id, locale, meeting, actorUserId: actor.userId },
+      {
+        id,
+        locale,
+        meeting,
+        meetingPointId,
+        reapplyMeetingPoint,
+        actorUserId: actor.userId,
+      },
       context,
     );
   }
