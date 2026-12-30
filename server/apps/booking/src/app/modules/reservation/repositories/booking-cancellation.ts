@@ -1,6 +1,10 @@
 import { setNotificationProcessId } from '@common/notification-delivery/postgres';
-import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
-import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
+import {
+  notifyBookingOwner,
+  syncRefundWork,
+} from '@booking/reservation/repositories/booking-notification';
+import type { SagaOrchestrationService } from '@common/saga-orchestration';
+import { finishCheckout } from '@booking/reservation/repositories/booking-checkout';
 import type { EntityManager } from 'typeorm';
 
 import type {
@@ -83,22 +87,15 @@ export async function cancelBooking(
         );
       }
 
-      const updated = await saveCancellation(
+      return saveCancellation(
         manager,
+        bookings.sagas,
         current,
         request,
         { userId: request.actorUserId, type: 'staff' },
         now,
         context.processId,
       );
-
-      await enqueuePaymentRevision(
-        manager,
-        { referenceId: current.id, cancelled: true },
-        context.processId,
-      );
-
-      return updated;
     },
   );
 }
@@ -130,34 +127,28 @@ export function cancelCustomerBooking(
         await checkBalance();
       }
 
-      const updated = await saveCancellation(
+      return saveCancellation(
         manager,
+        bookings.sagas,
         current,
         request,
         { type: 'customer', userId: request.customerUserId },
         now,
         context.processId,
       );
-
-      await enqueuePaymentRevision(
-        manager,
-        { referenceId: current.id, cancelled: true },
-        context.processId,
-      );
-
-      return updated;
     },
   );
 }
 
 export async function saveCancellation(
   manager: EntityManager,
+  sagas: SagaOrchestrationService,
   current: Booking,
   request: { id: string; locale: string; reason: string; note?: string },
   actor: Extract<BookingAuditContext['actor'], { userId: string }>,
   occurredAt: Date,
   processId = getProcessId(),
-  notify = true,
+  departureCancellation = false,
 ) {
   await manager.query(
     `UPDATE bookings SET status = 'cancelled', data = data || $2::jsonb WHERE id = $1`,
@@ -171,6 +162,23 @@ export async function saveCancellation(
       }),
     ],
   );
+
+  const checkoutRunId =
+    current.status === 'pending'
+      ? await finishCheckout(manager, sagas, current.id, {
+          status: 'cancelled',
+          processId,
+          closePayments: departureCancellation ? false : undefined,
+        })
+      : undefined;
+
+  if (!checkoutRunId && !departureCancellation) {
+    await enqueuePaymentRevision(
+      manager,
+      { referenceId: current.id, cancelled: true },
+      processId,
+    );
+  }
 
   if (current.status === 'confirmed') {
     await invalidateDepartureAttendance(
@@ -217,7 +225,7 @@ export async function saveCancellation(
 
   await syncRefundWork(manager, updated, occurredAt, processId, actor.userId);
 
-  if (!notify) {
+  if (departureCancellation) {
     return updated;
   }
 
@@ -250,5 +258,5 @@ export async function saveCancellation(
     processId,
   );
 
-  return updated;
+  return { ...updated, checkoutRunId };
 }

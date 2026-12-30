@@ -27,12 +27,13 @@ export function nextRetryAt(
   policy: SagaRetryPolicy | undefined,
   { attempts, deadlineAt }: Attempt,
   now: number,
+  maxRetryDelayMs = 60_000,
 ) {
   if (!canRetry(policy, attempts)) {
     return null;
   }
 
-  const retryAt = now + Math.min(1_000 * 2 ** (attempts - 1), 60_000);
+  const retryAt = now + Math.min(1_000 * 2 ** (attempts - 1), maxRetryDelayMs);
 
   return retryAt < deadlineAt ? retryAt : null;
 }

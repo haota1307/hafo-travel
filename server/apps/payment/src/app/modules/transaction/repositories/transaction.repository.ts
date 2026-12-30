@@ -3,6 +3,7 @@ import { randomUUID } from 'node:crypto';
 import { ConflictException, Injectable } from '@nestjs/common';
 import { InjectRepository } from '@nestjs/typeorm';
 import {
+  In,
   LessThanOrEqual,
   Not,
   type EntityManager,
@@ -80,10 +81,16 @@ export function isCollectionPaid(
 export async function lockBookingCollections(
   transaction: EntityManager,
   referenceId: string,
+  collectionIds?: string[],
 ) {
+  const where = {
+    referenceId,
+    openRequest: true,
+    ...(collectionIds ? { collectionId: In(collectionIds) } : {}),
+  };
   const open = await transaction.find(PaymentEntity, {
     select: { collectionId: true },
-    where: { referenceId, openRequest: true },
+    where,
     order: { collectionId: 'ASC' },
   });
 
@@ -92,7 +99,7 @@ export async function lockBookingCollections(
   }
 
   return transaction.find(PaymentEntity, {
-    where: { referenceId, openRequest: true },
+    where,
     order: { createdAt: 'DESC', id: 'DESC' },
   });
 }
@@ -232,6 +239,8 @@ export class TransactionRepository {
       collectionId,
       includeCurrent,
       includeTransferReview,
+      cancelledDepartureId,
+      departureChangeId,
     }: BookingCollectionsRequest,
     asOf?: Date,
   ) {
@@ -242,6 +251,8 @@ export class TransactionRepository {
         pendingVnd: number;
         depositPaid: boolean;
         transferNeedsReview: boolean | null;
+        departureCancellationApplied: boolean | null;
+        departureChangeApplied: boolean | null;
       }[]
     >(
       `SELECT COALESCE(sum(amount) FILTER (WHERE status = 'SUCCEEDED'), 0)::float8 AS "paidVnd",
@@ -252,9 +263,21 @@ export class TransactionRepository {
             SELECT 1 FROM payments payment JOIN incoming_transfers transfer ON transfer.candidate_payment_id = payment.id
             WHERE payment.reference_id = $1 AND payment.booking_code IS NOT NULL
               AND transfer.reconciliation_reason IS NOT NULL AND transfer.reconciliation IS NULL
-          ) END AS "transferNeedsReview"
+          ) END AS "transferNeedsReview",
+          CASE WHEN $4::text IS NOT NULL THEN EXISTS (
+            SELECT 1 FROM closed_booking_collections WHERE reference_id=$1 AND departure_id=$4
+          ) END AS "departureCancellationApplied",
+          CASE WHEN $5::text IS NOT NULL THEN EXISTS (
+            SELECT 1 FROM booking_departure_changes WHERE reference_id=$1 AND change_id=$5
+          ) END AS "departureChangeApplied"
         FROM payments WHERE reference_id = $1 AND booking_code IS NOT NULL`,
-      [referenceId, asOf, includeTransferReview],
+      [
+        referenceId,
+        asOf,
+        includeTransferReview,
+        cancelledDepartureId,
+        departureChangeId,
+      ],
     );
     const original = collectionId
       ? await this.payments.findOne({
@@ -286,6 +309,9 @@ export class TransactionRepository {
       original,
       current,
       transferNeedsReview: totals.transferNeedsReview ?? undefined,
+      departureCancellationApplied:
+        totals.departureCancellationApplied ?? undefined,
+      departureChangeApplied: totals.departureChangeApplied ?? undefined,
     };
   }
 
@@ -294,8 +320,17 @@ export class TransactionRepository {
     request: CreatePaymentRequest,
     processId: string,
   ) {
-    const { idempotencyKey, ...input } = request;
+    const { idempotencyKey, booking, ...input } = request;
     const replacePaymentId = request.cash?.replacePaymentId;
+    const bookingTerms = booking?.switchDepositPaymentId
+      ? {
+          ...booking,
+          customerName: undefined,
+          customerPhone: undefined,
+          customerEmail: undefined,
+        }
+      : booking;
+
     const fingerprint = fingerprintCreateInput(
       replacePaymentId
         ? {
@@ -309,7 +344,7 @@ export class TransactionRepository {
               paymentId: request.booking.reissuePaymentId,
               expiresInMinutes: request.expiresInMinutes,
             }
-          : input,
+          : { ...input, booking: bookingTerms },
     );
 
     return this.payments.manager.transaction(async (transaction) => {
@@ -324,6 +359,13 @@ export class TransactionRepository {
         [idempotencyKey],
       );
 
+      if (request.booking) {
+        await transaction.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 4))',
+          [payment.referenceId],
+        );
+      }
+
       await lockCollection(transaction, payment.collectionId);
 
       if (existing) {
@@ -336,6 +378,18 @@ export class TransactionRepository {
         });
 
         return expireIfDue(transaction, original, this.events, processId);
+      }
+
+      if (request.booking) {
+        const [closed] = await transaction.query<{ reference_id: string }[]>(
+          `SELECT reference_id FROM closed_bookings WHERE reference_id = $1
+           UNION ALL SELECT reference_id FROM closed_booking_collections WHERE reference_id=$1 AND collection_id=$2`,
+          [payment.referenceId, payment.collectionId],
+        );
+
+        if (closed) {
+          throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+        }
       }
 
       const changedAmount = await transaction.existsBy(PaymentEntity, {

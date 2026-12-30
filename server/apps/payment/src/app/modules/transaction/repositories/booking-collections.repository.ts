@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { IsNull, Not, type DataSource } from 'typeorm';
+import { In, IsNull, Not, type DataSource } from 'typeorm';
 
 import type { ReviseBookingCollectionsRequest } from '@common/interfaces/grpc/payment/v1/payment';
 import { PaymentEntity } from '@common/entities/payment.entity';
@@ -25,11 +25,24 @@ export function reviseBookingCollections(
     unpaidOnly,
     closeRequests,
     cancelledDepartureId,
+    cancelledCollections,
+    departureChange,
   }: ReviseBookingCollectionsRequest,
   processId: string,
 ) {
+  const collectionIds =
+    cancelledCollections?.collectionIds ?? departureChange?.collectionIds;
+
   if (
     !referenceId ||
+    (departureChange &&
+      (!departureChange.id ||
+        !collectionIds?.length ||
+        cancelled ||
+        closeRequests ||
+        totalVnd === undefined)) ||
+    (cancelledCollections &&
+      (!cancelled || !cancelledDepartureId || !collectionIds?.length)) ||
     (unpaidOnly && !cancelled) ||
     (!cancelled &&
       !closeRequests &&
@@ -44,12 +57,73 @@ export function reviseBookingCollections(
   }
 
   return database.transaction(async (transaction) => {
-    const open = await lockBookingCollections(transaction, referenceId);
+    if (cancelled || departureChange) {
+      await transaction.query(
+        'SELECT pg_advisory_xact_lock(hashtextextended($1, 4))',
+        [referenceId],
+      );
+    }
+
+    if (departureChange) {
+      const [applied] = await transaction.query<{ change_id: string }[]>(
+        'INSERT INTO booking_departure_changes (reference_id, change_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING change_id',
+        [referenceId, departureChange.id],
+      );
+
+      if (!applied) {
+        return {};
+      }
+    }
+
+    if (cancelled && !cancelledDepartureId) {
+      const [closed] = await transaction.query<{ reference_id: string }[]>(
+        'INSERT INTO closed_bookings (reference_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING reference_id',
+        [referenceId],
+      );
+
+      if (!closed) {
+        return {};
+      }
+    }
+
+    if (cancelledDepartureId && collectionIds) {
+      const inserted = await transaction.query<{ collection_id: string }[]>(
+        `INSERT INTO closed_booking_collections (reference_id, collection_id, departure_id)
+         SELECT $1, id, $2 FROM unnest($3::text[]) AS selected(id)
+         ON CONFLICT DO NOTHING RETURNING collection_id`,
+        [referenceId, cancelledDepartureId, collectionIds],
+      );
+
+      if (inserted.length !== collectionIds.length) {
+        const existing = await transaction.query<{ collection_id: string }[]>(
+          `SELECT collection_id FROM closed_booking_collections
+           WHERE reference_id=$1 AND departure_id=$2 AND collection_id=ANY($3::text[])`,
+          [referenceId, cancelledDepartureId, collectionIds],
+        );
+
+        if (inserted.length || existing.length !== collectionIds.length) {
+          throw new ConflictException('BOOKING_COLLECTIONS_CHANGED');
+        }
+
+        return {};
+      }
+    }
+
+    const open = await lockBookingCollections(
+      transaction,
+      referenceId,
+      collectionIds,
+    );
 
     if (cancelled && cancelledDepartureId) {
       await transaction.update(
         PaymentEntity,
-        { referenceId, method: 'transfer', cancelledDepartureId: IsNull() },
+        {
+          referenceId,
+          method: 'transfer',
+          cancelledDepartureId: IsNull(),
+          ...(collectionIds ? { collectionId: In(collectionIds) } : {}),
+        },
         { cancelledDepartureId },
       );
     }

@@ -118,7 +118,7 @@ export const bookingSchema = z.object({
   customerRequest: bookingCustomerRequestSchema.optional(),
   requestHistory: z
     .object({ items: z.array(bookingCustomerRequestSchema) })
-    .optional(),
+    .nullish(),
 });
 
 export const departureSchema = z.object({

@@ -194,6 +194,16 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    [
+      'apps/bff/tests/sagas-http.spec.ts',
+      'apps/bff/tests/saga-notifications-http.spec.ts',
+    ],
+    [
+      '@booking/config/saga.configuration',
+      '@booking/reservation/services/booking-payment.service',
+    ],
+  ),
+  createTestBoundaryRule(
     ['apps/bff/tests/fixtures/booking.fixture.ts'],
     [
       '@booking/catalog/services/tour-media.service',
@@ -203,7 +213,12 @@ export default [
       '@booking/reservation/controllers/reservation.controller',
       '@booking/reservation/repositories/reservation.repository',
       '@booking/reservation/services/reservation.service',
+      '@booking/reservation/services/saga-intervention.service',
       '@booking/reservation/services/booking-hold-expiry.service',
+      '@booking/reservation/services/booking-payment.service',
+      '@booking/reservation/services/booking-refund.service',
+      '@booking/reservation/services/booking-payment-updates.service',
+      '@booking/reservation/sagas/booking-saga.providers',
       '@booking/test/booking-migrations',
     ],
   ),
@@ -256,7 +271,9 @@ export default [
     [
       '@booking/common/booking-clock',
       '@booking/reservation/consumers/payment.consumer',
-      '@booking/reservation/repositories/booking-receipt.repository',
+      '@booking/reservation/repositories/booking-payment.repository',
+      '@booking/reservation/services/booking-payment.service',
+      '@booking/reservation/sagas/booking-saga.providers',
       '@booking/reservation/services/booking-payment-updates.service',
       '@booking/reservation/services/booking-receipt.service',
       '@booking/reservation/services/booking-refund.service',
@@ -301,6 +318,7 @@ export default [
       '@bff/booking/controllers/customer-booking-payments.controller',
       '@bff/booking/controllers/customer-bookings.controller',
       '@bff/booking/controllers/customer-payment-events.controller',
+      '@bff/booking/controllers/sagas.controller',
       '@bff/booking/services/customer-payment-events.service',
       '@bff/payment/controllers/payment-create.controller',
       '@bff/payment/controllers/payment-read.controller',
@@ -315,6 +333,7 @@ export default [
   createTestBoundaryRule(
     ['apps/payment/tests/booking-payment-http.spec.ts'],
     [
+      '@bff/booking/controllers/sagas.controller',
       '@bff/test/fixtures/notification.fixture',
       '@bff/audit/controllers/audit.controller',
       '@bff/booking/controllers/customer-bookings.controller',

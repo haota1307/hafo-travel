@@ -1,7 +1,7 @@
 import { setNotificationProcessId } from '@common/notification-delivery/postgres';
 import { syncRefundWork } from '@booking/reservation/repositories/booking-notification';
 import { Injectable } from '@nestjs/common';
-import { DataSource } from 'typeorm';
+import { DataSource, type EntityManager } from 'typeorm';
 
 import type { KafkaMessageMetadata } from '@common/interfaces/kafka/kafka-envelope.dto';
 import type {
@@ -10,20 +10,23 @@ import type {
   PaymentCancelledV2Dto,
   PaymentSucceededDto,
 } from '@common/interfaces/kafka/payment-events.dto';
+import type { SagaOrchestrationService } from '@common/saga-orchestration';
 import { KafkaRetryableError } from '@common/kafka';
 
 import { BookingClock } from '@booking/common/booking-clock';
 import { bookingPaidEmail } from '@booking/reservation/domain/booking-email';
 import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
+import { checkoutRunId } from '@booking/reservation/repositories/booking-checkout';
 import { confirmBooking } from '@booking/reservation/repositories/booking-confirmation';
 import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
 import { wasCustomerRequestPending } from '@booking/reservation/repositories/booking-customer-request-query';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
+import { capCancellationRefunds } from '@booking/reservation/repositories/booking-payment.repository';
+import { departureCode } from '@booking/departure/repositories/departure.expression';
 import {
-  capCancellationRefunds,
-  enqueuePaymentRevision,
-} from '@booking/reservation/repositories/booking-payment.repository';
-import { getBooking } from '@booking/reservation/repositories/booking-query';
+  bookingCode,
+  getBooking,
+} from '@booking/reservation/repositories/booking-query';
 
 @Injectable()
 export class BookingReceiptRepository {
@@ -32,15 +35,39 @@ export class BookingReceiptRepository {
     private readonly clock: BookingClock,
   ) {}
 
-  async review(event: PaymentReconciliationRequiredDto | PaymentReconciledDto) {
+  async references(bookingId: string) {
+    const [codes] = await this.database.query<
+      { booking: string; departure: string }[]
+    >(
+      `SELECT ${bookingCode} AS booking, ${departureCode} AS departure
+       FROM bookings booking JOIN departures departure ON departure.id=booking.departure_id WHERE booking.id=$1`,
+      [bookingId],
+    );
+
+    return codes ? [codes.booking, codes.departure] : [];
+  }
+
+  checkout(bookingId: string) {
+    return checkoutRunId(this.database.manager, bookingId);
+  }
+
+  async review(
+    event:
+      | Pick<
+          PaymentReconciliationRequiredDto,
+          'transactionId' | 'collectionId' | 'paymentId' | 'amount'
+        >
+      | PaymentReconciledDto,
+    manager: EntityManager = this.database.manager,
+  ) {
     if ('action' in event) {
-      await this.database.query(
+      await manager.query(
         `INSERT INTO booking_reconciliation(transaction_id,resolved,confirmed_payment_id)
       VALUES($1,$2,$3) ON CONFLICT(transaction_id) DO UPDATE SET resolved=excluded.resolved,confirmed_payment_id=excluded.confirmed_payment_id`,
         [event.transactionId, event.action === 'RESOLVED', event.paymentId],
       );
     } else {
-      await this.database.query(
+      await manager.query(
         `INSERT INTO booking_reconciliation(transaction_id,collection_id,payment_id,amount_vnd)
       VALUES($1,$2,$3,$4) ON CONFLICT(transaction_id) DO UPDATE SET collection_id=excluded.collection_id,payment_id=excluded.payment_id,amount_vnd=excluded.amount_vnd`,
         [
@@ -52,7 +79,7 @@ export class BookingReceiptRepository {
       );
     }
 
-    const [collection] = await this.database.query<{ booking_id: string }[]>(
+    const [collection] = await manager.query<{ booking_id: string }[]>(
       `SELECT collection.booking_id FROM booking_reconciliation review
        JOIN booking_collections collection ON collection.id = review.collection_id
        WHERE review.transaction_id = $1`,
@@ -69,6 +96,7 @@ export class BookingReceiptRepository {
       messageId,
       processId,
     }: Pick<KafkaMessageMetadata, 'messageId' | 'processId'>,
+    sagas: SagaOrchestrationService,
   ) {
     const {
       referenceId,
@@ -79,7 +107,7 @@ export class BookingReceiptRepository {
       statusVersion,
     } = event;
 
-    await this.database.transaction(async (manager) => {
+    return this.database.transaction(async (manager) => {
       const [message] = await manager.query<{ message_id: string }[]>(
         `INSERT INTO booking_receipt_messages (message_id) VALUES ($1)
           ON CONFLICT DO NOTHING RETURNING message_id`,
@@ -87,7 +115,20 @@ export class BookingReceiptRepository {
       );
 
       if (!message) {
-        return;
+        const [rejected] = await manager.query<
+          { duringCustomerRequest: boolean }[]
+        >(
+          `SELECT (rejected_transfer->>'duringCustomerRequest')::boolean AS "duringCustomerRequest"
+           FROM booking_receipt_messages WHERE message_id = $1 AND rejected_transfer @> $2::jsonb`,
+          [messageId, { paymentId, transactionId }],
+        );
+
+        return rejected
+          ? {
+              status: 'rejected',
+              duringCustomerRequest: rejected.duringCustomerRequest,
+            }
+          : { status: 'duplicate' };
       }
 
       const [departure] = await manager.query<{ id: string }[]>(
@@ -99,7 +140,7 @@ export class BookingReceiptRepository {
       );
 
       if (!departure) {
-        return;
+        return { status: 'unmatched' };
       }
 
       await setNotificationProcessId(manager, processId);
@@ -107,8 +148,11 @@ export class BookingReceiptRepository {
         referenceId,
       ]);
 
-      const [collection] = await manager.query<{ paymentType: string }[]>(
-        `SELECT payment_type AS "paymentType" FROM booking_collections
+      const [collection] = await manager.query<
+        { paymentType: string; departureCancelled: boolean }[]
+      >(
+        `SELECT payment_type AS "paymentType", cancelled_departure_id IS NOT NULL AS "departureCancelled"
+          FROM booking_collections
           WHERE id = $1 AND booking_id = $2 AND amount = $3`,
         [collectionId, referenceId, amount],
       );
@@ -173,6 +217,7 @@ export class BookingReceiptRepository {
       }
 
       const inactive =
+        collection.departureCancelled ||
         current.departureOperationStatus === 'cancelled' ||
         current.status === 'cancelled' ||
         isBookingExpired(current, now);
@@ -195,21 +240,16 @@ export class BookingReceiptRepository {
         );
 
         if (!received) {
-          await enqueuePaymentRevision(
-            manager,
-            {
-              referenceId,
-              rejectedTransfer: {
-                paymentId,
-                transactionId,
-                duringCustomerRequest,
-              },
-            },
-            processId,
+          await manager.query(
+            'UPDATE booking_receipt_messages SET rejected_transfer = $2 WHERE message_id = $1',
+            [messageId, { paymentId, transactionId, duringCustomerRequest }],
           );
         }
 
-        return;
+        return {
+          status: received ? 'duplicate' : 'rejected',
+          duringCustomerRequest,
+        };
       }
 
       const [receipt] = await manager.query<{ collection_id: string }[]>(
@@ -265,7 +305,7 @@ export class BookingReceiptRepository {
       }
 
       if (!receipt || inactive) {
-        return;
+        return { status: receipt ? 'inactive' : 'duplicate' };
       }
 
       const isDeposit = collection.paymentType === 'deposit';
@@ -278,6 +318,7 @@ export class BookingReceiptRepository {
       ) {
         await confirmBooking(
           manager,
+          sagas,
           current,
           { actor: { type: 'system' }, occurredAt: now, processId },
           'vi',
@@ -304,6 +345,8 @@ export class BookingReceiptRepository {
           processId,
         );
       }
+
+      return { status: 'received' };
     });
   }
 }

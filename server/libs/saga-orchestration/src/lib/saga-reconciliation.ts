@@ -6,7 +6,10 @@ import {
   findInterventionTarget,
   recordIntervention,
 } from './saga-intervention';
-import { saveTransition } from './saga-orchestration.repository';
+import {
+  saveTransition,
+  type SagaTransaction,
+} from './saga-orchestration.repository';
 import type { SagaOrchestrationModuleOptions } from './saga-orchestration.service';
 
 export type SagaConfirmation<Result = unknown> = SagaInterventionRequest &
@@ -19,8 +22,9 @@ export type SagaConfirmation<Result = unknown> = SagaInterventionRequest &
 export async function confirmOutcome(
   options: SagaOrchestrationModuleOptions,
   request: SagaConfirmation,
+  transaction?: SagaTransaction,
 ) {
-  const target = await findInterventionTarget(options, request);
+  const target = await findInterventionTarget(options, request, transaction);
   const { direction, outcome } = request;
 
   if (
@@ -55,5 +59,10 @@ export async function confirmOutcome(
     outcome,
   });
 
-  return saveTransition(options, run, progress.compensation ?? progress);
+  return saveTransition(
+    options,
+    run,
+    progress.compensation ?? progress,
+    transaction,
+  );
 }

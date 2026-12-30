@@ -7,6 +7,7 @@ import type { ClientGrpc } from '@nestjs/microservices';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { PERMISSION } from '@common/constants/enum/role.enum';
+import { sagaPermissions, sagaSteps } from '@common/constants/saga-access';
 import {
   IDENTITY_SERVICE_NAME,
   type IdentityServiceClient,
@@ -86,6 +87,20 @@ const policies = new Map<string, { view: PERMISSION[]; handle: PERMISSION[] }>([
     },
   ],
 ]);
+
+export function sagaAlertKind(step: string, action: string) {
+  return 'SAGA:' + step + ':' + action;
+}
+
+for (const step of sagaSteps) {
+  for (const action of ['retry', 'verify'] as const) {
+    const required = sagaPermissions(step, action);
+
+    if (required) {
+      policies.set(sagaAlertKind(step, action), { view: required, handle: [] });
+    }
+  }
+}
 
 export const staffTargetKinds = [...policies.keys()];
 

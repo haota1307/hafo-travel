@@ -500,6 +500,80 @@ VALUES ($1,$2,$3,1,false)`,
       expect(JSON.stringify(emails)).not.toContain('Private note');
     }, 20000);
 
+    it('completes cancellation during a Notification outage and delivers each queued email once after recovery', async () => {
+      const departureId = await fixture.departure(24, '2029-12-08');
+      const path = departuresPath(departureId);
+      const linked = await confirmed({
+        departureId,
+        customerUserId: 'customer-a',
+        email: undefined,
+        phoneNumber: phone,
+      });
+      const held = (await (
+        await fixture.create({ ...fixture.body, departureId })
+      ).json()) as Booking;
+      const { impactRevision } = (await (
+        await fetch(base + path + '/cancellation')
+      ).json()) as CancellationImpact;
+      const attempts = new Set<string>();
+      const orders = [linked, held];
+      const emails = () =>
+        reminderEmails().filter((mail) =>
+          orders.some((order) => mail.subject.endsWith(order.code)),
+        );
+
+      for (const order of orders) {
+        outages.set(order.code, () => {
+          attempts.add(order.code);
+
+          return new ServiceUnavailableException();
+        });
+      }
+
+      await fixture.stopSagaWorker();
+
+      try {
+        const response = await post(path + '/cancel', {
+          impactRevision,
+          reason: 'weather',
+          explanation: 'Storm warning',
+        });
+
+        expect(response.status).toBe(204);
+        const cancellation = await fixture.activeCancellation(departureId);
+
+        await fixture.runAnotherSagaWorker();
+        await fixture.runAnotherSagaWorker();
+        await fixture.runAnotherSagaWorker();
+        await waitForKafka(() => attempts.size === 2);
+
+        expect(await cancellation.parent()).toMatchObject({
+          status: 'succeeded',
+          pendingChildren: 0,
+        });
+        expect(emails()).toHaveLength(0);
+      } finally {
+        for (const order of orders) {
+          outages.delete(order.code);
+        }
+
+        base = await fixture.restart();
+      }
+
+      await historyUntil(
+        path + '/notifications',
+        (items) =>
+          items.length === 2 && items.every((row) => row.status === 'sent'),
+      );
+      expect(emails()).toHaveLength(2);
+      expect(
+        emails().find((mail) => mail.subject.endsWith(held.code))?.to,
+      ).toBe(fixture.body.email);
+      expect(
+        emails().find((mail) => mail.subject.endsWith(linked.code))?.to,
+      ).toBe(delivery.accountEmail);
+    }, 20_000);
+
     it('retries failed cancellation emails in bulk with edit permission only', async () => {
       const departureId = await fixture.departure(24, '2029-12-08', 1000, 0);
       const path = departuresPath(departureId);

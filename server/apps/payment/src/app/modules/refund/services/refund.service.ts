@@ -36,12 +36,8 @@ export class RefundService {
     private readonly attachments: RefundAttachmentService,
   ) {}
 
-  async create(
-    request: CreateRefundRequest,
-    context: GrpcCallContext,
-  ): Promise<CreateRefundResponse> {
+  private normalize(request: CreateRefundRequest, now: Date) {
     const refund = request.refund;
-    const now = this.clock.now();
     const occurredAt = refund?.occurredAt;
     const reasonDetail = refund?.reasonDetail?.trim() || undefined;
     const note = refund?.note?.trim() || undefined;
@@ -75,25 +71,49 @@ export class RefundService {
       throw new BadRequestException('REFUND_TIME_IN_FUTURE');
     }
 
-    const bookingId = refund.bookingId.toLowerCase();
+    return {
+      ...request,
+      refund: {
+        ...refund,
+        bookingId: refund.bookingId.toLowerCase(),
+        reasonDetail,
+        note,
+        bankReference,
+      },
+    };
+  }
+
+  findByOperation(request: CreateRefundRequest) {
+    return this.refunds.findByOperation(
+      this.normalize(request, this.clock.now()),
+    );
+  }
+
+  async create(
+    request: CreateRefundRequest,
+    context: GrpcCallContext,
+  ): Promise<CreateRefundResponse> {
+    const now = this.clock.now();
+    const normalized = this.normalize(request, now);
+    const { attachmentIds, bookingId, actorUserId } = normalized.refund;
+
+    if (attachmentIds?.length) {
+      const existing = await this.refunds.findByOperation(normalized);
+
+      if (existing.refund) {
+        return existing;
+      }
+    }
+
     const attachments = await this.attachments.resolve(
-      refund.attachmentIds,
+      attachmentIds,
       bookingId,
-      refund.actorUserId,
+      actorUserId,
       context,
     );
 
     return this.refunds.create(
-      {
-        ...request,
-        refund: {
-          ...refund,
-          bookingId,
-          reasonDetail,
-          note,
-          bankReference,
-        },
-      },
+      normalized,
       now,
       context.processId ?? getProcessId(),
       attachments,

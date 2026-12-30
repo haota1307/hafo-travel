@@ -170,6 +170,9 @@ const {
 const {
   TourReviewModeration1796256000077,
 } = require('../apps/booking/migrations/1796256000077-tour-review-moderation.cjs');
+const {
+  BookingSagas1796256000078,
+} = require('../apps/booking/migrations/1796256000078-booking-sagas.cjs');
 
 migratePostgres('Booking', [
   CreateInquiries1796083200000,
@@ -226,4 +229,5 @@ migratePostgres('Booking', [
   ReviewInvitations1796256000075,
   TourReviewReplies1796256000076,
   TourReviewModeration1796256000077,
+  BookingSagas1796256000078,
 ]);

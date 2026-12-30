@@ -333,22 +333,15 @@ export function resolveBookingCancellationRequest(
         request.reason,
       );
 
-      await enqueuePaymentRevision(
+      return saveCancellation(
         manager,
-        { referenceId: current.id, cancelled: true },
-        context.processId,
-      );
-
-      const updated = await saveCancellation(
-        manager,
+        bookings.sagas,
         current,
         { ...request, reason: 'customer_requested', note: request.reason },
         { userId: request.actorUserId, type: 'staff' },
         now,
         context.processId,
       );
-
-      return updated;
     },
   );
 }

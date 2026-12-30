@@ -1,3 +1,4 @@
+import { SagaOrchestrationService } from '@common/saga-orchestration';
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -11,13 +12,16 @@ import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { RedisModule } from '@common/configuration/redis.config';
 
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
+import {
+  BookingSagaOptions,
+  bookingSagaProviders,
+} from '@booking/reservation/sagas/booking-saga.providers';
 import { BookingClock } from '@booking/common/booking-clock';
 import { BookingPaymentController } from '@booking/reservation/controllers/booking-payment.controller';
 import { PaymentConsumer } from '@booking/reservation/consumers/payment.consumer';
 import { BookingEmailOutboxRepository } from '@booking/reservation/repositories/booking-email-outbox.repository';
 import { BookingEmailPublisher } from '@booking/reservation/services/booking-email.publisher';
 import { BookingReceiptService } from '@booking/reservation/services/booking-receipt.service';
-import { BookingReceiptRepository } from '@booking/reservation/repositories/booking-receipt.repository';
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
 import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
@@ -31,6 +35,7 @@ import { BookingHoldExpiryService } from '@booking/reservation/services/booking-
 import { BookingOverviewService } from '@booking/reservation/services/booking-overview.service';
 import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
+import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
 
 @Module({
   imports: [
@@ -49,11 +54,12 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     BookingPaymentController,
     PaymentConsumer,
   ],
+  exports: [SagaOrchestrationService, BookingSagaOptions],
   providers: [
+    ...bookingSagaProviders,
     BookingEmailOutboxRepository,
     BookingEmailPublisher,
     BookingPaymentRepository,
-    BookingReceiptRepository,
     BookingReceiptService,
     BookingRefundService,
     BookingPaymentService,
@@ -63,6 +69,7 @@ import { ReservationService } from '@booking/reservation/services/reservation.se
     ReservationReadRepository,
     ReservationRepository,
     ReservationService,
+    SagaInterventionService,
     TourMediaService,
     BookingHoldExpiryService,
     BookingOverviewRepository,

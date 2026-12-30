@@ -1,44 +1,38 @@
 "use client";
 
 import { useTranslations } from "next-intl";
-import { useEffect, useRef } from "react";
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { formatDateTime } from "@/lib/format-date-time";
-import { useCreateCustomerBookingPayment } from "../customer-bookings.queries";
-import type {
-  CustomerBookingCreationSummary,
-  CustomerBookingPaymentChoice,
-} from "../customer-bookings.schema";
+import {
+  useCurrentCustomerBookingPayment,
+  useRetryCheckout,
+} from "../customer-bookings.queries";
+import type { CustomerBookingCreationSummary } from "../customer-bookings.schema";
+import { CustomerBookingTransferReview } from "./customer-booking-transfer-review";
 import { CustomerBookingPaymentTracker } from "./customer-booking-payment";
 
-function CreateBookingPayment({
+function HeldBookingPayment({
   booking,
-  paymentChoice,
   reopened,
   userId,
 }: {
   booking: CustomerBookingCreationSummary;
-  paymentChoice: CustomerBookingPaymentChoice;
   reopened: boolean;
   userId: string;
 }) {
   const t = useTranslations("publicSite.booking");
-  const { data, isError, mutate } = useCreateCustomerBookingPayment(
-    booking.id,
+  const retry = useRetryCheckout(userId, booking.id);
+  const { data, isError, refetch } = useCurrentCustomerBookingPayment(
     userId,
+    booking.id,
   );
-  const started = useRef(false);
 
-  useEffect(() => {
-    if (!reopened && !started.current) {
-      started.current = true;
-      mutate(paymentChoice);
-    }
-  }, [mutate, paymentChoice, reopened]);
-
-  if (data) {
+  if (data?.payment) {
     return (
-      <CustomerBookingPaymentTracker initialPayment={data} userId={userId} />
+      <CustomerBookingPaymentTracker
+        initialPayment={{ ...data, payment: data.payment }}
+        userId={userId}
+      />
     );
   }
 
@@ -51,17 +45,38 @@ function CreateBookingPayment({
       <p>
         {t("holdExpiry", { dateTime: formatDateTime(booking.holdExpiresAt) })}
       </p>
-      {reopened ? (
+      {data?.transferNeedsReview ? (
+        <CustomerBookingTransferReview code={booking.code} />
+      ) : data?.paymentNotice ? (
+        <>
+          <p role="status">{t(data.paymentNotice)}</p>
+          <PublicButton href={`/account/bookings/${booking.id}`}>
+            {t("seeBooking")}
+          </PublicButton>
+        </>
+      ) : data && !data.paymentCreating ? (
         <PublicButton href={`/account/bookings/${booking.id}`}>
           {t("continuePayment")}
         </PublicButton>
-      ) : isError ? (
+      ) : (
         <div className="space-y-3">
-          <p role="alert">{t("paymentCreateFailed")}</p>
+          {isError || retry.isError ? (
+            <p role="alert">{t("paymentCreateFailed")}</p>
+          ) : (
+            <p role="status">{t("paymentCreating")}</p>
+          )}
           <div className="flex flex-wrap gap-2">
-            <PublicButton type="button" onClick={() => mutate(paymentChoice)}>
-              {t("retryPayment")}
-            </PublicButton>
+            {(data?.paymentCreating || isError) && (
+              <PublicButton
+                type="button"
+                disabled={retry.isPending}
+                onClick={() =>
+                  data?.paymentCreating ? retry.mutate() : void refetch()
+                }
+              >
+                {t("retryPayment")}
+              </PublicButton>
+            )}
             <PublicButton
               href={`/account/bookings/${booking.id}`}
               variant="outline"
@@ -70,8 +85,6 @@ function CreateBookingPayment({
             </PublicButton>
           </div>
         </div>
-      ) : (
-        <p role="status">{t("paymentCreating")}</p>
       )}
     </div>
   );
@@ -79,12 +92,10 @@ function CreateBookingPayment({
 
 export function CustomerBookingCreated({
   booking,
-  paymentChoice,
   reopened,
   userId,
 }: {
   booking: CustomerBookingCreationSummary;
-  paymentChoice: CustomerBookingPaymentChoice;
   reopened: boolean;
   userId: string;
 }) {
@@ -92,9 +103,8 @@ export function CustomerBookingCreated({
 
   if (booking.status === "pending") {
     return (
-      <CreateBookingPayment
+      <HeldBookingPayment
         booking={booking}
-        paymentChoice={paymentChoice}
         reopened={reopened}
         userId={userId}
       />

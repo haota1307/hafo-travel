@@ -1015,6 +1015,137 @@ export interface TourReviewListResponse {
   tours: DepartureTourOption[];
 }
 
+export interface OperationProgressRequest {
+  scope: string;
+  id: string;
+  includeLink: boolean;
+}
+
+export interface OperationProgress {
+  operation: string;
+  status: string;
+  runId?: string | undefined;
+  reference?: string | undefined;
+}
+
+export interface OperationProgressResponse {
+  items: OperationProgress[];
+}
+
+export interface SagaListRequest {
+  page: number;
+  limit: number;
+  search?: string | undefined;
+  names: string[];
+  statuses: string[];
+  from?: string | undefined;
+  to?: string | undefined;
+}
+
+export interface SagaListItem {
+  id: string;
+  name: string;
+  references: string[];
+  status: string;
+  step: string;
+  attempts: number;
+  updatedAt: string;
+}
+
+export interface SagaStatistics {
+  processing: number;
+  waiting: number;
+  intervention: number;
+  completed: number;
+}
+
+export interface SagaListResponse {
+  items: SagaListItem[];
+  total: number;
+  statistics?: SagaStatistics | undefined;
+}
+
+export interface SagaInterventionRequest {
+  id: string;
+  actorUserId: string;
+  step: string;
+  direction: string;
+  revision: number;
+  action: string;
+  reason: string;
+}
+
+export interface SagaInterventionTarget {
+  step: string;
+  direction: string;
+  action: string;
+  outcome?: string | undefined;
+}
+
+export interface SagaDetailRequest {
+  id: string;
+  includeBooking: boolean;
+}
+
+export interface SagaStepEvent {
+  at: string;
+  attempt: number;
+  direction: string;
+  status: string;
+  error?: string | undefined;
+}
+
+export interface SagaStepDetail {
+  name: string;
+  service: string;
+  status: string;
+  attempts: number;
+  compensationStatus?: string | undefined;
+  compensationAttempts?: number | undefined;
+  history: SagaStepEvent[];
+}
+
+export interface SagaChild {
+  id: string;
+  references: string[];
+  status: string;
+  bookingId?: string | undefined;
+}
+
+export interface SagaInterventionDetail {
+  at: string;
+  actor: string;
+  reason: string;
+  step: string;
+  direction: string;
+  action: string;
+  outcome?: string | undefined;
+}
+
+export interface SagaSignalDetail {
+  receivedAt: string;
+  step: string;
+  status: string;
+  reason: string;
+}
+
+export interface SagaDetail {
+  id: string;
+  name: string;
+  references: string[];
+  status: string;
+  startedAt: string;
+  updatedAt: string;
+  revision: number;
+  bookingId?: string | undefined;
+  parentId?: string | undefined;
+  steps: SagaStepDetail[];
+  children: SagaChild[];
+  interventions: SagaInterventionDetail[];
+  signalTraces: SagaSignalDetail[];
+  target?: SagaInterventionTarget | undefined;
+}
+
 export interface BookingListQuery {
   locale: string;
   page?: number | undefined;
@@ -1272,6 +1403,7 @@ export interface BookingBalance {
   paidVnd: number;
   pendingVnd: number;
   remainingVnd: number;
+  updatingFare?: boolean | undefined;
   depositPaid: boolean;
   createdAt: string;
 }
@@ -1449,6 +1581,7 @@ export interface CreateCustomerBookingRequest {
   expectedChildPriceVnd?: number | undefined;
   expectedInfantPriceVnd?: number | undefined;
   allowAdditionalBooking?: boolean | undefined;
+  paymentChoice?: string | undefined;
 }
 
 export interface CustomerBookingCreationSummary {
@@ -1532,6 +1665,8 @@ export interface CustomerBookingPaymentResponse {
   canReissue?: boolean | undefined;
   canSwitchToFull?: boolean | undefined;
   transferNeedsReview?: boolean | undefined;
+  paymentNotice?: string | undefined;
+  paymentCreating?: boolean | undefined;
 }
 
 export interface Booking {
@@ -2575,6 +2710,22 @@ export interface BookingServiceClient {
     request: ModerateTourReviewRequest,
     metadata?: Metadata,
   ): Observable<TourReviewModeration>;
+  getOperationProgress(
+    request: OperationProgressRequest,
+    metadata?: Metadata,
+  ): Observable<OperationProgressResponse>;
+  listSagas(
+    request: SagaListRequest,
+    metadata?: Metadata,
+  ): Observable<SagaListResponse>;
+  getSaga(
+    request: SagaDetailRequest,
+    metadata?: Metadata,
+  ): Observable<SagaDetail>;
+  interveneSaga(
+    request: SagaInterventionRequest,
+    metadata?: Metadata,
+  ): Observable<SagaInterventionDetail>;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -2785,6 +2936,29 @@ export interface BookingServiceController {
     | Promise<TourReviewModeration>
     | Observable<TourReviewModeration>
     | TourReviewModeration;
+  getOperationProgress(
+    request: OperationProgressRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<OperationProgressResponse>
+    | Observable<OperationProgressResponse>
+    | OperationProgressResponse;
+  listSagas(
+    request: SagaListRequest,
+    metadata?: Metadata,
+  ):
+    Promise<SagaListResponse> | Observable<SagaListResponse> | SagaListResponse;
+  getSaga(
+    request: SagaDetailRequest,
+    metadata?: Metadata,
+  ): Promise<SagaDetail> | Observable<SagaDetail> | SagaDetail;
+  interveneSaga(
+    request: SagaInterventionRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<SagaInterventionDetail>
+    | Observable<SagaInterventionDetail>
+    | SagaInterventionDetail;
   listBookings(
     request: BookingListQuery,
     metadata?: Metadata,
@@ -3137,6 +3311,10 @@ export const BOOKING_SERVICE_METHODS = {
   LIST_TOUR_REVIEWS: 'ListTourReviews',
   REPLY_TO_TOUR_REVIEW: 'ReplyToTourReview',
   MODERATE_TOUR_REVIEW: 'ModerateTourReview',
+  GET_OPERATION_PROGRESS: 'GetOperationProgress',
+  LIST_SAGAS: 'ListSagas',
+  GET_SAGA: 'GetSaga',
+  INTERVENE_SAGA: 'InterveneSaga',
   LIST_BOOKINGS: 'ListBookings',
   LIST_CUSTOMER_BOOKINGS: 'ListCustomerBookings',
   GET_CUSTOMER_BOOKING: 'GetCustomerBooking',

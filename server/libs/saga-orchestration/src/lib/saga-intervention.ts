@@ -5,11 +5,13 @@ import type {
 } from '@common/schemas/saga.schema';
 
 import { findDefinition } from './saga-definition';
+import type { SagaTransaction } from './saga-orchestration.repository';
 import type { SagaOrchestrationModuleOptions } from './saga-orchestration.service';
 
 export async function findInterventionTarget(
   { repository, definitions }: SagaOrchestrationModuleOptions,
   request: SagaInterventionRequest,
+  transaction?: SagaTransaction,
 ) {
   if (
     typeof request.runId !== 'string' ||
@@ -21,7 +23,7 @@ export async function findInterventionTarget(
     return null;
   }
 
-  const run = await repository.find(request.runId);
+  const run = await repository.find(request.runId, transaction);
 
   if (!run || run.revision !== request.revision) {
     return null;

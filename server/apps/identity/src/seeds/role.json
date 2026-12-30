@@ -91,7 +91,11 @@
         "UI:dashboard/reviews",
         "review.get_all",
         "review.reply",
-        "review.moderate"
+        "review.moderate",
+        "UI:dashboard/sagas",
+        "saga.read",
+        "saga.retry",
+        "saga.resolve"
       ]
     },
     {

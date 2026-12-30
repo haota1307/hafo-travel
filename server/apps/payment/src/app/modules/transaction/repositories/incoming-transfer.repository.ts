@@ -291,7 +291,7 @@ export class IncomingTransferRepository {
         lock: { mode: 'pessimistic_write' },
       });
 
-      if (!transfer || transfer.source === 'cash') {
+      if (!transfer || transfer.source === 'cash' || transfer.reconciliation) {
         return {};
       }
 
@@ -312,7 +312,6 @@ export class IncomingTransferRepository {
       });
       await transaction.update(IncomingTransferEntity, transactionId, {
         paymentId: null,
-        reconciliation: null,
       });
       await this.requireReconciliation(
         transaction,
@@ -375,6 +374,7 @@ export class IncomingTransferRepository {
           ? { cancelledDepartureId: payment.cancelledDepartureId }
           : payment.bookingCode && {
               bookingTransfer: true,
+              paymentCode: payment.paymentCode,
               bookingTransferMatchedAt: this.clock.now().toISOString(),
             }),
       },

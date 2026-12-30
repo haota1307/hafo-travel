@@ -15,10 +15,18 @@ import { DataSource, type DataSourceOptions } from 'typeorm';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import { MetadataKeys } from '@common/constants/common.constants';
 import { PermissionGuard } from '@common/guards/permissions.guard';
+import { SagaOrchestrationWorker } from '@common/saga-orchestration';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 
 import { BookingsController } from '@bff/booking/controllers/bookings.controller';
 import { freePort } from '@bff/test/fixtures/network.fixture';
+import {
+  BookingSagaOptions,
+  bookingSagaProviders,
+} from '@booking/reservation/sagas/booking-saga.providers';
+import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
+import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
+import { BookingPaymentUpdatesService } from '@booking/reservation/services/booking-payment-updates.service';
 import { BookingClock } from '@booking/common/booking-clock';
 import { ReservationController } from '@booking/reservation/controllers/reservation.controller';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
@@ -27,6 +35,7 @@ import { ReservationRepository } from '@booking/reservation/repositories/reserva
 import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
+import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
@@ -70,6 +79,7 @@ export function bookingFixture(
   let bff: INestApplication;
   let bookingClient: ClientGrpcProxy;
   let base: string;
+  let setup: BookingSetup;
 
   async function initialize() {
     await root.initialize();
@@ -87,14 +97,16 @@ export function bookingFixture(
     );
   }
 
-  async function start({
-    now,
-    permissions,
-    roleName,
-    runExpiryWorker,
-    rpc = {},
-    http = {},
-  }: BookingSetup) {
+  async function start(optionsForTest: BookingSetup) {
+    setup = optionsForTest;
+    const {
+      now,
+      permissions,
+      roleName,
+      runExpiryWorker,
+      rpc = {},
+      http = {},
+    } = setup;
     const options = grpcOptions(GRPC_SERVICES.BOOKING_SERVICE, {
       host: '127.0.0.1',
       port: await freePort(),
@@ -103,7 +115,15 @@ export function bookingFixture(
       controllers: [ReservationController, ...(rpc.controllers ?? [])],
       providers: [
         { provide: BookingClock, useValue: { now: () => new Date(now()) } },
+        { provide: BookingPaymentService, useValue: null },
+        {
+          provide: BookingPaymentUpdatesService,
+          useValue: { publish: async () => undefined },
+        },
+        ...bookingSagaProviders,
+        BookingRefundService,
         ReservationService,
+        SagaInterventionService,
         TourMediaService,
         {
           provide: GRPC_SERVICES.MEDIA_SERVICE,
@@ -172,10 +192,20 @@ export function bookingFixture(
     return base;
   }
 
-  async function close() {
+  async function shutdown() {
     await bff?.close();
     bookingClient?.close();
     await booking?.close();
+  }
+
+  async function restart() {
+    await shutdown();
+
+    return start(setup);
+  }
+
+  async function close() {
+    await shutdown();
 
     if (postgres.isInitialized) {
       await postgres.destroy();
@@ -225,6 +255,9 @@ export function bookingFixture(
   }
 
   return {
+    get sagas() {
+      return booking.get(BookingSagaOptions);
+    },
     get client() {
       return bookingClient;
     },
@@ -234,6 +267,74 @@ export function bookingFixture(
     body,
     initialize,
     start,
+    restart,
+    cleanupSagas: () =>
+      new SagaOrchestrationWorker(booking.get(BookingSagaOptions)).cleanup(),
+    runAnotherSagaWorker: () =>
+      new SagaOrchestrationWorker(booking.get(BookingSagaOptions)).runDue(),
+    async activeRefund(refundId: string) {
+      const { repository, refund, service } = booking.get(BookingSagaOptions);
+      const runs = await repository.due(Number.MAX_SAFE_INTEGER, [refund]);
+      const run = runs.find(
+        ({ input }) => (input as { refundId: string }).refundId === refundId,
+      );
+
+      if (!run) {
+        throw new Error('Expected an active refund');
+      }
+
+      return () => service.inspect(run.id);
+    },
+    async activeCancellation(departureId: string) {
+      const { repository, cancellationBooking, service } =
+        booking.get(BookingSagaOptions);
+      const runs = await repository.due(Number.MAX_SAFE_INTEGER, [
+        cancellationBooking,
+      ]);
+      const parentId = runs.find(
+        (run) => run.groupKey === departureId && run.parentId,
+      )?.parentId;
+
+      if (!parentId) {
+        throw new Error('Expected an active departure cancellation');
+      }
+
+      return {
+        parent: () => service.inspect(parentId),
+        children: () => service.children(parentId),
+      };
+    },
+    async activeDepartureChange(bookingId: string) {
+      const { repository, definitions, service } =
+        booking.get(BookingSagaOptions);
+      const runs = await repository.due(Number.MAX_SAFE_INTEGER, definitions);
+      const run = runs.find(
+        ({ name, input }) =>
+          name === 'BookingDepartureChangeSaga' &&
+          (input as { bookingId: string }).bookingId === bookingId,
+      );
+
+      if (!run) {
+        throw new Error('Expected an active departure change');
+      }
+
+      return () => service.inspect(run.id);
+    },
+    async activeCheckout(bookingId: string) {
+      const { repository, definitions } = booking.get(BookingSagaOptions);
+      const runs = await repository.due(Number.MAX_SAFE_INTEGER, definitions);
+      const run = runs.find(
+        ({ input }) => (input as { bookingId: string }).bookingId === bookingId,
+      );
+
+      if (!run) {
+        throw new Error('Expected active checkout');
+      }
+
+      return () => repository.find(run.id);
+    },
+    stopSagaWorker: () =>
+      booking.get(SagaOrchestrationWorker).onModuleDestroy(),
     close,
     create,
     departure,

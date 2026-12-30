@@ -14,6 +14,8 @@ import type { DepartureOperationStatus } from '@common/constants/departure-opera
 import type {
   Booking,
   BookingDuplicateRequest,
+  OperationProgress,
+  OperationProgressRequest,
   BookingReminderCheck,
   BookingListQuery,
   TourReviewListQuery,
@@ -42,6 +44,7 @@ import {
   hasPendingCustomerRequest,
 } from '@booking/reservation/repositories/booking-customer-request-query';
 import { departureChangePrice } from '@booking/reservation/repositories/booking-change-departure';
+import { checkoutRunId } from '@booking/reservation/repositories/booking-checkout';
 import { BookingExpiryRepository } from '@booking/reservation/repositories/booking-expiry.repository';
 import { listBookingHistory } from '@booking/reservation/repositories/booking-history.repository';
 import {
@@ -51,6 +54,7 @@ import {
   departureSelect,
   getBooking,
   getBookingWithDepartureOperation,
+  hasUnverifiedTransfer,
   joins,
   mapDeparture,
   paymentStatus,
@@ -109,6 +113,50 @@ export class ReservationReadRepository {
     private readonly clock: BookingClock,
     private readonly expiry: BookingExpiryRepository,
   ) {}
+
+  async getOperationProgress({
+    scope,
+    id,
+    includeLink,
+  }: OperationProgressRequest) {
+    const items = await this.dataSource.query<OperationProgress[]>(
+      `WITH related AS (
+        SELECT id, state->>'name' AS name, state->>'status' AS phase,
+          state->'references' AS codes, state->'steps' AS steps
+        FROM saga_runs
+        WHERE CASE $1
+          WHEN 'bookings' THEN state->'input'->>'bookingId' = $2 OR state#>>'{input,event,referenceId}' = $2
+          WHEN 'payments' THEN state#>>'{input,event,paymentId}' = $2
+          WHEN 'refunds' THEN state->'input'->>'refundId' = $2
+          WHEN 'departures' THEN state->'input'->>'departureId' = $2
+        END
+      )
+      SELECT CASE name
+          WHEN 'BookingCheckoutSaga' THEN CASE WHEN steps @> '[{"name":"awaitConfirmation","status":"succeeded"}]'
+            THEN 'closePayment' ELSE 'checkout' END
+          WHEN 'BookingDepartureChangeSaga' THEN 'departureChange'
+          WHEN 'BookingPaymentSettlementSaga' THEN 'transfer'
+          WHEN 'BookingRefundSaga' THEN 'refund'
+          WHEN 'DepartureCancellationSaga' THEN 'cancellation'
+          WHEN 'DepartureCancellationBookingSaga' THEN 'cancelBooking'
+        END AS operation,
+        CASE WHEN phase IN ('reconciling','compensation_failed','failed') THEN 'review'
+          WHEN phase = 'succeeded' THEN 'completed' ELSE 'syncing' END AS status,
+        CASE WHEN $3 THEN id END AS "runId",
+        CASE WHEN name = 'DepartureCancellationBookingSaga'
+          THEN CASE WHEN $1 = 'departures' THEN codes->>0 ELSE codes->>1 END
+        END AS reference
+      FROM related
+      WHERE (phase NOT IN ('succeeded','failed','compensated')
+          OR (name='DepartureCancellationBookingSaga' AND phase='failed')
+          OR (name='DepartureCancellationSaga' AND phase='succeeded'))
+        AND NOT (name='BookingCheckoutSaga' AND phase='waiting')
+      ORDER BY (name='DepartureCancellationSaga') DESC, status, reference, id`,
+      [scope, id, includeLink],
+    );
+
+    return { items };
+  }
 
   async listTourReviews({
     locale,
@@ -274,6 +322,7 @@ export class ReservationReadRepository {
           WHERE c.booking_id=booking.id AND h.departure_id=departure.id AND h.action='departure_cancelled'),
         'rebookRequired', (SELECT true FROM departure_cancellation_bookings c
           WHERE c.departure_id=departure.id AND c.booking_id=booking.id AND c.outcome='hold_cancelled'),
+        'transferNeedsReview', CASE WHEN ${hasUnverifiedTransfer} THEN true END,
         'tripPhase', ${customerTripPhase},
         'canReview', ${canReview},
         'review', CASE WHEN review.booking_id = booking.id AND review.deleted_at IS NULL THEN jsonb_build_object(
@@ -524,6 +573,13 @@ export class ReservationReadRepository {
           { item: NonNullable<Booking['customerRequest']> }[]
         >(bookingRequestHistory, [id]);
         booking.requestHistory = { items: rows.map(({ item }) => item) };
+      }
+
+      if (
+        booking.status === 'cancelled' &&
+        booking.cancellationReason === 'hold_expired'
+      ) {
+        return { ...booking, checkoutRunId: await checkoutRunId(manager, id) };
       }
 
       if (booking.status !== 'confirmed') {

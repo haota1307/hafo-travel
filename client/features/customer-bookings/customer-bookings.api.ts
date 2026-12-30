@@ -171,6 +171,15 @@ export const customerBookingsApi = {
     );
   },
 
+  retryCheckout(bookingId: string, locale: string, actorId: string) {
+    return idempotentPost(
+      `${paymentsPath(bookingId)}?${new URLSearchParams({ locale })}`,
+      { choice: "retry" },
+      CurrentCustomerBookingPaymentSchema.parse,
+      { actorId },
+    );
+  },
+
   async payment(
     bookingId: string,
     paymentId: string,

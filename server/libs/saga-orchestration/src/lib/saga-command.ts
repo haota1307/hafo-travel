@@ -177,6 +177,11 @@ export async function runCommand<Context, Result>(
   const startedAt = now();
   const attempt = nextAttempt(progress, step.timeoutMs, startedAt);
   const expired = startedAt >= attempt.deadlineAt;
+  const manualRetry =
+    'name' in progress &&
+    step.retry?.safe &&
+    step.retry.manual &&
+    step.onUnknown === 'resend';
 
   function needsResolution(retryAvailable: boolean) {
     return (
@@ -204,6 +209,14 @@ export async function runCommand<Context, Result>(
     return resolveUnknown(run, progress, step.onUnknown, context, options);
   }
   if (expired) {
+    progress.error = 'expired';
+
+    if (manualRetry) {
+      await markUnknown(run, progress, options);
+
+      return;
+    }
+
     return { status: 'failed', finishedAt: startedAt } as const;
   }
 
@@ -215,6 +228,7 @@ export async function runCommand<Context, Result>(
   }
 
   Object.assign(progress, attempt);
+  delete progress.error;
   progress.status = 'running';
 
   const delivery = await claimAndDispatch(
@@ -245,18 +259,33 @@ export async function runCommand<Context, Result>(
   }
 
   if (response.error instanceof SagaRejectedError) {
+    progress.error = 'rejected';
+
     return { status: 'failed', finishedAt } as const;
   }
-  if (!(response.error instanceof SagaTransientError)) {
+  if (response.error instanceof SagaTransientError) {
+    progress.error = 'transient';
+  } else {
     progress.unknownReason = 'response_lost';
   }
 
-  run.dueAt = nextRetryAt(step.retry, attempt, finishedAt);
+  run.dueAt = nextRetryAt(
+    step.retry,
+    attempt,
+    finishedAt,
+    options.maxRetryDelayMs,
+  );
 
   if (needsResolution(run.dueAt !== null)) {
     return resolveUnknown(run, progress, step.onUnknown, context, options);
   }
   if (run.dueAt === null) {
+    if (manualRetry) {
+      await markUnknown(run, progress, options);
+
+      return;
+    }
+
     return { status: 'failed', finishedAt } as const;
   }
 

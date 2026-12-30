@@ -98,6 +98,7 @@ export function PaymentForm({
   replace,
 }: CreationProps & { cash: boolean; close: () => void; replace?: Payment }) {
   const t = useTranslations("dashboard.payment");
+  const progress = useTranslations("operationProgress");
   const format = useFormatter();
   const [openedAt] = useState(() => new Date());
   const localTime = new Date(openedAt.getTime() + 7 * 3600000).toISOString();
@@ -140,7 +141,8 @@ export function PaymentForm({
     order && !replace && !isValidCollection(order, collection);
   const unavailable =
     order &&
-    (order.status === "cancelled" ||
+    (order.updatingFare ||
+      order.status === "cancelled" ||
       (replace
         ? order.pendingVnd < replace.amount ||
           order.remainingVnd < order.pendingVnd
@@ -274,7 +276,9 @@ export function PaymentForm({
               </dl>
               {unavailable ? (
                 <p role="alert" className="text-sm text-destructive">
-                  {t("unavailable")}
+                  {order.updatingFare
+                    ? progress("departureChange.syncing")
+                    : t("unavailable")}
                 </p>
               ) : (
                 <>

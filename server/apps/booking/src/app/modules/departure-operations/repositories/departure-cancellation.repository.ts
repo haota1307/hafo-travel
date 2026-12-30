@@ -13,6 +13,7 @@ import {
   ConflictException,
   NotFoundException,
 } from '@nestjs/common';
+import type { BookingSagaOptions } from '@booking/reservation/sagas/booking-saga.providers';
 import type { EntityManager } from 'typeorm';
 
 import { DEPARTURE_CANCELLATION_REASONS } from '@common/constants/departure-operation.constants';
@@ -32,7 +33,6 @@ import {
 import { saveCancellation } from '@booking/reservation/repositories/booking-cancellation';
 import { rejectBookingCustomerRequest } from '@booking/reservation/repositories/booking-customer-requests';
 import { finishBookingCustomerRequest } from '@booking/reservation/repositories/booking-customer-request-query';
-import { enqueuePaymentRevision } from '@booking/reservation/repositories/booking-payment.repository';
 import { getProcessId } from '@common/utils/string.util';
 import {
   cancelObsoleteMeetingNotices,
@@ -111,6 +111,7 @@ export async function previewCancellation(
 
 export async function cancelDeparture(
   manager: EntityManager,
+  sagas: BookingSagaOptions,
   request: CancelDepartureRequest,
   clock: BookingClock,
   processId = getProcessId(),
@@ -199,8 +200,17 @@ export async function cancelDeparture(
     [id],
   );
 
+  const children = [];
+
   for (const row of rows) {
     const booking = await getBooking(manager, row.id, 'vi');
+
+    children.push({
+      key: booking.id,
+      references: [booking.code, departure.code],
+      input: { departureId: id, bookingId: booking.id, processId },
+    });
+
     const pending =
       booking.customerRequest?.status === 'pending'
         ? booking.customerRequest
@@ -263,37 +273,6 @@ export async function cancelDeparture(
       );
     }
 
-    await notifyBookingOwner(manager, booking, {
-      type: 'DEPARTURE_CANCELLED',
-      priority: 'URGENT',
-      occurredAt,
-      occurrenceId: booking.id + ':' + id,
-      targetKind: 'CUSTOMER_DEPARTURE_CANCELLATION',
-      data: { departureId: id, departureCode: departure.code, outcome },
-      actorUserId,
-      processId,
-    });
-
-    await enqueueDepartureNotice(
-      manager,
-      {
-        departureId: id,
-        departureCode: departure.code,
-        bookingId: booking.id,
-        bookingCode: booking.code,
-        kind: 'departure_cancelled',
-        meetingRevision: 0,
-        note: explanation,
-        recipient: '',
-        subject: '',
-        text: '',
-        fingerprint: '',
-        actorUserId,
-        processId,
-      },
-      occurredAt,
-    );
-
     if (pending?.type === 'cancellation') {
       await finishBookingCustomerRequest(
         manager,
@@ -308,6 +287,7 @@ export async function cancelDeparture(
     if (outcome === 'hold_cancelled' || outcome === 'cancellation_approved') {
       await saveCancellation(
         manager,
+        sagas.service,
         booking,
         {
           id: booking.id,
@@ -318,21 +298,29 @@ export async function cancelDeparture(
         { type: 'staff', userId: actorUserId },
         occurredAt,
         processId,
-        false,
+        true,
       );
     }
-
-    await manager.query(
-      'UPDATE booking_collections SET cancelled_departure_id=$2 WHERE booking_id=$1 AND cancelled_departure_id IS NULL',
-      [booking.id, id],
-    );
-
-    await enqueuePaymentRevision(
-      manager,
-      { referenceId: booking.id, cancelled: true, cancelledDepartureId: id },
-      processId,
-    );
   }
+
+  await manager.query(
+    `UPDATE booking_collections SET cancelled_departure_id=$1
+     WHERE booking_id=ANY($2::uuid[]) AND cancelled_departure_id IS NULL`,
+    [id, rows.map((row) => row.id)],
+  );
+
+  await sagas.service.startGroup(
+    sagas.cancellation,
+    { departureId: id, bookingCount: rows.length },
+    {
+      transaction: manager,
+      idempotency: { subject: actorUserId, key: id },
+      groupKey: id,
+      childDefinition: sagas.cancellationBooking,
+      references: [departure.code],
+      children,
+    },
+  );
 
   await cancelObsoleteMeetingNotices(
     manager,
@@ -363,4 +351,85 @@ export async function cancelDeparture(
       { name: 'status', before: departure.status, after: 'closed' },
     ],
   );
+}
+
+export type CancellationBooking = {
+  departureId: string;
+  bookingId: string;
+  processId: string;
+};
+
+export async function queueCancellationNotices(
+  manager: EntityManager,
+  { departureId: id, bookingId, processId }: CancellationBooking,
+) {
+  const [departure] = await manager.query<
+    {
+      outcome: string;
+      occurredAt: Date;
+      actorUserId: string;
+      explanation: string;
+      code: string;
+    }[]
+  >(
+    `SELECT c.outcome, c.occurred_at AS "occurredAt", h.actor_user_id AS "actorUserId",
+       h.details->>'explanation' AS explanation, ${departureCode} AS code
+     FROM departure_cancellation_bookings c
+     JOIN departures departure ON departure.id=c.departure_id
+     JOIN departure_operation_history h ON h.departure_id=c.departure_id AND h.action='departure_cancelled'
+     WHERE c.departure_id=$1 AND c.booking_id=$2 FOR UPDATE OF c`,
+    [id, bookingId],
+  );
+  const [notice] = await manager.query<{ id: string }[]>(
+    `SELECT id FROM departure_notifications
+     WHERE departure_id=$1 AND booking_id=$2 AND kind='departure_cancelled'`,
+    [id, bookingId],
+  );
+
+  const collections = await manager.query<{ id: string }[]>(
+    `SELECT id FROM booking_collections
+     WHERE booking_id=$1 AND cancelled_departure_id=$2 ORDER BY id`,
+    [bookingId, id],
+  );
+  const collectionIds = collections.map((collection) => collection.id);
+
+  if (notice) {
+    return collectionIds;
+  }
+
+  const { occurredAt, actorUserId, explanation, outcome } = departure;
+  const booking = await getBooking(manager, bookingId, 'vi');
+
+  await notifyBookingOwner(manager, booking, {
+    type: 'DEPARTURE_CANCELLED',
+    priority: 'URGENT',
+    occurredAt,
+    occurrenceId: booking.id + ':' + id,
+    targetKind: 'CUSTOMER_DEPARTURE_CANCELLATION',
+    data: { departureId: id, departureCode: departure.code, outcome },
+    actorUserId,
+    processId,
+  });
+
+  await enqueueDepartureNotice(
+    manager,
+    {
+      departureId: id,
+      departureCode: departure.code,
+      bookingId: booking.id,
+      bookingCode: booking.code,
+      kind: 'departure_cancelled',
+      meetingRevision: 0,
+      note: explanation,
+      recipient: '',
+      subject: '',
+      text: '',
+      fingerprint: '',
+      actorUserId,
+      processId,
+    },
+    occurredAt,
+  );
+
+  return collectionIds;
 }

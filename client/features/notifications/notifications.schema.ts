@@ -149,6 +149,15 @@ const changedSchema = BookingConfirmedSchema.extend({
   }),
 });
 
+const sagaAlertSchema = NotificationBaseSchema.extend({
+  type: z.literal("SAGA_INTERVENTION_REQUIRED"),
+  target: z.object({ kind: z.literal("SAGA"), id: z.uuidv4() }),
+  data: z.object({
+    step: z.string().min(1),
+    action: z.enum(["retry", "verify"]),
+  }),
+});
+
 const reconciliationSchema = NotificationBaseSchema.extend({
   type: z.literal("TRANSACTION_RECONCILIATION_REQUIRED"),
   target: z.object({ kind: z.literal("TRANSACTION"), id: z.uuidv4() }),
@@ -243,6 +252,7 @@ const cancellationCaseSchema = NotificationBaseSchema.extend({
 });
 
 export const NotificationSchema = z.discriminatedUnion("type", [
+  sagaAlertSchema,
   reconciliationSchema,
   refundWorkSchema,
   refundReceiptSchema,

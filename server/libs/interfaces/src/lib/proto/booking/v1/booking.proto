@@ -966,6 +966,10 @@ service BookingService {
   rpc ListTourReviews(TourReviewListQuery) returns (TourReviewListResponse);
   rpc ReplyToTourReview(ReplyToTourReviewRequest) returns (TourReviewReply);
   rpc ModerateTourReview(ModerateTourReviewRequest) returns (TourReviewModeration);
+  rpc GetOperationProgress(OperationProgressRequest) returns (OperationProgressResponse);
+  rpc ListSagas(SagaListRequest) returns (SagaListResponse);
+  rpc GetSaga(SagaDetailRequest) returns (SagaDetail);
+  rpc InterveneSaga(SagaInterventionRequest) returns (SagaInterventionDetail);
   rpc ListBookings(BookingListQuery) returns (BookingListResponse);
   rpc ListCustomerBookings(CustomerBookingsQuery) returns (CustomerBookingsList);
   rpc GetCustomerBooking(CustomerBookingIdRequest) returns (CustomerBookingDetail);
@@ -1120,6 +1124,137 @@ message TourReviewListResponse {
   TourReviewSummary summary = 2;
   repeated DashboardTourReview items = 3;
   repeated DepartureTourOption tours = 4;
+}
+
+message OperationProgressRequest {
+  string scope = 1;
+  string id = 2;
+  bool include_link = 3;
+}
+
+message OperationProgress {
+  string operation = 1;
+  string status = 2;
+  optional string run_id = 3;
+  optional string reference = 4;
+}
+
+message OperationProgressResponse {
+  repeated OperationProgress items = 1;
+}
+
+message SagaListRequest {
+  uint32 page = 1;
+  uint32 limit = 2;
+  optional string search = 3;
+  repeated string names = 4;
+  repeated string statuses = 5;
+  optional string from = 6;
+  optional string to = 7;
+}
+
+message SagaListItem {
+  string id = 1;
+  string name = 2;
+  repeated string references = 3;
+  string status = 4;
+  string step = 5;
+  uint32 attempts = 6;
+  string updated_at = 7;
+}
+
+message SagaStatistics {
+  uint32 processing = 1;
+  uint32 waiting = 2;
+  uint32 intervention = 3;
+  uint32 completed = 4;
+}
+
+message SagaListResponse {
+  repeated SagaListItem items = 1;
+  uint32 total = 2;
+  SagaStatistics statistics = 3;
+}
+
+message SagaInterventionRequest {
+  string id = 1;
+  string actor_user_id = 2;
+  string step = 3;
+  string direction = 4;
+  uint32 revision = 5;
+  string action = 6;
+  string reason = 7;
+}
+
+message SagaInterventionTarget {
+  string step = 1;
+  string direction = 2;
+  string action = 3;
+  optional string outcome = 4;
+}
+
+message SagaDetailRequest {
+  string id = 1;
+  bool include_booking = 2;
+}
+
+message SagaStepEvent {
+  string at = 1;
+  uint32 attempt = 2;
+  string direction = 3;
+  string status = 4;
+  optional string error = 5;
+}
+
+message SagaStepDetail {
+  string name = 1;
+  string service = 2;
+  string status = 3;
+  uint32 attempts = 4;
+  optional string compensation_status = 5;
+  optional uint32 compensation_attempts = 6;
+  repeated SagaStepEvent history = 7;
+}
+
+message SagaChild {
+  string id = 1;
+  repeated string references = 2;
+  string status = 3;
+  optional string booking_id = 4;
+}
+
+message SagaInterventionDetail {
+  string at = 1;
+  string actor = 2;
+  string reason = 3;
+  string step = 4;
+  string direction = 5;
+  string action = 6;
+  optional string outcome = 7;
+}
+
+message SagaSignalDetail {
+  string received_at = 1;
+  string step = 2;
+  string status = 3;
+  string reason = 4;
+}
+
+message SagaDetail {
+  string id = 1;
+  string name = 2;
+  repeated string references = 3;
+  string status = 4;
+  string started_at = 5;
+  string updated_at = 6;
+  uint32 revision = 7;
+  optional string booking_id = 8;
+  optional string parent_id = 9;
+  repeated SagaStepDetail steps = 10;
+  repeated SagaChild children = 11;
+  repeated SagaInterventionDetail interventions = 12;
+  repeated SagaSignalDetail signal_traces = 13;
+  optional SagaInterventionTarget target = 14;
 }
 
 message BookingListQuery {
@@ -1379,6 +1514,7 @@ message BookingBalance {
   int64 paid_vnd = 7;
   int64 pending_vnd = 8;
   int64 remaining_vnd = 9;
+  optional bool updating_fare = 11;
   bool deposit_paid = 10;
   string created_at = 40;
 }
@@ -1557,6 +1693,7 @@ message CreateCustomerBookingRequest {
   optional double expected_child_price_vnd = 13;
   optional double expected_infant_price_vnd = 14;
   optional bool allow_additional_booking = 15;
+  optional string payment_choice = 16;
 }
 
 message CustomerBookingCreationSummary {
@@ -1640,6 +1777,8 @@ message CustomerBookingPaymentResponse {
   optional bool can_reissue = 5;
   optional bool can_switch_to_full = 6;
   optional bool transfer_needs_review = 10;
+  optional string payment_notice = 12;
+  optional bool payment_creating = 11;
 }
 
 message Booking {

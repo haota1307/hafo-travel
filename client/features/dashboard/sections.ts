@@ -18,6 +18,7 @@ import {
   UserRoundKey,
   UserRoundShield,
   UsersRound,
+  Workflow,
 } from "lucide-react";
 
 import {
@@ -67,6 +68,7 @@ export const sectionIcons = {
   customers: UsersRound,
   roles: UserRoundShield,
   permissions: UserRoundKey,
+  sagas: Workflow,
   "audit-logs": ScrollText,
 } satisfies Record<Destination, LucideIcon>;
 
@@ -90,6 +92,7 @@ export function withSystemDashboardPermissions(
 export function accessibleDestinations(permissions: readonly string[]) {
   return navigation.flatMap(({ pages }) =>
     pages.filter((page) =>
+      page === "sagas" ||
       page === "refunds" ||
       page === "departure-operations" ||
       page === "reviews" ||

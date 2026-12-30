@@ -35,6 +35,14 @@ export class RefundController {
 
   @GrpcMethod(
     PAYMENT_SERVICE_NAME,
+    PAYMENT_SERVICE_METHODS.FIND_REFUND_BY_OPERATION,
+  )
+  findRefundByOperation(@Payload() request: CreateRefundRequest) {
+    return this.refunds.findByOperation(request);
+  }
+
+  @GrpcMethod(
+    PAYMENT_SERVICE_NAME,
     PAYMENT_SERVICE_METHODS.LIST_BOOKING_REFUNDS,
   )
   listBookingRefunds(@Payload() { bookingId }: BookingRefundsRequest) {

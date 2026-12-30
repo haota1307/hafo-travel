@@ -37,11 +37,14 @@ import {
 } from '@booking/departure-operations/repositories/departure-cancellation.repository';
 import { reopenDeparture } from '@booking/departure-operations/repositories/departure-reopen.repository';
 
+import { BookingSagaOptions } from '@booking/reservation/sagas/booking-saga.providers';
+
 @Controller()
 export class DepartureReadinessRpcController {
   constructor(
     private readonly dataSource: DataSource,
     private readonly clock: BookingClock,
+    private readonly sagas: BookingSagaOptions,
   ) {}
 
   @GrpcMethod(
@@ -204,6 +207,7 @@ export class DepartureReadinessRpcController {
     await this.dataSource.transaction((manager) =>
       cancelDeparture(
         manager,
+        this.sagas,
         { ...request, id: requireBookingId(request.id) },
         this.clock,
         processId,

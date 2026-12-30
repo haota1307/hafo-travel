@@ -15,6 +15,8 @@ const roles = {
   reader,
   editor: [...reader, "refund.create"],
   manager: [...reader, "refund.void"],
+  denied: ["UI:dashboard/refunds"],
+  customer: [],
 };
 const png = Buffer.from(
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAACXBIWXMAAAPoAAAD6AG1e1JrAAAADElEQVQImWP4z8AAAAMBAQCc479ZAAAAAElFTkSuQmCC",
@@ -39,12 +41,15 @@ test(
           request.url === "/site-settings"
             ? null
             : {
-                permissions: ["UI:dashboard", ...permissions],
+                permissions:
+                  role === "customer" ? [] : ["UI:dashboard", ...permissions],
                 user: {
                   userId,
                   email: `${userId}@example.test`,
                   fullName: userId,
-                  roles: [{ id: role, name: role }],
+                  roles: [
+                    { id: role, name: role === "customer" ? "client" : role },
+                  ],
                 },
               };
         response.writeHead(200, { "Content-Type": "application/json" });
@@ -63,6 +68,10 @@ test(
         "x-test-only": permissions.join(",") || "none",
         "x-test-actor": userId,
       });
+
+      if (role === "customer") {
+        headers.set("x-test-customer", "1");
+      }
 
       for (const name of ["content-type", "x-filename"]) {
         if (request.headers[name]) {
@@ -104,6 +113,16 @@ test(
         { name: "session_access", value: `test.${role}.token`, url: origin },
       ]);
       const page = await context.newPage();
+      const detail = await page.request.get(
+        `${origin}/api/backend${path}?locale=en`,
+        {
+          timeout: 120_000,
+        },
+      );
+      const denied = role === "denied" || role === "customer";
+
+      assert.equal(detail.status(), denied ? 403 : 200);
+
       await page.goto(
         `${origin}/en/dashboard/refunds?record=${refund.refundId}`,
         {
@@ -112,6 +131,13 @@ test(
         },
       );
       const details = page.getByRole("dialog", { name: refund.code });
+
+      if (denied) {
+        assert.equal(await details.count(), 0);
+
+        return { page };
+      }
+
       await details.waitFor();
 
       async function menu() {
@@ -201,7 +227,10 @@ test(
       .getByText(formatDateTime(uploadedAt), { exact: true })
       .waitFor();
     await entry.locator("img").evaluate((image) => image.decode());
-    await entry.getByRole("button").click();
+    const actions = entry.getByRole("button", {
+      name: "Actions for " + file.name,
+    });
+    await actions.click();
     await editor.page
       .getByRole("menuitem", { name: "Delete", exact: true })
       .click();
@@ -210,7 +239,7 @@ test(
     });
     await removal.getByText(file.name, { exact: true }).waitFor();
     await removal.getByRole("button", { name: "Cancel" }).click();
-    await entry.getByRole("button").click();
+    await actions.click();
     await editor.page
       .getByRole("menuitem", { name: "Delete", exact: true })
       .click();
@@ -245,13 +274,24 @@ test(
         .count(),
       0,
     );
-    const previewPath = await preview.getAttribute("href");
-    const popup = viewer.page.waitForEvent("popup");
     await preview.click();
-    const image = await popup;
-    await image.waitForURL(`${origin}${previewPath}`);
-    await image.locator("img").waitFor();
-    await image.close();
+    const image = viewer.page.getByRole("dialog", { name: file.name });
+    await image
+      .getByRole("img", { name: file.name })
+      .evaluate((node) => node.decode());
+    const previewUrl = await image.locator("img").evaluate((node) => node.src);
+
+    for (const role of ["denied", "customer"]) {
+      const { page } = await open(role);
+      const response = await page.request.get(previewUrl + "?download=1");
+
+      assert.equal(response.status(), 403);
+      assert.equal(await page.getByText(file.name).count(), 0);
+      await page.close();
+    }
+
+    await viewer.page.keyboard.press("Escape");
+    await image.waitFor({ state: "hidden" });
 
     const manager = await open("manager");
     await manager.menu();
@@ -278,7 +318,7 @@ test(
 
     await editor.page.reload({ waitUntil: "domcontentloaded" });
     await editor.details.getByText("Voided", { exact: true }).waitFor();
-    await entry.getByRole("button").click();
+    await actions.click();
     await editor.page.getByRole("menuitem", { name: "Preview" }).waitFor();
     assert.equal(
       await editor.page
