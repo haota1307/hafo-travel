@@ -10,6 +10,7 @@ import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -60,7 +61,7 @@ export function DestinationSheet({
     register,
     handleSubmit,
     control,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<DestinationForm>({
     resolver: zodResolver(DestinationFormSchema),
     defaultValues: destination ?? {
@@ -123,6 +124,7 @@ export function DestinationSheet({
               void handleSubmit(onSave)(event);
             }}
           >
+            <SheetDraft dirty={isDirty} />
             {(["nameVi", "nameEn"] as const).map((name) => (
               <Field key={name} data-invalid={!!errors[name]}>
                 <FieldLabel htmlFor={name}>

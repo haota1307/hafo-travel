@@ -2,7 +2,10 @@
 
 import { useCallback, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
-import { DashboardEditFooter } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  DashboardEditFooter,
+  SheetDraft,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { Plus } from "lucide-react";
 import {
   Table,
@@ -12,16 +15,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from "@/components/ui/alert-dialog";
+import { ConfirmDialog } from "@/components/shared/confirm-dialog";
+import { usePortalContainer } from "@/components/shared/portal-container";
 import {
   AttendanceBadge,
   PassengerProgress,
@@ -40,6 +35,7 @@ import {
   remainingPassengerSlots,
   validPassengers,
   type Booking,
+  passengerChanged,
   type BookingPassenger,
 } from "../bookings.schema";
 import { BookingPassengerFields } from "./booking-passenger-fields";
@@ -62,6 +58,7 @@ export function BookingPassengers({
   now?: number;
 }) {
   const t = useTranslations("dashboard.booking");
+  const container = usePortalContainer();
   const common = useTranslations("dashboard");
   const attendance = useTranslations(
     "dashboard.departureOperations.attendance",
@@ -296,35 +293,31 @@ export function BookingPassengers({
         submit();
       }}
     >
-      <AlertDialog open={confirmRemoval} onOpenChange={setConfirmRemoval}>
-        <AlertDialogContent>
-          <AlertDialogHeader>
-            <AlertDialogTitle>
-              {t("confirmPresentRemovalTitle")}
-            </AlertDialogTitle>
-            <AlertDialogDescription>
-              {t("confirmPresentRemoval", {
-                count: removedPresentPassengers.length,
-              })}
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          <AlertDialogFooter>
-            <AlertDialogCancel type="button">
-              {common("cancel")}
-            </AlertDialogCancel>
-            <AlertDialogAction
-              type="button"
-              variant="destructive"
-              onClick={() => {
-                setConfirmRemoval(false);
-                submit(removedPresentPassengers);
-              }}
-            >
-              {common("save")}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
+      <SheetDraft
+        dirty={
+          passengers.length !== original.length ||
+          passengers.some((passenger, index) =>
+            passengerChanged(original[index], passenger),
+          )
+        }
+      />
+      {confirmRemoval && (
+        <ConfirmDialog
+          portalContainer={container}
+          title={t("confirmPresentRemovalTitle")}
+          description={t("confirmPresentRemoval", {
+            count: removedPresentPassengers.length,
+          })}
+          cancelLabel={common("cancel")}
+          confirmLabel={common("save")}
+          confirmVariant="destructive"
+          onCancel={() => setConfirmRemoval(false)}
+          onConfirm={() => {
+            setConfirmRemoval(false);
+            submit(removedPresentPassengers);
+          }}
+        />
+      )}
       <div className="flex shrink-0 flex-wrap items-center justify-between gap-x-5 gap-y-3">
         <dl
           className="flex flex-wrap gap-x-5 gap-y-1 tabular-nums"

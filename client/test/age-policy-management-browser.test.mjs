@@ -8,7 +8,7 @@ import { listen, startNext } from "./support/dashboard-browser.mjs";
 const playwrightModule = process.env.PLAYWRIGHT_MODULE;
 
 test(
-  "staff confirm default changes and duplicate ages but discard unsaved edits without a prompt",
+  "staff confirm default changes and duplicate ages and confirm discarding unsaved edits",
   { skip: !playwrightModule },
   async (t) => {
     const policy = {
@@ -146,7 +146,13 @@ test(
     await page.goto(url, { timeout: 120_000, waitUntil: "domcontentloaded" });
     await button(policy.name).waitFor({ timeout: 90_000 });
     page.setDefaultTimeout(7000);
-    const sheet = page.getByRole("dialog");
+    const sheet = page
+      .getByRole("dialog")
+      .and(
+        page.locator(
+          '[data-slot="sheet-content"], [data-slot="dialog-content"]',
+        ),
+      );
     const defaultRow = page.getByRole("row").filter({
       has: page.getByRole("checkbox", { name: /làm mặc định/, checked: true }),
     });
@@ -272,6 +278,7 @@ test(
     assert.equal(await name.inputValue(), policy.name);
     await name.fill("Gia đình nhỏ");
     await button("Hủy").click();
+    await button("Bỏ thay đổi").click();
     await button("Chỉnh sửa").waitFor();
     await page.keyboard.press("Escape");
     await sheet.waitFor({ state: "hidden" });

@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetFooter,
@@ -170,6 +172,7 @@ function RefundAttachmentsSheet({
 
   return (
     <DashboardSheet onClose={close} pending={append.isPending}>
+      <SheetDraft dirty={uploads.files.length > 0} />
       <DashboardSheetHeader
         title={t("attachmentAdd")}
         description={refund.code}
@@ -218,14 +221,14 @@ function RefundAttachmentsSheet({
           </FieldError>
         )}
         <DashboardSheetFooter>
-          <Button
+          <SheetCancelButton
             type="button"
             variant="outline"
             disabled={append.isPending}
             onClick={close}
           >
             {t("attachmentCancel")}
-          </Button>
+          </SheetCancelButton>
           <Button type="submit" disabled={!canSubmit}>
             {t("attachmentSave")}
           </Button>

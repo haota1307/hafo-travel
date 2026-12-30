@@ -1,6 +1,13 @@
 "use client";
 
-import type { ReactNode } from "react";
+import {
+  createContext,
+  useContext,
+  useLayoutEffect,
+  useState,
+  type ReactNode,
+} from "react";
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import {
@@ -11,6 +18,25 @@ import {
   SheetDescription,
 } from "@/components/ui/sheet";
 import { useDashboardLayout } from "./dashboard-layout-context";
+
+export const SheetDraftContext = createContext<{
+  register: React.Dispatch<React.SetStateAction<number>>;
+  leave: (perform: () => void) => void;
+} | null>(null);
+
+export function SheetDraft({ dirty }: { dirty: boolean }) {
+  const register = useContext(SheetDraftContext)?.register;
+
+  useLayoutEffect(() => {
+    if (register && dirty) {
+      register((count) => count + 1);
+
+      return () => register((count) => count - 1);
+    }
+  }, [dirty, register]);
+
+  return null;
+}
 
 export function DashboardSheet({
   children,
@@ -25,6 +51,9 @@ export function DashboardSheet({
 }) {
   const { container } = useDashboardLayout();
 
+  const [dirtyForms, register] = useState(0);
+  const { leave, dialog } = useDiscardChanges(dirtyForms > 0);
+
   if (!container) {
     return null;
   }
@@ -34,7 +63,7 @@ export function DashboardSheet({
       open
       onOpenChange={(open) => {
         if (!open && !pending) {
-          onClose();
+          leave(onClose);
         }
       }}
     >
@@ -46,7 +75,10 @@ export function DashboardSheet({
             : "scroll-pb-24 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
         }
       >
-        {children}
+        <SheetDraftContext.Provider value={{ register, leave }}>
+          {children}
+          {dialog}
+        </SheetDraftContext.Provider>
       </SheetContent>
     </Sheet>
   );
@@ -83,6 +115,29 @@ export function DashboardSheetBody({ children }: { children: ReactNode }) {
   );
 }
 
+export function SheetCancelButton({
+  onClick,
+  ...props
+}: Omit<React.ComponentProps<typeof Button>, "onClick"> & {
+  onClick: () => void;
+}) {
+  const context = useContext(SheetDraftContext);
+
+  return (
+    <Button
+      {...props}
+      type="button"
+      onClick={() => {
+        if (context) {
+          context.leave(onClick);
+        } else {
+          onClick();
+        }
+      }}
+    />
+  );
+}
+
 export function DashboardSheetFooter({
   start,
   onClose,
@@ -103,14 +158,14 @@ export function DashboardSheetFooter({
     >
       {start && <div className="me-auto flex flex-wrap gap-2">{start}</div>}
       {onClose && (
-        <Button
+        <SheetCancelButton
           type="button"
           variant="outline"
           disabled={pending}
           onClick={onClose}
         >
           {t("cancel")}
-        </Button>
+        </SheetCancelButton>
       )}
       {children}
     </div>
@@ -132,14 +187,14 @@ export function DashboardEditFooter({
 
   return (
     <DashboardSheetFooter start={start}>
-      <Button
+      <SheetCancelButton
         type="button"
         variant="outline"
         onClick={onCancel}
         disabled={pending}
       >
         {t("cancelEdit")}
-      </Button>
+      </SheetCancelButton>
       <Button type="submit" disabled={pending || disabled}>
         {t("save")}
       </Button>

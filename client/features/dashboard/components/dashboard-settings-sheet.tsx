@@ -1,3 +1,4 @@
+import { requestNavigation } from "@/hooks/use-unsaved-navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { CircleCheck } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -84,9 +85,12 @@ export function DashboardSettingsSheet({
                 variant={locale === lang ? "default" : "outline"}
                 aria-pressed={locale === lang}
                 onClick={() =>
-                  router.replace(
-                    pathname + window.location.search + window.location.hash,
-                    { locale: lang, scroll: false },
+                  locale !== lang &&
+                  requestNavigation(() =>
+                    router.replace(
+                      pathname + window.location.search + window.location.hash,
+                      { locale: lang, scroll: false },
+                    ),
                   )
                 }
               >

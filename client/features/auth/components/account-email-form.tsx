@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import { useEffect, useState } from "react";
@@ -38,6 +39,8 @@ export function AccountEmailForm({
     resolver: zodResolver(EmailActionSchema.pick({ email: true })),
     defaultValues: { email: "" },
   });
+
+  const { dialog } = useDiscardChanges(form.formState.isDirty && !accepted);
 
   useEffect(() => {
     if (!accepted) {
@@ -100,6 +103,7 @@ export function AccountEmailForm({
   return (
     <>
       <form noValidate onSubmit={form.handleSubmit(({ email }) => send(email))}>
+        {dialog}
         <FieldGroup>
           <p>{t(action === "register" ? "registerHint" : "forgotHint")}</p>
           <Field>

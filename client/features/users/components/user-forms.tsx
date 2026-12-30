@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardEditFooter,
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
@@ -99,6 +100,7 @@ export function InviteUserForm({
       className="flex grow shrink-0 flex-col gap-4"
       onSubmit={submit}
     >
+      <SheetDraft dirty={form.formState.isDirty} />
       <UserTextField
         name="fullName"
         field={{
@@ -212,6 +214,7 @@ export function UserProfileForm({
       className="flex grow shrink-0 flex-col gap-4"
       onSubmit={submit}
     >
+      <SheetDraft dirty={isDirty || hasAvatarChange} />
       <UserTextField
         name="fullName"
         field={{
@@ -308,6 +311,7 @@ export function UserRoleForm({
         }
       })}
     >
+      <SheetDraft dirty={form.formState.isDirty} />
       <Controller
         name="roleId"
         control={form.control}

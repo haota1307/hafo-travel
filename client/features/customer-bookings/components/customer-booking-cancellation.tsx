@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useId, useMemo, useRef, useState } from "react";
 import { useNow, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
@@ -90,12 +91,22 @@ export function CustomerBookingCancellation({
   const isPending = cancellation.isPending || request.isPending;
   const conflict = error instanceof HttpError && error.status === 409;
 
+  const { leave, dialog } = useDiscardChanges(
+    open && !cancellation.isSuccess && !requestPending && Boolean(reason),
+  );
+
   function changeOpen(nextOpen: boolean) {
     if (isPending) {
       return;
     }
 
-    setOpen(nextOpen);
+    if (!nextOpen) {
+      leave(() => setOpen(false));
+
+      return;
+    }
+
+    setOpen(true);
     setReason("");
     cancellation.reset();
     request.reset();
@@ -198,6 +209,7 @@ export function CustomerBookingCancellation({
             portalContainer={portalContainer}
             showCloseButton={false}
           >
+            {dialog}
             <DialogTitle>{canRequest ? action : t("title")}</DialogTitle>
             <DialogDescription>
               {affected

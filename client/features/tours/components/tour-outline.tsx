@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
 import { TooltipButton } from "@/components/shared/tooltip-button";
 import {
   ArrowDown,
@@ -51,6 +52,8 @@ export function TourOutline({
   toggle: (id: string) => void;
   remove: (id: string) => void;
 }) {
+  const { request, dialog } = useDiscardDialog();
+  const dashboard = useTranslations("dashboard");
   const t = useTranslations("tourManagement");
   const blocks = layout.blocks;
   const current = blocks.find((block) => block.id === selected);
@@ -77,6 +80,7 @@ export function TourOutline({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {dialog}
       <div className="flex items-center gap-2 border-b px-4 py-4 font-semibold">
         <Layers className="size-4" />
         {t("workspace.outline")}
@@ -229,7 +233,14 @@ export function TourOutline({
                 size="icon-sm"
                 variant="ghost"
                 aria-label={t("remove")}
-                onClick={() => remove(selected)}
+                onClick={() =>
+                  request(() => remove(selected), {
+                    title: dashboard("deleteBlockTitle"),
+                    description: dashboard("deleteBlockDescription"),
+                    cancelLabel: dashboard("cancelEdit"),
+                    confirmLabel: t("remove"),
+                  })
+                }
               >
                 <Trash2 />
               </TooltipButton>

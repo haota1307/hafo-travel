@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { Palette, Phone, Search, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
@@ -186,6 +187,7 @@ export function SiteSettingsForm({
   });
   const { reset } = form;
   const { errors, isDirty, isSubmitting } = form.formState;
+  const { leave, dialog } = useDiscardChanges(isDirty);
   const [siteName, logo, favicon, sharingImage] = useWatch({
     control: form.control,
     name: ["name", "logo", "favicon", "sharingImage"] as const,
@@ -312,6 +314,7 @@ export function SiteSettingsForm({
 
   return (
     <form noValidate onSubmit={save}>
+      {dialog}
       <Tabs
         value={activeSection}
         onValueChange={(value) => onSectionChange(String(value))}
@@ -387,7 +390,7 @@ export function SiteSettingsForm({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={onReload}
+                    onClick={() => leave(onReload)}
                     disabled={busy}
                   >
                     {t("reload")}
@@ -396,7 +399,7 @@ export function SiteSettingsForm({
                   <Button
                     type="button"
                     variant="outline"
-                    onClick={discard}
+                    onClick={() => leave(discard)}
                     disabled={(!isDirty && !failedUpload) || busy}
                   >
                     {t("discard")}

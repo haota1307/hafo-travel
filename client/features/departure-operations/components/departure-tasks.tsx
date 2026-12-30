@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -622,6 +623,7 @@ function TaskForm({
     operatorId: task.operatorId,
     dueDate: task.dueDate,
   });
+  const [initialDraft] = useState(draft);
   const change = (patch: Partial<TaskUpdate>) =>
     setDraft((current) => ({ ...current, ...patch }));
   const changed =
@@ -645,6 +647,9 @@ function TaskForm({
 
   return (
     <DashboardSheet onClose={onCancel} pending={mutation.isPending}>
+      <SheetDraft
+        dirty={JSON.stringify(draft) !== JSON.stringify(initialDraft)}
+      />
       <DashboardSheetHeader
         description={nav("departure-operations")}
         title={t("title")}
@@ -849,11 +854,15 @@ function AddTask({
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
+  const [initialDraft] = useState(draft);
   const save = useAddTask(reader, id);
   const nav = useTranslations("dashboard.nav");
 
   return (
     <DashboardSheet onClose={onClose} pending={save.isPending}>
+      <SheetDraft
+        dirty={JSON.stringify(draft) !== JSON.stringify(initialDraft)}
+      />
       <DashboardSheetHeader
         description={nav("departure-operations")}
         title={t("add")}

@@ -1,5 +1,6 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
 import { TooltipButton } from "@/components/shared/tooltip-button";
 import {
   ArrowDown,
@@ -83,6 +84,8 @@ export function WebsiteContentOutline({
   toggle: (id: string) => void;
   remove: (id: string) => void;
 }) {
+  const { request, dialog } = useDiscardDialog();
+  const dashboard = useTranslations("dashboard");
   const t = useTranslations("websiteContent");
   const current = blocks.find((block) => block.id === selected);
   const index = blocks.findIndex((block) => block.id === selected);
@@ -90,6 +93,7 @@ export function WebsiteContentOutline({
 
   return (
     <div className="flex h-full min-h-0 flex-col">
+      {dialog}
       <div className="flex items-center gap-2 border-b px-4 py-4 font-semibold">
         <Layers className="size-4" />
         {t("workspace.outline")}
@@ -267,7 +271,14 @@ export function WebsiteContentOutline({
                     variant="ghost"
                     aria-label={t("workspace.remove")}
                     disabled={busy}
-                    onClick={() => remove(current.id)}
+                    onClick={() =>
+                      request(() => remove(current.id), {
+                        title: dashboard("deleteBlockTitle"),
+                        description: dashboard("deleteBlockDescription"),
+                        cancelLabel: dashboard("cancelEdit"),
+                        confirmLabel: t("workspace.remove"),
+                      })
+                    }
                   >
                     <Trash2 />
                   </TooltipButton>

@@ -581,6 +581,12 @@
     }
   },
   "dashboard": {
+    "deleteBlockTitle": "Xóa khối này?",
+    "deleteBlockDescription": "Khối và nội dung bên trong sẽ được xóa khỏi bản nháp.",
+    "discardTitle": "Bỏ thay đổi chưa lưu?",
+    "discardDescription": "Nếu tiếp tục, bạn sẽ mất các thay đổi chưa lưu.",
+    "keepEditing": "Tiếp tục chỉnh sửa",
+    "discardChanges": "Bỏ thay đổi",
     "overview": {
       "businessResults": "Kết quả kinh doanh",
       "businessTrends": "Thống kê kinh doanh",

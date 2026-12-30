@@ -1,6 +1,7 @@
 "use client";
 
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -71,6 +72,7 @@ export function CustomerInviteSheet({
           className="flex grow shrink-0 flex-col gap-4"
           onSubmit={submit}
         >
+          <SheetDraft dirty={form.formState.isDirty} />
           <UserTextField
             name="fullName"
             field={{

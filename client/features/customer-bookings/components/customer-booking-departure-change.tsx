@@ -1,5 +1,6 @@
 ﻿"use client";
 
+import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
 import { useId, useState } from "react";
 import { useFormatter, useNow, useTranslations } from "next-intl";
 import {
@@ -67,12 +68,20 @@ export function CustomerBookingDepartureChange({
     request.error instanceof HttpError && request.error.status === 409;
   const disabled = request.isPending || options.isFetching;
 
+  const { leave, dialog } = useDiscardChanges(open && Boolean(selection));
+
   function changeOpen(nextOpen: boolean) {
     if (request.isPending) {
       return;
     }
 
-    setOpen(nextOpen);
+    if (!nextOpen) {
+      leave(() => setOpen(false));
+
+      return;
+    }
+
+    setOpen(true);
     setSelection(undefined);
     request.reset();
   }
@@ -93,6 +102,7 @@ export function CustomerBookingDepartureChange({
         </DialogTrigger>
       )}
       <DialogContent portalContainer={portalContainer}>
+        {dialog}
         <DialogTitle>{t("changeAction")}</DialogTitle>
         <DialogDescription>
           {t(

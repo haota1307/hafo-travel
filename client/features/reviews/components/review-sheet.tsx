@@ -9,6 +9,8 @@ import { Button } from "@/components/ui/button";
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Textarea } from "@/components/ui/textarea";
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -57,7 +59,7 @@ export function ReviewSheet({
     register,
     handleSubmit,
     reset,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<ReviewActionForm>({
     resolver: zodResolver(ReviewActionFormSchema),
     defaultValues: { text: "" },
@@ -138,6 +140,7 @@ export function ReviewSheet({
               ),
             )}
           >
+            <SheetDraft dirty={isDirty} />
             <Field data-invalid={!!errors.text}>
               <FieldLabel htmlFor="review-action">
                 {t(
@@ -171,14 +174,14 @@ export function ReviewSheet({
               </p>
             )}
             <DashboardSheetFooter>
-              <Button
+              <SheetCancelButton
                 type="button"
                 variant="outline"
                 disabled={mutation.isPending}
                 onClick={closeForm}
               >
                 {dashboard("cancelEdit")}
-              </Button>
+              </SheetCancelButton>
               <Button
                 type="submit"
                 variant={action === "hide" ? "destructive" : "default"}

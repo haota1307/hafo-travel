@@ -1,5 +1,7 @@
 "use client";
 
+import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
+import { useUnsavedNavigation } from "@/hooks/use-unsaved-navigation";
 import { TooltipButton } from "@/components/shared/tooltip-button";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { useEffect, useState, useSyncExternalStore } from "react";
@@ -48,7 +50,7 @@ import {
 } from "../tours.schema";
 import { TourVersionBadge } from "./tour-columns";
 import { TourCanvas } from "./tour-canvas";
-import { TourAgePolicyStatus } from "./tour-guest-age-rules";
+import { TourAgePolicyStatus, useTourAgeDraft } from "./tour-guest-age-rules";
 import { TourLanguageSwitch } from "./tour-language-switch";
 
 export function TourBuilder({
@@ -70,6 +72,7 @@ export function TourBuilder({
   const common = useTranslations("template");
   const uiLocale = useLocale() as TourLocale;
   const router = useRouter();
+  const { request, dialog } = useDiscardDialog();
   const { container } = useDashboardLayout();
   const [locale, setLocale] = useState(preferredLocale ?? uiLocale);
   const [selected, select] = useState("intro");
@@ -84,6 +87,11 @@ export function TourBuilder({
   const canEdit = canUpdate && !readOnly;
   const canPublish = canEdit && access.can("tour.publish");
   const detail = useTour(reader, id, locale, canRead);
+  const ages = useTourAgeDraft(
+    reader,
+    canPublish && inspecting && selected === "summary",
+    { rules: detail.data?.guestAgeRules, source: detail.data?.agePolicySource },
+  );
   const publicTours = usePublicTours(locale, canRead);
   const { mutateAsync } = useWriteTour(reader, id);
   const updateGuestAgeRules = useUpdateGuestAgeRules(reader, id);
@@ -104,68 +112,7 @@ export function TourBuilder({
     return () => session.setActive(false);
   }, [session]);
 
-  useEffect(() => {
-    if (!pending) {
-      return;
-    }
-
-    function preventLeave(event: BeforeUnloadEvent) {
-      event.preventDefault();
-    }
-
-    function checkLink(event: MouseEvent) {
-      if (
-        event.defaultPrevented ||
-        event.button !== 0 ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.shiftKey ||
-        event.altKey ||
-        !(event.target instanceof Element)
-      ) {
-        return;
-      }
-
-      const link = event.target.closest<HTMLAnchorElement>("a[href]");
-
-      if (!link || link.download || (link.target && link.target !== "_self")) {
-        return;
-      }
-
-      const url = new URL(link.href, window.location.href);
-
-      if (
-        (url.pathname !== location.pathname ||
-          url.search !== location.search ||
-          url.origin !== location.origin) &&
-        !window.confirm(t("discardEdits"))
-      ) {
-        event.preventDefault();
-        event.stopPropagation();
-      }
-    }
-
-    function checkBack(event: NavigateEvent) {
-      if (
-        event.navigationType === "traverse" &&
-        event.destination.sameDocument &&
-        event.cancelable &&
-        !window.confirm(t("discardEdits"))
-      ) {
-        event.preventDefault();
-      }
-    }
-
-    window.addEventListener("beforeunload", preventLeave);
-    document.addEventListener("click", checkLink, true);
-    window.navigation?.addEventListener("navigate", checkBack);
-
-    return () => {
-      window.removeEventListener("beforeunload", preventLeave);
-      document.removeEventListener("click", checkLink, true);
-      window.navigation?.removeEventListener("navigate", checkBack);
-    };
-  }, [pending, t]);
+  useUnsavedNavigation(pending || ages.dirty, request);
 
   if (!canRead) {
     return <PageError status={403} />;
@@ -208,8 +155,10 @@ export function TourBuilder({
 
   function saveGuestAgeRules(rules: UpdateGuestAgeRules) {
     updateGuestAgeRules.mutate(rules, {
-      onSuccess: () =>
-        toast.add({ type: "success", title: t("guestAgeRules.saved") }),
+      onSuccess: () => {
+        ages.setDraft(undefined);
+        toast.add({ type: "success", title: t("guestAgeRules.saved") });
+      },
       onError: () =>
         toast.add({ type: "error", title: t("guestAgeRules.saveFailed") }),
     });
@@ -273,14 +222,14 @@ export function TourBuilder({
     }
   }
 
-  async function loadLatest() {
-    if (window.confirm(t("discardEdits"))) {
+  function loadLatest() {
+    request(async () => {
       const latest = await detail.refetch();
 
       if (latest.isSuccess) {
         session.reset(locale);
       }
-    }
+    });
   }
 
   const languages = (
@@ -418,6 +367,7 @@ export function TourBuilder({
       className="tour-workspace fixed inset-0 z-40 flex h-dvh min-h-0 flex-col bg-background text-foreground"
       aria-label={t("builder")}
     >
+      {dialog}
       <header className="flex flex-wrap items-center gap-2 border-b bg-card px-3 py-2 sm:gap-3 sm:px-4">
         {back}
         <h1 className="max-w-52 truncate text-sm font-semibold lg:max-w-80">
@@ -581,7 +531,7 @@ export function TourBuilder({
         key={locale}
         reader={reader}
         tour={publicDetail}
-        agePolicySource={detail.data.agePolicySource}
+        ages={ages}
         currentAgePolicy={detail.data.currentAgePolicy}
         onSaveGuestAgeRules={canPublish ? saveGuestAgeRules : undefined}
         savingGuestAgeRules={updateGuestAgeRules.isPending}

@@ -11,6 +11,7 @@ import { Field, FieldLabel, FieldError } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 import { Switch } from "@/components/ui/switch";
 import {
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -71,7 +72,7 @@ export function AgePolicySheet({
     setError,
     handleSubmit,
     control,
-    formState: { errors },
+    formState: { isDirty, errors },
   } = useForm<AgePolicyForm>({
     resolver: zodResolver(AgePolicyFormSchema),
     defaultValues: policy ?? {
@@ -160,6 +161,7 @@ export function AgePolicySheet({
               void handleSubmit((values) => save(values))(event);
             }}
           >
+            <SheetDraft dirty={isDirty} />
             {(["name", "childMinAge", "adultMinAge"] as const).map((name) => (
               <Field key={name} data-invalid={!!errors[name]}>
                 <FieldLabel htmlFor={`policy-${name}`}>

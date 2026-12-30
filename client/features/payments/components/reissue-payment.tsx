@@ -6,6 +6,8 @@ import { useId } from "react";
 import { useForm } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -48,7 +50,7 @@ export function ReissuePayment({
   const {
     register,
     handleSubmit,
-    formState: { errors, isSubmitting },
+    formState: { isDirty, errors, isSubmitting },
   } = useForm<ReissuePaymentInput>({
     defaultValues: { expiresInMinutes: 15 },
     resolver: zodResolver(reissuePaymentSchema),
@@ -78,6 +80,7 @@ export function ReissuePayment({
             }
           })}
         >
+          <SheetDraft dirty={isDirty} />
           <p className="text-muted-foreground wrap-anywhere">
             {t("reissueDescription", {
               amount: format.number(payment.amount, vndFormatOptions),
@@ -112,14 +115,14 @@ export function ReissuePayment({
             )}
           </Field>
           <DashboardSheetFooter>
-            <Button
+            <SheetCancelButton
               type="button"
               variant="outline"
               disabled={reissue.isPending}
               onClick={close}
             >
               {dashboard("cancel")}
-            </Button>
+            </SheetCancelButton>
             <Button
               type="submit"
               disabled={

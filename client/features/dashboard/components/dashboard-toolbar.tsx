@@ -1,3 +1,4 @@
+import { requestNavigation } from "@/hooks/use-unsaved-navigation";
 import { useLocale, useTranslations } from "next-intl";
 import { Languages, Moon, Sun } from "lucide-react";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
@@ -25,10 +26,12 @@ export function DashboardToolbar({
   const router = useRouter();
 
   function switchLanguage() {
-    router.replace(pathname + window.location.search + window.location.hash, {
-      locale: locale === "vi" ? "en" : "vi",
-      scroll: false,
-    });
+    requestNavigation(() =>
+      router.replace(pathname + window.location.search + window.location.hash, {
+        locale: locale === "vi" ? "en" : "vi",
+        scroll: false,
+      }),
+    );
   }
 
   return (

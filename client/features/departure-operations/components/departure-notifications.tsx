@@ -1,6 +1,8 @@
 "use client";
 
 import {
+  SheetCancelButton,
+  SheetDraft,
   DashboardSheet,
   DashboardSheetHeader,
   DashboardSheetBody,
@@ -303,6 +305,7 @@ export function DepartureNotificationForm({
 
   return (
     <DashboardSheet wide onClose={onCancel} pending={queue.isPending}>
+      <SheetDraft dirty={selected.size > 0 || Object.keys(drafts).length > 0} />
       <DashboardSheetHeader
         description={nav("departure-operations")}
         title={t(`composeTitles.${kind}`, { code: departureCode })}
@@ -425,14 +428,14 @@ export function DepartureNotificationForm({
             <div className="flex flex-wrap items-center justify-between gap-2 border-b bg-muted/30 px-4 py-3">
               <h3 className="font-semibold">{t("emailContent")}</h3>
               {activeEmail && drafts[activeEmail.bookingId] && (
-                <Button
+                <SheetCancelButton
                   variant="ghost"
                   size="sm"
                   disabled={queue.isPending}
                   onClick={() => resetDraft(activeEmail.bookingId)}
                 >
                   {t("resetEmail")}
-                </Button>
+                </SheetCancelButton>
               )}
             </div>
             {preview.isError ? (
@@ -539,14 +542,14 @@ export function DepartureNotificationForm({
           ) : undefined
         }
       >
-        <Button
+        <SheetCancelButton
           type="button"
           variant="outline"
           disabled={queue.isPending}
           onClick={onCancel}
         >
           {actions("cancelEdit")}
-        </Button>
+        </SheetCancelButton>
         <Button
           type="button"
           disabled={

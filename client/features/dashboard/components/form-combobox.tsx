@@ -51,8 +51,8 @@ export function FormCombobox({
   selection?: {
     value: string;
     onChange: (value: string) => void;
-    onBlur: () => void;
-    invalid: boolean;
+    onBlur?: () => void;
+    invalid?: boolean;
     describedBy?: string;
   };
 }) {
