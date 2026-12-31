@@ -1,3 +1,4 @@
+import { useTourDuration } from "@/features/tours/use-tour-duration";
 import type { ComponentProps, ReactNode } from "react";
 import { CalendarDays, MapPin, Users } from "lucide-react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -21,17 +22,14 @@ export function RetreatSummary({
   booking?: ComponentProps<typeof RetreatDepartureQuote>["booking"];
 }) {
   const t = useTranslations("publicSite");
+  const formatDuration = useTourDuration();
   const format = useFormatter();
   const { slug, page, departures, fromPriceVnd, guestAgeRules } = tour;
   const details = [
     { icon: MapPin, value: page.locationLabel },
     {
       icon: CalendarDays,
-      value:
-        page.dates ||
-        (page.durationDays
-          ? t("tourDuration", { count: page.durationDays })
-          : ""),
+      value: formatDuration(page) || page.dates,
     },
     { icon: Users, value: page.guests },
   ].filter(({ value }) => value.trim());
@@ -39,7 +37,7 @@ export function RetreatSummary({
   return (
     <aside className="retreat-page-content__sidebar">
       <Card
-        className="retreat-page-info gap-6 p-6"
+        className="retreat-page-info gap-3"
         data-tour-section="summary"
         data-tour-selected={preview?.selected === "summary" || undefined}
         onPointerDown={preview && (() => preview.select("summary"))}

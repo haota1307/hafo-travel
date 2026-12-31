@@ -1,3 +1,4 @@
+import { useTourDuration } from "@/features/tours/use-tour-duration";
 import { PublicButton } from "@/features/public-site/components/public-button";
 import { Fragment } from "react";
 import { useFormatter, useTranslations } from "next-intl";
@@ -38,7 +39,18 @@ export function RetreatCard({
   preview: boolean;
 }) {
   const t = useTranslations("publicSite");
+  const formatDuration = useTourDuration();
   const format = useFormatter();
+
+  const properties = [...retreat.properties];
+  const duration = formatDuration(retreat);
+
+  if (
+    duration &&
+    (retreat.durationNights !== undefined || properties.length < 2)
+  ) {
+    properties.splice(1, 0, { label: duration, detail: "" });
+  }
 
   return (
     <Card className="featured-item rounded-none bg-transparent py-0 ring-0">
@@ -74,7 +86,7 @@ export function RetreatCard({
         </CardHeader>
         <div className="featured-item__body">
           <div className="featured-item__properties">
-            {retreat.properties.map(({ label, detail }, index) => {
+            {properties.map(({ label, detail }, index) => {
               const Icon = propertyIcons[index];
 
               return (

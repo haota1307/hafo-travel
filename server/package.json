@@ -16,6 +16,7 @@
     "proto:generate": "node tools/generate-proto.cjs",
     "ai-agent:migrate": "node tools/ai-agent-db.cjs",
     "booking:migrate": "node tools/booking-db.cjs",
+    "booking:seed-tours": "node tools/seed-tours.cjs",
     "notification:migrate": "node tools/notification-db.cjs",
     "payment:migrate": "node tools/payment-db.cjs",
     "kafka:init": "node tools/kafka-init.cjs",

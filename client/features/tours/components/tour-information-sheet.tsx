@@ -70,84 +70,105 @@ function TourInformationFields({
     "destinationIds",
     "locationLabel",
     "durationDays",
+    "durationNights",
   ] as const;
 
-  return fields.map((name) => {
-    const id = `tour-${name}`;
-    const invalid = Boolean(errors[name]);
+  return (
+    <div className="grid grid-cols-2 gap-4">
+      {fields.map((name) => {
+        const id = `tour-${name}`;
+        const invalid = Boolean(errors[name]);
 
-    if (name === "destinationIds") {
-      return (
-        <Controller
-          key={name}
-          name={name}
-          control={control}
-          render={({ field }) => (
-            <TourDestinationField
-              reader={reader}
-              permissions={permissions}
-              language={language}
-              required
-              disabled={pending}
-              invalid={invalid}
-              value={field.value}
-              onChange={(ids, label, previousLabel) => {
-                const current = getValues("locationLabel");
+        if (name === "destinationIds") {
+          return (
+            <div className="col-span-2" key={name}>
+              <Controller
+                name={name}
+                control={control}
+                render={({ field }) => (
+                  <TourDestinationField
+                    reader={reader}
+                    permissions={permissions}
+                    language={language}
+                    required
+                    disabled={pending}
+                    invalid={invalid}
+                    value={field.value}
+                    onChange={(ids, label, previousLabel) => {
+                      const current = getValues("locationLabel");
 
-                field.onChange(ids);
+                      field.onChange(ids);
 
-                if (!current.trim() || current === previousLabel) {
-                  setValue("locationLabel", label.length <= 256 ? label : "", {
-                    shouldValidate: true,
-                    shouldDirty: true,
-                  });
-                }
-              }}
-            />
-          )}
-        />
-      );
-    }
-
-    const inputProps = {
-      id,
-      required: true,
-      disabled: pending,
-      "aria-invalid": invalid,
-      "aria-describedby": invalid ? `${id}-error` : undefined,
-    };
-
-    return (
-      <Field key={name} data-invalid={invalid}>
-        <FieldLabel htmlFor={id}>
-          {t(name === "locationLabel" ? "displayLocation" : name)}
-          <span aria-hidden="true" className="text-destructive">
-            *
-          </span>
-        </FieldLabel>
-        {name === "durationDays" ? (
-          <Controller
-            name={name}
-            control={control}
-            render={({ field: { onChange, ...field } }) => (
-              <IntegerInput
-                {...inputProps}
-                {...field}
-                onValueChange={(value) => onChange(value ?? Number.NaN)}
+                      if (!current.trim() || current === previousLabel) {
+                        setValue(
+                          "locationLabel",
+                          label.length <= 256 ? label : "",
+                          {
+                            shouldValidate: true,
+                            shouldDirty: true,
+                          },
+                        );
+                      }
+                    }}
+                  />
+                )}
               />
+            </div>
+          );
+        }
+
+        const numeric = name === "durationDays" || name === "durationNights";
+        const inputProps = {
+          id,
+          required: name !== "durationNights",
+          disabled: pending,
+          "aria-invalid": invalid,
+          "aria-describedby": invalid ? `${id}-error` : undefined,
+        };
+
+        return (
+          <Field
+            key={name}
+            data-invalid={invalid}
+            className={numeric ? "min-w-0" : "col-span-2"}
+          >
+            <FieldLabel htmlFor={id}>
+              {t(name === "locationLabel" ? "displayLocation" : name)}
+              {inputProps.required && (
+                <span aria-hidden="true" className="text-destructive">
+                  *
+                </span>
+              )}
+            </FieldLabel>
+            {numeric ? (
+              <Controller
+                name={name}
+                control={control}
+                render={({ field: { onChange, ...field } }) => (
+                  <IntegerInput
+                    {...inputProps}
+                    {...field}
+                    onValueChange={(value) =>
+                      onChange(
+                        name === "durationDays" ? (value ?? Number.NaN) : value,
+                      )
+                    }
+                  />
+                )}
+              />
+            ) : (
+              <Input {...inputProps} {...register(name)} maxLength={256} />
             )}
-          />
-        ) : (
-          <Input {...inputProps} {...register(name)} maxLength={256} />
-        )}
-        {invalid && (
-          <FieldError id={`${id}-error`}>
-            {t(name === "durationDays" ? "fieldInvalid" : "required")}
-          </FieldError>
-        )}
-      </Field>
-    );
-  });
+            {invalid && (
+              <FieldError id={`${id}-error`}>
+                {t(numeric ? "fieldInvalid" : "required")}
+              </FieldError>
+            )}
+          </Field>
+        );
+      })}
+    </div>
+  );
 }
 
 export function CreateTourSheet({
@@ -275,7 +296,9 @@ export function EditTourSheet({
   }
 
   function save(base: TourDetail, values: CreateTourInput) {
-    const page = base.page ?? blankTourPage(base.tour.durationDays);
+    const page =
+      base.page ??
+      blankTourPage(base.tour.durationDays, base.tour.durationNights);
 
     write.mutate(
       {
@@ -380,6 +403,7 @@ function EditTourForm({
       destinationIds: page?.destinationIds ?? [],
       locationLabel: page?.locationLabel ?? "",
       durationDays: page?.durationDays ?? tour.durationDays ?? Number.NaN,
+      durationNights: page ? page.durationNights : tour.durationNights,
     },
   });
   const { isDirty } = form.formState;

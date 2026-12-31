@@ -6,7 +6,9 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 
 ## Hành vi mong muốn
 
-- Form tạo hành trình nhận tên tiếng Việt, điểm đến và số ngày. Lưu một lần để tạo hành trình với slug cố định và bản nháp VI có giới thiệu mẫu cùng các mục theo ngày.
+- Form tạo hành trình nhận tên tiếng Việt, điểm đến, số ngày và số đêm. Lưu một lần để tạo hành trình với slug cố định và bản nháp VI có giới thiệu mẫu cùng các mục theo ngày.
+- Nhân viên nhập số ngày và số đêm tại form thông tin hoặc phần tóm tắt của trình biên tập. Cột Thời lượng, CSV, thẻ danh mục, kết quả tìm kiếm và khung đặt tour dùng cùng hai số theo ngôn ngữ hiển thị. Không cần nhập lại thời lượng dưới dạng chữ. Số đêm có thể bằng 0. Bộ lọc và cách tính ngày về vẫn dựa trên số ngày.
+- Seed gắn mỗi hành trình mẫu với điểm đến chính trong danh mục cho bản nháp và bản đã đăng ở cả hai ngôn ngữ. Dùng lại điểm đến đã có, giữ nguyên giá, chuyến và nội dung do người dùng chỉnh sửa.
 - Xem chi tiết mở bản xem trước trong dashboard. Sửa hành trình mở editor toàn màn hình, với cấu trúc trang, canvas sửa trực tiếp và bảng thuộc tính. Đầu trang cho chọn ảnh ghép hoặc ảnh rộng. Phần thân cho thêm, di chuyển và ẩn khối. Văn bản định dạng, ảnh, gallery, ảnh kèm chữ và lịch trình cho phép nhân bản độc lập. Khung giá và tư vấn lấy dữ liệu từ lịch khởi hành. Tour liên quan nằm cuối trang.
 - VI/EN tự lưu nháp sau khoảng một giây ngừng sửa. Hoàn tác và làm lại giữ lịch sử riêng cho mỗi ngôn ngữ trong phiên. Bản xem trước desktop/mobile và trang công khai dùng chung renderer, ẩn khối trống và khối đã ẩn. Mở trang cũ chỉ ánh xạ bố cục trong bộ nhớ.
 - VI và EN có bản nháp và bản đã đăng riêng. Lưu nháp giữ nội dung để chỉnh tiếp. Đăng chuyển đúng nội dung đang chỉnh sang bản công khai của ngôn ngữ đó. Cần tên, điểm đến, giới thiệu và ảnh đại diện để đăng. Xung đột phiên bản giữ nội dung trên form để người dùng xử lý.
@@ -24,6 +26,8 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 
 ## Quyền và contract liên quan
 
+- Booking và BFF bổ sung `durationNights` vào dữ liệu tạo tour, trang theo ngôn ngữ, tóm tắt và thẻ công khai. Bản cũ chưa có số đêm vẫn đọc được. Giữ nguyên quyền chỉnh sửa và đăng trang.
+
 - Dashboard dùng quyền `UI:dashboard/tours` và `UI:dashboard/departures` cùng quyền đọc, tạo, sửa và đăng tương ứng trên API. Chọn hành trình từ màn lịch chỉ cần quyền đọc lịch. Upload dùng quyền Media hiện có.
 - HTTP quản trị dùng `/tours`, `/tours/:id`, `/tours/:id/drafts/:locale`, `/tours/:id/publish/:locale`, `/departures`, `/departures/:id` và `/departures/tours`. HTTP công khai đọc `/public/tours` và `/public/tours/by-id/:publicId` theo locale, đồng thời giữ `/public/tours/:slug` cho link cũ và luồng tư vấn. Danh mục và chi tiết trả đường dẫn công khai, chi tiết trả thêm các đường dẫn theo ngôn ngữ đã đăng.
 - `PATCH /tours/:id/guest-age-rules` dùng quyền `UI:dashboard/tours`, `tour.update` và `tour.publish`. Request nhận `guestAgeRules` gồm `childMinAge`, `adultMinAge` hoặc `null` để xóa cả cặp. Chi tiết quản trị và công khai trả mốc tuổi ngoài `TourPage`.
@@ -37,6 +41,9 @@ Nhân viên tạo hành trình từ thông tin cơ bản, soạn trang giới th
 - Mỗi trang có tối đa 40 khối. Request lưu hoặc đăng nhận tối đa 1 MiB JSON. Khi vượt dung lượng, editor giữ nội dung đang sửa và tự lưu lại sau khi người dùng rút gọn.
 
 ## Tiêu chí nghiệm thu
+
+- [x] Tour 4 ngày 3 đêm hiển thị đủ thời lượng trên dashboard và website. Sửa số đêm và đăng trang cập nhật cả thẻ danh mục và chi tiết. Tour 1 ngày 0 đêm lưu được.
+- [x] Sau khi chạy seed hai lần, sáu điểm đến của tour mẫu không trùng và từng bộ lọc điểm đến tìm được tour tương ứng ở cả VI và EN.
 
 - [ ] Mỗi yêu cầu tư vấn theo chuyến có ít nhất một người lớn. Nút giảm dừng ở một người lớn. Nếu nhập thiếu hoặc nhập `0`, form báo lỗi và không gửi. API từ chối nhóm khách không có người lớn.
 - [ ] Một lần tạo sinh đúng một hành trình và bản nháp VI. Mở lại builder thấy nội dung đã lưu.

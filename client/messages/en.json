@@ -722,6 +722,7 @@
     "locationLabel": "Destination",
     "displayLocation": "Location display label",
     "destinationRequired": "Select at least one destination.",
+    "durationNights": "Duration in nights",
     "durationDays": "Duration in days",
     "dates": "Date summary",
     "guests": "Guest summary",
@@ -3490,6 +3491,7 @@
     "tourApplyLink": "Apply link",
     "tourRemoveLink": "Remove link",
     "untitledTour": "Untitled tour",
+    "tourDurationWithNights": "{days, plural, one {# day} other {# days}}, {nights, plural, one {# night} other {# nights}}",
     "tourDuration": "{count, plural, one {# day} other {# days}}",
     "tourDepartures": "Upcoming departures",
     "booking": {
@@ -3587,6 +3589,7 @@
       "increase": "Increase guest count for {name}",
       "decrease": "Decrease guest count for {name}",
       "ageOnDeparture": "Age is calculated on the departure date.",
+      "ageTooltip": "{range} on the departure date",
       "adultCountAge": "Ages {adultMinAge, number} and up",
       "childCountAge": "Ages {childMinAge, number} to under {adultMinAge, number}",
       "infantCountAge": "Under {childMinAge, number}",

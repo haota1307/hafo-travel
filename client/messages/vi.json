@@ -722,6 +722,7 @@
     "locationLabel": "Điểm đến",
     "displayLocation": "Nhãn địa điểm hiển thị",
     "destinationRequired": "Chọn ít nhất một điểm đến.",
+    "durationNights": "Số đêm",
     "durationDays": "Số ngày",
     "dates": "Thông tin ngày đi",
     "guests": "Đối tượng khách",
@@ -3490,6 +3491,7 @@
     "tourApplyLink": "Áp dụng liên kết",
     "tourRemoveLink": "Gỡ liên kết",
     "untitledTour": "Hành trình chưa có tên",
+    "tourDurationWithNights": "{days} ngày {nights} đêm",
     "tourDuration": "{count} ngày",
     "tourDepartures": "Lịch khởi hành sắp tới",
     "booking": {
@@ -3587,6 +3589,7 @@
       "increase": "Tăng số khách nhóm {name}",
       "decrease": "Giảm số khách nhóm {name}",
       "ageOnDeparture": "Tuổi tính vào ngày khởi hành.",
+      "ageTooltip": "{range}, tính vào ngày khởi hành",
       "adultCountAge": "Từ {adultMinAge, number} tuổi",
       "childCountAge": "Từ {childMinAge, number} đến dưới {adultMinAge, number} tuổi",
       "infantCountAge": "Dưới {childMinAge, number} tuổi",

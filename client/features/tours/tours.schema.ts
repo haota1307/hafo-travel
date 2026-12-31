@@ -158,6 +158,7 @@ export const TourPageSchema = z.object({
   headline: lines,
   locationLabel: text,
   durationDays: z.int().positive().optional(),
+  durationNights: z.int().min(0).max(365).optional(),
   dates: text,
   guests: text,
   images,
@@ -210,6 +211,7 @@ const TourSummarySchema = z.object({
   title: text,
   locationLabel: text,
   durationDays: z.int().positive().optional(),
+  durationNights: z.int().min(0).max(365).optional(),
   locales: z.array(TourLocaleStateSchema).default([]),
 });
 
@@ -243,6 +245,7 @@ export const CreateTourSchema = UpdateGuestAgeRulesSchema.partial().extend({
   title: z.string().trim().min(1).max(256),
   locationLabel: z.string().trim().min(1).max(256),
   durationDays: z.int().min(1).max(365),
+  durationNights: z.int().min(0).max(365).optional(),
 });
 
 export const PublicTourCardSchema = z.object({
@@ -253,6 +256,7 @@ export const PublicTourCardSchema = z.object({
   image: TourImageSchema.optional(),
   locationLabel: z.string().optional(),
   durationDays: z.int().positive().optional(),
+  durationNights: z.int().min(0).max(365).optional(),
   departureDate: z.iso.date().optional(),
   departureId: z.uuid().optional(),
   fromPriceVnd: z.int().nonnegative().optional(),
@@ -393,7 +397,10 @@ export type TourListParams = {
   sort?: z.infer<typeof TourListSortSchema>;
 };
 
-export function blankTourPage(durationDays?: number): TourPage {
+export function blankTourPage(
+  durationDays?: number,
+  durationNights?: number,
+): TourPage {
   return {
     destinationIds: [],
     title: "",
@@ -401,6 +408,7 @@ export function blankTourPage(durationDays?: number): TourPage {
     headline: [],
     locationLabel: "",
     durationDays,
+    durationNights,
     dates: "",
     guests: "",
     images: [],

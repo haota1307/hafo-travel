@@ -506,6 +506,13 @@ export class CreateTourDto extends UpdateTourGuestAgeRulesDto {
   @Min(1)
   @Max(TOUR_PAGE_LIMITS.durationDays)
   durationDays: number;
+
+  @ApiPropertyOptional({ minimum: 0, maximum: TOUR_PAGE_LIMITS.durationNights })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(TOUR_PAGE_LIMITS.durationNights)
+  durationNights?: number;
 }
 
 export class WriteTourPageDto {

@@ -1,3 +1,4 @@
+import { useTourDuration } from "@/features/tours/use-tour-duration";
 import { Suspense } from "react";
 import {
   CalendarDays,
@@ -164,6 +165,7 @@ async function TourResults({ locale, search }: TourListProps) {
 }
 
 function TourResultCard({ tour }: { tour: PublicTourCard }) {
+  const formatDuration = useTourDuration();
   const t = useTranslations("publicSite");
   const format = useFormatter();
   const title = tour.title.join(" ");
@@ -197,7 +199,7 @@ function TourResultCard({ tour }: { tour: PublicTourCard }) {
           {tour.durationDays && (
             <span className="flex items-center gap-2">
               <Clock className="size-4" aria-hidden />
-              {t("tourList.duration", { days: tour.durationDays })}
+              {formatDuration(tour)}
             </span>
           )}
           {tour.departureDate && (

@@ -127,7 +127,7 @@ export function RetreatDepartureQuote({
           ) : (
             <p role="status">{t("booking.noDepartures")}</p>
           )}
-          {issue && (
+          {issue && issue !== "sameDay" && (
             <p role="status" className="text-sm text-muted-foreground">
               {issue === "adultRequired"
                 ? t("departureQuote.adultRequired")
@@ -146,7 +146,7 @@ export function RetreatDepartureQuote({
         </section>
       )}
       {booking && departure ? (
-        <div className="grid gap-2">
+        <div className="retreat-booking-actions">
           {quote && !live.isError && <CartAction quote={quote} />}
           <PublicButton
             disabled={!continueHref}
@@ -160,7 +160,10 @@ export function RetreatDepartureQuote({
             )}
           </PublicButton>
           {canSubmitInquiry && (
-            <Link href={inquiry} className="text-center text-sm underline">
+            <Link
+              href={inquiry}
+              className="basis-full text-center text-sm underline underline-offset-4"
+            >
               {t("getInTouch")}
             </Link>
           )}

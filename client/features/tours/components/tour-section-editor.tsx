@@ -67,16 +67,18 @@ export function TourSectionEditor({
             onChange={(value) => update("locationLabel", value)}
             required
           />
-          <TourNumberField
-            label={t("durationDays")}
-            value={page.durationDays}
-            onChange={(value) => update("durationDays", value)}
-          />
-          <TourTextField
-            label={t("dates")}
-            value={page.dates}
-            onChange={(value) => update("dates", value)}
-          />
+          <div className="grid grid-cols-2 gap-3">
+            <TourNumberField
+              label={t("durationDays")}
+              value={page.durationDays}
+              onChange={(value) => update("durationDays", value)}
+            />
+            <TourNumberField
+              label={t("durationNights")}
+              value={page.durationNights}
+              onChange={(value) => update("durationNights", value)}
+            />
+          </div>
           <TourTextField
             label={t("guests")}
             value={page.guests}

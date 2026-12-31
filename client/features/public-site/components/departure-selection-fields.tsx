@@ -93,12 +93,12 @@ export function DepartureSelectionFields({
   return (
     <fieldset
       ref={fieldsetRef}
-      className="grid min-w-0 gap-3"
+      className="grid min-w-0 gap-2.5"
       disabled={disabled}
     >
       <RadioGroup
         aria-label={t("departure")}
-        className="grid-cols-3"
+        className="flex flex-wrap"
         value={departure?.id ?? ""}
         onValueChange={onDepartureChange}
         disabled={disabled}
@@ -107,35 +107,28 @@ export function DepartureSelectionFields({
           <label
             key={value}
             htmlFor={`${id}-${value}`}
-            className="relative grid min-w-0 cursor-pointer content-start gap-1 rounded-lg border border-input p-2 transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-data-checked:border-primary has-data-checked:bg-accent has-data-disabled:cursor-default sm:p-2.5"
+            className="relative grid min-w-min basis-[calc((100%-1rem)/3)] cursor-pointer content-start gap-1 rounded-lg border border-input px-2.5 py-2 text-sm tabular-nums transition-colors hover:bg-accent has-[:focus-visible]:ring-2 has-[:focus-visible]:ring-ring has-data-checked:border-primary has-data-checked:bg-accent has-data-disabled:cursor-default"
           >
-            <span className="text-xs font-semibold wrap-break-word tabular-nums sm:text-sm">
-              {label}
-            </span>
+            <span className="font-semibold">{label}</span>
             {showAvailability && remainingSeats !== undefined && (
-              <span className="text-xs wrap-break-word text-muted-foreground tabular-nums">
+              <span className="text-xs text-muted-foreground">
                 {t("availableSeats", { count: remainingSeats })}
               </span>
             )}
-            <span className="text-xs wrap-break-word text-muted-foreground tabular-nums sm:text-sm">
+            <span className="text-[13px] whitespace-nowrap text-muted-foreground">
               <span className="sr-only">{t("adultCount")} </span>
               {priceVnd === 0
                 ? t("free")
-                : format
-                    .number(priceVnd, vndFormatOptions)
-                    .replace(/\u00a0|\u202f/g, " ")}
+                : format.number(priceVnd, vndFormatOptions)}
             </span>
             <RadioGroupItem
               id={`${id}-${value}`}
               value={value}
-              className="sr-only"
+              className="sr-only absolute"
             />
           </label>
         ))}
       </RadioGroup>
-      {guestAgeRules && (
-        <p className="text-sm text-muted-foreground">{t("ageOnDeparture")}</p>
-      )}
       {groups.map(({ name, price }) => {
         const value = guestCounts[name];
         const minimum = name === "adultCount" ? MIN_ADULT_COUNT : 0;
@@ -146,16 +139,18 @@ export function DepartureSelectionFields({
 
         return (
           <Field
-            className="grid grid-cols-[minmax(0,1fr)_8.5rem] items-center gap-x-3 gap-y-1"
+            className="grid grid-cols-[minmax(0,1fr)_min(8.5rem,45%)] items-center gap-2"
             key={name}
             data-invalid={invalid}
           >
-            <div className="grid gap-1">
+            <div className="grid">
               <div className="flex items-center gap-1">
                 <FieldLabel htmlFor={`${id}-${name}`}>{label}</FieldLabel>
                 {guestAgeRules && (
                   <LabeledTooltip
-                    label={t(`${name}Age`, guestAgeRules)}
+                    label={t("ageTooltip", {
+                      range: t(`${name}Age`, guestAgeRules),
+                    })}
                     portalContainer={portalContainer}
                   >
                     <Button
@@ -174,7 +169,7 @@ export function DepartureSelectionFields({
                 )}
               </div>
               {departure && (
-                <span className="text-sm text-muted-foreground">
+                <span className="text-[13px] whitespace-nowrap text-muted-foreground">
                   {price === undefined
                     ? t("onRequest")
                     : price === 0
@@ -244,7 +239,7 @@ export function DepartureSelectionFields({
           aria-live="polite"
         >
           <span>{t("estimate")}</span>
-          <strong>
+          <strong className="whitespace-nowrap">
             {total === undefined
               ? t("onRequest")
               : format.number(total, vndFormatOptions)}

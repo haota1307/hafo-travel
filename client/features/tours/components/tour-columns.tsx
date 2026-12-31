@@ -1,10 +1,12 @@
 "use client";
 
+import { useTourDuration } from "@/features/tours/use-tour-duration";
 import { useTranslations } from "next-intl";
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
 import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
+import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import {
   StatusBadge,
   type StatusBadgeTone,
@@ -53,6 +55,7 @@ export function useTourColumns({
 }): ColumnDef<TourSummary>[] {
   const t = useTranslations("tourManagement");
   const common = useTranslations("template");
+  const formatDuration = useTourDuration();
   const dashboard = useTranslations("dashboard");
 
   return [
@@ -63,6 +66,7 @@ export function useTourColumns({
     {
       accessorKey: "title",
       enableSorting: true,
+      meta: { className: "w-1/2 min-w-48 max-w-0" },
       header: ({ column }) => (
         <DataTableColumnHeader
           container={container}
@@ -72,13 +76,15 @@ export function useTourColumns({
       ),
       enableHiding: false,
       cell: ({ row }) => (
-        <button
-          type="button"
-          className="block max-w-80 truncate text-start font-medium hover:text-table-action focus-visible:text-table-action"
-          onClick={() => onAction("view", row.original)}
-        >
-          {row.original.title}
-        </button>
+        <LabeledTooltip label={row.original.title} portalContainer={container}>
+          <button
+            type="button"
+            className="line-clamp-2 max-w-full text-start font-medium wrap-anywhere whitespace-normal hover:text-table-action focus-visible:text-table-action"
+            onClick={() => onAction("view", row.original)}
+          >
+            {row.original.title}
+          </button>
+        </LabeledTooltip>
       ),
     },
     {
@@ -101,10 +107,7 @@ export function useTourColumns({
           title={dashboard("fields.duration")}
         />
       ),
-      cell: ({ row }) =>
-        row.original.durationDays
-          ? dashboard("days", { count: row.original.durationDays })
-          : null,
+      cell: ({ row }) => formatDuration(row.original),
     },
     ...(["vi", "en"] as const).map<ColumnDef<TourSummary>>((locale) => ({
       id: locale,

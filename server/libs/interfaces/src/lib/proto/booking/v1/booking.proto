@@ -525,6 +525,7 @@ message TourPage {
   repeated string related_slugs = 23;
   TourLayout layout = 24;
   repeated string destination_ids = 25;
+  optional uint32 duration_nights = 26;
 }
 
 message TourLocaleState {
@@ -541,6 +542,7 @@ message TourSummary {
   string location_label = 4;
   optional uint32 duration_days = 5;
   repeated TourLocaleState locales = 6;
+  optional uint32 duration_nights = 7;
 }
 
 message TourListQuery {
@@ -626,6 +628,7 @@ message CreateTourRequest {
   repeated string destination_ids = 6;
   optional string age_policy_id = 7;
   optional TourGuestAgeRules guest_age_rules = 8;
+  optional uint32 duration_nights = 9;
 }
 
 message WriteTourPageRequest {
@@ -802,6 +805,7 @@ message PublicTourCard {
   optional string departure_id = 10;
   optional double average_rating = 11;
   uint32 review_count = 12;
+  optional uint32 duration_nights = 13;
 }
 
 message PublicTourListResponse {

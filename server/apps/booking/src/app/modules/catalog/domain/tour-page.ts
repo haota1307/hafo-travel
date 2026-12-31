@@ -5,8 +5,9 @@ export function initialTourDraft(
   locationLabel: string,
   days: number,
   destinationIds: string[],
+  durationNights?: number,
 ): TourPage {
-  const introduction = `Gợi ý hành trình ${days} ngày khám phá ${locationLabel}. Lịch trình và trải nghiệm sẽ được trao đổi theo nhu cầu của bạn.`;
+  const introduction = `Gợi ý hành trình khám phá ${locationLabel}. Lịch trình và trải nghiệm sẽ được trao đổi theo nhu cầu của bạn.`;
 
   return {
     title,
@@ -15,14 +16,12 @@ export function initialTourDraft(
     locationLabel,
     destinationIds,
     durationDays: days,
-    dates: 'Thời gian trao đổi khi tư vấn',
+    durationNights,
+    dates: '',
     guests: '',
     images: [],
     cardTitle: [title],
-    cardProperties: [
-      { label: locationLabel, detail: '' },
-      { label: `${days} ngày`, detail: '' },
-    ],
+    cardProperties: [{ label: locationLabel, detail: '' }],
     about: [introduction],
     included: [],
     special: [],
