@@ -9,7 +9,7 @@ import {
 import { type ClientSession, Types } from 'mongoose';
 
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
-import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
+import { type PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 import { ROLE_LIST_SORT_FIELDS } from '@common/constants/identity-list-sort.constants';
 import { ROLE_STATUS_UPDATE_LIMIT } from '@common/constants/role-status.constants';
 import type {
@@ -39,7 +39,10 @@ import {
   RoleRepository,
 } from '@identity/role/repositories/role.repository';
 import { sortRoles } from '@identity/role/role-list';
-import { applyPermissionChanges } from '@identity/role/role-permissions';
+import {
+  applyPermissionChanges,
+  isRolePermission,
+} from '@identity/role/role-permissions';
 
 @Injectable()
 export class RoleService {
@@ -449,15 +452,12 @@ export class RoleService {
     if (
       !Array.isArray(permissions) ||
       new Set(permissions).size !== permissions.length ||
-      permissions.some(
-        (permission) =>
-          !Object.values(PERMISSION).includes(permission as PERMISSION),
-      )
+      !permissions.every(isRolePermission)
     ) {
       throw new BadRequestException('Invalid role permissions');
     }
 
-    return permissions as PERMISSION[];
+    return permissions;
   }
 
   private validateDisplayNames(data: RoleDisplayNames) {

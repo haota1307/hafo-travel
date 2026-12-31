@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 
 import { Logger } from '@nestjs/common';
+import { isUUID } from 'class-validator';
 
 import type { KafkaFailureKind } from './kafka-connection.error';
 import type { KafkaDispatchFailure } from './kafka-dispatcher';
@@ -33,11 +34,9 @@ interface KafkaLogFields {
 }
 
 const logger = new Logger('Kafka');
-const UUID_V4 =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 function logId(id?: string): string | undefined {
-  if (id === undefined || UUID_V4.test(id)) {
+  if (id === undefined || isUUID(id, '4')) {
     return id;
   }
 

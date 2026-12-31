@@ -17,7 +17,6 @@ import {
   TOUR_STATUSES,
   type TourSortField,
   type TourStatus,
-  TOUR_PAGE_LIMITS,
 } from '@common/constants/tour.constants';
 import type {
   AgePolicy,
@@ -32,7 +31,7 @@ import type {
 import { TourEntity } from '@common/entities/tour.entity';
 import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 
-import { reservedTourSlugs } from '@booking/catalog/catalog.constants';
+import { tourSlugCandidates } from '@booking/catalog/domain/tour-slug';
 import {
   staffBookingAudit,
   recordBookingAudit,
@@ -56,21 +55,25 @@ const tourSummaries = `
   LEFT JOIN tour_locales AS vi ON vi.tour_id = tour.id AND vi.locale = 'vi'
   LEFT JOIN tour_locales AS en ON en.tour_id = tour.id AND en.locale = 'en'`;
 
-const requestedPage = `CASE WHEN $1 = 'en' THEN en.draft_page ELSE vi.draft_page END`;
+const requestedDraft = `CASE WHEN $1 = 'en' THEN en.draft_page ELSE vi.draft_page END`;
 
 const publishedTours = `
   SELECT tour.id, tour.slug, tour.public_id, tour.sort_order, content.published_page
-  FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
-  WHERE content.locale = $1 AND content.published_page IS NOT NULL AND tour.deleted_at IS NULL`;
+  FROM tour_locales AS content
+  JOIN tours AS tour ON tour.id = content.tour_id
+  WHERE content.locale = $1
+    AND content.published_page IS NOT NULL
+    AND tour.deleted_at IS NULL`;
 
 function foldText(field: string) {
   return String.raw`lower(translate(regexp_replace(normalize(${field}, NFD), U&'[\0300-\036F]', '', 'g'), 'Đđ', 'dd'))`;
 }
 
 const activeDestinations = `
-  SELECT link.tour_id,d.id,CASE WHEN $1='en' THEN d.name_en ELSE d.name_vi END AS name
-  FROM tour_destinations link JOIN destinations d ON d.id=link.destination_id
-  WHERE link.locale=$1 AND link.published AND d.active`;
+  SELECT link.tour_id, d.id, CASE WHEN $1 = 'en' THEN d.name_en ELSE d.name_vi END AS name
+  FROM tour_destinations link
+  JOIN destinations d ON d.id = link.destination_id
+  WHERE link.locale = $1 AND link.published AND d.active`;
 
 const tourNames = `
   SELECT published_page->>'title' AS label, true AS title
@@ -87,14 +90,14 @@ function linkedPage(page: string, published: boolean) {
   ))`;
 }
 
-const summaryTitle = `COALESCE(NULLIF((${requestedPage})->>'title', ''), vi.draft_page->>'title', tour.slug)`;
-const summaryLocation = `COALESCE(NULLIF((${requestedPage})->>'locationLabel', ''), vi.draft_page->>'locationLabel', '')`;
+const summaryTitle = `COALESCE(NULLIF((${requestedDraft})->>'title', ''), vi.draft_page->>'title', tour.slug)`;
+const summaryLocation = `COALESCE(NULLIF((${requestedDraft})->>'locationLabel', ''), vi.draft_page->>'locationLabel', '')`;
 const summaryFields = `
   tour.id,
   tour.slug,
   ${summaryTitle} AS title,
   ${summaryLocation} AS "locationLabel",
-  COALESCE((${requestedPage})->>'durationDays', vi.draft_page->>'durationDays')::integer AS "durationDays",
+  COALESCE((${requestedDraft})->>'durationDays', vi.draft_page->>'durationDays')::integer AS "durationDays",
   vi.version AS "viVersion",
   vi.published_at AS "viPublishedAt",
   vi.draft_page IS DISTINCT FROM vi.published_page AS "viHasChanges",
@@ -120,6 +123,21 @@ const upcomingDepartures = (includeCapacity = false) => `COALESCE((
   ${includeCapacity ? `CROSS JOIN LATERAL (${departureSeatsAt('$3::timestamptz')}) AS seats` : ''}
   WHERE departure.tour_id = tour.id AND ${eligiblePublicDeparture}
 ), '[]'::jsonb) AS departures`;
+
+function publicTourOrder(sort?: string) {
+  switch (sort) {
+    case 'price-asc':
+      return '"fromPriceVnd" ASC NULLS LAST';
+    case 'price-desc':
+      return '"fromPriceVnd" DESC NULLS LAST';
+    case 'soonest':
+      return 'nearest ASC NULLS LAST';
+    case 'rating-desc':
+      return '"averageRating" DESC NULLS LAST';
+    default:
+      return 'available DESC NULLS LAST, featured, nearest';
+  }
+}
 
 function publicationOrder(locale: TourLocale) {
   return `CASE
@@ -311,7 +329,10 @@ export class CatalogRepository {
     manager: EntityManager = this.dataSource.manager,
   ) {
     const [tour] = await manager.query<TourDetailRow[]>(
-      `SELECT ${summaryFields}, ${linkedPage(requestedPage, false)} AS "draftPage", ${guestAgeFields}, ${upcomingDepartures()},
+      `SELECT ${summaryFields},
+        ${linkedPage(requestedDraft, false)} AS "draftPage",
+        ${guestAgeFields},
+        ${upcomingDepartures()},
         tour.age_policy_source AS "agePolicySource",
         (SELECT jsonb_build_object(
            'id', id, 'name', name, 'childMinAge', child_min_age, 'adultMinAge', adult_min_age,
@@ -319,7 +340,8 @@ export class CatalogRepository {
          ) FROM age_policies WHERE id = tour.age_policy_id) AS "currentAgePolicy",
         tour.public_id AS "publicId",
         (CASE WHEN $1 = 'en' THEN en.published_page ELSE vi.published_page END)->>'title' AS "publishedTitle"
-       ${tourSummaries} WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
+       ${tourSummaries}
+       WHERE tour.id = $2 AND tour.deleted_at IS NULL`,
       [locale, id],
     );
 
@@ -493,7 +515,6 @@ export class CatalogRepository {
   }
 
   async create(
-    baseSlug: string,
     draftPage: TourPage,
     manager: EntityManager,
     { agePolicyId, guestAgeRules }: TourAgeSelection,
@@ -504,14 +525,7 @@ export class CatalogRepository {
       : null;
     const rules = guestAgeRules ?? source;
 
-    for (let index = 1; index <= 10_000; index += 1) {
-      const suffix = index === 1 ? '' : `-${index}`;
-      const slug = `${baseSlug.slice(0, TOUR_PAGE_LIMITS.slug - suffix.length).replace(/-+$/, '')}${suffix}`;
-
-      if (reservedTourSlugs.has(slug)) {
-        continue;
-      }
-
+    for (const slug of tourSlugCandidates(draftPage.title)) {
       const { raw } = await manager
         .createQueryBuilder()
         .insert()
@@ -553,6 +567,25 @@ export class CatalogRepository {
     throw new ConflictException('TOUR_SLUG_UNAVAILABLE');
   }
 
+  private async previousPublishedPage(
+    manager: EntityManager,
+    id: string,
+    locale: TourLocale,
+  ) {
+    const rows = await manager.query<{ page: TourPage }[]>(
+      `SELECT published_page AS page
+       FROM tour_locales
+       WHERE tour_id = $1
+         AND locale IN ($2, 'vi')
+         AND published_page IS NOT NULL
+       ORDER BY locale = $2 DESC
+       LIMIT 1`,
+      [id, locale],
+    );
+
+    return rows.at(0)?.page ?? null;
+  }
+
   async write(
     id: string,
     locale: TourLocale,
@@ -572,13 +605,9 @@ export class CatalogRepository {
         throw new NotFoundException('Tour not found');
       }
 
-      const [previous] = publish
-        ? await manager.query<{ page: TourPage | null }[]>(
-            `SELECT published_page AS page FROM tour_locales
-         WHERE tour_id=$1 AND locale IN ($2,'vi') AND published_page IS NOT NULL ORDER BY locale=$2 DESC LIMIT 1`,
-            [id, locale],
-          )
-        : [];
+      const previous = publish
+        ? await this.previousPublishedPage(manager, id, locale)
+        : null;
 
       const publication = publish
         ? { publishedPage: draftPage, publishedAt: () => 'CURRENT_TIMESTAMP' }
@@ -633,7 +662,7 @@ export class CatalogRepository {
       if (
         publish &&
         !isDeepStrictEqual(
-          bookingItinerary(previous?.page ?? null),
+          bookingItinerary(previous),
           bookingItinerary(draftPage),
         )
       ) {
@@ -685,16 +714,7 @@ export class CatalogRepository {
     filters?: PublicTourFilters,
   ) {
     const limit = 12;
-    const order =
-      filters?.sort === 'price-asc'
-        ? '"fromPriceVnd" ASC NULLS LAST'
-        : filters?.sort === 'price-desc'
-          ? '"fromPriceVnd" DESC NULLS LAST'
-          : filters?.sort === 'soonest'
-            ? 'nearest ASC NULLS LAST'
-            : filters?.sort === 'rating-desc'
-              ? '"averageRating" DESC NULLS LAST'
-              : 'available DESC NULLS LAST, featured, nearest';
+    const order = publicTourOrder(filters?.sort);
     const requireTrip =
       filters?.departureFrom !== undefined ||
       filters?.departureTo !== undefined ||
@@ -818,12 +838,18 @@ export class CatalogRepository {
   async getPublic(identifier: string | number, locale: TourLocale) {
     const field = typeof identifier === 'number' ? 'public_id' : 'slug';
     const [tour] = await this.dataSource.query<PublicTourRow[]>(
-      `SELECT tour.slug, tour.public_id AS "publicId", ${linkedPage('content.published_page', true)} AS page, ${guestAgeFields},
+      `SELECT tour.slug,
+        tour.public_id AS "publicId",
+        ${linkedPage('content.published_page', true)} AS page,
+        ${guestAgeFields},
         (SELECT jsonb_object_agg(locale, published_page->>'title')
          FROM tour_locales WHERE tour_id = tour.id AND published_page IS NOT NULL) AS "publishedTitles",
         ${upcomingDepartures(true)}
-       FROM tour_locales AS content JOIN tours AS tour ON tour.id = content.tour_id
-       WHERE content.locale = $1 AND tour.${field} = $2 AND content.published_page IS NOT NULL
+       FROM tour_locales AS content
+       JOIN tours AS tour ON tour.id = content.tour_id
+       WHERE content.locale = $1
+         AND tour.${field} = $2
+         AND content.published_page IS NOT NULL
          AND tour.deleted_at IS NULL`,
       [locale, identifier, this.clock.now()],
     );

@@ -8,6 +8,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import type { BookingClock } from '@booking/common/booking-clock';
+import { canStartGathering } from '@booking/departure-operations/domain/departure-transition';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
 import { departureCode } from '@booking/departure/repositories/departure.expression';
 import { bookingDate } from '@booking/reservation/domain/booking-policy';
@@ -40,9 +41,11 @@ export async function startDepartureGathering(
   const occurredAt = clock.now();
 
   if (
-    departure.operationStatus !== 'preparing' ||
-    !departure.meetingDate ||
-    departure.meetingDate > bookingDate(occurredAt)
+    !canStartGathering(
+      departure.operationStatus,
+      departure.meetingDate || null,
+      bookingDate(occurredAt),
+    )
   ) {
     throw new ConflictException('DEPARTURE_GATHERING_UNAVAILABLE');
   }

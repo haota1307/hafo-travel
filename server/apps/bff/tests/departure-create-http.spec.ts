@@ -179,6 +179,25 @@ describePostgres('departure creation over HTTP and Booking gRPC', () => {
     return (await response.json()) as DepartureListResponse;
   }
 
+  it('rejects nonexistent dates, year zero and timestamps without saving a departure', async () => {
+    const formatError = String.raw`departureDate must match /^(?!0000)\d{4}-\d{2}-\d{2}$/ regular expression`;
+    const dateError = 'departureDate must be a valid ISO 8601 date string';
+    const before = await list('');
+
+    for (const [departureDate, message] of [
+      ['2030-02-29', [dateError]],
+      ['0000-01-01', [dateError, formatError]],
+      ['2030-01-12T00:00:00+07:00', [formatError]],
+    ] as const) {
+      const response = await create(randomUUID(), { ...input, departureDate });
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ message });
+    }
+
+    expect(await list('')).toEqual(before);
+  });
+
   it('returns the original departure code after the committed response is lost', async () => {
     const key = randomUUID();
 

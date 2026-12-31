@@ -4,6 +4,7 @@ import { BadRequestException } from '@nestjs/common';
 import { isUUID } from 'class-validator';
 
 import {
+  AUDIT_ACTIONS,
   AUDIT_LIST_SORT_FIELDS,
   AUDIT_MODULES,
   AUDIT_ACTOR_TYPES,
@@ -60,9 +61,8 @@ export type AuditQuery = {
   actions?: AuditAction[];
   search?: string;
   actorUserId?: string;
-  modules?: string[];
+  scopedActions?: string[];
   actorTypes?: string[];
-  excludeDrafts?: boolean;
   target?: AuditTarget;
   limit: number;
   page?: number;
@@ -123,22 +123,37 @@ export function normalizeAuditQuery(input: AuditListInput): AuditQuery {
     throw new BadRequestException('Audit date range must have from before to');
   }
 
+  const searchText = search?.trim();
+
   return {
     from,
     to,
     action,
     ...(actions?.length && { actions: actions.filter(isAuditAction) }),
-    ...(search?.trim() && { search: search.trim() }),
+    ...(searchText && { search: searchText }),
     ...(page !== undefined && { page }),
     actorUserId,
-    ...(input.modules?.length && { modules: input.modules }),
+    scopedActions: resolveScopedActions(input),
     ...(input.actorTypes?.length && { actorTypes: input.actorTypes }),
-    ...(input.excludeDrafts && { excludeDrafts: true }),
     target: target && normalizeAuditTarget(target),
     limit,
     cursor: input.cursor === undefined ? undefined : decodeCursor(input.cursor),
     ...(input.sort && { sort: normalizeAuditSort(input.sort) }),
   };
+}
+
+function resolveScopedActions({ modules, excludeDrafts }: AuditListInput) {
+  if (!modules?.length && !excludeDrafts) {
+    return undefined;
+  }
+
+  return Object.entries(AUDIT_ACTIONS)
+    .filter(
+      ([, entry]) =>
+        (!modules?.length || modules.includes(entry.module)) &&
+        !(excludeDrafts && entry.draft),
+    )
+    .map(([action]) => action);
 }
 
 function normalizeAuditSort({
@@ -171,11 +186,10 @@ function decodeCursor(cursor: string): AuditCursor {
     throw new BadRequestException('Invalid audit cursor');
   }
 
-  const [iso, eventId, extra] = Buffer.from(cursor, 'base64url')
-    .toString('utf8')
-    .split('|');
+  const parts = Buffer.from(cursor, 'base64url').toString('utf8').split('|');
+  const [iso, eventId] = parts;
 
-  if (extra !== undefined || !eventId || !isUUID(eventId)) {
+  if (parts.length !== 2 || !eventId || !isUUID(eventId)) {
     throw new BadRequestException('Invalid audit cursor');
   }
 

@@ -10,7 +10,12 @@ import { firstValueFrom, of } from 'rxjs';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
 import { HTTP_MESSAGE } from '@common/constants/enum/http-message.enum';
 import { normalizeError, toGrpcError } from '@common/utils/error.util';
-import { requestGrpcData, PROCESS_ID_METADATA } from '@common/utils/rpc.util';
+import {
+  grpcCallContext,
+  PROCESS_ID_METADATA,
+  requestGrpcData,
+  requestGrpcRead,
+} from '@common/utils/rpc.util';
 
 import { HttpResponseInterceptor } from '../src/lib/http-response.interceptor';
 
@@ -139,5 +144,30 @@ describe('gRPC and HTTP response boundaries', () => {
       requestGrpcData(method, {}, { deadline: Date.now() - 1 }),
     ).rejects.toMatchObject({ status: 504 });
     expect(method).not.toHaveBeenCalled();
+  });
+
+  it('forwards the original process ID and remaining deadline across two RPCs', async () => {
+    const deadline = Date.now() + 1500;
+    const result = await requestGrpcData(
+      (request, metadata = new Metadata(), options) => {
+        const context = grpcCallContext(metadata, {
+          getDeadline: () => options?.deadline ?? Infinity,
+        });
+
+        return requestGrpcRead(
+          (_, headers, call) =>
+            of({
+              processId: headers?.get(PROCESS_ID_METADATA),
+              deadline: call?.deadline,
+            }),
+          request,
+          context,
+        );
+      },
+      {},
+      { processId: 'request-2', deadline },
+    );
+
+    expect(result).toEqual({ processId: ['request-2'], deadline });
   });
 });

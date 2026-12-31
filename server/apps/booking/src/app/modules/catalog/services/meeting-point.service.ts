@@ -10,7 +10,7 @@ import { MeetingPointRepository } from '@booking/catalog/repositories/meeting-po
 import { requireTourLocale } from '@booking/common/booking.validation';
 import { BookingClock } from '@booking/common/booking-clock';
 import { staffBookingAudit } from '@booking/common/booking-audit';
-import { isGoogleMapsUrl } from '@booking/departure-operations/domain/departure-meeting';
+import { isGoogleMapsUrl } from '@booking/common/meeting-point.validation';
 
 @Injectable()
 export class MeetingPointService {

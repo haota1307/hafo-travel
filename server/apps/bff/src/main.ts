@@ -4,7 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from '@bff/app';
-import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
+import { registerKnowledgeBodyParser } from '@bff/assistant/middlewares/knowledge-body-parser.middleware';
 import { tourPageBodyParser } from '@bff/booking/middlewares/tour-page-body-parser.middleware';
 import { registerPaymentWebhookParser } from '@bff/payment/payment.module';
 

@@ -6,9 +6,9 @@ import {
   Injectable,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { In } from 'typeorm';
+import type { EntityManager } from 'typeorm';
 
-import { PaymentEntity } from '@common/entities/payment.entity';
+import type { PaymentEntity } from '@common/entities/payment.entity';
 import type { TransferReceipt } from '@common/interfaces/grpc/payment/v1/payment';
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
 import { getProcessId } from '@common/utils/string.util';
@@ -129,8 +129,8 @@ export class IncomingTransferService {
     }
 
     const match = resolvePaymentCode(input, codePrefix, webhookCode);
-    const conflicts = 'conflictingCodes' in match ? match.conflictingCodes : [];
-    const [conflictingCode] = conflicts;
+    const conflictingCode =
+      'conflictingCodes' in match ? match.conflictingCodes.at(0) : undefined;
     const transfer = {
       ...input,
       code: conflictingCode ?? input.code,
@@ -142,79 +142,20 @@ export class IncomingTransferService {
       transfer,
       { conflictingCode, processId, actorUserId },
       async (transaction) => {
-        const payment =
-          'paymentCode' in match
-            ? await lockPayment(transaction, { paymentCode: match.paymentCode })
-            : null;
+        const result = await this.matchPayment(transaction, match, transfer);
 
-        if ('conflictingCodes' in match) {
-          const otherPayments = payment?.bookingCode
-            ? await transaction.find(PaymentEntity, {
-                where: {
-                  paymentCode: In(conflicts.map((code) => code.toUpperCase())),
-                },
-                select: { referenceId: true },
-              })
-            : [];
-          const candidate =
-            payment?.bookingCode &&
-            otherPayments.every(
-              (other) => other.referenceId === payment.referenceId,
-            )
-              ? payment.id
-              : undefined;
-
+        if (result.reason) {
           return this.transfers.requireReconciliation(
             transaction,
             transfer,
-            match.reason,
+            result.reason,
             processId,
-            candidate,
+            result.candidatePaymentId,
             actorUserId,
           );
         }
 
-        if (!payment) {
-          const reason = 'reason' in match ? match.reason : 'UNKNOWN_CODE';
-
-          return this.transfers.requireReconciliation(
-            transaction,
-            transfer,
-            reason,
-            processId,
-            undefined,
-            actorUserId,
-          );
-        }
-
-        const alreadyPaid =
-          payment.status === 'EXPIRED' &&
-          (await isCollectionPaid(transaction, payment.collectionId));
-        const closed =
-          payment.bookingCode &&
-          payment.status === 'EXPIRED' &&
-          !payment.openRequest &&
-          !(await transaction.existsBy(PaymentEntity, {
-            collectionId: payment.collectionId,
-            openRequest: true,
-          }));
-        const reason = alreadyPaid
-          ? 'ALREADY_PAID'
-          : closed
-            ? 'CANCELLED'
-            : reconciliationReason(payment, transfer);
-
-        if (reason) {
-          return this.transfers.requireReconciliation(
-            transaction,
-            transfer,
-            reason,
-            processId,
-            payment.id,
-            actorUserId,
-          );
-        }
-
+        const { payment } = result;
         const performedAt = await this.transfers.confirm(
           transaction,
           payment,
@@ -236,5 +177,63 @@ export class IncomingTransferService {
         );
       },
     );
+  }
+
+  private async matchPayment(
+    transaction: EntityManager,
+    match: ReturnType<typeof resolvePaymentCode>,
+    transfer: IncomingTransfer,
+  ): Promise<
+    | { reason: ReconciliationReason; candidatePaymentId?: string }
+    | { reason: null; payment: PaymentEntity }
+  > {
+    if (!('paymentCode' in match)) {
+      return { reason: match.reason };
+    }
+
+    const payment = await lockPayment(transaction, {
+      paymentCode: match.paymentCode,
+    });
+
+    if ('conflictingCodes' in match) {
+      if (!payment?.bookingCode) {
+        return { reason: match.reason };
+      }
+
+      const otherPayments = await this.transfers.findPaymentReferences(
+        transaction,
+        match.conflictingCodes,
+      );
+      const sameBooking = otherPayments.every(
+        (other) => other.referenceId === payment.referenceId,
+      );
+
+      return {
+        reason: match.reason,
+        candidatePaymentId: sameBooking ? payment.id : undefined,
+      };
+    }
+
+    if (!payment) {
+      return { reason: 'UNKNOWN_CODE' };
+    }
+
+    const alreadyPaid =
+      payment.status === 'EXPIRED' &&
+      (await isCollectionPaid(transaction, payment.collectionId));
+    const closed =
+      payment.bookingCode &&
+      payment.status === 'EXPIRED' &&
+      !payment.openRequest &&
+      !(await this.transfers.hasOpenRequest(transaction, payment.collectionId));
+    const reason = alreadyPaid
+      ? 'ALREADY_PAID'
+      : closed
+        ? 'CANCELLED'
+        : reconciliationReason(payment, transfer);
+
+    return reason
+      ? { reason, candidatePaymentId: payment.id }
+      : { reason: null, payment };
   }
 }

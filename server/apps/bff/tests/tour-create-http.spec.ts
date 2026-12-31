@@ -100,7 +100,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
           [2, 12],
           [3, 10],
         ][index];
-        const [{ publicId }] = await runner.query<{ publicId: number }[]>(
+        const [{ publicId }]: { publicId: number }[] = await runner.query(
           `INSERT INTO tours(id,slug,child_min_age,adult_min_age)
            VALUES ($1,$2,$3,$4) RETURNING public_id AS "publicId"`,
           [id, 'legacy-itinerary-' + index, ...ages],
@@ -871,7 +871,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
 
     expect(created.status).toBe(201);
 
-    const saved = await created.json();
+    const saved = (await created.json()) as MeetingPoint;
 
     expect(saved).toEqual({ ...meetingPoint, id: expect.any(String) });
     expect(await (await meetingPoints('GET', 'view')).json()).toEqual({
@@ -985,7 +985,7 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     const created = await destinations('POST', 'create', destination);
 
     expect(created.status).toBe(201);
-    const saved = await created.json();
+    const saved = (await created.json()) as Destination;
 
     expect(saved).toMatchObject({ ...destination, id: expect.any(String) });
     expect(await (await destinations('GET', 'view')).json()).toMatchObject({
@@ -1300,6 +1300,19 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     ]);
   });
 
+  it('keeps room for the duplicate suffix when truncating a Vietnamese slug at a separator', async () => {
+    const title = `Đà ${'á'.repeat(114)} Lạt`;
+    const first = await create(undefined, title);
+    const second = await create(undefined, title);
+
+    expect(await first.json()).toMatchObject({
+      tour: { slug: `da-${'a'.repeat(114)}-la` },
+    });
+    expect(await second.json()).toMatchObject({
+      tour: { slug: `da-${'a'.repeat(114)}-2` },
+    });
+  });
+
   async function createForAudit(title: string) {
     const response = await create(undefined, title);
     expect(response.status).toBe(201);
@@ -1338,6 +1351,78 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
       body: JSON.stringify(body),
     });
   }
+
+  it('validates layout and related slugs before publishing only visible blocks in the selected language', async () => {
+    const { id, page } = await createForAudit('Đường rừng');
+    const about = {
+      id: 'about',
+      kind: 'about',
+      hidden: false,
+      title: '',
+      variant: '',
+      text: [],
+      images: [],
+      caption: '',
+      days: [],
+    };
+    const note = {
+      ...about,
+      id: randomUUID().toUpperCase(),
+      kind: 'image-text',
+      variant: 'left',
+      hidden: true,
+      title: 'Internal note',
+    };
+    const layout = { hero: 'wide', relatedHidden: true, blocks: [about, note] };
+    const translation = {
+      ...page,
+      title: 'Forest trail',
+      images: [{ asset: '/public-site/images/am-thuc-da-lat-01.webp' }],
+      relatedSlugs: ['other-tour', 'other-tour'],
+      layout,
+    };
+    const publish = (input: object) =>
+      change(id + '/publish/en', { version: 0, page: input }, 'POST');
+    const invalidSlug = await publish({
+      ...translation,
+      relatedSlugs: ['bad--slug'],
+    });
+    const invalidBlock = await publish({
+      ...translation,
+      layout: { ...layout, blocks: [about, { ...note, variant: '' }] },
+    });
+
+    expect(invalidSlug.status).toBe(400);
+    expect(invalidBlock.status).toBe(400);
+    expect(await invalidBlock.json()).toMatchObject({
+      message: 'TOUR_LAYOUT_INVALID',
+    });
+    expect((await publish(translation)).status).toBe(200);
+
+    const draft = await fetch(`${base}/tours/${id}?locale=en`);
+    const published = await fetch(base + '/public/tours/duong-rung?locale=en');
+    const unpublished = await fetch(
+      base + '/public/tours/duong-rung?locale=vi',
+    );
+
+    expect(await draft.json()).toMatchObject({
+      version: 1,
+      page: {
+        relatedSlugs: ['other-tour'],
+        layout: { blocks: [about, { ...note, id: note.id.toLowerCase() }] },
+      },
+    });
+    expect(await published.json()).toMatchObject({
+      publicPath: expect.stringMatching(/^\/retreats\/forest-trail-\d+$/),
+      publishedLocales: ['en'],
+      page: {
+        title: 'Forest trail',
+        relatedSlugs: [],
+        layout: { blocks: [about] },
+      },
+    });
+    expect(unpublished.status).toBe(404);
+  });
 
   it('counts linked tours once and limits destination usage details to tour readers', async () => {
     const input = { ...destination, nameVi: 'Hồ Tây', nameEn: 'West Lake' };

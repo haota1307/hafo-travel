@@ -6,12 +6,11 @@ import {
   UnauthorizedException,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { isISO8601 } from 'class-validator';
 
 import type { ReceiveWebhookRequest } from '@common/interfaces/grpc/payment/v1/payment';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
-import { parseBankTime } from '@payment/provider/bank-time';
+import { isBankTime, parseBankTime } from '@payment/provider/bank-time';
 import { type IncomingTransfer } from '@payment/common/incoming-transfer';
 
 @Injectable()
@@ -24,7 +23,7 @@ export class PaymentWebhookService {
 
     this.verify(request, provider);
 
-    let data: Record<string, unknown>;
+    let data: Record<string, unknown> | null;
 
     try {
       data = JSON.parse(
@@ -43,9 +42,7 @@ export class PaymentWebhookService {
       typeof data.accountNumber !== 'string' ||
       (data.transferType !== 'in' && data.transferType !== 'out') ||
       typeof data.transferAmount !== 'number' ||
-      typeof data.transactionDate !== 'string' ||
-      !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(data.transactionDate) ||
-      !isISO8601(data.transactionDate, { strict: true }) ||
+      !isBankTime(data.transactionDate) ||
       typeof data.content !== 'string' ||
       (data.code != null && typeof data.code !== 'string') ||
       (data.referenceCode != null && typeof data.referenceCode !== 'string')

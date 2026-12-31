@@ -1,5 +1,9 @@
 import { randomUUID } from 'node:crypto';
-import type { Request, Response, NextFunction } from 'express';
+import type {
+  Request,
+  Response as ExpressResponse,
+  NextFunction,
+} from 'express';
 import {
   Global,
   Module,
@@ -7,6 +11,7 @@ import {
   type INestMicroservice,
   ValidationPipe,
 } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
 import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
 import { Test } from '@nestjs/testing';
 import { APP_GUARD } from '@nestjs/core';
@@ -21,14 +26,31 @@ import type {
   AssistantResponse,
   Conversation,
   ConversationList,
+  KnowledgeDetail,
   KnowledgeItem,
+  KnowledgeList,
+  KnowledgeResults,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
+import {
+  CATALOG_SERVICE_NAME,
+  type CatalogServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
+import { CartController } from '@booking/catalog/controllers/cart.controller';
+import { CatalogController } from '@booking/catalog/controllers/catalog.controller';
+import { CartRepository } from '@booking/catalog/repositories/cart.repository';
+import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
+import { CartService } from '@booking/catalog/services/cart.service';
+import { CatalogService } from '@booking/catalog/services/catalog.service';
+import { CartController as CustomerCartController } from '@bff/booking/controllers/cart.controller';
+import {
+  bookingFixture,
+  describePostgres,
+} from '@bff/test/fixtures/booking.fixture';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
 import { KnowledgeService } from '@ai-agent/tools/services/knowledge.service';
 import { AgentModule } from '@ai-agent/agent/agent.module';
-import { AssistantController } from '@bff/assistant/controllers/assistant.controller';
-import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
+import { registerKnowledgeBodyParser } from '@bff/assistant/middlewares/knowledge-body-parser.middleware';
 import { KnowledgeController } from '@bff/assistant/controllers/knowledge.controller';
 import { freePort } from '@bff/test/fixtures/network.fixture';
 
@@ -36,6 +58,59 @@ type ChatResponse = AssistantResponse & { reply: AssistantReply };
 
 const url = process.env['AI_AGENT_TEST_DATABASE_URL'];
 const suite = url ? describe : describe.skip;
+
+function loadAssistantConfiguration(values: NodeJS.ProcessEnv) {
+  const env = jest.replaceProperty(process, 'env', {
+    NODE_ENV: 'test',
+    GLOBAL_PREFIX: 'api',
+    ...values,
+  });
+
+  try {
+    const bff = jest.requireActual<typeof import('@bff/config')>('@bff/config');
+    const agent =
+      jest.requireActual<typeof import('@ai-agent/config')>('@ai-agent/config');
+
+    return {
+      chatLimit: bff.CONFIGURATION.AI_AGENT_CHAT_PER_MINUTE,
+      agentConfig: { ...agent.CONFIGURATION.AGENT_CONFIG },
+    };
+  } finally {
+    env.restore();
+  }
+}
+
+describe('Assistant configuration at startup', () => {
+  it.each([
+    ['0', 0],
+    ['', 300],
+  ] as const)(
+    'reads AI_AGENT_SYNC_SECONDS="%s" as %i seconds',
+    (value, expected) => {
+      jest.isolateModules(() => {
+        const { agentConfig } = loadAssistantConfiguration({
+          AI_AGENT_SYNC_SECONDS: value,
+        });
+
+        expect(agentConfig.SYNC_SECONDS).toBe(expected);
+      });
+    },
+  );
+
+  it.each([
+    ['AI_AGENT_SYNC_SECONDS', '86401'],
+    ['AI_AGENT_MAX_TOOL_CALLS', '11'],
+    ['AI_AGENT_MAX_TOKENS', '0'],
+    ['AI_AGENT_MAX_OUTPUT_TOKENS', '15'],
+    ['AI_AGENT_CHAT_PER_MINUTE', '0'],
+  ])('rejects %s=%s before accepting requests', (name, value) => {
+    jest.isolateModules(() => {
+      expect(() => loadAssistantConfiguration({ [name]: value })).toThrow(
+        'Configuration is invalid',
+      );
+    });
+  });
+});
 
 suite('Assistant via HTTP and gRPC', () => {
   const schema = 'assistant_test_' + randomUUID().replaceAll('-', '');
@@ -47,12 +122,27 @@ suite('Assistant via HTTP and gRPC', () => {
     schema,
     migrations: require('@ai-agent/migrations/index.cjs'),
   });
+  const { agentConfig, chatLimit } = loadAssistantConfiguration({
+    OPENAI_API_KEY: 'test',
+    AI_AGENT_SYNC_SECONDS: '0',
+    AI_AGENT_CHAT_PER_MINUTE: '10',
+  });
+  const { AssistantController } = jest.requireActual<
+    typeof import('@bff/assistant/controllers/assistant.controller')
+  >('@bff/assistant/controllers/assistant.controller');
+
   @Global()
   @Module({
-    providers: [{ provide: DataSource, useValue: db }],
-    exports: [DataSource],
+    providers: [
+      { provide: DataSource, useValue: db },
+      {
+        provide: ConfigService,
+        useValue: new ConfigService({ AGENT_CONFIG: agentConfig }),
+      },
+    ],
+    exports: [DataSource, ConfigService],
   })
-  class TestDatabaseModule {}
+  class TestInfrastructureModule {}
   const website = {
     listPublicWebsiteLinks: jest.fn(() => of({ paths: {} })),
     getPublicWebsitePage: jest.fn(),
@@ -62,8 +152,6 @@ suite('Assistant via HTTP and gRPC', () => {
     getPublicTour: jest.fn(),
     quotePublicDeparture: jest.fn(),
   };
-  const originalSync = process.env['AI_AGENT_SYNC_SECONDS'];
-  const originalKey = process.env['OPENAI_API_KEY'];
   let knowledge: KnowledgeService;
   let app: INestApplication;
   let rpc: INestMicroservice;
@@ -77,8 +165,6 @@ suite('Assistant via HTTP and gRPC', () => {
     });
 
   beforeAll(async () => {
-    process.env['OPENAI_API_KEY'] = 'test';
-    process.env['AI_AGENT_SYNC_SECONDS'] = '0';
     await root.initialize();
     await root.query('CREATE EXTENSION IF NOT EXISTS vector');
     await root.query('CREATE SCHEMA ' + schema);
@@ -89,7 +175,7 @@ suite('Assistant via HTTP and gRPC', () => {
       port: await freePort(),
     });
     const module = await Test.createTestingModule({
-      imports: [TestDatabaseModule, AgentModule],
+      imports: [TestInfrastructureModule, AgentModule],
     })
       .overrideProvider(GRPC_SERVICES.IDENTITY_SERVICE)
       .useValue({ getService: () => website })
@@ -116,7 +202,7 @@ suite('Assistant via HTTP and gRPC', () => {
     }).compile();
     app = gateway.createNestApplication();
     registerKnowledgeBodyParser(app, '');
-    app.use((req: Request, res: Response, next: NextFunction) => {
+    app.use((req: Request, res: ExpressResponse, next: NextFunction) => {
       const userId = req.get('x-test-user');
 
       if (userId) {
@@ -140,17 +226,6 @@ suite('Assistant via HTTP and gRPC', () => {
   });
 
   afterAll(async () => {
-    if (originalSync) {
-      process.env['AI_AGENT_SYNC_SECONDS'] = originalSync;
-    } else {
-      delete process.env['AI_AGENT_SYNC_SECONDS'];
-    }
-    if (originalKey) {
-      process.env['OPENAI_API_KEY'] = originalKey;
-    } else {
-      delete process.env['OPENAI_API_KEY'];
-    }
-
     await app?.close();
     await rpc?.close();
 
@@ -259,6 +334,36 @@ suite('Assistant via HTTP and gRPC', () => {
     });
   }
 
+  async function listKnowledge() {
+    const response = await manage();
+    expect(response.ok).toBe(true);
+
+    return (await response.json()) as KnowledgeList;
+  }
+
+  async function findKnowledge(matches: (item: KnowledgeItem) => boolean) {
+    const { items } = await listKnowledge();
+    const item = items.find(matches);
+
+    if (!item) {
+      throw new Error('Expected a matching knowledge item');
+    }
+
+    return item;
+  }
+
+  async function readKnowledge(id: string) {
+    const response = await manage('/' + id);
+    expect(response.ok).toBe(true);
+    const { item } = (await response.json()) as KnowledgeDetail;
+
+    if (!item) {
+      throw new Error('Expected knowledge details');
+    }
+
+    return item;
+  }
+
   const guide = {
     title: 'Hành lý',
     locale: 'vi',
@@ -278,10 +383,7 @@ suite('Assistant via HTTP and gRPC', () => {
       400,
     );
     expect((await manage('', 'POST', guide)).ok).toBe(true);
-    const { items } = await (await manage()).json();
-    const item = items.find(
-      (entry: { title: string }) => entry.title === guide.title,
-    );
+    const item = await findKnowledge((entry) => entry.title === guide.title);
     expect(item).toMatchObject({
       kind: 'manual',
       locale: 'vi',
@@ -310,7 +412,7 @@ suite('Assistant via HTTP and gRPC', () => {
   it('allows large Vietnamese document writes but keeps the default limit on chat', async () => {
     const large = { ...guide, content: 'đ'.repeat(58000) };
     expect((await manage('', 'POST', large)).ok).toBe(true);
-    const { items } = await (await manage()).json();
+    const { items } = await listKnowledge();
     const path = '/' + items[0].id;
     expect(
       (await manage(path, 'PUT', { ...large, title: 'Hướng dẫn' })).ok,
@@ -325,10 +427,8 @@ suite('Assistant via HTTP and gRPC', () => {
   it('uses only enabled, current, matching language material for preview and customer answers', async () => {
     const body = { ...guide, content: guide.content + ' Hotline 0912345678' };
     await manage('', 'POST', body);
-    const { items } = await (await manage()).json();
-    const path =
-      '/' +
-      items.find((item: { title: string }) => item.title === guide.title).id;
+    const guideItem = await findKnowledge((item) => item.title === guide.title);
+    const path = '/' + guideItem.id;
     const enable = (enabled: boolean) =>
       manage(path + '/enabled', 'PUT', { enabled });
     const preview = async (locale = 'vi') =>
@@ -343,7 +443,7 @@ suite('Assistant via HTTP and gRPC', () => {
     expect(await preview()).toEqual({ items: [] });
     expect((await enable(true)).ok).toBe(true);
     expect(await preview('en')).toEqual({ items: [] });
-    const result = await preview();
+    const result = (await preview()) as KnowledgeResults;
     expect(result.items).toEqual([
       expect.objectContaining({
         kind: 'manual',
@@ -357,7 +457,7 @@ suite('Assistant via HTTP and gRPC', () => {
 
     const lookup = tool('retrieve_knowledge', { query: 'đi biển', slug: null });
     outputs.push(lookup, answer);
-    const response = await (await send(input)).json();
+    const response = (await (await send(input)).json()) as ChatResponse;
     expect(response.reply.sources).toEqual([]);
     expect(JSON.stringify(outbound.at(-1))).toContain(guide.content);
     expect((await enable(false)).ok).toBe(true);
@@ -389,7 +489,7 @@ suite('Assistant via HTTP and gRPC', () => {
       expect((await manage('', 'POST', draft)).ok).toBe(true);
     }
 
-    const { items }: { items: KnowledgeItem[] } = await (await manage()).json();
+    const { items } = await listKnowledge();
 
     const selected = items.filter((item) =>
       drafts.some((draft) => item.title === draft.title),
@@ -416,7 +516,7 @@ suite('Assistant via HTTP and gRPC', () => {
         item: { status: 'ready', chunks: 1 },
       });
       await manage(path + '/enabled', 'PUT', { enabled: false });
-      item.updatedAt = (await (await manage(path)).json()).item.updatedAt;
+      item.updatedAt = (await readKnowledge(item.id)).updatedAt;
     }
 
     expect((await enable(editor)).ok).toBe(true);
@@ -435,18 +535,19 @@ suite('Assistant via HTTP and gRPC', () => {
     expect((await manage('/bulk-enable', 'POST', { items })).ok).toBe(true);
     expect((await disable(reader)).status).toBe(403);
 
-    const read = async (id: string) =>
-      (await (await manage('/' + id)).json()).item;
-    items[0].updatedAt = (await read(items[0].id)).updatedAt;
+    items[0].updatedAt = (await readKnowledge(items[0].id)).updatedAt;
     expect((await disable()).status).toBe(409);
-    expect((await read(items[0].id)).status).toBe('ready');
+    expect((await readKnowledge(items[0].id)).status).toBe('ready');
 
-    items[1].updatedAt = (await read(items[1].id)).updatedAt;
+    items[1].updatedAt = (await readKnowledge(items[1].id)).updatedAt;
     expect((await disable([...reader, 'knowledge.update'])).ok).toBe(true);
     expect(outbound).toHaveLength(1);
 
     for (const { id } of items) {
-      expect(await read(id)).toMatchObject({ status: 'disabled', chunks: 1 });
+      expect(await readKnowledge(id)).toMatchObject({
+        status: 'disabled',
+        chunks: 1,
+      });
       await manage('/' + id, 'DELETE');
     }
   });
@@ -511,10 +612,8 @@ suite('Assistant via HTTP and gRPC', () => {
 
   it('keeps a draft unavailable on embedding failure and rejects an outdated activation', async () => {
     await manage('', 'POST', guide);
-    const { items } = await (await manage()).json();
-    const path =
-      '/' +
-      items.find((item: { title: string }) => item.title === guide.title).id;
+    const guideItem = await findKnowledge((item) => item.title === guide.title);
+    const path = '/' + guideItem.id;
     const activate = () => manage(path + '/enabled', 'PUT', { enabled: true });
     const detail = async () => (await manage(path)).json();
 
@@ -552,17 +651,15 @@ suite('Assistant via HTTP and gRPC', () => {
       title: 'Draft',
       content: 'Do not embed this',
     });
-    const { items } = await (await manage()).json();
-    const path =
-      '/' +
-      items.find((item: { title: string }) => item.title === guide.title).id;
+    const guideItem = await findKnowledge((item) => item.title === guide.title);
+    const path = '/' + guideItem.id;
     expect((await manage(path + '/enabled', 'PUT', { enabled: true })).ok).toBe(
       true,
     );
-    const previous = process.env['AI_AGENT_EMBEDDING_MODEL'];
+    const previous = agentConfig.EMBEDDING_MODEL;
 
     try {
-      process.env['AI_AGENT_EMBEDDING_MODEL'] = 'updated-model';
+      agentConfig.EMBEDDING_MODEL = 'updated-model';
       await knowledge.sync();
       await knowledge.sync();
       expect(
@@ -576,13 +673,9 @@ suite('Assistant via HTTP and gRPC', () => {
         items: [{ title: guide.title }],
       });
     } finally {
-      if (previous) {
-        process.env['AI_AGENT_EMBEDDING_MODEL'] = previous;
-      } else {
-        delete process.env['AI_AGENT_EMBEDDING_MODEL'];
-      }
+      agentConfig.EMBEDDING_MODEL = previous;
 
-      for (const item of items) {
+      for (const item of (await listKnowledge()).items) {
         if (item.kind === 'manual') {
           await manage('/' + item.id, 'DELETE');
         }
@@ -600,12 +693,27 @@ suite('Assistant via HTTP and gRPC', () => {
     expect(JSON.stringify(outbound)).not.toMatch(/0912345678|example.org/);
   });
 
+  it('masks contacts while preserving dates and booking references sent to the provider', async () => {
+    outputs.push(answer);
+    const message =
+      'Email me at abc@example.org or +84 912 345 678 for BK-1234567890 on 2030-01-12';
+
+    expect((await send({ locale: 'en', message })).ok).toBe(true);
+    expect(outbound[0].input).toEqual([
+      {
+        role: 'user',
+        content:
+          'Email me at [email] or [phone] for BK-1234567890 on 2030-01-12',
+      },
+    ]);
+  });
+
   it('offers contact on provider failure and stops before a request exceeding the budget', async () => {
     expect(await (await send({ ...input, locale: 'en' })).json()).toMatchObject(
       { reply: { contact: true, text: expect.stringContaining('retry') } },
     );
-    const previous = process.env['AI_AGENT_MAX_TOKENS'];
-    process.env['AI_AGENT_MAX_TOKENS'] = '50';
+    const previous = agentConfig.MAX_TOKENS;
+    agentConfig.MAX_TOKENS = 50;
 
     try {
       expect(await (await send(input)).json()).toMatchObject({
@@ -613,11 +721,7 @@ suite('Assistant via HTTP and gRPC', () => {
       });
       expect(outbound).toHaveLength(1);
     } finally {
-      if (previous) {
-        process.env['AI_AGENT_MAX_TOKENS'] = previous;
-      } else {
-        delete process.env['AI_AGENT_MAX_TOKENS'];
-      }
+      agentConfig.MAX_TOKENS = previous;
     }
   });
 
@@ -688,9 +792,8 @@ suite('Assistant via HTTP and gRPC', () => {
     catalog.getPublicTour.mockImplementation(() => of({ ...tours[0], page }));
     jest.mocked(global.fetch).mockResolvedValueOnce(Response.error());
     await knowledge.sync();
-    const { items } = await (await manage()).json();
-    const source = items.find(
-      (item: { path: string }) => item.path === tours[0].publicPath,
+    const source = await findKnowledge(
+      (item) => item.path === tours[0].publicPath,
     );
     expect(source).toMatchObject({ status: 'failed', chunks: 0, kind: 'tour' });
     expect(
@@ -947,6 +1050,86 @@ suite('Assistant via HTTP and gRPC', () => {
       conversationId,
     });
 
+  describePostgres('Assistant cart confirmation', () => {
+    it('only saves a verified departure when the customer confirms the card', async () => {
+      const fixture = bookingFixture();
+      const customer = randomUUID();
+
+      try {
+        await fixture.initialize();
+        await fixture.postgres.query(
+          `INSERT INTO tour_locales (tour_id, locale, version, draft_page, published_page, published_at)
+           VALUES ($1, 'vi', 1, '{}', '{}', now())`,
+          [fixture.tourId],
+        );
+        const base = await fixture.start({
+          now: () => new Date('2030-01-11T03:00:00.000Z'),
+          permissions: () => [],
+          http: { controllers: [CustomerCartController] },
+          rpc: {
+            controllers: [CartController, CatalogController],
+            providers: [
+              CartService,
+              CartRepository,
+              CatalogService,
+              CatalogRepository,
+            ],
+          },
+        });
+        const booking =
+          fixture.client.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+        catalog.getPublicTour.mockImplementationOnce(booking.getPublicTour);
+        catalog.quotePublicDeparture.mockImplementationOnce(
+          booking.quotePublicDeparture,
+        );
+        const cart = (body?: object) =>
+          real(base + '/account/cart', {
+            method: body ? 'PUT' : 'GET',
+            headers: {
+              'Content-Type': 'application/json',
+              'x-test-actor': customer,
+            },
+            body: JSON.stringify(body),
+          });
+        const choice = {
+          slug: 'mountain-tour',
+          departureId: fixture.departureId,
+          adultCount: 2,
+          childCount: 0,
+          infantCount: 0,
+        };
+
+        expect(await (await cart()).json()).toEqual({ items: [] });
+        outputs.push(tool('quote_departure', { useSelection: true }), answer);
+        const response = await account('messages', customer, 'POST', {
+          locale: 'vi',
+          message: 'Thêm chuyến này vào giỏ',
+          selection: choice,
+        });
+        const { reply } = (await response.json()) as ChatResponse;
+        expect(reply.quotes).toMatchObject([
+          { ...choice, totalVnd: 15800000, remainingSeats: 16 },
+        ]);
+        expect(await (await cart()).json()).toEqual({ items: [] });
+
+        const { departureDate, priceVnd, totalVnd } = reply.quotes[0];
+        const confirmation = await cart({
+          ...choice,
+          locale: 'vi',
+          departureDate,
+          priceVnd,
+          totalVnd,
+        });
+        expect(await confirmation.json()).toMatchObject({ status: 'saved' });
+        expect(await (await cart()).json()).toMatchObject({
+          items: [{ ...choice, totalVnd }],
+        });
+      } finally {
+        await fixture.close();
+      }
+    }, 20000);
+  });
+
   it('scopes history and renewal to one account and conversation for 90 days', async () => {
     outputs.push(answer, answer, answer);
     expect((await account('messages', alice, 'POST', input)).status).toBe(400);
@@ -994,7 +1177,7 @@ suite('Assistant via HTTP and gRPC', () => {
       throw new Error('No suggestion');
     }
 
-    expect(preference?.text).toBe('thích đi biển');
+    expect(preference.text).toBe('thích đi biển');
     expect(await (await account('preferences')).json()).toMatchObject({
       items: [],
     });
@@ -1020,6 +1203,35 @@ suite('Assistant via HTTP and gRPC', () => {
     expect(
       ((await (await send(input)).json()) as ChatResponse).reply.preference,
     ).toBeFalsy();
+  });
+
+  it('respects changes of interest and uses only matching preferences for specific searches', async () => {
+    const customer = randomUUID();
+    outputs.push(tool('suggest_preference', { text: 'beach' }), answer);
+    const proposal = (await (
+      await speak(undefined, customer, 'I like the beach')
+    ).json()) as ChatResponse;
+    const path = 'preferences/' + proposal.reply.preference?.id;
+    expect((await account(path, customer, 'PUT')).ok).toBe(true);
+
+    for (const [locale, message, relevant] of [
+      ['vi', 'Gợi ý cho tôi', true],
+      ['vi', 'Gợi ý tour nhưng tránh biển', false],
+      ['en', 'Recommend a trip', true],
+      ['en', 'Suggest a trip but avoid the coast', false],
+      ['en', 'A beach trip', true],
+      ['en', 'A mountain trip', false],
+      ['en', 'What about tomorrow?', false],
+    ] as const) {
+      outputs.push(answer);
+      const response = await account('messages', customer, 'POST', {
+        locale,
+        message,
+      });
+      expect(response.ok).toBe(true);
+      const context = outbound.at(-1)?.input.slice(0, -1);
+      expect(JSON.stringify(context).includes('beach')).toBe(relevant);
+    }
   });
 
   it('keeps bounded redacted context while retaining history and measuring each provider call', async () => {
@@ -1071,22 +1283,15 @@ suite('Assistant via HTTP and gRPC', () => {
   });
 
   it('limits a chat before contacting the provider again', async () => {
-    const previous = process.env['AI_AGENT_CHAT_PER_MINUTE'];
-    process.env['AI_AGENT_CHAT_PER_MINUTE'] = '2';
+    expect(chatLimit).toBe(10);
 
-    try {
-      outputs.push(answer, answer, answer);
+    for (let count = 0; count < chatLimit; count++) {
+      outputs.push(answer);
       expect((await send(input)).ok).toBe(true);
-      expect((await send(input)).ok).toBe(true);
-      expect((await send(input)).status).toBe(429);
-      expect(outbound).toHaveLength(2);
-    } finally {
-      if (previous) {
-        process.env['AI_AGENT_CHAT_PER_MINUTE'] = previous;
-      } else {
-        delete process.env['AI_AGENT_CHAT_PER_MINUTE'];
-      }
     }
+
+    expect((await send(input)).status).toBe(429);
+    expect(outbound).toHaveLength(chatLimit);
   });
 
   it('does not send contact info from page data or tool arguments back to the provider', async () => {

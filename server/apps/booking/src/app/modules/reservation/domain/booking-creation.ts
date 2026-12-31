@@ -17,6 +17,8 @@ import {
   bookingDate,
   bookingHoldCutoff,
   bookingTotal,
+  defaultBookingHold,
+  requireBookingHold,
 } from '@booking/reservation/domain/booking-policy';
 
 export function createBookingData(
@@ -77,13 +79,10 @@ export function createBookingData(
     ? now
     : request.holdExpiresAt
       ? new Date(request.holdExpiresAt)
-      : new Date(Math.min(now.getTime() + 86_400_000, cutoff.getTime()));
+      : defaultBookingHold(now, cutoff, 'staff');
 
-  if (
-    needsHold &&
-    (!Number.isFinite(hold.getTime()) || hold <= now || hold > cutoff)
-  ) {
-    throw new BadRequestException('BOOKING_HOLD_INVALID');
+  if (needsHold) {
+    requireBookingHold(hold, now, cutoff);
   }
 
   const data: BookingSnapshot = {

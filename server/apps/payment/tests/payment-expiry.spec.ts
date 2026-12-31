@@ -10,26 +10,9 @@ import {
   createPaymentRequest,
   describePayment,
   PaymentFixture,
+  setPaymentTime,
 } from '@payment/test/payment-fixture';
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
-
-function setPaymentTime(now: string) {
-  jest.useFakeTimers({
-    now: new Date(now),
-    doNotFake: [
-      'hrtime',
-      'nextTick',
-      'performance',
-      'queueMicrotask',
-      'setImmediate',
-      'clearImmediate',
-      'setInterval',
-      'clearInterval',
-      'setTimeout',
-      'clearTimeout',
-    ],
-  });
-}
 
 describePayment('Payment expiry', () => {
   const fixture = new PaymentFixture();
@@ -56,6 +39,12 @@ describePayment('Payment expiry', () => {
     await expect(fixture.get(balance.paymentId)).resolves.toEqual(balance);
     await fixture.get(deposit.paymentId);
 
+    const { history } = await firstValueFrom(
+      fixture.rpc.getPaymentActivity({ paymentId: deposit.paymentId }),
+    );
+    const expirations = history.filter(({ action }) => action === 'EXPIRED');
+
+    expect(expirations).toHaveLength(1);
     expect(
       (await fixture.pendingAudit()).filter(
         ({ target, action }) =>
@@ -64,7 +53,7 @@ describePayment('Payment expiry', () => {
     ).toMatchObject([
       {
         actor: { type: 'system' },
-        occurredAt: '2026-01-05T03:15:01.000Z',
+        occurredAt: expirations[0].performedAt,
         changes: {
           details: {
             fields: [{ name: 'status', before: 'PENDING', after: 'EXPIRED' }],

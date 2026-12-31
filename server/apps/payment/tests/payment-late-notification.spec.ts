@@ -6,6 +6,7 @@ import {
   createPaymentRequest,
   describePayment,
   PaymentFixture,
+  setPaymentTime,
 } from '@payment/test/payment-fixture';
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 
@@ -32,21 +33,7 @@ describePayment('Late payment notifications', () => {
     const request = createPaymentRequest({ expiresInMinutes: 20 });
     const start = Date.now() - 21 * 60_000;
 
-    jest.useFakeTimers({
-      now: start,
-      doNotFake: [
-        'hrtime',
-        'nextTick',
-        'performance',
-        'queueMicrotask',
-        'setImmediate',
-        'clearImmediate',
-        'setInterval',
-        'clearInterval',
-        'setTimeout',
-        'clearTimeout',
-      ],
-    });
+    setPaymentTime(start);
 
     try {
       const original = await fixture.create(request);
@@ -279,14 +266,13 @@ describePayment('Late payment notifications', () => {
       ...request,
       idempotencyKey: randomUUID(),
     });
-    const now = jest
-      .spyOn(Date, 'now')
-      .mockReturnValue(Date.parse(replacement.expiresAt) + 1);
+
+    setPaymentTime(Date.parse(replacement.expiresAt) + 1);
 
     try {
       await fixture.receive(transfer);
     } finally {
-      now.mockRestore();
+      jest.useRealTimers();
     }
 
     await expect(fixture.get(original.paymentId)).resolves.toMatchObject({

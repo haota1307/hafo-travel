@@ -135,7 +135,7 @@ export class PaymentSyncService {
     { actorUserId, from, to }: SyncTransactionsRequest,
     { processId, signal }: GrpcCallContext,
   ) {
-    if (!actorUserId?.trim()) {
+    if (!actorUserId || !actorUserId.trim()) {
       throw new BadRequestException('Thiếu người thực hiện đồng bộ');
     }
 

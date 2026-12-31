@@ -1,6 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
-import { isUUID, maxLength as isWithinLength } from 'class-validator';
-import { requireDistinctBookingIds } from '@booking/common/booking.validation';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
+import { maxLength as isWithinLength } from 'class-validator';
+import {
+  requireBookingId,
+  requireDistinctBookingIds,
+} from '@booking/common/booking.validation';
 
 import {
   TOUR_BLOCK_KINDS,
@@ -13,9 +16,52 @@ import {
 } from '@common/constants/tour.constants';
 import type {
   TourBlock,
+  TourGuestAgeRules,
   TourLayout,
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
+
+const maxSignedInteger = 0x7fffffff;
+
+export function validateTourAges(
+  guestAgeRules?: TourGuestAgeRules,
+  agePolicyId?: string,
+) {
+  if (agePolicyId !== undefined) {
+    requireBookingId(agePolicyId);
+  }
+
+  if (
+    guestAgeRules &&
+    (!Number.isInteger(guestAgeRules.childMinAge) ||
+      !Number.isInteger(guestAgeRules.adultMinAge) ||
+      guestAgeRules.childMinAge < 1 ||
+      guestAgeRules.adultMinAge <= guestAgeRules.childMinAge ||
+      guestAgeRules.adultMinAge > maxSignedInteger)
+  ) {
+    throw new BadRequestException('Invalid tour guest age rules');
+  }
+}
+
+export function requirePublicTourIdentifier(slug: string, publicId?: number) {
+  if (publicId !== undefined) {
+    if (
+      !Number.isInteger(publicId) ||
+      publicId < 1 ||
+      publicId > maxSignedInteger
+    ) {
+      throw new NotFoundException('Tour not found');
+    }
+
+    return publicId;
+  }
+
+  if (!slug || !isTourSlug(slug)) {
+    throw new NotFoundException('Tour not found');
+  }
+
+  return slug;
+}
 
 export function normalizeTitle(text: string) {
   return trim(text, TOUR_PAGE_LIMITS.title);
@@ -131,29 +177,68 @@ function normalizeTourLayout(layout: TourLayout): TourLayout {
   return { hero: layout.hero, relatedHidden: layout.relatedHidden, blocks };
 }
 
-function normalizeTourBlock(block: TourBlock): TourBlock {
-  const { id, kind, variant } = block;
-  const singleton = TOUR_SINGLETON_BLOCK_KINDS.some((value) => value === kind);
-  const textLimit =
-    kind === 'text' || kind === 'image-text' ? TOUR_LAYOUT_LIMITS.richLines : 0;
-  const imageLimit =
-    kind === 'gallery'
-      ? TOUR_LAYOUT_LIMITS.galleryImages
-      : Number(kind === 'image' || kind === 'image-text');
-  const dayLimit = kind === 'itinerary' ? TOUR_PAGE_LIMITS.durationDays : 0;
-
-  if (
-    !TOUR_BLOCK_KINDS.some((value) => value === kind) ||
-    (singleton ? id !== kind : !isUUID(id, '4')) ||
-    (kind === 'image-text'
-      ? variant !== 'left' && variant !== 'right'
-      : variant !== '')
-  ) {
+function normalizeBlockId({ kind, id }: TourBlock) {
+  if (!TOUR_BLOCK_KINDS.some((value) => value === kind)) {
     throw new BadRequestException('TOUR_LAYOUT_INVALID');
   }
 
+  if (!TOUR_SINGLETON_BLOCK_KINDS.some((value) => value === kind)) {
+    return requireBookingId(id, 'TOUR_LAYOUT_INVALID');
+  }
+
+  if (id !== kind) {
+    throw new BadRequestException('TOUR_LAYOUT_INVALID');
+  }
+
+  return id;
+}
+
+function blockImageLimit(kind: string) {
+  if (kind === 'gallery') {
+    return TOUR_LAYOUT_LIMITS.galleryImages;
+  }
+
+  return kind === 'image' || kind === 'image-text' ? 1 : 0;
+}
+
+function normalizeTourBlock(block: TourBlock): TourBlock {
+  const { kind, variant } = block;
+  const id = normalizeBlockId(block);
+  const validVariant =
+    kind === 'image-text'
+      ? variant === 'left' || variant === 'right'
+      : variant === '';
+
+  if (!validVariant) {
+    throw new BadRequestException('TOUR_LAYOUT_INVALID');
+  }
+
+  const text = normalizeBlockText(block);
+  const imageLimit = blockImageLimit(kind);
+  const dayLimit = kind === 'itinerary' ? TOUR_PAGE_LIMITS.durationDays : 0;
+
+  return {
+    id,
+    kind,
+    hidden: block.hidden,
+    title: normalizeTitle(block.title),
+    variant,
+    text,
+    images: items(block.images, imageLimit),
+    caption: trim(block.caption, imageLimit ? TOUR_PAGE_LIMITS.text : 0),
+    days: items(block.days, dayLimit).map(({ title, description }) => ({
+      title: normalizeTitle(title),
+      description: trim(description, TOUR_PAGE_LIMITS.text),
+    })),
+  };
+}
+
+function normalizeBlockText({ kind, text }: TourBlock) {
+  const textLimit =
+    kind === 'text' || kind === 'image-text' ? TOUR_LAYOUT_LIMITS.richLines : 0;
   let textLength = 0;
-  const text = items(block.text, textLimit).map(({ style, runs }) => {
+
+  return items(text, textLimit).map(({ style, runs }) => {
     if (!TOUR_RICH_LINE_STYLES.some((value) => value === style)) {
       throw new BadRequestException('TOUR_LAYOUT_INVALID');
     }
@@ -174,21 +259,6 @@ function normalizeTourBlock(block: TourBlock): TourBlock {
       }),
     };
   });
-
-  return {
-    id: singleton ? id : id.toLowerCase(),
-    kind,
-    hidden: block.hidden,
-    title: normalizeTitle(block.title),
-    variant,
-    text,
-    images: items(block.images, imageLimit),
-    caption: trim(block.caption, imageLimit ? TOUR_PAGE_LIMITS.text : 0),
-    days: items(block.days, dayLimit).map(({ title, description }) => ({
-      title: normalizeTitle(title),
-      description: trim(description, TOUR_PAGE_LIMITS.text),
-    })),
-  };
 }
 
 function normalizeRichLink(value: string) {
@@ -214,8 +284,12 @@ function normalizeRichLink(value: string) {
   return href;
 }
 
+function isTourSlug(slug: string) {
+  return slug.length <= TOUR_PAGE_LIMITS.slug && TOUR_SLUG_PATTERN.test(slug);
+}
+
 function requireTourSlug(slug: string) {
-  if (slug.length > TOUR_PAGE_LIMITS.slug || !TOUR_SLUG_PATTERN.test(slug)) {
+  if (!isTourSlug(slug)) {
     throw new BadRequestException('Invalid tour slug');
   }
 

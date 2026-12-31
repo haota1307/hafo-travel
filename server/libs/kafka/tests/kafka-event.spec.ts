@@ -49,6 +49,51 @@ describe('Kafka business events', () => {
     );
   });
 
+  it('accepts the longest topic and largest safe version, including hyphenated names', () => {
+    const topic =
+      'billing-2.event.payment-received-3.v9007199254740991'.padStart(249, 'a');
+
+    expect(defineKafkaTopic(topic, 'event', PaymentPaidDto)).toBe(topic);
+    expect(() =>
+      defineKafkaTopic(`a${topic}`, 'event', PaymentPaidDto),
+    ).toThrow('Invalid Kafka event topic name');
+  });
+
+  it.each([
+    '2billing.event.paid.v1',
+    'billing-.event.paid.v1',
+    'billing.event.2paid.v1',
+    'billing.event.payment--received.v1',
+    'billing.command.paid.v1',
+    'billing.event.paid.v0',
+    'billing.event.paid.v01',
+    'billing.event.paid.v1e2',
+    'billing.event.paid.v9007199254740992',
+    'billing.event.paid.v1.extra',
+    'billing.event.paid.v1\n',
+  ])('rejects malformed event topic %j', (topic) => {
+    expect(() => defineKafkaTopic(topic, 'event', PaymentPaidDto)).toThrow(
+      'Invalid Kafka event topic name',
+    );
+  });
+
+  it('rejects unknown kinds and non-string names supplied at runtime', () => {
+    expect(() =>
+      defineKafkaTopic(
+        'billing.other.paid.v1',
+        'other' as 'event',
+        PaymentPaidDto,
+      ),
+    ).toThrow('Invalid Kafka other topic name');
+    expect(() =>
+      defineKafkaTopic(
+        ['billing.event.paid.v1'] as unknown as string,
+        'event',
+        PaymentPaidDto,
+      ),
+    ).toThrow('Invalid Kafka event topic name');
+  });
+
   it('publishes an event from a business module and receives it with its key', async () => {
     const topic = defineKafkaTopic(
       fixture.topic('paid'),

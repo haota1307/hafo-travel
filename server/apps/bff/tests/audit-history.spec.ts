@@ -206,6 +206,48 @@ describeWithMongo('System audit history through BFF', () => {
     ).toBe(0);
   });
 
+  it('matches Vietnamese actor names regardless of case and accents while treating search punctuation literally', async () => {
+    const actor = {
+      userId: randomUUID(),
+      type: 'staff',
+      displayName: 'Điều hành [A+B]',
+    };
+    const event = {
+      eventId: randomUUID(),
+      source: 'identity',
+      schemaVersion: 1,
+      action: 'user.lock',
+      actor,
+      target: { type: 'user', id: randomUUID() },
+      occurredAt: new Date('2026-11-22T00:00:00Z'),
+      processId: randomUUID(),
+      changes: { userStatusChanged: { before: 'active', after: 'locked' } },
+    };
+
+    await connection.collection('audit_events').insertOne(event);
+
+    const query = 'from=2026-11-22T00:00:00Z&to=2026-11-23T00:00:00Z&search=';
+
+    for (const search of ['  DIEU HANH [a+b]  ', 'ĐIỀU HÀNH [A+B]']) {
+      expect(await list(query + encodeURIComponent(search))).toMatchObject({
+        total: 1,
+        events: [
+          {
+            eventId: event.eventId,
+            actor,
+            occurredAt: '2026-11-22T00:00:00.000Z',
+            changes: event.changes,
+          },
+        ],
+      });
+    }
+
+    expect(await list(query + encodeURIComponent('Điều.*'))).toMatchObject({
+      total: 0,
+      events: [],
+    });
+  });
+
   it('sorts localized action labels before splitting the filtered result into pages', async () => {
     const actor = {
       userId: 'staff-1',

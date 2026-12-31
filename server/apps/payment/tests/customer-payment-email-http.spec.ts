@@ -62,7 +62,14 @@ describeBookingPayment('Booking payment emails through BFF HTTP', () => {
   beforeAll(async () => {
     mailer.start();
     payment.clock = { now: () => now };
-    await kafka.observe(['succeeded', 'expired', 'cancelled', 'cancelledV2']);
+    await kafka.observe([
+      'succeeded',
+      'expired',
+      'cancelled',
+      'cancelledV2',
+      'reconciliationRequired',
+      'reconciled',
+    ]);
     await payment.start();
     await bank.start(payment);
     await booking.initialize();

@@ -16,6 +16,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { Test } from '@nestjs/testing';
 import { LoginTicket, OAuth2Client } from 'google-auth-library';
 import { createConnection, type Connection } from 'mongoose';
+import { firstValueFrom } from 'rxjs';
 
 import { AuditModule } from '@audit/audit.module';
 import { AuditController } from '@bff/audit/controllers/audit.controller';
@@ -36,12 +37,14 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import { HttpResponseInterceptor } from '@common/interceptors/http-response.interceptor';
 import type { ResponseDto } from '@common/interfaces/gateway/response.interface';
 import type { ListAuditEventsResponse } from '@common/interfaces/grpc/audit/v1/audit';
-import type {
-  AuthTokenPair,
-  CustomerAccount,
-  InternalUser,
-  InternalUserInvitationResponse,
-  ListCustomersResponse,
+import {
+  IDENTITY_SERVICE_NAME,
+  type AuthTokenPair,
+  type CustomerAccount,
+  type IdentityServiceClient,
+  type InternalUser,
+  type InternalUserInvitationResponse,
+  type ListCustomersResponse,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 import type { EmailOutbox } from '@common/schemas/email-outbox.schema';
@@ -541,7 +544,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     'resends the %s invitation only after completion and cooldown and rejects the old link',
     async (audience) => {
       const email = `resend-${audience}@example.test`;
-      let clock = Date.now();
+      let clock = Date.now() - 60_000;
       const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
       provider.mockResolvedValueOnce(new Response(null, { status: 503 }));
       const { user } = await responseData<InternalUserInvitationResponse>(
@@ -706,8 +709,8 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     'cancels a pending retry after an account is locked and then subject to %s',
     async (action) => {
       const email = `cancel-invitation-${action}@example.test`;
-      let clock = Date.now();
-      jest.spyOn(Date, 'now').mockImplementation(() => clock);
+      let clock = Date.now() - 60_000;
+      const now = jest.spyOn(Date, 'now').mockImplementation(() => clock);
       provider.mockResolvedValueOnce(new Response(null, { status: 503 }));
       const { user } = await responseData<InternalUserInvitationResponse>(
         await createAccount('internal', email),
@@ -750,6 +753,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
         await deliverDue();
       }
 
+      now.mockRestore();
       await deliverAudit();
     },
     15_000,
@@ -757,7 +761,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
 
   it('ignores an old provider acknowledgement after a replacement invitation is queued', async () => {
     const email = 'acknowledgement@example.test';
-    let clock = Date.now();
+    let clock = Date.now() - 60_000;
     jest.spyOn(Date, 'now').mockImplementation(() => clock);
     let markAttemptStarted!: () => void;
     const attemptStarted = new Promise<void>((resolve) => {
@@ -825,6 +829,56 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       await second?.close();
     }
   }, 20_000);
+
+  it('validates profile changes before persisting them through either internal profile route or direct RPC', async () => {
+    const ownPath = 'user/internal/me/profile';
+    const managedPath = `user/internal/${actor.userId}`;
+    const profile = {
+      birthDate: '2000-02-29',
+      phoneNumber: '+84 (901) 234-567',
+    };
+    const client = identityClient.getService<IdentityServiceClient>(
+      IDENTITY_SERVICE_NAME,
+    );
+
+    expect((await call(ownPath, 'PATCH', profile)).status).toBe(200);
+
+    for (const [body, message] of [
+      [
+        { birthDate: '2001-02-29', phoneNumber: 'invalid' },
+        'Invalid birth date',
+      ],
+      [{ phoneNumber: '123-456' }, 'Invalid phone number'],
+      [{}, 'Expected a profile field'],
+    ] as const) {
+      const response = await call(managedPath, 'PATCH', body);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({ message });
+    }
+
+    await expect(
+      firstValueFrom(
+        client.updateInternalUser({
+          userId: actor.userId,
+          actorUserId: actor.userId,
+          fullName: '   ',
+        }),
+      ),
+    ).rejects.toMatchObject({ details: 'Invalid account name' });
+    expect(
+      await responseData<InternalUser>(await call(managedPath)),
+    ).toMatchObject(profile);
+
+    const cleared = await call(managedPath, 'PATCH', {
+      phoneNumber: '',
+      birthDate: '',
+    });
+    expect(cleared.status).toBe(200);
+    const saved = await responseData<InternalUser>(await call(ownPath));
+    expect(saved).not.toHaveProperty('phoneNumber');
+    expect(saved).not.toHaveProperty('birthDate');
+  });
 
   it('purges completed email requests on schedule while preserving invitation status and Audit history', async () => {
     const database = connection.db;
@@ -1000,6 +1054,8 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
         200,
       );
     }
+
+    await deliverAudit();
   }, 120_000);
 
   async function rejectAuditWrite(operation: () => Promise<Response>) {

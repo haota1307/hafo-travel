@@ -38,6 +38,7 @@ import {
   type TourSortField,
   type TourStatus,
 } from '@common/constants/tour.constants';
+import { DATE_ONLY_NONZERO_YEAR_PATTERN } from '@common/utils/date.util';
 
 import { TourPageDto } from './tour-page.dto';
 
@@ -297,13 +298,13 @@ export class PublicTourListQueryDto extends PublicTourSearchQueryDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   departureFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   departureTo?: string;
 
@@ -546,7 +547,7 @@ export class WriteDepartureDto {
 
   @ApiProperty({ format: 'date' })
   @IsString()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   departureDate: string;
 

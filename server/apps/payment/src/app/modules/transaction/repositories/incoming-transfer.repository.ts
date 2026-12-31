@@ -1,6 +1,6 @@
 import { enqueueNotification } from '@common/notification-delivery/postgres';
 import { Injectable } from '@nestjs/common';
-import { DataSource, type EntityManager } from 'typeorm';
+import { DataSource, type EntityManager, In } from 'typeorm';
 
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
 import type { RejectedBookingTransfer } from '@common/interfaces/grpc/payment/v1/payment';
@@ -95,6 +95,20 @@ export class IncomingTransferRepository {
     });
   }
 
+  findPaymentReferences(transaction: EntityManager, codes: string[]) {
+    return transaction.find(PaymentEntity, {
+      where: { paymentCode: In(codes.map((code) => code.toUpperCase())) },
+      select: { referenceId: true },
+    });
+  }
+
+  hasOpenRequest(transaction: EntityManager, collectionId: string) {
+    return transaction.existsBy(PaymentEntity, {
+      collectionId,
+      openRequest: true,
+    });
+  }
+
   private async flagConflictingCode(
     transaction: EntityManager,
     id: string,
@@ -143,10 +157,14 @@ export class IncomingTransferRepository {
       'SELECT pg_advisory_xact_lock(hashtextextended($1, 1))',
       [JSON.stringify(identity)],
     );
-    const [existing] = await transaction.query<{ transfer_id: string }[]>(
-      'SELECT transfer_id FROM transfer_source_ids WHERE provider=$1 AND source=$2 AND provider_transaction_id=$3',
+    const sources = await transaction.query<{ transfer_id: string }[]>(
+      `SELECT transfer_id
+       FROM transfer_source_ids
+       WHERE provider = $1 AND source = $2 AND provider_transaction_id = $3`,
       identity,
     );
+
+    const existing = sources.at(0);
 
     if (existing) {
       return existing.transfer_id;
@@ -168,18 +186,31 @@ export class IncomingTransferRepository {
       'SELECT pg_advisory_xact_lock(hashtextextended($1, 2))',
       [JSON.stringify(details)],
     );
-    const [match] = await transaction.query<{ id: string }[]>(
+    const matches = await transaction.query<{ id: string }[]>(
       `
-      SELECT id FROM incoming_transfers t
-      WHERE provider=$1 AND bank_code=$2 AND account_number=$3 AND amount=$4
-        AND occurred_at >= $5::timestamptz AND occurred_at < $5::timestamptz + interval '1 second'
-        AND content=$6 AND source<>$7
-        AND ($8::text IS NULL OR NULLIF(trim(reference_code), '') IS NULL OR trim(reference_code)=$8)
-        AND NOT EXISTS (SELECT 1 FROM transfer_source_ids WHERE transfer_id=t.id AND source=$7)
-      ORDER BY trim(reference_code)=$8 DESC NULLS LAST, id LIMIT 1
+      SELECT id
+      FROM incoming_transfers t
+      WHERE provider = $1 AND bank_code = $2 AND account_number = $3 AND amount = $4
+        AND occurred_at >= $5::timestamptz
+        AND occurred_at < $5::timestamptz + interval '1 second'
+        AND content = $6 AND source <> $7
+        AND (
+          $8::text IS NULL
+          OR NULLIF(trim(reference_code), '') IS NULL
+          OR trim(reference_code) = $8
+        )
+        AND NOT EXISTS (
+          SELECT 1
+          FROM transfer_source_ids
+          WHERE transfer_id = t.id AND source = $7
+        )
+      ORDER BY trim(reference_code) = $8 DESC NULLS LAST, id
+      LIMIT 1
     `,
       [...details, source, referenceCode?.trim() || null],
     );
+
+    const match = matches.at(0);
 
     if (match) {
       await this.saveSource(transaction, transfer, match.id);

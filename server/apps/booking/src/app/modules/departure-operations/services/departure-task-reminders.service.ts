@@ -12,7 +12,10 @@ import {
   enqueueNotification,
   nextNotificationVersion,
 } from '@common/notification-delivery/postgres';
-import { departureCode } from '@booking/departure/repositories/departure.expression';
+import {
+  lockDueTaskReminders,
+  markTaskReminded,
+} from '@booking/departure-operations/repositories/departure-task.repository';
 
 @Injectable()
 export class DepartureTaskRemindersService
@@ -55,36 +58,14 @@ export class DepartureTaskRemindersService
     }, delay).unref();
   }
 
-  private async remindDue() {
+  async remindDue() {
     const now = this.clock.now();
 
     await this.database.transaction(async (manager) => {
-      const due = await manager.query<
-        {
-          id: string;
-          departureId: string;
-          code: string;
-          operatorId: string;
-          kind: string;
-          dueDate: string;
-          stage: number;
-        }[]
-      >(
-        `WITH current_day AS (SELECT ($1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh') AS local_time)
-          SELECT task.id,task.departure_id AS "departureId",${departureCode} AS code,task.operator_id AS "operatorId",task.kind,task.due_date::text AS "dueDate",schedule.stage
-          FROM departure_tasks task JOIN departures departure ON departure.id=task.departure_id
-          CROSS JOIN current_day CROSS JOIN LATERAL (SELECT least(3,local_time::date-task.due_date+2) AS stage) schedule
-          WHERE task.status<>'completed' AND task.reminded_stage<3 AND task.due_date<=local_time::date+1 AND local_time::time>=time '08:00'
-           AND departure.deleted_at IS NULL AND task.reminded_stage<schedule.stage
-          ORDER BY task.due_date,task.id LIMIT 100 FOR UPDATE OF task SKIP LOCKED`,
-        [now],
-      );
+      const due = await lockDueTaskReminders(manager, now);
 
       for (const task of due) {
-        await manager.query(
-          'UPDATE departure_tasks SET reminded_stage=$2 WHERE id=$1',
-          [task.id, task.stage],
-        );
+        await markTaskReminded(manager, task);
         await enqueueNotification(manager, {
           type:
             task.stage === 1

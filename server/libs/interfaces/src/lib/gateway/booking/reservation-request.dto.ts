@@ -24,12 +24,18 @@ import {
   BOOKING_PAYMENT_STATUSES,
   BOOKING_REFUND_STATUSES,
   BOOKING_SORT_FIELDS,
+  TOUR_REVIEW_LIMITS,
   TOUR_REVIEW_SORT_FIELDS,
   TOUR_REVIEW_MODERATION_ACTIONS,
   TOUR_REVIEW_STATUSES,
   CUSTOMER_BOOKING_CANCELLATION_REASONS,
   type BookingSortField,
 } from '@common/constants/booking.constants';
+
+import {
+  DATE_ONLY_PATTERN,
+  TIMEZONE_SUFFIX_PATTERN,
+} from '@common/utils/date.util';
 
 import { CatalogLocaleQueryDto, CatalogListDto } from './booking-request.dto';
 
@@ -58,21 +64,27 @@ export class ReplyToTourReviewDto {
 }
 
 export class SubmitTourReviewDto {
-  @ApiProperty({ minimum: 1, maximum: 5 })
+  @ApiProperty({
+    minimum: TOUR_REVIEW_LIMITS.minRating,
+    maximum: TOUR_REVIEW_LIMITS.maxRating,
+  })
   @IsInt()
-  @Min(1)
-  @Max(5)
+  @Min(TOUR_REVIEW_LIMITS.minRating)
+  @Max(TOUR_REVIEW_LIMITS.maxRating)
   rating!: number;
 
-  @ApiPropertyOptional({ maxLength: 2000 })
+  @ApiPropertyOptional({ maxLength: TOUR_REVIEW_LIMITS.maxCommentLength })
   @IsOptional()
   @IsString()
-  @MaxLength(2000)
+  @MaxLength(TOUR_REVIEW_LIMITS.maxCommentLength)
   comment?: string;
 
-  @ApiPropertyOptional({ type: [String], maxItems: 5 })
+  @ApiPropertyOptional({
+    type: [String],
+    maxItems: TOUR_REVIEW_LIMITS.maxImages,
+  })
   @IsArray()
-  @ArrayMaxSize(5)
+  @ArrayMaxSize(TOUR_REVIEW_LIMITS.maxImages)
   @ArrayUnique()
   @IsUUID('4', { each: true })
   mediaIds: string[] = [];
@@ -118,25 +130,25 @@ export class BookingListDto extends CatalogListDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   createdFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   createdTo?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   departureFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   departureTo?: string;
 
@@ -166,12 +178,15 @@ export class TourReviewListDto extends PickType(BookingListDto, [
   @IsIn(TOUR_REVIEW_STATUSES)
   status?: string;
 
-  @ApiPropertyOptional({ minimum: 1, maximum: 5 })
+  @ApiPropertyOptional({
+    minimum: TOUR_REVIEW_LIMITS.minRating,
+    maximum: TOUR_REVIEW_LIMITS.maxRating,
+  })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
-  @Min(1)
-  @Max(5)
+  @Min(TOUR_REVIEW_LIMITS.minRating)
+  @Max(TOUR_REVIEW_LIMITS.maxRating)
   rating?: number;
 }
 
@@ -219,7 +234,7 @@ export class BookingPassengerDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   dateOfBirth?: string;
 
@@ -496,7 +511,7 @@ export class RequestCustomerBookingDepartureChangeDto {
   expectedPriceDifferenceVnd: number;
 
   @ApiProperty({ format: 'date' })
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   expectedDepartureDate: string;
 }
 
@@ -551,7 +566,7 @@ export class CancelBookingDto extends ConfirmBookingDto {
 export class ExtendBookingHoldDto {
   @ApiProperty({ format: 'date-time' })
   @IsDateString({ strict: true })
-  @Matches(/(Z|[+-]\d{2}:\d{2})$/)
+  @Matches(TIMEZONE_SUFFIX_PATTERN)
   holdExpiresAt: string;
 }
 
@@ -592,7 +607,7 @@ export class ChangeBookingDepartureDto {
 
   @ApiPropertyOptional()
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   expectedDepartureDate?: string;
 
   @ApiPropertyOptional()

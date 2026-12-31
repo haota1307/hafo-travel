@@ -1,4 +1,3 @@
-import { AUDIT_ACTIONS } from '@common/constants/audit.constants';
 import { Injectable, type OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { PipelineStage, QueryFilter } from 'mongoose';
@@ -11,6 +10,7 @@ import {
 } from '@common/schemas/audit-event.schema';
 
 import type { AuditQuery } from '@audit/audit-query';
+import { auditSearchPattern } from '@audit/audit-search';
 import { auditSortLabel } from '@audit/audit-sort';
 
 const eventOrder = { occurredAt: -1, eventId: -1 } as const;
@@ -32,16 +32,6 @@ const searchFields = [
     (field) => 'changes.roleUpdated.' + field + '.after',
   ),
 ];
-
-const vietnameseLetters: Record<string, string> = {
-  a: 'aàáạảãâầấậẩẫăằắặẳẵ',
-  d: 'dđ',
-  e: 'eèéẹẻẽêềếệểễ',
-  i: 'iìíịỉĩ',
-  o: 'oòóọỏõôồốộổỗơờớợởỡ',
-  u: 'uùúụủũưừứựửữ',
-  y: 'yỳýỵỷỹ',
-};
 
 type AuditPage = {
   events: AuditEventData[];
@@ -144,7 +134,7 @@ export class AuditRepository implements OnModuleInit {
       aggregate.collation({ locale: sort.locale }).allowDiskUse(true);
     }
 
-    const [result] = await aggregate.exec();
+    const result = (await aggregate.exec()).at(0);
 
     return {
       events: result?.events ?? [],
@@ -209,23 +199,15 @@ export class AuditRepository implements OnModuleInit {
     to,
     actorUserId,
     target,
-    modules,
+    scopedActions,
     actorTypes,
-    excludeDrafts,
   }: AuditQuery) {
     const filter: QueryFilter<AuditEvent> = {};
 
-    if (modules?.length || excludeDrafts) {
-      filter.action = {
-        $in: Object.entries(AUDIT_ACTIONS)
-          .filter(
-            ([, entry]) =>
-              (!modules?.length || modules.includes(entry.module)) &&
-              !(excludeDrafts && entry.draft),
-          )
-          .map(([key]) => key),
-      };
+    if (scopedActions) {
+      filter.action = { $in: scopedActions };
     }
+
     if (actorTypes?.length) {
       filter['actor.type'] = {
         $in: actorTypes.includes('unclassified')
@@ -251,17 +233,10 @@ export class AuditRepository implements OnModuleInit {
   }
 
   private searchFilter(search: string): PipelineStage.Match {
-    const pattern = search
-      .normalize('NFD')
-      .toLowerCase()
-      .replace(/\p{M}/gu, '')
-      .replaceAll('đ', 'd')
-      .replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
-      .replace(/[adeiouy]/g, (letter) => '[' + vietnameseLetters[letter] + ']');
-    const name = new RegExp(pattern, 'i');
+    const pattern = auditSearchPattern(search);
 
     return {
-      $match: { $or: searchFields.map((field) => ({ [field]: name })) },
+      $match: { $or: searchFields.map((field) => ({ [field]: pattern })) },
     };
   }
 

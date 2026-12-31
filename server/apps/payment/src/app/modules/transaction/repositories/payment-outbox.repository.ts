@@ -54,7 +54,7 @@ export class PaymentOutboxRepository {
   constructor(private readonly database: DataSource) {}
 
   async claim(now: Date, lease: OutboxLease) {
-    const [[entry]] = await this.database.query<[PaymentEventEntry[], number]>(
+    const [entries] = await this.database.query<[PaymentEventEntry[], number]>(
       `UPDATE payment_outbox
        SET lease_token = $2, available_at = $3
        WHERE id = (
@@ -66,7 +66,7 @@ export class PaymentOutboxRepository {
       [now, lease.leaseToken, lease.leaseExpiresAt],
     );
 
-    return entry ?? null;
+    return entries.at(0) ?? null;
   }
 
   complete(entry: PaymentEventEntry) {

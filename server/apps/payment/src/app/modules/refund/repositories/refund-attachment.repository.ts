@@ -1,8 +1,12 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { ConflictException } from '@nestjs/common';
 import type { DataSource, EntityManager } from 'typeorm';
 
-import { REFUND_ATTACHMENT_LIMIT } from '@common/constants/refund-attachment.constants';
 import type { RefundAttachment } from '@common/interfaces/grpc/payment/v1/payment';
+
+import {
+  newRefundAttachments,
+  requireRefundAttachmentIndex,
+} from '@payment/refund/domain/refund-attachment';
 
 export async function readRefundAttachments(
   database: DataSource | EntityManager,
@@ -19,11 +23,12 @@ export async function readRefundAttachments(
   }
 
   const rows = await database.query<Row[]>(
-    `SELECT refund_id AS "refundId", media_id AS "mediaId", name, mime_type AS "mimeType",
-        bytes, uploaded_by AS "uploadedBy", uploaded_at AS "uploadedAt"
-      FROM payment_refund_attachments
-      WHERE refund_id = ANY($1::uuid[]) AND position IS NOT NULL
-      ORDER BY position`,
+    `SELECT refund_id AS "refundId", media_id AS "mediaId", name,
+            mime_type AS "mimeType", bytes, uploaded_by AS "uploadedBy",
+            uploaded_at AS "uploadedAt"
+     FROM payment_refund_attachments
+     WHERE refund_id = ANY($1::uuid[]) AND position IS NOT NULL
+     ORDER BY position`,
     [refundIds],
   );
 
@@ -47,21 +52,15 @@ export async function attachRefundFiles(
 
   const existing =
     (await readRefundAttachments(transaction, [refundId])).get(refundId) ?? [];
-  const existingIds = new Set(existing.map(({ mediaId }) => mediaId));
-  const newFiles = attachments.filter(
-    ({ mediaId }) => !existingIds.has(mediaId),
-  );
-
-  if (existing.length + newFiles.length > REFUND_ATTACHMENT_LIMIT) {
-    throw new ConflictException('REFUND_ATTACHMENT_LIMIT_EXCEEDED');
-  }
+  const newFiles = newRefundAttachments(existing, attachments);
 
   for (const [index, file] of newFiles.entries()) {
     const [inserted] = await transaction.query<{ mediaId: string }[]>(
       `INSERT INTO payment_refund_attachments
         (media_id, refund_id, position, name, mime_type, bytes, uploaded_by, uploaded_at)
         VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
-        ON CONFLICT (media_id) DO NOTHING RETURNING media_id AS "mediaId"`,
+        ON CONFLICT (media_id) DO NOTHING
+        RETURNING media_id AS "mediaId"`,
       [
         file.mediaId,
         refundId,
@@ -94,11 +93,7 @@ export async function removeRefundFile(
 ) {
   const files =
     (await readRefundAttachments(transaction, [refundId])).get(refundId) ?? [];
-  const removedIndex = files.findIndex((file) => file.mediaId === mediaId);
-
-  if (removedIndex === -1) {
-    throw new NotFoundException('Refund attachment not found');
-  }
+  const removedIndex = requireRefundAttachmentIndex(files, mediaId);
 
   await transaction.query(
     'UPDATE payment_refund_attachments SET position = NULL WHERE media_id = $1',

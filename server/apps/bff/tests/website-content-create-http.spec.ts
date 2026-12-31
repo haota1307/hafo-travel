@@ -323,6 +323,60 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     expect(await read('en')).toEqual([]);
   });
 
+  it('reserves published paths per language and redirects earlier slugs to the latest publication', async () => {
+    const initial = (await (
+      await create(randomUUID(), 'Đà Nẵng 2026!')
+    ).json()) as ContentDetail;
+    const other = (await (
+      await create(randomUUID(), 'Other city')
+    ).json()) as ContentDetail;
+    const id = initial.summary.id;
+    const publish = (
+      pageId: string,
+      locale: string,
+      version: number,
+      slug: string,
+    ) =>
+      fetch(`${base}/${pageId}/publish/${locale}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ version, page: { ...initial.page, slug } }),
+      });
+    const publicBase = `${await bff.getUrl()}/public/website-content`;
+    const read = (locale: string) =>
+      fetch(`${publicBase}/pages/da-nang-2026?locale=${locale}&kind=page`);
+
+    expect(initial.page?.slug).toBe('da-nang-2026');
+    expect((await read('vi')).status).toBe(404);
+    expect((await publish(id, 'vi', 1, 'da--nang')).status).toBe(400);
+    expect((await publish(id, 'vi', 1, 'da-nang-2026')).status).toBe(201);
+    expect((await read('en')).status).toBe(404);
+    expect((await publish(id, 'en', 0, 'da-nang-2026')).status).toBe(201);
+    expect((await publish(id, 'vi', 2, 'da-nang')).status).toBe(201);
+    expect(
+      (await publish(other.summary.id, 'vi', 1, 'da-nang-2026')).status,
+    ).toBe(409);
+    expect(await (await read('vi')).json()).toMatchObject({
+      id,
+      redirect: true,
+      path: '/pages/da-nang',
+      localizedPaths: { vi: '/pages/da-nang', en: '/pages/da-nang-2026' },
+    });
+    expect(await (await read('en')).json()).toMatchObject({
+      id,
+      redirect: false,
+      path: '/pages/da-nang-2026',
+    });
+    expect(
+      await (await fetch(`${publicBase}/links?locale=vi`)).json(),
+    ).toMatchObject({
+      [id]: '/pages/da-nang',
+    });
+    expect(await list('Đà Nẵng 2026')).toMatchObject({
+      items: [{ id, path: '/pages/da-nang' }],
+    });
+  });
+
   (withAudit ? it : it.skip)(
     'audits each page change once across languages without disclosing drafts',
     async () => {

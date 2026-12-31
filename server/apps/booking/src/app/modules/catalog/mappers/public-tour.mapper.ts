@@ -7,8 +7,8 @@ import type {
   TourPage,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { publicTourPath } from '@booking/catalog/domain/tour-slug';
 import {
-  publicTourPath,
   mapGuestAgeRules,
   mapDepartures,
 } from '@booking/catalog/mappers/tour.mapper';

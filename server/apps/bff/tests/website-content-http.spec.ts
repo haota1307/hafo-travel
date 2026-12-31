@@ -141,19 +141,47 @@ describe('Website content HTTP', () => {
         items: [{ id: 'page-1', archived: false }],
       });
 
-      const write = (version: number, canWrite = true) =>
+      const write = (version: number, canWrite = true, content = page) =>
         fetch(`${base}/website-content/page-1/drafts/vi`, {
           method: 'PATCH',
           headers: {
             'Content-Type': 'application/json',
             ...(canWrite && { 'x-test-content-write': 'true' }),
           },
-          body: JSON.stringify({ version, page }),
+          body: JSON.stringify({ version, page: content }),
+        });
+      const writeLink = (href: string, pageId = '') =>
+        write(2, true, {
+          ...page,
+          blocks: [
+            { ...page.blocks[0], links: [{ label: 'Details', pageId, href }] },
+          ],
         });
 
       expect((await write(2, false)).status).toBe(403);
       expect((await write(-1)).status).toBe(400);
+
+      for (const href of [
+        '//other.test',
+        '/\\other.test',
+        '/bad path',
+        'https://',
+        'javascript:void(0)',
+      ]) {
+        expect((await writeLink(href)).status).toBe(400);
+      }
+
+      expect((await writeLink('/details', 'home')).status).toBe(400);
       expect(writeWebsitePage).not.toHaveBeenCalled();
+
+      for (const href of [
+        '/details',
+        'http://example.test',
+        'HTTPS://example.test',
+      ]) {
+        expect((await writeLink(href)).status).toBe(200);
+      }
+
       expect(await (await write(2)).json()).toEqual({
         summary: {
           ...summary,

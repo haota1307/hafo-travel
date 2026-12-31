@@ -1,6 +1,30 @@
 import { applyPermissionChanges as updatePermissions } from '@common/constants/dashboard-permissions';
 import { PERMISSION, ROLE } from '@common/constants/enum/role.enum';
 
+const permissionCatalog = new Set<string>(Object.values(PERMISSION));
+
+export function isRolePermission(code: string): code is PERMISSION {
+  return permissionCatalog.has(code);
+}
+
+export function legacyPermissionChanges(
+  current: PERMISSION[] | undefined,
+  next: PERMISSION[] | undefined,
+) {
+  if (
+    !next ||
+    !current ||
+    current.every((code) => permissionCatalog.has(code))
+  ) {
+    return undefined;
+  }
+
+  return {
+    grant: next.filter((code) => !current.includes(code)),
+    revoke: current.filter((code) => !next.includes(code)),
+  };
+}
+
 export function effectiveAccountPermissions(
   name: string,
   permissions: PERMISSION[],

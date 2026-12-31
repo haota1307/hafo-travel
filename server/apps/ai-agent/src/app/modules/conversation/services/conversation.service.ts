@@ -10,6 +10,10 @@ import type {
   AssistantResponse,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
 import { ConversationRepository } from '@ai-agent/conversation/repositories/conversation.repository';
+import { preferenceFilter } from '@ai-agent/conversation/domain/preference-intent';
+
+const recentTurnLimit = 4;
+const preferenceLimit = 4;
 
 @Injectable()
 export class ConversationService implements OnModuleInit, OnModuleDestroy {
@@ -43,7 +47,7 @@ export class ConversationService implements OnModuleInit, OnModuleDestroy {
 
     const { turns, summary } = await this.conversations.read(
       { userId, id: conversationId },
-      4,
+      recentTurnLimit,
     );
     const history = turns.flatMap((turn) => [
       { role: 'user', text: turn.message },
@@ -69,31 +73,21 @@ export class ConversationService implements OnModuleInit, OnModuleDestroy {
   }
 
   async relevant({ userId, message }: AssistantRequest) {
-    if (
-      !userId ||
-      !/gợi ý|đề xuất|tư vấn|tìm|đi đâu|tour|recommend|suggest|where to|trip/i.test(
-        message,
-      ) ||
-      /không thích|tránh|không muốn|avoid|do not|don't/i.test(message)
-    ) {
+    if (!userId) {
+      return [];
+    }
+
+    const matches = preferenceFilter(message);
+
+    if (!matches) {
       return [];
     }
 
     const preferences = await this.conversations.preferences(userId);
-    const words = message.toLowerCase().split(/\s+/);
-    const general =
-      /gợi ý|đề xuất|tư vấn|đi đâu|recommend|suggest|where to/i.test(message);
 
     return preferences
       .map((item) => item.text)
-      .filter(
-        (text) =>
-          general ||
-          text
-            .toLowerCase()
-            .split(/\s+/)
-            .some((word) => word.length >= 3 && words.includes(word)),
-      )
-      .slice(0, 4);
+      .filter(matches)
+      .slice(0, preferenceLimit);
   }
 }

@@ -18,10 +18,7 @@ import type {
   CustomerOverviewQuery,
   ListCustomersRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
-import {
-  ACCOUNT_FULL_NAME_MAX_LENGTH,
-  isAccountFullNameValid,
-} from '@common/utils/account-name.util';
+import { ACCOUNT_FULL_NAME_MAX_LENGTH } from '@common/utils/account-name.util';
 
 import {
   auditUserCreated,
@@ -36,6 +33,7 @@ import { RoleService } from '@identity/role/services/role.service';
 import { createUserRequestMapper } from '@identity/user/mappers/user-request.mapper';
 import { UserRepository } from '@identity/user/repositories/user.repository';
 import { requireAccessChange } from '@identity/user/user-access';
+import { requireAccountName } from '@identity/user/validators/account-profile';
 
 @Injectable()
 export class UserService {
@@ -46,12 +44,7 @@ export class UserService {
   ) {}
 
   async create(data: CreateUserRequest, processId: string) {
-    const fullName = data.fullName?.trim() ?? '';
-
-    if (!isAccountFullNameValid(fullName)) {
-      throw new BadRequestException('Invalid account name');
-    }
-
+    const fullName = requireAccountName(data.fullName);
     const existingUser = await this.userRepository.exists(data.email);
 
     if (existingUser) {

@@ -2,7 +2,7 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import type { ClientSession, Types } from 'mongoose';
 
-import { PERMISSION } from '@common/constants/enum/role.enum';
+import type { PERMISSION } from '@common/constants/enum/role.enum';
 import {
   Role,
   type RoleDisplayNames,
@@ -10,6 +10,8 @@ import {
   RoleModelName,
 } from '@common/schemas/role.schema';
 import { type UserModel, UserModelName } from '@common/schemas/user.schema';
+
+import { legacyPermissionChanges } from '@identity/role/role-permissions';
 
 export type RoleInput = Pick<Role, 'name' | 'description' | 'permissions'> &
   RoleDisplayNames;
@@ -76,24 +78,15 @@ export class RoleRepository {
         ? { $or: [{ permissions: [] }, { permissions: null }] }
         : { permissions: currentPermissions };
     const match = { ...filter, ...(currentPermissions && expected) };
-    const catalog = new Set(Object.values(PERMISSION));
+    const changes = legacyPermissionChanges(currentPermissions, permissions);
 
-    if (
-      !permissions ||
-      !currentPermissions ||
-      currentPermissions.every((code) => catalog.has(code))
-    ) {
+    if (!changes) {
       return this.roleModel
         .findOneAndUpdate(match, { $set: data }, options)
         .exec();
     }
 
-    const grant = permissions.filter(
-      (code) => !currentPermissions.includes(code),
-    );
-    const revoke = currentPermissions.filter(
-      (code) => !permissions.includes(code),
-    );
+    const { grant, revoke } = changes;
 
     if (revoke.length > 0) {
       const updated = await this.roleModel

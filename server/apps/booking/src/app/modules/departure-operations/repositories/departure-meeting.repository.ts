@@ -2,11 +2,7 @@ import { notifyBookingOwner } from '@booking/reservation/repositories/booking-no
 import { bookingCode } from '@booking/reservation/repositories/booking-query';
 import { isDeepStrictEqual } from 'node:util';
 
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
@@ -23,7 +19,7 @@ import {
 import type { BookingClock } from '@booking/common/booking-clock';
 import { selectActiveMeetingPoint } from '@booking/catalog/repositories/meeting-point.repository';
 import {
-  isMeetingDateForDeparture,
+  hasMeetingScheduleChanged,
   requireDepartureMeeting,
 } from '@booking/departure-operations/domain/departure-meeting';
 import { cancelObsoleteMeetingNotices } from '@booking/departure-operations/repositories/departure-notifications.repository';
@@ -120,12 +116,12 @@ export async function updateDepartureMeeting(
     : !reapplyMeetingPoint && departure.source?.id === meetingPointId
       ? departure.source
       : await selectActiveMeetingPoint(manager, meetingPointId);
-  const meeting = requireDepartureMeeting(input, source);
+  const meeting = requireDepartureMeeting(
+    input,
+    source,
+    departure.departureDate,
+  );
   const sourceChanged = departure.source?.id !== source?.id;
-
-  if (!isMeetingDateForDeparture(meeting.date, departure.departureDate)) {
-    throw new BadRequestException('INVALID_DEPARTURE_MEETING_DATE');
-  }
 
   const previous = departure.meeting;
   const meetingChanged = !isDeepStrictEqual(previous, meeting);
@@ -134,17 +130,7 @@ export async function updateDepartureMeeting(
     return false;
   }
 
-  const meetingScheduleChanged = Boolean(
-    previous?.date &&
-    previous.time &&
-    previous.locationName &&
-    previous.address &&
-    (previous.date !== meeting.date ||
-      previous.time !== meeting.time ||
-      previous.locationName !== meeting.locationName ||
-      previous.locationNameEn !== meeting.locationNameEn ||
-      previous.address !== meeting.address),
-  );
+  const meetingScheduleChanged = hasMeetingScheduleChanged(previous, meeting);
   const revision = meetingChanged
     ? departure.meetingRevision + 1
     : departure.meetingRevision;
@@ -161,9 +147,12 @@ export async function updateDepartureMeeting(
     const owners = await manager.query<
       { id: string; code: string; customerUserId: string }[]
     >(
-      `SELECT booking.id,${bookingCode} AS code,booking.data->>'customerUserId' AS "customerUserId"
-         FROM bookings booking WHERE booking.departure_id=$1 AND booking.status='confirmed'
-         AND booking.data->>'customerUserId'<>'' FOR UPDATE`,
+      `SELECT booking.id, ${bookingCode} AS code,
+           booking.data->>'customerUserId' AS "customerUserId"
+         FROM bookings booking
+         WHERE booking.departure_id = $1 AND booking.status = 'confirmed'
+           AND booking.data->>'customerUserId' <> ''
+         FOR UPDATE`,
       [id],
     );
 

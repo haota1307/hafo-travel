@@ -29,6 +29,10 @@ import {
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { ManagedAccountService } from '@identity/user/services/managed-account.service';
 import {
+  draftPageSlug,
+  reservePageSlug,
+} from '@identity/website-content/domain/page-path';
+import {
   mapPageSummary,
   pagePath,
 } from '@identity/website-content/mappers/website-content.mapper';
@@ -53,15 +57,6 @@ const emptyTranslation = (): Translation => ({
   draft: null,
   published: null,
 });
-
-const slugify = (value: string) =>
-  value
-    .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
-    .replace(/[đĐ]/g, 'd')
-    .toLowerCase()
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
 
 @Injectable()
 export class WebsiteContentService implements OnModuleInit {
@@ -171,7 +166,12 @@ export class WebsiteContentService implements OnModuleInit {
         vi: {
           version: 1,
           publishedVersion: null,
-          draft: { title, slug: slugify(title), description: '', blocks: [] },
+          draft: {
+            title,
+            slug: draftPageSlug(title),
+            description: '',
+            blocks: [],
+          },
           published: null,
         },
       },
@@ -244,17 +244,7 @@ export class WebsiteContentService implements OnModuleInit {
       }
 
       if (input.publish && page.kind === 'page') {
-        const slug = input.page.slug;
-
-        if (!slug || !/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) {
-          throw new BadRequestException('Invalid slug');
-        }
-
-        const reservation = `${locale}:${slug}`;
-
-        if (!page.reservations.includes(reservation)) {
-          page.reservations.push(reservation);
-        }
+        reservePageSlug(page.reservations, locale, input.page.slug);
       }
 
       if (

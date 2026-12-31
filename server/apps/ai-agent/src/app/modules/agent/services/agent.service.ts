@@ -5,7 +5,7 @@ import type {
   AssistantResponse,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
-import { envNumber } from '@common/utils/env-number.util';
+import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
 import { ConversationService } from '@ai-agent/conversation/services/conversation.service';
 import {
   ToolsService,
@@ -15,13 +15,14 @@ import { tools } from '@ai-agent/tools/tool-definitions';
 import { buildInput, instructions, summarize } from '@ai-agent/agent/context';
 import {
   OpenAiService,
-  safeJson,
   TokenLimit,
 } from '@ai-agent/agent/services/open-ai.service';
+import { safeJson } from '@ai-agent/agent/domain/contact-redaction';
 
 @Injectable()
 export class AgentService {
   constructor(
+    private readonly config: AgentConfiguration,
     private readonly conversations: ConversationService,
     private readonly provider: OpenAiService,
     private readonly lookup: ToolsService,
@@ -44,7 +45,7 @@ export class AgentService {
   ): Promise<AssistantResponse> {
     const vi = request.locale === 'vi';
     const budget = {
-      remaining: envNumber('AI_AGENT_MAX_TOKENS', 16000, undefined, 1),
+      remaining: this.config.MAX_TOKENS,
       context,
     };
     const turn: Turn = {
@@ -60,7 +61,7 @@ export class AgentService {
     const input: object[] = buildInput(request, preferences);
 
     try {
-      const limit = envNumber('AI_AGENT_MAX_TOOL_CALLS', 5, undefined, 0, 10);
+      const limit = this.config.MAX_TOOL_CALLS;
 
       for (let count = 0; count <= limit; count++) {
         const output = await this.provider.respond(

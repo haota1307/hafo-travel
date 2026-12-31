@@ -127,6 +127,21 @@ export class InboxRepository {
     });
   }
 
+  async removeExpired(cutoff: Date) {
+    const connection = await this.database.connect();
+
+    await connection.transaction(async (manager) => {
+      await manager.query(
+        `UPDATE notification_rollout
+         SET enabled_at = GREATEST(enabled_at, $1)`,
+        [cutoff],
+      );
+      await manager.query('DELETE FROM notifications WHERE occurred_at < $1', [
+        cutoff,
+      ]);
+    });
+  }
+
   async hasStaffItems(userId: string, staffTargetKinds: string[]) {
     const connection = await this.database.connect();
     const [staffItem] = await connection.query<{ id: string }[]>(

@@ -37,6 +37,24 @@ const migrations: (new () => MigrationInterface)[] = require('@payment/migration
 const databaseUrl = process.env['PAYMENT_TEST_DATABASE_URL'];
 export const describePayment = databaseUrl ? describe : describe.skip;
 
+export function setPaymentTime(now: string | number) {
+  jest.useFakeTimers({
+    now: new Date(now),
+    doNotFake: [
+      'hrtime',
+      'nextTick',
+      'performance',
+      'queueMicrotask',
+      'setImmediate',
+      'clearImmediate',
+      'setInterval',
+      'clearInterval',
+      'setTimeout',
+      'clearTimeout',
+    ],
+  });
+}
+
 function freePort(): Promise<number> {
   const server = createServer();
 

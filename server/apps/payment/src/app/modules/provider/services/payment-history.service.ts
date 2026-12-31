@@ -2,10 +2,14 @@
 
 import { Injectable, ServiceUnavailableException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { isISO8601, isUUID } from 'class-validator';
+import { isUUID } from 'class-validator';
 
 import type { ProviderConfiguration } from '@payment/config/provider.configuration';
-import { bankTime, parseBankTime } from '@payment/provider/bank-time';
+import {
+  bankTime,
+  isBankTime,
+  parseBankTime,
+} from '@payment/provider/bank-time';
 import { type IncomingTransfer } from '@payment/common/incoming-transfer';
 
 export type HistoryQuery = {
@@ -18,8 +22,8 @@ export type HistoryQuery = {
 type HistoryPage = {
   status: string;
   data: Record<string, unknown>[];
-  meta: {
-    pagination: { current_page: number; last_page: number; has_more: boolean };
+  meta?: {
+    pagination?: { current_page: number; last_page: number; has_more: boolean };
   };
 };
 
@@ -46,9 +50,7 @@ function incoming(
   }
 
   if (
-    typeof row.transaction_date !== 'string' ||
-    !isISO8601(row.transaction_date, { strict: true }) ||
-    !/^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}:\d{2}/.test(row.transaction_date) ||
+    !isBankTime(row.transaction_date) ||
     typeof row.amount_in !== 'number' ||
     !Number.isSafeInteger(row.amount_in) ||
     row.amount_in <= 0 ||
@@ -129,14 +131,15 @@ export class PaymentHistoryService {
         throw new ServiceUnavailableException('History request failed');
       }
 
-      const body = (await response.json()) as HistoryPage;
+      const body = (await response.json()) as HistoryPage | null;
       const pagination = body?.meta?.pagination;
-      const hasMore = page < pagination?.last_page;
+      const hasMore = pagination && page < pagination.last_page;
 
       if (
         body?.status !== 'success' ||
         !Array.isArray(body.data) ||
-        pagination?.current_page !== page ||
+        !pagination ||
+        pagination.current_page !== page ||
         !Number.isInteger(pagination.last_page) ||
         pagination.last_page < page ||
         pagination.has_more !== hasMore

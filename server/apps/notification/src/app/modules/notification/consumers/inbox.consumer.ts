@@ -10,6 +10,7 @@ import {
   type KafkaMessageContext,
 } from '@common/kafka';
 import { createInAppNotification } from '@common/notification-delivery/topic';
+import { TIME_HH_MM_PATTERN } from '@common/utils/date.util';
 import { accountNotification } from '@notification/consumers/account-notification';
 import { InboxService } from '@notification/services/inbox.service';
 import {
@@ -276,7 +277,7 @@ function validatedCommand(
       if (
         ['DEPARTURE_REMINDER', 'DEPARTURE_MEETING_CHANGED'].includes(type) &&
         isISO8601(data.meetingDate) &&
-        /^([01]\d|2[0-3]):[0-5]\d$/.test(data.meetingTime) &&
+        TIME_HH_MM_PATTERN.test(data.meetingTime) &&
         typeof data.locationName === 'string' &&
         data.locationName.trim()
       ) {

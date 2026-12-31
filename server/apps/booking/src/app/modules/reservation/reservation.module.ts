@@ -34,6 +34,10 @@ import { ReservationRepository } from '@booking/reservation/repositories/reserva
 import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
 import { BookingOverviewService } from '@booking/reservation/services/booking-overview.service';
 import { BookingRefundService } from '@booking/reservation/services/booking-refund.service';
+import { BookingChangeService } from '@booking/reservation/services/booking-change.service';
+import { BookingPaymentSyncService } from '@booking/reservation/services/booking-payment-sync.service';
+import { TourReviewService } from '@booking/reservation/services/tour-review.service';
+import { BookingHoldService } from '@booking/reservation/services/booking-hold.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
 
@@ -69,6 +73,10 @@ import { SagaInterventionService } from '@booking/reservation/services/saga-inte
     ReservationReadRepository,
     ReservationRepository,
     ReservationService,
+    BookingHoldService,
+    BookingChangeService,
+    BookingPaymentSyncService,
+    TourReviewService,
     SagaInterventionService,
     TourMediaService,
     BookingHoldExpiryService,

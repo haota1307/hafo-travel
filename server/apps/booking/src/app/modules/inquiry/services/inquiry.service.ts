@@ -11,7 +11,7 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { isDateString, isUUID } from 'class-validator';
+import { isUUID } from 'class-validator';
 import type { EntityManager } from 'typeorm';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
@@ -21,7 +21,6 @@ import {
   INQUIRY_SORT_FIELDS,
   INQUIRY_STATUSES,
   INQUIRY_TRAVELER_COUNT_MAX,
-  type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import {
   TOUR_LOCALES,
@@ -45,6 +44,7 @@ import {
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import { notifyInquiry } from '@booking/inquiry/repositories/inquiry-notification';
+import { isDateOnly, isDateOnlyWithNonzeroYear } from '@common/utils/date.util';
 import { getProcessId } from '@common/utils/string.util';
 import {
   recordBookingAudit,
@@ -64,20 +64,33 @@ import {
   requireListSort,
 } from '@booking/common/booking.validation';
 import { mapInquiry } from '@booking/inquiry/mappers/inquiry.mapper';
-import {
-  InquiryRepository,
-  type InquiryChanges,
-} from '@booking/inquiry/repositories/inquiry.repository';
+import type { InquiryChanges } from '@booking/inquiry/domain/inquiry-changes';
+import { InquiryRepository } from '@booking/inquiry/repositories/inquiry.repository';
 
 const OWNER_LOOKUP_RESPONSE_MARGIN_MS = 250;
 const OWNER_LOOKUP_RETRY_STATUSES = [408, 502, 503, 504];
 
-function validTravelerCount(value: number | undefined): value is number {
+function validTravelerCount(
+  value: number | undefined,
+  minimum = 0,
+): value is number {
   return (
     value !== undefined &&
     Number.isInteger(value) &&
-    value >= 0 &&
+    value >= minimum &&
     value <= INQUIRY_TRAVELER_COUNT_MAX
+  );
+}
+
+function isValidDepartureSelection(
+  selection: InquiryDepartureSelectionInput,
+): selection is Required<InquiryDepartureSelectionInput> {
+  return (
+    TOUR_LOCALES.some((supported) => supported === selection.locale) &&
+    isDateOnlyWithNonzeroYear(selection.departureDate) &&
+    validTravelerCount(selection.adultCount, 1) &&
+    validTravelerCount(selection.childCount) &&
+    validTravelerCount(selection.infantCount)
   );
 }
 
@@ -435,19 +448,10 @@ export class InquiryService implements OnModuleInit {
       return this.inquiries.create(values, manager);
     }
 
-    const { departureDate, locale, adultCount, childCount, infantCount } =
-      selection;
-
     if (
       !retreatSlug ||
       !TOUR_SLUG_PATTERN.test(retreatSlug) ||
-      !TOUR_LOCALES.some((supported) => supported === locale) ||
-      !/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
-      !isDateString(departureDate, { strict: true }) ||
-      !validTravelerCount(adultCount) ||
-      adultCount < 1 ||
-      !validTravelerCount(childCount) ||
-      !validTravelerCount(infantCount)
+      !isValidDepartureSelection(selection)
     ) {
       throw new BadRequestException('Invalid departure selection');
     }
@@ -456,12 +460,8 @@ export class InquiryService implements OnModuleInit {
       values,
       retreatSlug,
       {
+        ...selection,
         departureId: requireBookingId(selection.departureId),
-        departureDate,
-        locale,
-        adultCount,
-        childCount,
-        infantCount,
       },
       manager,
     );
@@ -474,9 +474,7 @@ export class InquiryService implements OnModuleInit {
     const changes: InquiryChanges = {};
 
     if (status !== undefined) {
-      const validStatus: InquiryStatus | undefined = INQUIRY_STATUSES.find(
-        (value) => value === status,
-      );
+      const validStatus = INQUIRY_STATUSES.find((value) => value === status);
 
       if (!validStatus) {
         throw new BadRequestException('Invalid inquiry status');
@@ -484,17 +482,15 @@ export class InquiryService implements OnModuleInit {
 
       changes.status = validStatus;
     }
+
     if (followUp !== undefined) {
-      if (
-        followUp &&
-        (!/^\d{4}-\d{2}-\d{2}$/.test(followUp) ||
-          !isDateString(followUp, { strict: true }))
-      ) {
+      if (followUp && !isDateOnly(followUp)) {
         throw new BadRequestException('Invalid inquiry follow-up date');
       }
 
       changes.followUp = followUp || null;
     }
+
     if (note !== undefined) {
       if (note.length > 2000) {
         throw new BadRequestException('Inquiry note exceeds 2000 characters');
@@ -502,6 +498,7 @@ export class InquiryService implements OnModuleInit {
 
       changes.note = note.trim() || null;
     }
+
     if (ownerUserId !== undefined) {
       const ownerId = ownerUserId.trim();
 

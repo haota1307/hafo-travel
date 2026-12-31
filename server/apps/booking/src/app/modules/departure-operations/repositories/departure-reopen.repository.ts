@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import {
@@ -6,6 +6,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import type { BookingClock } from '@booking/common/booking-clock';
+import { reopenDepartureStatus } from '@booking/departure-operations/domain/departure-transition';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
 import { departureCode } from '@booking/departure/repositories/departure.expression';
 
@@ -30,13 +31,8 @@ export async function reopenDeparture(
     throw new NotFoundException('Departure not found');
   }
 
-  const previous = completion ? 'completed' : 'departed';
-  const next = completion ? 'departed' : 'gathering';
-
-  if (departure.operationStatus !== previous) {
-    throw new ConflictException('DEPARTURE_REOPEN_UNAVAILABLE');
-  }
-
+  const previous = departure.operationStatus;
+  const next = reopenDepartureStatus(previous, completion);
   const occurredAt = clock.now();
 
   await manager.query(

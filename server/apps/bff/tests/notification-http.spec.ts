@@ -212,10 +212,53 @@ describeNotifications(
       await replay();
       expect(await inbox.list(base, customer)).toEqual(remaining);
 
-      retention.setTime(Date.parse(first.occurredAt) + 180 * 86400000 - 1);
-      expect(await inbox.list(base, customer)).toEqual(remaining);
-      retention.setTime(retention.getTime() + 2);
+      const database = await inbox.connect();
+      const cutoff = async () => {
+        const [row] = await database.query<{ enabled_at: Date }[]>(
+          'SELECT enabled_at FROM notification_rollout',
+        );
+
+        return row.enabled_at.getTime();
+      };
+      const occurredAt = Date.parse(first.occurredAt);
+      const expiresAt = occurredAt + 180 * 86_400_000;
+
+      for (const offset of [-1, 0]) {
+        retention.setTime(expiresAt + offset);
+        await waitForKafka(
+          async () => (await cutoff()) === occurredAt + offset,
+        );
+        expect(await inbox.list(base, customer)).toEqual(remaining);
+      }
+
+      await database.query(`
+        CREATE SEQUENCE delete_attempts;
+        CREATE FUNCTION fail_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+        BEGIN
+          PERFORM nextval('delete_attempts');
+          RAISE EXCEPTION 'Forced notification deletion failure';
+        END $$;
+        CREATE TRIGGER fail_delete AFTER DELETE ON notifications
+          FOR EACH ROW EXECUTE FUNCTION fail_delete();
+      `);
+
+      try {
+        retention.setTime(expiresAt + 1);
+        await waitForKafka(async () => {
+          const [attempt] = await database.query<{ is_called: boolean }[]>(
+            'SELECT is_called FROM delete_attempts',
+          );
+
+          return attempt.is_called;
+        });
+        expect(await cutoff()).toBe(occurredAt);
+        expect(await inbox.list(base, customer)).toEqual(remaining);
+      } finally {
+        await database.query('DROP TRIGGER fail_delete ON notifications');
+      }
+
       await inbox.waitForCount(base, customer, 0);
+      expect(await cutoff()).toBe(occurredAt + 1);
       await replay();
       expect((await inbox.list(base, customer)).total).toBe(0);
     }, 90000);

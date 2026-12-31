@@ -1,4 +1,4 @@
-import { ConflictException, NotFoundException } from '@nestjs/common';
+import { NotFoundException } from '@nestjs/common';
 import type { EntityManager } from 'typeorm';
 
 import type { DepartureStatus } from '@common/constants/departure.constants';
@@ -9,6 +9,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import type { BookingClock } from '@booking/common/booking-clock';
+import { requireDepartureConfirmation } from '@booking/departure-operations/domain/departure-transition';
 import { saveDepartureAttendance } from '@booking/departure-operations/repositories/departure-attendance-state';
 import { appendDepartureOperationHistory } from '@booking/departure-operations/repositories/departure-operation-history.repository';
 import { readDepartureReadiness } from '@booking/departure-operations/repositories/departure-readiness.repository';
@@ -40,15 +41,11 @@ export async function confirmDeparture(
   const occurredAt = clock.now();
   const readiness = await readDepartureReadiness(manager, id, occurredAt);
 
-  if (!readiness.ready) {
-    throw new ConflictException('DEPARTURE_CONFIRMATION_BLOCKED');
-  }
-  if (
-    readiness.manifestRevision !== manifestRevision ||
-    readiness.unmarkedPassengers !== confirmedAbsentCount
-  ) {
-    throw new ConflictException('DEPARTURE_MANIFEST_CHANGED');
-  }
+  requireDepartureConfirmation(
+    readiness,
+    manifestRevision,
+    confirmedAbsentCount,
+  );
 
   for (const { bookingId, rows } of readiness.manifest) {
     for (const row of rows) {

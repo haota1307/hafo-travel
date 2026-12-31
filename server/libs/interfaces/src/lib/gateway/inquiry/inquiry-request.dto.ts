@@ -40,6 +40,10 @@ import {
   TOUR_PAGE_LIMITS,
   TOUR_SLUG_PATTERN,
 } from '@common/constants/tour.constants';
+import {
+  DATE_ONLY_NONZERO_YEAR_PATTERN,
+  DATE_ONLY_PATTERN,
+} from '@common/utils/date.util';
 
 function trimInquiryField({ value }: TransformFnParams): unknown {
   return typeof value === 'string' ? value.trim() : value;
@@ -109,7 +113,7 @@ class InquiryDepartureSelectionDto {
 
   @ApiProperty({ format: 'date' })
   @IsString()
-  @Matches(/^(?!0000)\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   departureDate: string;
 
@@ -161,7 +165,7 @@ export class UpdateInquiryRequestDto {
   @ApiPropertyOptional({ format: 'date' })
   @Transform(trimInquiryField)
   @ValidateIf(isNonEmpty)
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   followUp?: string;
 

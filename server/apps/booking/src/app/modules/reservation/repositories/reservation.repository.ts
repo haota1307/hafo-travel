@@ -67,6 +67,8 @@ import {
   bookingTotal,
   canCustomerEditDetails,
   canCustomerEditPassengers,
+  defaultBookingHold,
+  requireBookingHold,
   isBookingEditable,
   isBookingExpired,
 } from '@booking/reservation/domain/booking-policy';
@@ -287,11 +289,10 @@ export class ReservationRepository {
             return { outcome: 'price_changed', quote };
           }
 
-          const holdExpiresAt = new Date(
-            Math.min(
-              now.getTime() + 30 * 60_000,
-              bookingHoldCutoff(departure.departureDate).getTime(),
-            ),
+          const holdExpiresAt = defaultBookingHold(
+            now,
+            bookingHoldCutoff(departure.departureDate),
+            'checkout',
           ).toISOString();
           const context = {
             actor: { type: 'customer', userId: customerUserId },
@@ -584,13 +585,7 @@ export class ReservationRepository {
         const hold = new Date(request.holdExpiresAt);
         const cutoff = bookingHoldCutoff(current.departureDate);
 
-        if (
-          !Number.isFinite(hold.getTime()) ||
-          hold <= new Date(current.holdExpiresAt) ||
-          hold > cutoff
-        ) {
-          throw new BadRequestException('BOOKING_HOLD_INVALID');
-        }
+        requireBookingHold(hold, new Date(current.holdExpiresAt), cutoff);
 
         await manager.query(
           'UPDATE bookings SET hold_expires_at = $2 WHERE id = $1',

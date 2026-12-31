@@ -96,14 +96,7 @@ export class InquiryController implements OnModuleInit {
   ) {
     const contact = { name, email, phoneNumber, message, retreatSlug };
 
-    if (
-      departureSelection &&
-      (!retreatSlug ||
-        departureSelection.adultCount +
-          departureSelection.childCount +
-          departureSelection.infantCount ===
-          0)
-    ) {
+    if (departureSelection && !retreatSlug) {
       throw new BadRequestException('Invalid departure selection');
     }
 

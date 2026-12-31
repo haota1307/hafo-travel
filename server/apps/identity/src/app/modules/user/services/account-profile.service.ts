@@ -8,7 +8,6 @@ import {
   type OnModuleInit,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
-import { isDateString } from 'class-validator';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { CODE_ERROR } from '@common/constants/enum/code-error.enum';
@@ -22,7 +21,6 @@ import {
   MEDIA_SERVICE_NAME,
   type MediaServiceClient,
 } from '@common/interfaces/grpc/media/v1/media';
-import { isAccountFullNameValid } from '@common/utils/account-name.util';
 import {
   requestGrpcReadData,
   type GrpcCallContext,
@@ -33,6 +31,10 @@ import { NotificationOutboxRepository } from '@identity/notification-outbox/repo
 import { ManagedAccountRepository } from '@identity/user/repositories/managed-account.repository';
 import { AccountWriteService } from '@identity/user/services/account-write.service';
 import type { AccountAudience } from '@identity/user/user-access';
+import {
+  requireAccountName,
+  validateProfileContact,
+} from '@identity/user/validators/account-profile';
 
 type ProfileInput = UpdateInternalUserRequest &
   Pick<UpdateCustomerRequest, 'supportStaffId'>;
@@ -134,13 +136,13 @@ export class AccountProfileService implements OnModuleInit {
     audience: AccountAudience,
   ) {
     const { birthDate, supportStaffId } = input;
-    const fullName = input.fullName?.trim();
+    const fullName =
+      input.fullName === undefined
+        ? undefined
+        : requireAccountName(input.fullName);
     const phoneNumber = input.phoneNumber?.trim();
     const address = input.address?.trim();
 
-    if (fullName !== undefined && !isAccountFullNameValid(fullName)) {
-      throw new BadRequestException('Invalid account name');
-    }
     if (
       input.avatarMediaId !== undefined &&
       audience === 'customer' &&
@@ -182,28 +184,8 @@ export class AccountProfileService implements OnModuleInit {
     if (Object.values(profile).every((value) => value === undefined)) {
       throw new BadRequestException('Expected a profile field');
     }
-    if (
-      birthDate &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(birthDate) ||
-        !isDateString(birthDate, { strict: true }) ||
-        birthDate >
-          new Intl.DateTimeFormat('sv-SE', {
-            timeZone: 'Asia/Ho_Chi_Minh',
-          }).format(new Date()))
-    ) {
-      throw new BadRequestException('Invalid birth date');
-    }
-    if (
-      phoneNumber &&
-      (phoneNumber.length > 32 ||
-        !/^\+?[\d ().-]+$/.test(phoneNumber) ||
-        !/^\d{7,15}$/.test(phoneNumber.replace(/\D/g, '')))
-    ) {
-      throw new BadRequestException('Invalid phone number');
-    }
-    if (address && address.length > 500) {
-      throw new BadRequestException('Invalid address');
-    }
+
+    validateProfileContact(profile);
 
     return profile;
   }

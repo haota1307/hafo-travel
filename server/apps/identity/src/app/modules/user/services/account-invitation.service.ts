@@ -16,7 +16,6 @@ import type {
   ResendInternalUserInvitationRequest,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import type { Role } from '@common/schemas/role.schema';
-import { isAccountFullNameValid } from '@common/utils/account-name.util';
 import { isMongoDuplicateKeyError } from '@common/utils/error.util';
 
 import {
@@ -33,6 +32,7 @@ import {
   type AccountAudience,
   requireAssignableRole,
 } from '@identity/user/user-access';
+import { requireAccountName } from '@identity/user/validators/account-profile';
 
 export type AccountInvitation =
   | { audience: 'customer'; request: InviteCustomerRequest }
@@ -51,12 +51,9 @@ export class AccountInvitationService {
 
   async createInvitation(invitation: AccountInvitation, processId?: string) {
     const input = invitation.request;
-    const fullName = input.fullName?.trim() ?? '';
+    const fullName = requireAccountName(input.fullName);
     const email = input.email.trim().toLowerCase();
 
-    if (!isAccountFullNameValid(fullName)) {
-      throw new BadRequestException('Invalid account name');
-    }
     if (!isEmail(email) || email.length > 254) {
       throw new BadRequestException('Invalid email');
     }

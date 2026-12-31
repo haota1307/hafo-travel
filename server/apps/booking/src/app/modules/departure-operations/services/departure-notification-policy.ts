@@ -36,9 +36,7 @@ export class DepartureNotificationPolicy implements OnModuleInit {
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
     private readonly identityClient: ClientGrpc,
   ) {
-    this.publicOrigin =
-      configuration.get<string>('AUTH_PUBLIC_ORIGIN') ||
-      (process.env['NODE_ENV'] === 'production' ? '' : 'http://localhost:3000');
+    this.publicOrigin = configuration.getOrThrow<string>('AUTH_PUBLIC_ORIGIN');
   }
 
   onModuleInit() {

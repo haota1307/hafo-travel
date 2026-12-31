@@ -15,7 +15,45 @@ BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu ng
 | Notification | Gửi email qua Resend theo yêu cầu gRPC                                                                                                                         |
 | Booking      | Lưu yêu cầu tư vấn, hành trình, bản nháp và bản đã đăng theo ngôn ngữ, lịch khởi hành, đơn đặt tour và lịch sử thay đổi trong PostgreSQL. Quản lý giữ chỗ.     |
 | Payment      | Tạo yêu cầu thanh toán, nhận webhook, đồng bộ lịch sử chuyển khoản, đối soát và phát sự kiện qua outbox. [Hướng dẫn Payment](../server/apps/payment/README.md) |
-| AI Agent     | Hội thoại, công cụ tra cứu, RAG và sở thích trên PostgreSQL với pgvector. Xem [luồng trợ lý](README.md#ai-agent-và-giỏ-hàng) |
+| AI Agent     | Hội thoại, công cụ tra cứu, RAG và sở thích trên PostgreSQL với pgvector. Xem [luồng trợ lý](README.md#ai-agent-và-giỏ-hàng)                                   |
+
+## Tổ chức module và chia sẻ code
+
+Chỉ tạo thư mục khi module có phần việc tương ứng. Dùng `controllers/` cho điểm nhận request, `services/` cho nghiệp vụ và điều phối, `repositories/` cho truy vấn, `mappers/` cho chuyển đổi dữ liệu. Khi cần tách riêng, đặt quy tắc nghiệp vụ độc lập với database trong `domain/`, kiểm tra đầu vào đặc thù trong `validators/`, hằng số và kiểu dữ liệu trong `constants/` và `types/`. Giữ file đăng ký module ở gốc module.
+
+- Giữ logic dùng trong một hàm ngay tại hàm đó. Dùng private method khi cần đặt tên cho một bước xử lý trong class. Tách service theo trách nhiệm có thể mô tả độc lập, tránh tạo lớp chỉ chuyển tiếp tham số.
+- Nhiều class trong cùng module dùng chung logic thì giữ tại module. Nhiều module của cùng app dùng chung thì đặt trong thư mục `common/` theo alias của app. Ví dụ, `@booking/common/*` trỏ tới `apps/booking/src/app/modules/common/*`. Chỉ đưa logic vào `libs/` khi nhiều app dùng cùng một quy tắc và cùng ý nghĩa.
+- Đặt tên hàm theo điều kiện nghiệp vụ phức tạp, chẳng hạn `canConfirmTaskCost`. Viết trực tiếp điều kiện đơn giản. Dùng guard và trả về sớm để giảm lồng nhau, giữ thứ tự kiểm tra quyền và trả lỗi.
+- Đặt tên cho giá trị cố định có ý nghĩa nghiệp vụ. Trước khi bỏ import, kiểu, hàm, lớp trung gian hoặc bước mapping, kiểm tra cả đăng ký dependency injection, decorator, handler và các trường thực sự trả về.
+
+## Cấu hình ứng dụng
+
+- Đọc biến môi trường, đặt giá trị mặc định và kiểm tra giới hạn trong `apps/<app>/src/configuration/`. Đăng ký nhóm cấu hình trong `index.ts` bằng `@ValidateNested()` và `@Type()` để `createConfiguration()` kiểm tra khi khởi động. Xem [cấu hình AI Agent](../server/apps/ai-agent/src/configuration/index.ts).
+- Service nhận cấu hình qua dependency injection. Tránh đọc lại `process.env` khi xử lý từng yêu cầu. Giữ cấu hình liên app trong `libs/configuration` khi cùng ý nghĩa và quy tắc.
+- Phân biệt giá trị rỗng với số `0` hợp lệ. Ví dụ, `AI_AGENT_SYNC_SECONDS=0` tắt đồng bộ tự động, còn giá trị rỗng dùng mặc định 300 giây. Khi kiểm tra số nguyên, giữ giới hạn trên và thứ tự ưu tiên của giá trị truyền vào constructor.
+
+## Kiểm tra đầu vào
+
+DTO và `ValidationPipe` của BFF kiểm tra dữ liệu HTTP như kiểu, trường bắt buộc, định dạng và giới hạn cố định. Service kiểm tra quy tắc phụ thuộc nghiệp vụ hoặc trạng thái hiện tại, chẳng hạn đơn còn được gia hạn hay hạn giữ chỗ mới có muộn hơn hạn cũ.
+
+Trước khi bỏ kiểm tra lặp, lần theo từng bên gọi và so sánh dữ liệu được chấp nhận, mã lỗi và nội dung phản hồi. RPC gọi trực tiếp không đi qua pipe HTTP. Nếu một đường gọi chưa kiểm tra đủ, giữ kiểm tra cần thiết tại đầu vào gRPC hoặc nơi đang bảo đảm quy tắc đó. Chỉ tách validator dùng chung khi các đường gọi có cùng yêu cầu.
+
+Ví dụ, khi tạo đơn có thể bỏ trống hạn giữ chỗ, còn khi gia hạn thì bắt buộc nhập. Cả hai luồng đều phải từ chối thời điểm thiếu múi giờ. Xem [DTO tạo đơn và gia hạn](../server/libs/interfaces/src/lib/gateway/booking/reservation-request.dto.ts) và [xử lý giữ chỗ](../server/apps/booking/src/app/modules/reservation/services/booking-hold.service.ts).
+
+## Kiểm tra và xử lý chuỗi
+
+1. Ưu tiên API có sẵn của JavaScript hoặc Node.js như `startsWith()`, `endsWith()` và `URL.parse()`.
+2. Dùng thư viện đã có nếu đáp ứng đúng yêu cầu. Ví dụ, dùng `isUUID(value, '4')` của `class-validator` để kiểm tra UUID v4.
+3. Cân nhắc thêm thư viện chuyên dụng khi có nhiều nhu cầu liên quan mà các API và thư viện hiện có chưa đáp ứng.
+4. Chỉ dùng regex khi các cách trên không phù hợp. Đặt regex phức tạp trong hàm có tên mô tả rõ mục đích.
+
+Khi thay regex, đối chiếu cả dữ liệu được chấp nhận và bị từ chối. Ví dụ, nếu giờ tập trung bắt buộc có dạng `HH:mm`, chỉ dùng `isMilitaryTime()` sẽ chấp nhận cả `0805` bên cạnh `08:05`.
+
+## Truy vấn và giao dịch
+
+Repository có thể dùng SQL trực tiếp. Với truy vấn dài, tách danh sách cột và các mệnh đề `FROM`, `JOIN`, `WHERE`, `ORDER BY` thành các dòng dễ đối chiếu. Giữ tham số tách khỏi chuỗi SQL. Chỉ tách biểu thức dùng chung khi các truy vấn thực sự lặp cùng logic.
+
+Khi chuyển truy vấn giữa service và repository, giữ nguyên phạm vi transaction, thứ tự đọc ghi, loại khóa và thời điểm lấy khóa. Ví dụ, chọn công việc cần nhắc, cập nhật mốc nhắc và ghi thông báo vào hàng đợi phải dùng cùng một transaction.
 
 ## Phân quyền dashboard
 
@@ -43,3 +81,9 @@ Khi một RPC gọi tiếp service khác, truyền process ID và deadline còn 
 Với lệnh bất đồng bộ và sự kiện, dùng [KafkaModule](../server/libs/kafka/README.md) theo [ADR 0010](adr/0010-nestjs-kafka-transport.md). Khai báo typed topic và đăng ký controller có `@KafkaEvent()` hoặc `@KafkaCommand()` ở module sở hữu. `Transport.GRPC` phục vụ RPC và `Transport.KAFKA` xử lý thông điệp một chiều với vòng đời riêng. Chỉ áp dụng `GrpcLoggingInterceptor` cho gRPC. Nghiệp vụ giữ khóa chống trùng khi Kafka giao lại thông điệp.
 
 Trước khi đổi contract, lần theo cả HTTP DTO, proto, mapper và nơi tiêu thụ response. Test của app nằm ở `apps/<app>/tests/`, test thư viện ở `libs/<lib>/tests/`. Chạy lint/test của phần bị ảnh hưởng và build các app dùng contract khi contract thay đổi. [Lệnh kiểm tra](../server/README.md#kiểm-tra)
+
+## Kiểm tra khi refactor
+
+- Giữ nguyên hành vi, quyền, API, proto và schema dữ liệu. Ghi riêng lỗi hoặc vấn đề kiến trúc phát hiện ngoài phạm vi để xem xét.
+- Luôn dùng `{}` cho thân `if`, `else` và vòng lặp. Dùng [ESLint](../server/eslint.config.mjs) để kiểm tra dấu ngoặc, import và biến không dùng, ranh giới module và điều kiện thừa mà TypeScript xác định được. Tránh giới hạn cứng số dòng, số tham số hoặc cấm regex.
+- Ưu tiên test qua điểm gọi hiện có. Bổ sung ca hồi quy cho logic phức tạp dễ đổi hành vi, gồm cả trường hợp bị từ chối. Chạy formatter, lint, test liên quan và build các app bị ảnh hưởng. Rà diff và nêu rõ kiểm tra nào bị bỏ qua hoặc chưa chạy được.

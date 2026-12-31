@@ -1,7 +1,5 @@
 import type { KafkaConfig, SASLOptions } from 'kafkajs';
 
-import { envNumber } from '@common/utils/env-number.util';
-
 export const KAFKA_CONFIG = Symbol('KAFKA_CONFIG');
 
 const kafkaSaslMechanisms = [
@@ -47,40 +45,56 @@ export class KafkaConfiguration {
       data.mode ??
       (process.env['KAFKA_MODE'] as KafkaConfiguration['mode']) ??
       'BOTH';
-    this.connectionTimeout = envNumber(
+    this.connectionTimeout = kafkaTimeout(
       'KAFKA_CONNECTION_TIMEOUT',
       1000,
       data.connectionTimeout,
-      1,
     );
-    this.requestTimeout = envNumber(
+    this.requestTimeout = kafkaTimeout(
       'KAFKA_REQUEST_TIMEOUT',
-      30000,
+      30_000,
       data.requestTimeout,
-      1,
     );
-    this.authenticationTimeout = envNumber(
+    this.authenticationTimeout = kafkaTimeout(
       'KAFKA_AUTHENTICATION_TIMEOUT',
-      10000,
+      10_000,
       data.authenticationTimeout,
-      1,
     );
-    this.retry = data.retry ?? {
-      retries: envNumber('KAFKA_RETRIES', 5, undefined, 0),
-      initialRetryTime: envNumber(
-        'KAFKA_INITIAL_RETRY_TIME',
-        300,
-        undefined,
-        1,
-      ),
-      maxRetryTime: envNumber('KAFKA_MAX_RETRY_TIME', 30000, undefined, 1),
-    };
+    this.retry = data.retry ?? readKafkaRetry();
 
     if (this.enabled) {
       this.ssl = data.ssl ?? readKafkaTls();
       this.sasl = data.sasl ?? readKafkaSasl();
     }
   }
+}
+
+function kafkaTimeout(name: string, fallback: number, override?: number) {
+  const milliseconds = override ?? Number(process.env[name] || fallback);
+
+  if (!Number.isSafeInteger(milliseconds) || milliseconds < 1) {
+    throw new Error(
+      `${name} must be an integer between 1 and ${Number.MAX_SAFE_INTEGER}`,
+    );
+  }
+
+  return milliseconds;
+}
+
+function readKafkaRetry() {
+  const retries = Number(process.env['KAFKA_RETRIES'] || 5);
+
+  if (!Number.isSafeInteger(retries) || retries < 0) {
+    throw new Error(
+      `KAFKA_RETRIES must be an integer between 0 and ${Number.MAX_SAFE_INTEGER}`,
+    );
+  }
+
+  return {
+    retries,
+    initialRetryTime: kafkaTimeout('KAFKA_INITIAL_RETRY_TIME', 300),
+    maxRetryTime: kafkaTimeout('KAFKA_MAX_RETRY_TIME', 30_000),
+  };
 }
 
 function readKafkaTls(): KafkaConfig['ssl'] {

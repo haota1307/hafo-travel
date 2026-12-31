@@ -2,7 +2,7 @@ import type {
   AssistantReply,
   AssistantRequest,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
-import { redact, safeJson } from '@ai-agent/agent/services/open-ai.service';
+import { redact, safeJson } from '@ai-agent/agent/domain/contact-redaction';
 
 export function summarize(request: AssistantRequest, reply: AssistantReply) {
   const previous = redact(request.summary ?? '')
