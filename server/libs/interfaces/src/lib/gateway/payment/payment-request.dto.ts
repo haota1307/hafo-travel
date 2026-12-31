@@ -24,6 +24,7 @@ import {
   TRANSACTION_STATUSES,
   type TransactionStatus,
 } from '@common/constants/payment.constants';
+import { DATE_ONLY_PATTERN } from '@common/utils/date.util';
 
 export class PaymentOverviewDto {
   @IsISO8601({ strict: true })
@@ -172,25 +173,25 @@ export class ListPaymentsQueryDto extends PaymentSearchDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   createdFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   createdTo?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   expiresFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   expiresTo?: string;
 }
@@ -203,13 +204,13 @@ export class ListTransactionsQueryDto extends PaymentSearchDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   occurredFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   occurredTo?: string;
 

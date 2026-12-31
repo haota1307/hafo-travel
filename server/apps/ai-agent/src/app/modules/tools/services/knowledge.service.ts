@@ -17,7 +17,7 @@ import {
   CATALOG_SERVICE_NAME,
   type CatalogServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import { envNumber } from '@common/utils/env-number.util';
+import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
 import type {
   KnowledgeBatch,
   KnowledgeToggle,
@@ -30,9 +30,9 @@ import {
 } from '@common/utils/rpc.util';
 import {
   OpenAiService,
-  redact,
   type TurnBudget,
 } from '@ai-agent/agent/services/open-ai.service';
+import { redact } from '@ai-agent/agent/domain/contact-redaction';
 import {
   WEBSITE_CONTENT_SERVICE_NAME,
   type WebsiteContentServiceClient,
@@ -65,6 +65,7 @@ export class KnowledgeService
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
     private readonly identity: ClientGrpc,
     @Inject(GRPC_SERVICES.BOOKING_SERVICE) private readonly booking: ClientGrpc,
+    private readonly config: AgentConfiguration,
     private readonly repository: ToolsRepository,
     private readonly documents: KnowledgeRepository,
     private readonly provider: OpenAiService,
@@ -79,9 +80,9 @@ export class KnowledgeService
   }
 
   onApplicationBootstrap() {
-    const delay = envNumber('AI_AGENT_SYNC_SECONDS', 300, undefined, 0, 86400);
+    const delay = this.config.SYNC_SECONDS;
 
-    if (!delay || !process.env['OPENAI_API_KEY']) {
+    if (!delay || !this.config.API_KEY) {
       return;
     }
 

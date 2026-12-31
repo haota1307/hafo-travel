@@ -329,8 +329,15 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
           },
         ],
       };
-      const passengerId = await edit('passengers', passengers, 200);
-      await edit('passengers', passengers, 200);
+      const passengerEditId = await edit('passengers', passengers, 200);
+      const saved = await read<Booking>('/' + edited.id + '?locale=vi');
+      const passengerId = saved.passengers[0].id;
+
+      expect(passengerId).toEqual(expect.any(String));
+
+      const unchanged = [{ ...passengers.passengers[0], id: passengerId }];
+
+      await edit('passengers', { passengers: unchanged }, 200);
 
       const countsId = await edit(
         'counts',
@@ -359,7 +366,7 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
           name: contact.name,
           adultCount: 3,
           discountVnd: 123456,
-          passengers: passengers.passengers,
+          passengers: unchanged,
         });
         const local = await read<BookingHistoryList>(
           '/' + edited.id + '/history?locale=' + locale,
@@ -409,7 +416,7 @@ describePostgres('bookings linked to inquiries over BFF HTTP', () => {
 
         for (const [processId, action, fields] of [
           [contactId, 'booking.contact', [{ name: 'name' }]],
-          [passengerId, 'booking.passengers', [{ name: 'passengers' }]],
+          [passengerEditId, 'booking.passengers', [{ name: 'passengers' }]],
           [
             countsId,
             'booking.counts',

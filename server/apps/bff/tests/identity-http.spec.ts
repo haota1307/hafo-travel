@@ -25,7 +25,7 @@ import { Test } from '@nestjs/testing';
 import { type ClientSession, Types } from 'mongoose';
 
 import { AccessTokenModule } from '@common/configuration/access-token.config';
-import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
+import { registerKnowledgeBodyParser } from '@bff/assistant/middlewares/knowledge-body-parser.middleware';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import {
   ACCESS_TOKEN_AUDIENCE,

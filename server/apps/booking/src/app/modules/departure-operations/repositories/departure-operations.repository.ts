@@ -25,6 +25,10 @@ import type {
 
 import { currentMeetingPoint } from '@booking/catalog/repositories/meeting-point.repository';
 import { BookingClock } from '@booking/common/booking-clock';
+import {
+  canStartGathering,
+  canCancelDeparture,
+} from '@booking/departure-operations/domain/departure-transition';
 import { departureSeatsAt } from '@booking/common/departure-capacity.expression';
 import {
   departureManifestCounts,
@@ -89,14 +93,41 @@ const fields = `
   (seats."confirmedSeats" - attendance."presentPassengers" - attendance."absentPassengers") AS "unmarkedPassengers",
   ${missingPassengersCount} AS "missingPassengers",
   departure.operation_status AS "operationStatus",
-  (${hasNotDeparted} AND NOT EXISTS(SELECT 1 FROM departure_operation_history WHERE departure_id=departure.id AND action='departure_confirmed')) AS "canCancel",
+  EXISTS (
+    SELECT 1 FROM departure_operation_history
+    WHERE departure_id = departure.id AND action = 'departure_confirmed'
+  ) AS "hasDeparted",
   departure.operation_revision AS "operationRevision",
   departure.operator_id AS "operatorId",
   departure.operator_name AS "operatorName",
   departure.meeting_details AS meeting,
   departure.meeting_revision AS "meetingRevision",
-  COALESCE(departure.operation_status = 'preparing' AND
-    departure.meeting_details->>'date' <= to_char(${today}, 'YYYY-MM-DD'), false) AS "canStartGathering"`;
+  to_char(${today}, 'YYYY-MM-DD') AS "today"`;
+
+type OperationRow = Omit<
+  DepartureOperation,
+  'canCancel' | 'canStartGathering'
+> & {
+  hasDeparted: boolean;
+  today: string;
+};
+
+function toDepartureOperation({
+  hasDeparted,
+  today,
+  ...operation
+}: OperationRow): DepartureOperation {
+  return {
+    ...operation,
+    canCancel: canCancelDeparture(operation.operationStatus, hasDeparted),
+    canStartGathering: canStartGathering(
+      operation.operationStatus,
+      operation.meeting?.date,
+      today,
+    ),
+  };
+}
+
 const seatRowsAt = (now: string) =>
   `CROSS JOIN LATERAL (${departureSeatsAt(now)}) AS seats`;
 const seatRows = seatRowsAt('$2::timestamptz');
@@ -318,7 +349,7 @@ export class DepartureOperationsRepository {
           : 'departure.departure_date ASC';
 
     return this.dataSource.transaction('REPEATABLE READ', async (manager) => {
-      const items = await manager.query<DepartureOperation[]>(
+      const items = await manager.query<OperationRow[]>(
         `SELECT ${fields} ${departureTourRows} ${seatRows} ${manifestRows} ${attendanceRows} ${filter}
          ORDER BY ${order}, departure.code_number
          LIMIT $11 OFFSET $12`,
@@ -331,7 +362,7 @@ export class DepartureOperationsRepository {
         parameters,
       );
 
-      return { items, total: Number(total) };
+      return { items: items.map(toDepartureOperation), total: Number(total) };
     });
   }
 
@@ -373,7 +404,7 @@ export class DepartureOperationsRepository {
     locale: TourLocale,
     manager: EntityManager = this.dataSource.manager,
   ) {
-    const [departure] = await manager.query<DepartureOperation[]>(
+    const [departure] = await manager.query<OperationRow[]>(
       `SELECT ${fields}, departure.meeting_point_source AS "meetingPointSource",
         ${currentMeetingPoint} AS "meetingPointCurrent"
        ${departureTourRows}
@@ -384,7 +415,7 @@ export class DepartureOperationsRepository {
       [locale, this.clock.now().toISOString(), id],
     );
 
-    return departure;
+    return departure ? toDepartureOperation(departure) : undefined;
   }
 
   manifest(departureId: string, locale?: TourLocale) {

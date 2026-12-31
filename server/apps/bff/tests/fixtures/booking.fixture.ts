@@ -34,6 +34,10 @@ import { ReservationReadRepository } from '@booking/reservation/repositories/res
 import { ReservationRepository } from '@booking/reservation/repositories/reservation.repository';
 import { BookingHoldExpiryService } from '@booking/reservation/services/booking-hold-expiry.service';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
+import { BookingChangeService } from '@booking/reservation/services/booking-change.service';
+import { BookingPaymentSyncService } from '@booking/reservation/services/booking-payment-sync.service';
+import { TourReviewService } from '@booking/reservation/services/tour-review.service';
+import { BookingHoldService } from '@booking/reservation/services/booking-hold.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
 import { bookingCreateMigrations } from '@booking/test/booking-migrations';
@@ -123,6 +127,10 @@ export function bookingFixture(
         ...bookingSagaProviders,
         BookingRefundService,
         ReservationService,
+        BookingHoldService,
+        BookingChangeService,
+        BookingPaymentSyncService,
+        TourReviewService,
         SagaInterventionService,
         TourMediaService,
         {

@@ -1,7 +1,6 @@
 import {
   TOUR_LOCALES,
   type TourLocale,
-  TOUR_PAGE_LIMITS,
 } from '@common/constants/tour.constants';
 import type {
   TourDetail,
@@ -9,34 +8,13 @@ import type {
   TourGuestAgeRules,
 } from '@common/interfaces/grpc/booking/v1/booking';
 
+import { publicTourPath } from '@booking/catalog/domain/tour-slug';
 import type {
   TourSummaryRow,
   TourDetailRow,
   TourDepartureRow,
 } from '@booking/catalog/repositories/catalog.repository';
 import { mapDeparture } from '@booking/departure/mappers/departure.mapper';
-
-export function toTourSlug(title: string) {
-  return title
-    .normalize('NFD')
-    .replace(/\p{M}/gu, '')
-    .toLowerCase()
-    .replaceAll('đ', 'd')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-}
-
-export function publicTourPath(
-  publicId: number,
-  slug: string,
-  title: string | null,
-) {
-  const localizedSlug = toTourSlug(title ?? '')
-    .slice(0, TOUR_PAGE_LIMITS.slug)
-    .replace(/-+$/, '');
-
-  return `/retreats/${localizedSlug || slug}-${publicId}`;
-}
 
 export function mapTour(row: TourSummaryRow): TourSummary {
   return {

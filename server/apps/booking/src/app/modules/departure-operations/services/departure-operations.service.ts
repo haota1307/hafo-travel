@@ -8,7 +8,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isDateString } from 'class-validator';
 
 import {
   DEPARTURE_ATTENDANCE_STATUSES,
@@ -23,6 +22,7 @@ import type {
   UpdateDepartureMeetingRequest,
   UpdateDepartureAttendanceRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { isDateOnlyWithNonzeroYear } from '@common/utils/date.util';
 
 import {
   requireBookingId,
@@ -32,11 +32,7 @@ import {
 import { DepartureOperationsRepository } from '@booking/departure-operations/repositories/departure-operations.repository';
 
 function validDate(value: string | undefined) {
-  return (
-    value === undefined ||
-    (/^(?!0000)\d{4}-\d{2}-\d{2}$/.test(value) &&
-      isDateString(value, { strict: true }))
-  );
+  return value === undefined || isDateOnlyWithNonzeroYear(value);
 }
 
 @Injectable()

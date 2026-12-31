@@ -8,15 +8,14 @@ import {
 } from '@booking/reservation/repositories/booking-notification';
 import { notifyDepartureAssignment } from '@booking/departure-operations/repositories/departure-operator.repository';
 import { createHash, randomUUID } from 'node:crypto';
-import {
-  BadRequestException,
-  ConflictException,
-  NotFoundException,
-} from '@nestjs/common';
+import { ConflictException, NotFoundException } from '@nestjs/common';
 import type { BookingSagaOptions } from '@booking/reservation/sagas/booking-saga.providers';
 import type { EntityManager } from 'typeorm';
 
-import { DEPARTURE_CANCELLATION_REASONS } from '@common/constants/departure-operation.constants';
+import {
+  requireDepartureCancellation,
+  cancellationCaseForBooking,
+} from '@booking/departure-operations/domain/departure-cancellation';
 import type { CancelDepartureRequest } from '@common/interfaces/grpc/booking/v1/booking';
 
 import {
@@ -24,6 +23,7 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import type { BookingClock } from '@booking/common/booking-clock';
+import { canCancelDeparture } from '@booking/departure-operations/domain/departure-transition';
 import { departureCode } from '@booking/departure/repositories/departure.expression';
 import {
   getBooking,
@@ -53,19 +53,21 @@ async function eligibleDeparture(
       hasDeparted: boolean;
     }[]
   >(
-    `SELECT ${departureCode} AS code,status,operation_status AS "operationStatus",
-EXISTS(SELECT 1 FROM departure_operation_history WHERE departure_id=$1 AND action='departure_confirmed') AS "hasDeparted"
-FROM departures departure WHERE id=$1 AND deleted_at IS NULL ${lock ? 'FOR UPDATE' : ''}`,
+    `SELECT ${departureCode} AS code, status, operation_status AS "operationStatus",
+       EXISTS (
+         SELECT 1 FROM departure_operation_history
+         WHERE departure_id = $1 AND action = 'departure_confirmed'
+       ) AS "hasDeparted"
+     FROM departures departure
+     WHERE id = $1 AND deleted_at IS NULL
+     ${lock ? 'FOR UPDATE' : ''}`,
     [id],
   );
 
   if (!departure) {
     throw new NotFoundException('Departure not found');
   }
-  if (
-    departure.hasDeparted ||
-    !['preparing', 'gathering'].includes(departure.operationStatus)
-  ) {
+  if (!canCancelDeparture(departure.operationStatus, departure.hasDeparted)) {
     throw new ConflictException('DEPARTURE_CANCELLATION_UNAVAILABLE');
   }
 
@@ -76,10 +78,15 @@ async function impactAt(manager: EntityManager, id: string, now: Date) {
   const rows = await manager.query<
     { id: string; status: string; passengers: number; retainedVnd: number }[]
   >(
-    `SELECT booking.id,booking.status,adult_count+child_count+infant_count AS passengers,balance.retained::float8 AS "retainedVnd"
-FROM bookings booking ${bookingReceiptBalance} ${bookingRefundBalance}
-WHERE booking.departure_id=$1 AND (booking.status='confirmed' OR (booking.status='pending' AND booking.hold_expires_at>$2))
-ORDER BY booking.id`,
+    `SELECT booking.id, booking.status,
+       adult_count + child_count + infant_count AS passengers,
+       balance.retained::float8 AS "retainedVnd"
+     FROM bookings booking
+     ${bookingReceiptBalance}
+     ${bookingRefundBalance}
+     WHERE booking.departure_id = $1
+       AND (booking.status = 'confirmed' OR (booking.status = 'pending' AND booking.hold_expires_at > $2))
+     ORDER BY booking.id`,
     [id, now],
   );
   const pending = rows.filter((row) => row.status === 'pending').length;
@@ -116,29 +123,19 @@ export async function cancelDeparture(
   clock: BookingClock,
   processId = getProcessId(),
 ) {
-  const { id, actorUserId, reason } = request;
-  const explanation = request.explanation?.trim();
-  const internalNote = request.internalNote?.trim() || undefined;
-
-  if (
-    !actorUserId?.trim() ||
-    actorUserId.length > 128 ||
-    !DEPARTURE_CANCELLATION_REASONS.some((value) => value === reason) ||
-    !explanation ||
-    explanation.length > 1000 ||
-    explanation.includes('\0') ||
-    (internalNote &&
-      (internalNote.length > 1000 || internalNote.includes('\0'))) ||
-    !/^[a-f0-9]{64}$/.test(request.impactRevision)
-  ) {
-    throw new BadRequestException('Invalid cancellation');
-  }
+  const { id, actorUserId, reason, explanation, internalNote } =
+    requireDepartureCancellation(request);
 
   const departure = await eligibleDeparture(manager, id, true);
   await manager.query(
-    `SELECT id FROM bookings WHERE (departure_id=$1 AND status IN ('confirmed','pending'))
-      OR id IN (SELECT booking_id FROM booking_customer_requests WHERE proposed_departure_id=$1 AND status='pending')
-      ORDER BY id FOR UPDATE`,
+    `SELECT id FROM bookings
+     WHERE (departure_id = $1 AND status IN ('confirmed', 'pending'))
+        OR id IN (
+          SELECT booking_id FROM booking_customer_requests
+          WHERE proposed_departure_id = $1 AND status = 'pending'
+        )
+     ORDER BY id
+     FOR UPDATE`,
     [id],
   );
 
@@ -163,7 +160,10 @@ export async function cancelDeparture(
     processId,
   );
   await manager.query(
-    "UPDATE departures SET status='closed',operation_status='cancelled',operation_revision=operation_revision+1 WHERE id=$1",
+    `UPDATE departures
+     SET status = 'closed', operation_status = 'cancelled',
+       operation_revision = operation_revision + 1
+     WHERE id = $1`,
     [id],
   );
   const incoming = await manager.query<
@@ -211,31 +211,31 @@ export async function cancelDeparture(
       input: { departureId: id, bookingId: booking.id, processId },
     });
 
-    const pending =
-      booking.customerRequest?.status === 'pending'
-        ? booking.customerRequest
-        : undefined;
-    const outcome =
-      pending?.type === 'cancellation'
-        ? 'cancellation_approved'
-        : pending?.type === 'departure_change'
-          ? 'change_requested'
-          : booking.status === 'pending' &&
-              booking.paidVnd === 0 &&
-              booking.totalVnd > 0
-            ? 'hold_cancelled'
-            : 'awaiting_choice';
+    const { pending, outcome, progress } = cancellationCaseForBooking(
+      booking,
+      row.retainedVnd,
+    );
 
     const [entry] = await manager.query<
       { operatorId: string | null; progress: string }[]
     >(
-      `INSERT INTO departure_cancellation_bookings (departure_id,booking_id,occurred_at,retained_vnd,request_id,outcome,operator_id,operator_name,progress)
-      SELECT $1,$2,$3,$4,$5,$6,operator_id,operator_name,
-      CASE WHEN $6='hold_cancelled' THEN 'resolved'
-      WHEN $6='cancellation_approved' THEN CASE WHEN $4::bigint>0 THEN 'awaiting_refund' ELSE 'resolved' END
-      WHEN $6='change_requested' THEN 'change_requested' ELSE 'awaiting_contact' END
-      FROM departures WHERE id=$1 RETURNING operator_id AS "operatorId",progress`,
-      [id, booking.id, occurredAt, row.retainedVnd, pending?.id, outcome],
+      `INSERT INTO departure_cancellation_bookings (
+         departure_id, booking_id, occurred_at, retained_vnd, request_id,
+         outcome, operator_id, operator_name, progress
+       )
+       SELECT $1, $2, $3, $4, $5, $6, operator_id, operator_name, $7
+       FROM departures
+       WHERE id = $1
+       RETURNING operator_id AS "operatorId", progress`,
+      [
+        id,
+        booking.id,
+        occurredAt,
+        row.retainedVnd,
+        pending?.id,
+        outcome,
+        progress,
+      ],
     );
 
     if (entry.progress !== 'resolved') {

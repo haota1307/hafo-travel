@@ -1,5 +1,3 @@
-import { envNumber } from '@common/utils/env-number.util';
-
 export class ProviderConfiguration {
   readonly mode: 'mock' | 'test' | 'production';
   readonly codePrefix: string;
@@ -18,13 +16,18 @@ export class ProviderConfiguration {
     }
 
     this.mode = mode;
-    this.syncIntervalMs = envNumber(
-      'PAYMENT_SYNC_INTERVAL_MS',
-      300_000,
-      Number(env['PAYMENT_SYNC_INTERVAL_MS'] || 300_000),
-      1,
-      2_147_483_647,
-    );
+    this.syncIntervalMs = Number(env['PAYMENT_SYNC_INTERVAL_MS'] || 300_000);
+
+    if (
+      !Number.isInteger(this.syncIntervalMs) ||
+      this.syncIntervalMs < 1 ||
+      this.syncIntervalMs > 2_147_483_647
+    ) {
+      throw new Error(
+        'PAYMENT_SYNC_INTERVAL_MS must be an integer between 1 and 2147483647',
+      );
+    }
+
     this.codePrefix = (env['PAYMENT_CODE_PREFIX'] || 'DH').trim().toUpperCase();
 
     if (!/^[A-HJ-NP-Z2-9]{2}$/.test(this.codePrefix)) {

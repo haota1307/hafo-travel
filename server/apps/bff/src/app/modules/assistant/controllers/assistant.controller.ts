@@ -32,16 +32,17 @@ import {
   ASSISTANT_SERVICE_NAME,
   type AssistantServiceClient,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
-import { envNumber } from '@common/utils/env-number.util';
 import {
   requestGrpcRead,
   requestGrpc,
   type GrpcReadContext,
 } from '@common/utils/rpc.util';
 
+import { CONFIGURATION } from '@bff/config';
+
 const chatLimit = {
   default: {
-    limit: () => envNumber('AI_AGENT_CHAT_PER_MINUTE', 12, undefined, 1),
+    limit: CONFIGURATION.AI_AGENT_CHAT_PER_MINUTE,
     ttl: 60000,
   },
 };

@@ -1,17 +1,16 @@
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { TypeOrmModule, TypeOrmModuleOptions } from '@nestjs/typeorm';
-import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Max, Min } from 'class-validator';
 import type { DatabaseType } from 'typeorm';
-
-import { envNumber } from '@common/utils/env-number.util';
 
 export class TypeOrmConfiguration {
   @IsNotEmpty()
   @IsString()
   HOST: string;
 
-  @IsNotEmpty()
-  @IsNumber()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
   PORT: number;
 
   @IsNotEmpty()
@@ -32,7 +31,7 @@ export class TypeOrmConfiguration {
 
   constructor(data: Partial<TypeOrmConfiguration> & { DATABASE: string }) {
     this.HOST = data.HOST || process.env['TYPEORM_HOST'] || 'localhost';
-    this.PORT = envNumber('TYPEORM_PORT', 5432, data.PORT, 1, 65535);
+    this.PORT = data.PORT ?? Number(process.env['TYPEORM_PORT'] || 5432);
     this.USERNAME =
       data.USERNAME || process.env['TYPEORM_USERNAME'] || 'postgres';
     this.PASSWORD =

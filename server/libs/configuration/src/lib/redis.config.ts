@@ -1,22 +1,21 @@
 import { Injectable, Module, type OnModuleDestroy } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { IsNotEmpty, IsNumber, IsString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsString, Max, Min } from 'class-validator';
 import { Redis, type RedisOptions } from 'ioredis';
-
-import { envNumber } from '@common/utils/env-number.util';
 
 export class RedisConfiguration {
   @IsString()
   @IsNotEmpty()
   HOST: string;
 
-  @IsNumber()
-  @IsNotEmpty()
+  @IsInt()
+  @Min(1)
+  @Max(65535)
   PORT: number;
 
   constructor(data?: Partial<RedisConfiguration>) {
     this.HOST = data?.HOST || process.env['REDIS_HOST'] || 'localhost';
-    this.PORT = envNumber('REDIS_PORT', 6379, data?.PORT, 1, 65535);
+    this.PORT = data?.PORT ?? Number(process.env['REDIS_PORT'] || 6379);
   }
 }
 

@@ -5,6 +5,11 @@ import { randomUUID } from 'node:crypto';
 import { of } from 'rxjs';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
+import { requestGrpcData } from '@common/utils/rpc.util';
+import {
+  DEPARTURE_READINESS_SERVICE_NAME,
+  type DepartureReadinessServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
 import { DepartureEntity } from '@common/entities/departure.entity';
 import { TourEntity } from '@common/entities/tour.entity';
 import type {
@@ -218,23 +223,46 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         (await notices(first)).filter((item) => item.data.taskId === taskId);
       await waitForKafka(async () => (await tasks()).length === 1);
 
-      for (const [day, type] of [
-        ['12', 'DEPARTURE_TASK_UPCOMING'],
-        ['13', 'DEPARTURE_TASK_DUE'],
-        ['14', 'DEPARTURE_TASK_OVERDUE'],
+      const clock = { now: () => new Date('2030-01-12T01:00:00.000Z') };
+      const worker = new DepartureTaskRemindersService(fixture.postgres, clock);
+      const other = new DepartureTaskRemindersService(fixture.postgres, clock);
+      await fixture.postgres.query(
+        `ALTER TABLE notification_outbox ADD CONSTRAINT reject_reminders
+         CHECK (payload->'work'->>'action' <> 'REMIND') NOT VALID`,
+      );
+
+      try {
+        await expect(worker.remindDue()).rejects.toThrow('reject_reminders');
+        expect(
+          await fixture.postgres.query(
+            'SELECT reminded_stage FROM departure_tasks WHERE id = $1',
+            [taskId],
+          ),
+        ).toEqual([{ reminded_stage: 0 }]);
+      } finally {
+        await fixture.postgres.query(
+          'ALTER TABLE notification_outbox DROP CONSTRAINT reject_reminders',
+        );
+      }
+
+      await Promise.all([worker.remindDue(), other.remindDue()]);
+
+      for (const [day, type, priority] of [
+        ['12', 'DEPARTURE_TASK_UPCOMING', 'ATTENTION'],
+        ['13', 'DEPARTURE_TASK_DUE', 'ATTENTION'],
+        ['14', 'DEPARTURE_TASK_OVERDUE', 'URGENT'],
       ]) {
         now = new Date('2030-01-' + day + 'T01:00:00.000Z');
         await waitForKafka(
           async () => (await tasks()).some((item) => item.type === type),
           15000,
         );
+        expect(
+          (await tasks()).filter((item) => item.type === type),
+        ).toMatchObject([{ priority }]);
       }
 
       now = new Date('2030-01-15T01:00:00.000Z');
-      expect(
-        (await tasks()).find((item) => item.type === 'DEPARTURE_TASK_OVERDUE')
-          ?.priority,
-      ).toBe('URGENT');
       expect(
         (
           await post(path + '/tasks', {
@@ -249,6 +277,7 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
         (await tasks()).every((item) => item.data.workStatus === 'PROCESSED'),
       );
       expect(await tasks()).toHaveLength(4);
+      expect(await notices(second)).toHaveLength(1);
     }, 65000);
   }
 
@@ -1224,6 +1253,43 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
     expect((await fetch(base + path + '/cancellation')).status).toBe(409);
   });
 
+  it('rejects oversized handover proofs over gRPC before saving a task', async () => {
+    const id = await fixture.departure();
+    await fixture.postgres.query(
+      "UPDATE departures SET operation_status = 'completed', status = 'closed' WHERE id = $1",
+      [id],
+    );
+    const client = fixture.client.getService<DepartureReadinessServiceClient>(
+      DEPARTURE_READINESS_SERVICE_NAME,
+    );
+    const pdf = Buffer.alloc(2 * 1024 * 1024 + 1);
+    pdf.write('%PDF-1.4');
+    pdf.write('%%EOF', pdf.length - 5);
+
+    await expect(
+      requestGrpcData(client.addDepartureTask, {
+        id,
+        actorUserId: first,
+        task: {
+          kind: 'incident',
+          operatorId: first,
+          operatorName: 'Lan',
+          content: 'Incident report',
+          dueDate: '2030-01-13',
+          proof: 'data:application/pdf;base64,' + pdf.toString('base64'),
+        },
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Task attachments exceed 2 MB',
+    });
+    expect(
+      await (
+        await fetch(base + '/departure-operations/' + id + '/tasks')
+      ).json(),
+    ).toMatchObject({ items: [] });
+  });
+
   it('settles internal costs separately from customer funds and forbids cash self-confirmation', async () => {
     const departureId = await fixture.departure();
     const booking = await create(departureId);
@@ -1368,6 +1434,10 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
       ).toBe(403);
 
       if (index === 3) {
+        await fixture.postgres.query(
+          'UPDATE booking_receipts SET voided = true WHERE transaction_id = $1',
+          [transactionId],
+        );
         expect(
           (
             await post(
@@ -1377,6 +1447,18 @@ describePostgres('departure readiness over BFF HTTP and Booking gRPC', () => {
             )
           ).status,
         ).toBe(403);
+        expect(
+          (await post(path + '/tasks', { ...input, result: ' ', proof }))
+            .status,
+        ).toBe(409);
+        expect((await tasks()).items[index]).toMatchObject({
+          status: 'pending',
+          proofIds: [],
+        });
+        await fixture.postgres.query(
+          'UPDATE booking_receipts SET voided = false WHERE transaction_id = $1',
+          [transactionId],
+        );
       }
 
       expect((await post(path + '/tasks', { ...input, proof })).status).toBe(

@@ -25,6 +25,10 @@ import {
 } from '@common/utils/create-idempotency.util';
 
 import {
+  refundLimitVnd,
+  requireHistoricalRefundLimit,
+} from '@payment/refund/domain/refund-limit';
+import {
   attachRefundFiles,
   readRefundAttachments,
   removeRefundFile,
@@ -58,7 +62,8 @@ export const bookingRefundTotal = `(
   SELECT coalesce(sum(amount), 0)
   FROM payment_refunds
   WHERE booking_id = CASE WHEN pg_input_is_valid($1::text, 'uuid')
-    THEN $1::text::uuid END AND voided_at IS NULL
+    THEN $1::text::uuid END
+    AND voided_at IS NULL
 )`;
 
 type RefundRow = Omit<
@@ -139,7 +144,10 @@ function enqueueRefundAudit(
 
 async function lockActiveRefund(transaction: EntityManager, refundId: string) {
   const [row] = await transaction.query<RefundRow[]>(
-    `SELECT ${refundColumns} FROM payment_refunds WHERE id = $1 FOR UPDATE`,
+    `SELECT ${refundColumns}
+     FROM payment_refunds
+     WHERE id = $1
+     FOR UPDATE`,
     [refundId],
   );
 
@@ -209,8 +217,9 @@ export class RefundRepository {
     const [existing] = await transaction.query<
       (RefundRow & { fingerprint: string })[]
     >(
-      `SELECT ${refundColumns}, fingerprint FROM payment_refunds
-         WHERE created_by = $1 AND idempotency_key = $2`,
+      `SELECT ${refundColumns}, fingerprint
+       FROM payment_refunds
+       WHERE created_by = $1 AND idempotency_key = $2`,
       [actorUserId, input.idempotencyKey],
     );
 
@@ -223,20 +232,20 @@ export class RefundRepository {
     }
 
     const [{ retained }] = await transaction.query<{ retained: string }[]>(
-      `SELECT
-           (SELECT coalesce(sum(amount), 0) FROM payments
-            WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED')
-           - ${bookingRefundTotal} AS retained`,
+      `SELECT (
+         SELECT coalesce(sum(amount), 0)
+         FROM payments
+         WHERE reference_id = $1
+           AND booking_code IS NOT NULL
+           AND status = 'SUCCEEDED'
+       ) - ${bookingRefundTotal} AS retained`,
       [bookingId],
     );
-    const active = bookingStatus === 'pending' || bookingStatus === 'confirmed';
-    const retainedVnd = Number(retained);
-    const refundableVnd =
-      bookingStatus === 'cancelled'
-        ? Math.max(0, retainedVnd)
-        : active
-          ? Math.max(0, retainedVnd - totalVnd)
-          : 0;
+    const refundableVnd = refundLimitVnd(
+      bookingStatus,
+      Number(retained),
+      totalVnd,
+    );
 
     if (existing) {
       const files = await readRefundAttachments(transaction, [
@@ -293,36 +302,13 @@ export class RefundRepository {
       }
 
       const refundTime = occurredAt ?? now;
-      const [{ historicalLimit }] = await transaction.query<
-        { historicalLimit: string }[]
-      >(
-        `WITH movements AS (
-           SELECT receipt.occurred_at, receipt.amount
-           FROM incoming_transfers receipt
-           JOIN payments payment ON payment.id = receipt.payment_id
-           WHERE payment.reference_id = $1::text AND payment.booking_code IS NOT NULL
-             AND payment.status = 'SUCCEEDED'
-           UNION ALL
-           SELECT occurred_at, -amount FROM payment_refunds
-           WHERE booking_id = $1::text::uuid AND voided_at IS NULL
-           UNION ALL
-           SELECT $2::timestamptz, 0
-         ), balances AS (
-           SELECT occurred_at, SUM(SUM(amount)) OVER (ORDER BY occurred_at) AS retained
-           FROM movements
-           GROUP BY occurred_at
-         )
-         SELECT GREATEST(0, MIN(retained)) AS "historicalLimit"
-         FROM balances
-         WHERE occurred_at >= $2`,
-        [bookingId, refundTime],
+      const minimumRetainedVnd = await this.minimumRetainedSince(
+        transaction,
+        bookingId,
+        refundTime,
       );
 
-      if (amount > Number(historicalLimit)) {
-        throw new ConflictException(
-          `REFUND_HISTORICAL_LIMIT_EXCEEDED:${historicalLimit}`,
-        );
-      }
+      requireHistoricalRefundLimit(amount, minimumRetainedVnd);
 
       const [row] = await transaction.query<RefundRow[]>(
         `INSERT INTO payment_refunds (
@@ -394,9 +380,44 @@ export class RefundRepository {
     });
   }
 
+  private async minimumRetainedSince(
+    transaction: EntityManager,
+    bookingId: string,
+    refundTime: Date,
+  ) {
+    const [{ minimum }] = await transaction.query<{ minimum: string }[]>(
+      `WITH movements AS (
+         SELECT receipt.occurred_at, receipt.amount
+         FROM incoming_transfers receipt
+         JOIN payments payment ON payment.id = receipt.payment_id
+         WHERE payment.reference_id = $1::text
+           AND payment.booking_code IS NOT NULL
+           AND payment.status = 'SUCCEEDED'
+         UNION ALL
+         SELECT occurred_at, -amount
+         FROM payment_refunds
+         WHERE booking_id = $1::text::uuid AND voided_at IS NULL
+         UNION ALL
+         SELECT $2::timestamptz, 0
+       ), balances AS (
+         SELECT occurred_at, SUM(SUM(amount)) OVER (ORDER BY occurred_at) AS retained
+         FROM movements
+         GROUP BY occurred_at
+       )
+       SELECT MIN(retained) AS minimum
+       FROM balances
+       WHERE occurred_at >= $2`,
+      [bookingId, refundTime],
+    );
+
+    return Number(minimum);
+  }
+
   async list(bookingId: string) {
     const rows = await this.database.query<RefundRow[]>(
-      `SELECT ${refundColumns} FROM payment_refunds WHERE booking_id = $1
+      `SELECT ${refundColumns}
+       FROM payment_refunds
+       WHERE booking_id = $1
        ORDER BY created_at DESC, id DESC`,
       [bookingId],
     );
@@ -411,7 +432,9 @@ export class RefundRepository {
 
   async get(refundId: string) {
     const [row] = await this.database.query<RefundRow[]>(
-      `SELECT ${refundColumns} FROM payment_refunds WHERE id = $1`,
+      `SELECT ${refundColumns}
+       FROM payment_refunds
+       WHERE id = $1`,
       [refundId],
     );
 
@@ -536,17 +559,23 @@ export class RefundRepository {
 
     return this.database.transaction('REPEATABLE READ', async (transaction) => {
       const rows = await transaction.query<RefundRow[]>(
-        `SELECT ${refundColumns} FROM payment_refunds ${where}
+        `SELECT ${refundColumns}
+         FROM payment_refunds
+         ${where}
          ORDER BY ${refundSortColumns[sortBy]} ${direction}${nulls}, id DESC
          OFFSET $9 LIMIT $10`,
         [...parameters, offset, limit],
       );
       const [{ total }] = await transaction.query<{ total: string }[]>(
-        `SELECT count(*) AS total FROM payment_refunds ${where}`,
+        `SELECT count(*) AS total
+         FROM payment_refunds
+         ${where}`,
         parameters,
       );
       const creators = await transaction.query<{ createdBy: string }[]>(
-        'SELECT DISTINCT created_by AS "createdBy" FROM payment_refunds ORDER BY created_by',
+        `SELECT DISTINCT created_by AS "createdBy"
+         FROM payment_refunds
+         ORDER BY created_by`,
       );
 
       const files = await readRefundAttachments(

@@ -7,7 +7,13 @@ import { createConfiguration } from '@common/configuration/create-configuration'
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 
+import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
+
 class Configuration extends BaseConfiguration {
+  @ValidateNested()
+  @Type(() => AgentConfiguration)
+  AGENT_CONFIG = new AgentConfiguration();
+
   @ValidateNested()
   @Type(() => GrpcConfiguration)
   GRPC_SERV = new GrpcConfiguration();

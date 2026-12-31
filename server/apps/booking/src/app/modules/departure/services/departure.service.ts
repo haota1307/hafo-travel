@@ -3,7 +3,6 @@ import {
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
-import { isDateString } from 'class-validator';
 
 import {
   DEPARTURE_BULK_LIMIT,
@@ -18,6 +17,7 @@ import type {
   PublicTourListQuery,
   WriteDepartureRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { isDateOnlyWithNonzeroYear } from '@common/utils/date.util';
 
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
 import {
@@ -217,9 +217,7 @@ export class DepartureService {
       !Number.isInteger(priceVnd) ||
       priceVnd < 0 ||
       priceVnd > maxUnsignedInteger ||
-      !/^\d{4}-\d{2}-\d{2}$/.test(departureDate) ||
-      departureDate.startsWith('0000') ||
-      !isDateString(departureDate, { strict: true })
+      !isDateOnlyWithNonzeroYear(departureDate)
     ) {
       throw new BadRequestException('Invalid departure details');
     }

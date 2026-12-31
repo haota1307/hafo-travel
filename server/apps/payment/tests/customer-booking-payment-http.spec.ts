@@ -1,7 +1,6 @@
 import { randomUUID } from 'node:crypto';
 
 import { status as GrpcStatus } from '@grpc/grpc-js';
-import { ConfigService } from '@nestjs/config';
 import { from, mergeMap, of, throwError } from 'rxjs';
 
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
@@ -18,10 +17,6 @@ import { BookingPaymentController } from '@booking/reservation/controllers/booki
 import { BookingPaymentRepository } from '@booking/reservation/repositories/booking-payment.repository';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
-import {
-  RedisConfiguration,
-  RedisProvider,
-} from '@common/configuration/redis.config';
 import type {
   Booking,
   BookingDepartureList,
@@ -42,6 +37,7 @@ import {
 } from '@common/saga-orchestration';
 
 import {
+  bookingRedisProvider,
   kafka,
   replayPayment,
   startBookingConsumer,
@@ -161,13 +157,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
           ...(notifications?.providers ?? []),
           { provide: GRPC_SERVICES.PAYMENT_SERVICE, useValue: payment.client },
           CustomerPaymentEventsService,
-          {
-            provide: RedisProvider,
-            useFactory: () =>
-              new RedisProvider(
-                new ConfigService({ REDIS_CONFIG: new RedisConfiguration() }),
-              ),
-          },
+          bookingRedisProvider,
         ],
       },
       rpc: {

@@ -52,7 +52,14 @@ const ready = {
   },
 };
 
-function cloudinaryImage(overrides: { format?: string; bytes?: number } = {}) {
+function cloudinaryImage(
+  overrides: {
+    format?: string;
+    bytes?: number;
+    secure_url?: string;
+    public_id?: string;
+  } = {},
+) {
   return Response.json({
     asset_id: ready.image.assetId,
     public_id: publicId,
@@ -178,6 +185,24 @@ describe('MediaService', () => {
       await expect(
         service.confirmUpload(confirmRequest, {}),
       ).rejects.toBeInstanceOf(BadRequestException);
+      expect(repository.markReady).not.toHaveBeenCalled();
+    },
+  );
+
+  it.each([
+    { public_id: 'media/another-upload' },
+    { secure_url: 'http://example.test/image.png' },
+    { secure_url: 'https://user:pass@example.test/image.png' },
+    { secure_url: '/image.png' },
+  ])(
+    'rejects a mismatched image or unsafe provider URL %j',
+    async (overrides) => {
+      repository.getById.mockResolvedValue(pending);
+      fetchImage.mockResolvedValueOnce(cloudinaryImage(overrides));
+
+      await expect(
+        service.confirmUpload(confirmRequest, {}),
+      ).rejects.toBeInstanceOf(BadGatewayException);
       expect(repository.markReady).not.toHaveBeenCalled();
     },
   );

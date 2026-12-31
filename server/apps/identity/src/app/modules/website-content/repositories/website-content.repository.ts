@@ -27,6 +27,7 @@ import {
   type AuditMutation,
 } from '@identity/audit-outbox/services/audit-outbox.service';
 import { websiteContentSeed } from '@identity/website-content/data/website-content.seed';
+import { pageReservationKey } from '@identity/website-content/domain/page-path';
 import {
   summaryFields,
   summaryFilter,
@@ -284,7 +285,11 @@ export class WebsiteContentRepository {
           .lean()
           .exec() as Promise<Page | null>)
       : (this.pages
-          .findOne({ kind, reservations: `${locale}:${key}`, archived: false })
+          .findOne({
+            kind,
+            reservations: pageReservationKey(locale, key),
+            archived: false,
+          })
           .lean()
           .exec() as Promise<Page | null>);
   }

@@ -1,55 +1,51 @@
 import { BadRequestException } from '@nestjs/common';
-import { isDateString } from 'class-validator';
 
 import type {
   DepartureMeeting,
   MeetingPoint,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import {
+  isDateOnlyWithNonzeroYear,
+  TIME_HH_MM_PATTERN,
+} from '@common/utils/date.util';
 
-const meetingTime = /^([01]\d|2[0-3]):[0-5]\d$/;
-const meetingDate = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
+import {
+  isGoogleMapsUrl,
+  isMeetingDateForDeparture,
+} from '@booking/common/meeting-point.validation';
 
-export function isMeetingDateForDeparture(date: string, departureDate: string) {
-  const departureDay = Date.parse(departureDate);
-  const meetingDay = Date.parse(date);
-
+function isMeetingContactPhone(value: string) {
   return (
-    meetingDay === departureDay || meetingDay === departureDay - 86_400_000
+    value.length <= 40 && /^\+?[\d .()-]+$/.test(value) && /\d/.test(value)
   );
 }
 
-export function isGoogleMapsUrl(value: string) {
-  const url = URL.parse(value);
-
+export function hasMeetingScheduleChanged(
+  previous: DepartureMeeting | null,
+  next: DepartureMeeting,
+) {
   if (
-    !url ||
-    url.protocol !== 'https:' ||
-    url.username ||
-    url.password ||
-    url.port
+    !previous?.date ||
+    !previous.time ||
+    !previous.locationName ||
+    !previous.address
   ) {
     return false;
   }
 
-  if (['maps.app.goo.gl', 'maps.google.com'].includes(url.hostname)) {
-    return true;
-  }
-
   return (
-    [
-      'google.com',
-      'www.google.com',
-      'google.com.vn',
-      'www.google.com.vn',
-      'goo.gl',
-    ].includes(url.hostname) &&
-    (url.pathname === '/maps' || url.pathname.startsWith('/maps/'))
+    previous.date !== next.date ||
+    previous.time !== next.time ||
+    previous.locationName !== next.locationName ||
+    previous.locationNameEn !== next.locationNameEn ||
+    previous.address !== next.address
   );
 }
 
 export function requireDepartureMeeting(
   meeting: DepartureMeeting | undefined,
   source: MeetingPoint | null,
+  departureDate: string,
 ): DepartureMeeting {
   const date = meeting?.date;
   const time = meeting?.time;
@@ -74,10 +70,14 @@ export function requireDepartureMeeting(
 
   if (
     !date ||
-    !meetingDate.test(date) ||
-    !isDateString(date, { strict: true }) ||
+    !isDateOnlyWithNonzeroYear(date) ||
     !time ||
-    !meetingTime.test(time) ||
+    !TIME_HH_MM_PATTERN.test(time)
+  ) {
+    throw new BadRequestException('INVALID_DEPARTURE_MEETING');
+  }
+
+  if (
     !locationName ||
     locationName.length > 160 ||
     (locationNameEn && locationNameEn.length > 160) ||
@@ -85,10 +85,7 @@ export function requireDepartureMeeting(
     (directionsEn && directionsEn.length > 1000) ||
     !address ||
     address.length > 300 ||
-    (contactPhone &&
-      (contactPhone.length > 40 ||
-        !/^\+?[\d .()-]+$/.test(contactPhone) ||
-        !/\d/.test(contactPhone))) ||
+    (contactPhone && !isMeetingContactPhone(contactPhone)) ||
     (notes && notes.length > 1000) ||
     textFields.some((value) => value?.includes('\0'))
   ) {
@@ -97,6 +94,10 @@ export function requireDepartureMeeting(
 
   if (mapsUrl && (mapsUrl.length > 1000 || !isGoogleMapsUrl(mapsUrl))) {
     throw new BadRequestException('INVALID_DEPARTURE_MEETING_MAPS_URL');
+  }
+
+  if (!isMeetingDateForDeparture(date, departureDate)) {
+    throw new BadRequestException('INVALID_DEPARTURE_MEETING_DATE');
   }
 
   return {

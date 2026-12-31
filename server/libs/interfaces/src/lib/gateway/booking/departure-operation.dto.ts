@@ -27,6 +27,11 @@ import {
 } from '@common/constants/departure-operation.constants';
 
 import { ACCOUNT_ID_PATTERN } from '@common/constants/identity-list-sort.constants';
+import {
+  DATE_ONLY_NONZERO_YEAR_PATTERN,
+  DATE_ONLY_PATTERN,
+  TIME_HH_MM_PATTERN,
+} from '@common/utils/date.util';
 
 import { CatalogListDto } from './booking-request.dto';
 
@@ -88,8 +93,6 @@ export class UpdateDepartureAttendanceDto {
   status: string;
 }
 
-const dateOnly = /^(?!0000)\d{4}-\d{2}-\d{2}$/;
-
 export class DepartureOperationListDto extends CatalogListDto {
   @ApiPropertyOptional({ format: 'uuid' })
   @IsOptional()
@@ -98,13 +101,13 @@ export class DepartureOperationListDto extends CatalogListDto {
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(dateOnly)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   dateFrom?: string;
 
   @ApiPropertyOptional({ format: 'date' })
   @IsOptional()
-  @Matches(dateOnly)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   dateTo?: string;
 
@@ -177,12 +180,12 @@ export class CancellationContactDto extends CancellationCaseKeyDto {
 
 export class UpdateDepartureMeetingDto {
   @ApiProperty({ format: 'date' })
-  @Matches(dateOnly)
+  @Matches(DATE_ONLY_NONZERO_YEAR_PATTERN)
   @IsDateString({ strict: true })
   date: string;
 
   @ApiProperty({ example: '22:00' })
-  @Matches(/^([01]\d|2[0-3]):[0-5]\d$/)
+  @Matches(TIME_HH_MM_PATTERN)
   time: string;
 
   @ApiPropertyOptional()
@@ -267,7 +270,7 @@ export class DepartureTaskDto {
   @Matches(ACCOUNT_ID_PATTERN)
   operatorId: string;
 
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   dueDate: string;
 
@@ -309,7 +312,7 @@ export class UpdateDepartureTaskDto {
   operatorId?: string;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsDateString({ strict: true })
   dueDate?: string;
 

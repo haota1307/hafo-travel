@@ -352,7 +352,7 @@ export class TransactionRepository {
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 1))',
         [idempotencyKey],
       );
-      const [existing] = await transaction.query<
+      const keys = await transaction.query<
         { paymentId: string; fingerprint: string }[]
       >(
         'SELECT payment_id AS "paymentId", fingerprint FROM payment_idempotency WHERE key = $1',
@@ -368,6 +368,8 @@ export class TransactionRepository {
 
       await lockCollection(transaction, payment.collectionId);
 
+      const existing = keys.at(0);
+
       if (existing) {
         if (existing.fingerprint !== fingerprint) {
           throw new ConflictException(IDEMPOTENCY_CONFLICT);
@@ -381,13 +383,13 @@ export class TransactionRepository {
       }
 
       if (request.booking) {
-        const [closed] = await transaction.query<{ reference_id: string }[]>(
+        const closed = await transaction.query<{ reference_id: string }[]>(
           `SELECT reference_id FROM closed_bookings WHERE reference_id = $1
            UNION ALL SELECT reference_id FROM closed_booking_collections WHERE reference_id=$1 AND collection_id=$2`,
           [payment.referenceId, payment.collectionId],
         );
 
-        if (closed) {
+        if (closed.length) {
           throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
         }
       }

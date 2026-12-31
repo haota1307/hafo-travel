@@ -1,7 +1,14 @@
 import { BadRequestException } from '@nestjs/common';
 
 import type { DepartureOperationStatus } from '@common/constants/departure-operation.constants';
-import type { Booking } from '@common/interfaces/grpc/booking/v1/booking';
+import type {
+  Booking,
+  CreateBookingRequest,
+} from '@common/interfaces/grpc/booking/v1/booking';
+
+const maxSignedInteger = 0x7fffffff;
+const staffHoldDurationMs = 24 * 60 * 60_000;
+const checkoutHoldDurationMs = 30 * 60_000;
 
 type BookingPrice = Pick<
   Booking,
@@ -28,6 +35,23 @@ export function bookingHoldCutoff(departureDate: string) {
   return new Date(
     new Date(`${departureDate}T00:00:00+07:00`).getTime() - 60_000,
   );
+}
+
+export function defaultBookingHold(
+  now: Date,
+  cutoff: Date,
+  source: 'staff' | 'checkout',
+) {
+  const duration =
+    source === 'checkout' ? checkoutHoldDurationMs : staffHoldDurationMs;
+
+  return new Date(Math.min(now.getTime() + duration, cutoff.getTime()));
+}
+
+export function requireBookingHold(hold: Date, after: Date, cutoff: Date) {
+  if (!Number.isFinite(hold.getTime()) || hold <= after || hold > cutoff) {
+    throw new BadRequestException('BOOKING_HOLD_INVALID');
+  }
 }
 
 export function isBookingExpired(
@@ -108,6 +132,47 @@ export function canCustomerRequestDepartureChange(
     canChooseAfterCancellation(booking) ||
     (booking.status === 'confirmed' && canCustomerEditPassengers(booking, now))
   );
+}
+
+export function validBookingCounts({
+  adultCount,
+  childCount,
+  infantCount,
+}: Pick<CreateBookingRequest, 'adultCount' | 'childCount' | 'infantCount'>) {
+  return (
+    adultCount >= 1 &&
+    [adultCount, childCount, infantCount].every(
+      (value) =>
+        Number.isInteger(value) && value >= 0 && value <= maxSignedInteger,
+    )
+  );
+}
+
+export function requirePriceAdjustments(
+  request: Pick<
+    CreateBookingRequest,
+    'discountVnd' | 'surchargeVnd' | 'discountReason' | 'surchargeReason'
+  >,
+) {
+  const discountVnd = request.discountVnd ?? 0;
+  const surchargeVnd = request.surchargeVnd ?? 0;
+  const discountReason = request.discountReason?.trim() ?? '';
+  const surchargeReason = request.surchargeReason?.trim() ?? '';
+
+  if (
+    !Number.isSafeInteger(discountVnd) ||
+    discountVnd < 0 ||
+    !Number.isSafeInteger(surchargeVnd) ||
+    surchargeVnd < 0 ||
+    discountReason.length > 5000 ||
+    surchargeReason.length > 5000 ||
+    (discountVnd > 0 && !discountReason) ||
+    (surchargeVnd > 0 && !surchargeReason)
+  ) {
+    throw new BadRequestException('BOOKING_ADJUSTMENT_INVALID');
+  }
+
+  return { discountVnd, surchargeVnd, discountReason, surchargeReason };
 }
 
 export function bookingTotal(

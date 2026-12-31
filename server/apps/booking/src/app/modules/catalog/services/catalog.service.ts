@@ -16,8 +16,6 @@ import {
 import {
   TOUR_BULK_DELETE_LIMIT,
   TOUR_SORT_FIELDS,
-  TOUR_PAGE_LIMITS,
-  TOUR_SLUG_PATTERN,
 } from '@common/constants/tour.constants';
 import type {
   BulkDeleteToursRequest,
@@ -30,11 +28,9 @@ import type {
   PublicTourRequest,
   PublicTourReviewsQuery,
   PublicTourSearchQuery,
-  TourGuestAgeRules,
   TourDetail,
   TourListQuery,
   TourLocaleRequest,
-  TourPage,
   UpdateTourGuestAgeRulesRequest,
   WriteTourPageRequest,
 } from '@common/interfaces/grpc/booking/v1/booking';
@@ -43,17 +39,19 @@ import type { GrpcCallContext } from '@common/utils/rpc.util';
 import {
   normalizeTitle,
   normalizeTourPage,
+  requirePublicTourIdentifier,
   requireTourDuration,
+  validateTourAges,
 } from '@booking/catalog/catalog.validation';
+import {
+  canPublishTourPage,
+  initialTourDraft,
+} from '@booking/catalog/domain/tour-page';
 import {
   mapPublicTour,
   mapPublicTourCard,
 } from '@booking/catalog/mappers/public-tour.mapper';
-import {
-  toTourSlug,
-  mapTour,
-  mapTourDetail,
-} from '@booking/catalog/mappers/tour.mapper';
+import { mapTour, mapTourDetail } from '@booking/catalog/mappers/tour.mapper';
 import { CatalogRepository } from '@booking/catalog/repositories/catalog.repository';
 import { TourMediaService } from '@booking/catalog/services/tour-media.service';
 import {
@@ -61,33 +59,13 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import { maxUnsignedInteger } from '@booking/common/booking.constants';
-import { requireTourLocale } from '@booking/common/booking.validation';
 import {
   requireBookingId,
   requireDistinctBookingIds,
   requireListRange,
   requireListSort,
+  requireTourLocale,
 } from '@booking/common/booking.validation';
-
-function validateTourAges(
-  guestAgeRules?: TourGuestAgeRules,
-  agePolicyId?: string,
-) {
-  if (agePolicyId !== undefined) {
-    requireBookingId(agePolicyId);
-  }
-
-  if (
-    guestAgeRules &&
-    (!Number.isInteger(guestAgeRules.childMinAge) ||
-      !Number.isInteger(guestAgeRules.adultMinAge) ||
-      guestAgeRules.childMinAge < 1 ||
-      guestAgeRules.adultMinAge <= guestAgeRules.childMinAge ||
-      guestAgeRules.adultMinAge > 0x7fffffff)
-  ) {
-    throw new BadRequestException('Invalid tour guest age rules');
-  }
-}
 
 @Injectable()
 export class CatalogService {
@@ -216,39 +194,12 @@ export class CatalogService {
 
     validateTourAges(guestAgeRules, agePolicyId);
 
-    const baseSlug = toTourSlug(title) || 'hanh-trinh';
-    const introduction = `Gợi ý hành trình ${days} ngày khám phá ${locationLabel}. Lịch trình và trải nghiệm sẽ được trao đổi theo nhu cầu của bạn.`;
-    const draft: TourPage = {
+    const draft = initialTourDraft(
       title,
-      description: introduction,
-      headline: [title],
       locationLabel,
-      destinationIds: requireDistinctBookingIds(
-        destinationIds,
-        'Duplicate destination IDs',
-      ),
-      durationDays: days,
-      dates: 'Thời gian trao đổi khi tư vấn',
-      guests: '',
-      images: [],
-      cardTitle: [title],
-      cardProperties: [
-        { label: locationLabel, detail: '' },
-        { label: `${days} ngày`, detail: '' },
-      ],
-      about: [introduction],
-      included: [],
-      special: [],
-      schedule: [],
-      scheduleDescription: [],
-      itinerary: Array.from({ length: days }, (_, index) => ({
-        title: `Ngày ${index + 1}`,
-        description: '',
-      })),
-      team: [],
-      excluded: [],
-      relatedSlugs: [],
-    };
+      days,
+      requireDistinctBookingIds(destinationIds, 'Duplicate destination IDs'),
+    );
 
     return this.catalog.withCreateKey(
       { operation: 'tour.create', actorId: actorUserId, key: idempotencyKey },
@@ -261,7 +212,7 @@ export class CatalogService {
         ...(destinationIds.length ? { destinationIds } : {}),
       },
       async (manager) => {
-        const tour = await this.catalog.create(baseSlug, draft, manager, {
+        const tour = await this.catalog.create(draft, manager, {
           agePolicyId,
           guestAgeRules,
         });
@@ -314,17 +265,7 @@ export class CatalogService {
 
     const normalized = normalizeTourPage(page);
 
-    if (
-      publish &&
-      (!normalized.title ||
-        !normalized.locationLabel ||
-        !normalized.about.some(Boolean) ||
-        (normalized.layout &&
-          !normalized.layout.blocks.some(
-            ({ kind, hidden }) => kind === 'about' && !hidden,
-          )) ||
-        (!normalized.coverImage && !normalized.images.length))
-    ) {
+    if (publish && !canPublishTourPage(normalized)) {
       throw new BadRequestException('TOUR_PAGE_INCOMPLETE');
     }
 
@@ -450,18 +391,9 @@ export class CatalogService {
     publicId,
     locale: requestedLocale,
   }: PublicTourRequest): Promise<PublicTourDetail> {
-    if (
-      publicId === undefined
-        ? !slug ||
-          slug.length > TOUR_PAGE_LIMITS.slug ||
-          !TOUR_SLUG_PATTERN.test(slug)
-        : !Number.isInteger(publicId) || publicId < 1 || publicId > 0x7fffffff
-    ) {
-      throw new NotFoundException('Tour not found');
-    }
-
+    const identifier = requirePublicTourIdentifier(slug, publicId);
     const locale = requireTourLocale(requestedLocale);
-    const tour = await this.catalog.getPublic(publicId ?? slug, locale);
+    const tour = await this.catalog.getPublic(identifier, locale);
 
     if (!tour) {
       throw new NotFoundException('Tour not found');

@@ -1,6 +1,6 @@
 import type { WebsitePageContent } from '@common/interfaces/grpc/identity/v1/identity';
 import type { TourPage } from '@common/interfaces/grpc/booking/v1/booking';
-import { redact } from '@ai-agent/agent/services/open-ai.service';
+import { redact } from '@ai-agent/agent/domain/contact-redaction';
 
 export function chunks(lines: (string | undefined)[]) {
   const texts = lines.flatMap((line) => {
@@ -53,13 +53,17 @@ const builtinPages = new Map([
   ['/privacy-policy', 'privacy'],
 ]);
 
-export function pageTarget(path: string) {
+export function pageTarget(path: string | undefined) {
+  if (!path) {
+    return undefined;
+  }
+
   const key = builtinPages.get(path);
 
   if (key) {
     return { key, kind: 'builtin' };
   }
-  if (path?.startsWith('/pages/')) {
+  if (path.startsWith('/pages/')) {
     return { key: path.slice(7), kind: 'page' };
   }
 

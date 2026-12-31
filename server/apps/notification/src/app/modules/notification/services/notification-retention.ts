@@ -5,7 +5,9 @@ import {
   type OnModuleDestroy,
 } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import { InboxDatabase } from '@notification/repositories/inbox-database';
+import { InboxRepository } from '@notification/repositories/inbox.repository';
+
+const MILLISECONDS_PER_DAY = 86_400_000;
 
 @Injectable()
 export class NotificationClock {
@@ -27,7 +29,7 @@ export class NotificationRetention
   constructor(
     private readonly clock: NotificationClock,
     private readonly config: ConfigService,
-    private readonly database: InboxDatabase,
+    private readonly inbox: InboxRepository,
   ) {}
 
   onApplicationBootstrap() {
@@ -53,18 +55,11 @@ export class NotificationRetention
   }
 
   private async removeExpired() {
-    const days = this.config.get<number>('NOTIFICATION_RETENTION_DAYS') ?? 180;
-    const cutoff = new Date(this.clock.now().getTime() - days * 86400000);
-    const connection = await this.database.connect();
+    const days = this.config.getOrThrow<number>('NOTIFICATION_RETENTION_DAYS');
+    const cutoff = new Date(
+      this.clock.now().getTime() - days * MILLISECONDS_PER_DAY,
+    );
 
-    await connection.transaction(async (manager) => {
-      await manager.query(
-        'UPDATE notification_rollout SET enabled_at=GREATEST(enabled_at,$1)',
-        [cutoff],
-      );
-      await manager.query('DELETE FROM notifications WHERE occurred_at < $1', [
-        cutoff,
-      ]);
-    });
+    await this.inbox.removeExpired(cutoff);
   }
 }

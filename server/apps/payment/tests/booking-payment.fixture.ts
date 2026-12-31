@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
 import type { ClientGrpc } from '@nestjs/microservices';
+import { validateOrReject } from 'class-validator';
 import { DataSource } from 'typeorm';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
@@ -28,6 +29,17 @@ import { BookingRefundService } from '@booking/reservation/services/booking-refu
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 
 export const kafka = new PaymentKafkaFixture();
+
+export const bookingRedisProvider = {
+  provide: RedisProvider,
+  useFactory: async () => {
+    const redis = new RedisConfiguration();
+
+    await validateOrReject(redis);
+
+    return new RedisProvider(new ConfigService({ REDIS_CONFIG: redis }));
+  },
+};
 
 export async function transfer(
   base: string,
@@ -159,13 +171,7 @@ export async function startBookingConsumer(
           new SagaOrchestrationWorker({ ...options, worker: undefined }),
       },
       BookingPaymentUpdatesService,
-      {
-        provide: RedisProvider,
-        useFactory: () =>
-          new RedisProvider(
-            new ConfigService({ REDIS_CONFIG: new RedisConfiguration() }),
-          ),
-      },
+      bookingRedisProvider,
       { provide: BookingClock, useValue: { now } },
       { provide: DataSource, useValue: database },
     ],

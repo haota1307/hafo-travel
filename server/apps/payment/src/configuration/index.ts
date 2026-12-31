@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
+import { IsInt, Min, Max, ValidateNested } from 'class-validator';
 
 import { AppConfiguration } from '@common/configuration/app.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
@@ -7,7 +7,6 @@ import { createConfiguration } from '@common/configuration/create-configuration'
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
 import { KafkaConfiguration } from '@common/configuration/kafka.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
-import { envNumber } from '@common/utils/env-number.util';
 
 import { ProviderConfiguration } from '@payment/config/provider.configuration';
 
@@ -20,13 +19,10 @@ class Configuration extends BaseConfiguration {
     mode: 'BOTH',
   });
 
-  PAYMENT_EXPIRY_MINUTES = envNumber(
-    'PAYMENT_EXPIRY_MINUTES',
-    15,
-    undefined,
-    1,
-    2_147_483_647,
-  );
+  @IsInt()
+  @Min(1)
+  @Max(2_147_483_647)
+  PAYMENT_EXPIRY_MINUTES = Number(process.env['PAYMENT_EXPIRY_MINUTES'] || 15);
 
   @ValidateNested()
   @Type(() => GrpcConfiguration)

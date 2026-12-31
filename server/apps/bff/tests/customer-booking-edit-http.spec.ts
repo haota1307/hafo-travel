@@ -325,6 +325,7 @@ describePostgres(
       );
       expect(await detail(id)).toEqual({
         ...body,
+        tripPhase: 'in_progress',
         canEditDetails: false,
         canEditPassengers: false,
         canRequestCancellation: false,

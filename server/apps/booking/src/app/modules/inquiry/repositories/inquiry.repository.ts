@@ -11,7 +11,6 @@ import {
   INQUIRY_UNASSIGNED_OWNER,
   type InquiryQueue,
   type InquirySortField,
-  type InquiryStatus,
 } from '@common/constants/inquiry.constants';
 import type {
   InquiryDepartureSelection,
@@ -19,7 +18,11 @@ import type {
   InquiryOwnerCount,
   InquiryStatusCount,
 } from '@common/interfaces/grpc/booking/v1/booking';
-import type { AuditField } from '@common/interfaces/grpc/audit/v1/audit';
+import {
+  inquiryAuditFields,
+  inquiryUpdateNotification,
+  type InquiryChanges,
+} from '@booking/inquiry/domain/inquiry-changes';
 import {
   recordBookingAudit,
   type BookingAuditContext,
@@ -57,14 +60,6 @@ type InquiryFilters = {
   queue?: InquiryQueue;
   sortBy: InquirySortField;
   sortOrder: 'ASC' | 'DESC';
-};
-
-export type InquiryChanges = {
-  status?: InquiryStatus;
-  ownerUserId?: string | null;
-  ownerName?: string | null;
-  followUp?: string | null;
-  note?: string | null;
 };
 
 type InquiryCreateValues = Omit<
@@ -134,12 +129,18 @@ export class InquiryRepository {
           'departureId' | 'departureCode' | 'departureDate'
         >[]
       >(
-        `SELECT departure.id AS "departureId", ${departureCode} AS "departureCode",
-          ${departureDateText} AS "departureDate"
+        `SELECT departure.id AS "departureId",
+                ${departureCode} AS "departureCode",
+                ${departureDateText} AS "departureDate"
          FROM departures AS departure
-         JOIN tour_locales AS content ON content.tour_id = departure.tour_id AND content.locale = $4
-         WHERE departure.id = $1 AND departure.tour_id = $2 AND departure.departure_date = $3::date
-          AND content.published_page IS NOT NULL AND ${eligiblePublicDeparture}
+         JOIN tour_locales AS content
+           ON content.tour_id = departure.tour_id
+          AND content.locale = $4
+         WHERE departure.id = $1
+           AND departure.tour_id = $2
+           AND departure.departure_date = $3::date
+           AND content.published_page IS NOT NULL
+           AND ${eligiblePublicDeparture}
          FOR SHARE OF departure, content`,
         [departureId, tour.id, departureDate, locale],
       );
@@ -351,33 +352,7 @@ export class InquiryRepository {
       await inquiries.update({ id: In(ids) }, changes);
 
       for (const inquiry of current) {
-        const fields: AuditField[] = [];
-
-        for (const name of [
-          'status',
-          'ownerUserId',
-          'followUp',
-          'note',
-          'ownerName',
-        ] as const) {
-          const before = inquiry[name];
-          const after = changes[name];
-
-          if (
-            after === undefined ||
-            before === after ||
-            (name === 'ownerName' &&
-              changes.ownerUserId !== inquiry.ownerUserId)
-          ) {
-            continue;
-          }
-
-          fields.push(
-            name === 'status' || name === 'ownerUserId'
-              ? { name, before: before ?? undefined, after: after ?? undefined }
-              : { name },
-          );
-        }
+        const fields = inquiryAuditFields(inquiry, changes);
 
         if (fields.length) {
           await recordBookingAudit(
@@ -389,25 +364,12 @@ export class InquiryRepository {
           );
         }
 
-        const previousOwner = inquiry.ownerUserId;
-        const previousStatus = inquiry.status;
-        const previousFollowUp = inquiry.followUp;
+        const action = inquiryUpdateNotification(inquiry, changes);
 
         Object.assign(inquiry, changes);
 
-        if (inquiry.status === 'closed') {
-          if (previousStatus !== 'closed') {
-            await notifyInquiry(manager, inquiry, 'COMPLETE', context);
-          }
-        } else if (previousOwner !== inquiry.ownerUserId) {
-          await notifyInquiry(
-            manager,
-            inquiry,
-            inquiry.ownerUserId ? 'ASSIGN' : 'UNASSIGN',
-            context,
-          );
-        } else if (previousFollowUp && previousFollowUp !== inquiry.followUp) {
-          await notifyInquiry(manager, inquiry, 'RESCHEDULE', context);
+        if (action) {
+          await notifyInquiry(manager, inquiry, action, context);
         }
       }
 
@@ -423,15 +385,21 @@ export class InquiryRepository {
         `WITH local_time AS (
            SELECT $1::timestamptz AT TIME ZONE 'Asia/Ho_Chi_Minh' AS current_local
          )
-         UPDATE inquiries SET reminded_follow_up = follow_up
+         UPDATE inquiries
+         SET reminded_follow_up = follow_up
          WHERE id IN (
-           SELECT id FROM inquiries,local_time
-           WHERE follow_up = current_local::date AND current_local::time >= TIME '08:00'
-             AND deleted_at IS NULL AND status <> 'closed'
+           SELECT id
+           FROM inquiries, local_time
+           WHERE follow_up = current_local::date
+             AND current_local::time >= TIME '08:00'
+             AND deleted_at IS NULL
+             AND status <> 'closed'
              AND reminded_follow_up IS DISTINCT FROM follow_up
-           ORDER BY id LIMIT 100 FOR UPDATE OF inquiries SKIP LOCKED
+           ORDER BY id
+           LIMIT 100
+           FOR UPDATE OF inquiries SKIP LOCKED
          )
-         RETURNING id,name,owner_user_id AS "ownerUserId"`,
+         RETURNING id, name, owner_user_id AS "ownerUserId"`,
         [now],
       );
 

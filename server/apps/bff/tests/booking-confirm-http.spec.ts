@@ -231,7 +231,7 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
       })
     ).json()) as Booking;
     const extend = (
-      holdExpiresAt: string,
+      holdExpiresAt?: string,
       headers: Record<string, string> = {},
     ) =>
       fetch(`${base}/bookings/${saved.id}/extend-hold`, {
@@ -253,8 +253,36 @@ describePostgres('manual confirmation over BFF HTTP and Booking gRPC', () => {
       (await extend('2029-12-19T16:59:00Z', { 'x-test-no-update': 'true' }))
         .status,
     ).toBe(403);
-    expect((await extend('2029-12-19T16:59:01Z')).status).toBe(400);
-    expect((await extend('2029-12-19T16:59:00Z')).status).toBe(201);
+    const timezoneError =
+      'holdExpiresAt must match /(Z|[+-]\\d{2}:\\d{2})$/ regular expression';
+    const missingHold = await extend();
+    const missingTimezone = await extend('2029-12-19T16:59:00');
+
+    expect(missingHold.status).toBe(400);
+    expect(await missingHold.json()).toMatchObject({
+      message: [
+        timezoneError,
+        'holdExpiresAt must be a valid ISO 8601 date string',
+      ],
+    });
+    expect(missingTimezone.status).toBe(400);
+    expect(await missingTimezone.json()).toMatchObject({
+      message: [timezoneError],
+    });
+
+    for (const holdExpiresAt of [saved.holdExpiresAt, '2029-12-19T16:59:01Z']) {
+      const response = await extend(holdExpiresAt);
+
+      expect(response.status).toBe(400);
+      expect(await response.json()).toMatchObject({
+        message: 'BOOKING_HOLD_INVALID',
+      });
+    }
+
+    expect(await read<Booking>(`/${saved.id}`)).toMatchObject({
+      holdExpiresAt: saved.holdExpiresAt,
+    });
+    expect((await extend('2029-12-19T23:59:00+07:00')).status).toBe(201);
     now = new Date('2029-12-19T15:00:00Z');
     expect(await read<Booking>(`/${saved.id}`)).toMatchObject({
       status: 'pending',

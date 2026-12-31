@@ -1,5 +1,12 @@
 export const MAX_ONLINE_BOOKING_GUESTS = 10;
 
+export const TOUR_REVIEW_LIMITS = {
+  minRating: 1,
+  maxRating: 5,
+  maxImages: 5,
+  maxCommentLength: 2000,
+} as const;
+
 export const TOUR_REVIEW_SORT_FIELDS = [
   'tourTitle',
   'createdAt',

@@ -25,8 +25,14 @@ import {
   staffBookingAudit,
 } from '@booking/common/booking-audit';
 import { BookingClock } from '@booking/common/booking-clock';
-import { departureSeats } from '@booking/common/departure-capacity.expression';
-import { isMeetingDateForDeparture } from '@booking/departure-operations/domain/departure-meeting';
+import {
+  departureSeats,
+  occupiesSeatsAt,
+} from '@booking/common/departure-capacity.expression';
+import {
+  canOpenDeparture,
+  requireDepartureUpdate,
+} from '@booking/departure/domain/departure-update';
 import {
   departureCode,
   departureDateText,
@@ -194,7 +200,9 @@ export class DepartureRepository {
 
   listTours(locale: TourLocale) {
     return this.dataSource.query<DepartureTourOption[]>(
-      `SELECT tour.id, ${tourTitle} AS title FROM tours AS tour ${tourLabels}
+      `SELECT tour.id, ${tourTitle} AS title
+       FROM tours AS tour
+       ${tourLabels}
        WHERE tour.deleted_at IS NULL
        ORDER BY title, tour.sort_order`,
       [locale],
@@ -206,8 +214,11 @@ export class DepartureRepository {
       const locked = await this.lockDepartures(manager, ids);
 
       const [active] = await manager.query<{ id: string }[]>(
-        `SELECT departure_id AS id FROM bookings WHERE departure_id = ANY($1::uuid[])
-         AND (status = 'confirmed' OR (status = 'pending' AND hold_expires_at > $2::timestamptz)) LIMIT 1`,
+        `SELECT departure_id AS id
+         FROM bookings
+         WHERE departure_id = ANY($1::uuid[])
+           AND ${occupiesSeatsAt('$2::timestamptz')}
+         LIMIT 1`,
         [ids, this.clock.now().toISOString()],
       );
 
@@ -250,9 +261,7 @@ export class DepartureRepository {
 
       if (
         status === 'open' &&
-        locked.some(
-          (row) => !['preparing', 'gathering'].includes(row.operationStatus),
-        )
+        locked.some((row) => !canOpenDeparture(row.operationStatus))
       ) {
         throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
       }
@@ -266,10 +275,11 @@ export class DepartureRepository {
         .andWhere('status <> :status', { status })
         .andWhere(
           `EXISTS (
-        SELECT 1 FROM tours AS tour
-        WHERE tour.id = departures.tour_id AND tour.deleted_at IS NULL
-        FOR SHARE
-      )`,
+            SELECT 1
+            FROM tours AS tour
+            WHERE tour.id = departures.tour_id AND tour.deleted_at IS NULL
+            FOR SHARE
+          )`,
         )
         .returning('id')
         .execute();
@@ -319,32 +329,7 @@ export class DepartureRepository {
           throw new NotFoundException('Departure not found');
         }
 
-        if (
-          current.operationStatus !== 'preparing' &&
-          current.operationStatus !== 'gathering' &&
-          values.status === 'open'
-        ) {
-          throw new ConflictException('DEPARTURE_ALREADY_DEPARTED');
-        }
-
-        const occupiedSeats = current.heldSeats + current.confirmedSeats;
-
-        if (values.capacity < occupiedSeats) {
-          throw new ConflictException('DEPARTURE_CAPACITY_EXCEEDED');
-        }
-        if (
-          occupiedSeats > 0 &&
-          (current.tourId !== values.tourId ||
-            current.departureDate !== values.departureDate)
-        ) {
-          throw new ConflictException('DEPARTURE_HAS_ACTIVE_BOOKINGS');
-        }
-        if (
-          current.meetingDate &&
-          !isMeetingDateForDeparture(current.meetingDate, values.departureDate)
-        ) {
-          throw new ConflictException('INVALID_DEPARTURE_MEETING_DATE');
-        }
+        requireDepartureUpdate(current, values);
       }
 
       const tour = await manager.findOne(TourEntity, {
@@ -438,8 +423,11 @@ export class DepartureRepository {
         operationStatus: string;
       }[]
     >(
-      `SELECT id, ${departureCode} AS code, status, operation_status AS "operationStatus" FROM departures AS departure
-       WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
+      `SELECT id, ${departureCode} AS code, status, operation_status AS "operationStatus"
+       FROM departures AS departure
+       WHERE id = ANY($1::uuid[]) AND deleted_at IS NULL
+       ORDER BY id
+       FOR UPDATE`,
       [ids],
     );
   }

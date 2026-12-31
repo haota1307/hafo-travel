@@ -65,23 +65,23 @@ export function reviseBookingCollections(
     }
 
     if (departureChange) {
-      const [applied] = await transaction.query<{ change_id: string }[]>(
+      const applied = await transaction.query<{ change_id: string }[]>(
         'INSERT INTO booking_departure_changes (reference_id, change_id) VALUES ($1, $2) ON CONFLICT DO NOTHING RETURNING change_id',
         [referenceId, departureChange.id],
       );
 
-      if (!applied) {
+      if (!applied.length) {
         return {};
       }
     }
 
     if (cancelled && !cancelledDepartureId) {
-      const [closed] = await transaction.query<{ reference_id: string }[]>(
+      const closed = await transaction.query<{ reference_id: string }[]>(
         'INSERT INTO closed_bookings (reference_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING reference_id',
         [referenceId],
       );
 
-      if (!closed) {
+      if (!closed.length) {
         return {};
       }
     }

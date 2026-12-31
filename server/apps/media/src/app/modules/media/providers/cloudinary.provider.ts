@@ -21,6 +21,22 @@ const cloudinaryApi = 'https://api.cloudinary.com';
 const uploadSignatureLifetimeSeconds = 3600;
 const imageLookupTimeoutMs = 5000;
 
+function isSecureImageUrl(value: unknown): value is string {
+  return (
+    typeof value === 'string' &&
+    isURL(value, {
+      protocols: ['https'],
+      require_protocol: true,
+      require_valid_protocol: true,
+      disallow_auth: true,
+    })
+  );
+}
+
+function isImageDimension(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value > 0;
+}
+
 @Injectable()
 export class CloudinaryProvider {
   private readonly config: CloudinaryConfiguration;
@@ -168,23 +184,13 @@ export class CloudinaryProvider {
       type !== 'upload' ||
       typeof assetId !== 'string' ||
       !assetId ||
-      typeof url !== 'string' ||
-      !isURL(url, {
-        protocols: ['https'],
-        require_protocol: true,
-        require_valid_protocol: true,
-        disallow_auth: true,
-      }) ||
+      !isSecureImageUrl(url) ||
       typeof format !== 'string' ||
       typeof bytes !== 'number' ||
       !Number.isSafeInteger(bytes) ||
       bytes < 1 ||
-      typeof width !== 'number' ||
-      !Number.isInteger(width) ||
-      width < 1 ||
-      typeof height !== 'number' ||
-      !Number.isInteger(height) ||
-      height < 1
+      !isImageDimension(width) ||
+      !isImageDimension(height)
     ) {
       throw new BadGatewayException('Invalid Cloudinary image metadata');
     }

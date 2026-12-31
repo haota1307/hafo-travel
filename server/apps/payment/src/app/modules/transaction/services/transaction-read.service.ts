@@ -24,6 +24,7 @@ import type {
   PaymentOverviewQuery,
   ReceiptPeriod,
 } from '@common/interfaces/grpc/payment/v1/payment';
+import { isDateOnly } from '@common/utils/date.util';
 
 import { mapPayment } from '@payment/transaction/mappers/payment.mapper';
 import { mapTransaction } from '@payment/transaction/mappers/transaction.mapper';
@@ -66,10 +67,7 @@ function listOptions<T extends string>(
 
 function validatePaymentDates(from?: string, to?: string) {
   for (const date of [from, to]) {
-    if (
-      date !== undefined &&
-      (!/^\d{4}-\d{2}-\d{2}$/.test(date) || !isISO8601(date, { strict: true }))
-    ) {
+    if (date !== undefined && !isDateOnly(date)) {
       throw new BadRequestException('Ngày tra cứu không hợp lệ');
     }
   }

@@ -134,6 +134,19 @@ describePostgres('manual bookings over BFF HTTP and Booking gRPC', () => {
       expect((await create(value)).status).toBe(400);
     }
 
+    const missingTimezone = await create({
+      ...input,
+      childCount: 0,
+      infantCount: 0,
+      holdExpiresAt: '2029-12-02T12:00:00',
+    });
+
+    expect(missingTimezone.status).toBe(400);
+    expect(await missingTimezone.json()).toMatchObject({
+      message: 'BOOKING_HOLD_INVALID',
+    });
+    expect((await read(`?departureId=${id}`)).total).toBe(0);
+
     expect(
       (
         await create({

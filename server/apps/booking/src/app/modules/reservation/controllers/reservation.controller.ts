@@ -50,6 +50,9 @@ import {
   SagaOrchestrationService,
   type SagaListStatus,
 } from '@common/saga-orchestration';
+import { BookingChangeService } from '@booking/reservation/services/booking-change.service';
+import { TourReviewService } from '@booking/reservation/services/tour-review.service';
+import { BookingHoldService } from '@booking/reservation/services/booking-hold.service';
 import { ReservationService } from '@booking/reservation/services/reservation.service';
 import { sagaDetail } from '@booking/reservation/mappers/saga-detail.mapper';
 import { SagaInterventionService } from '@booking/reservation/services/saga-intervention.service';
@@ -58,6 +61,9 @@ import { SagaInterventionService } from '@booking/reservation/services/saga-inte
 export class ReservationController {
   constructor(
     private readonly bookings: ReservationService,
+    private readonly holds: BookingHoldService,
+    private readonly changes: BookingChangeService,
+    private readonly reviews: TourReviewService,
     private readonly sagas: SagaOrchestrationService,
     private readonly interventions: SagaInterventionService,
   ) {}
@@ -143,7 +149,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<ChangeBookingDepartureRequest, unknown>,
   ) {
-    return this.bookings.changeDeparture(
+    return this.changes.changeDeparture(
       request,
       grpcCallContext(metadata, call),
     );
@@ -158,7 +164,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<BookingIdRequest, unknown>,
   ) {
-    return this.bookings.changeDepartureOptions(
+    return this.changes.changeDepartureOptions(
       request,
       grpcCallContext(metadata, call),
     );
@@ -166,7 +172,7 @@ export class ReservationController {
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_TOUR_REVIEWS)
   listTourReviews(request: TourReviewListQuery) {
-    return this.bookings.listTourReviews(request);
+    return this.reviews.listTourReviews(request);
   }
 
   @GrpcMethod(
@@ -174,7 +180,7 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.REPLY_TO_TOUR_REVIEW,
   )
   replyToTourReview(request: ReplyToTourReviewRequest) {
-    return this.bookings.replyToTourReview(request);
+    return this.reviews.replyToTourReview(request);
   }
 
   @GrpcMethod(
@@ -182,7 +188,7 @@ export class ReservationController {
     BOOKING_SERVICE_METHODS.MODERATE_TOUR_REVIEW,
   )
   moderateTourReview(request: ModerateTourReviewRequest) {
-    return this.bookings.moderateTourReview(request);
+    return this.reviews.moderateTourReview(request);
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.LIST_BOOKINGS)
@@ -230,7 +236,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<SubmitTourReviewRequest, unknown>,
   ) {
-    return this.bookings.submitTourReview(
+    return this.reviews.submitTourReview(
       request,
       grpcCallContext(metadata, call),
     );
@@ -242,7 +248,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<SubmitTourReviewRequest, unknown>,
   ) {
-    return this.bookings.updateTourReview(
+    return this.reviews.updateTourReview(
       request,
       grpcCallContext(metadata, call),
     );
@@ -254,7 +260,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
   ) {
-    return this.bookings.deleteTourReview(
+    return this.reviews.deleteTourReview(
       request,
       grpcCallContext(metadata, call),
     );
@@ -377,7 +383,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<CancelCustomerBookingRequest, unknown>,
   ) {
-    return this.bookings.cancelCustomerBooking(
+    return this.changes.cancelCustomerBooking(
       request,
       grpcCallContext(metadata, call),
     );
@@ -389,7 +395,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<CancelBookingRequest, unknown>,
   ) {
-    return this.bookings.cancel(request, grpcCallContext(metadata, call));
+    return this.changes.cancel(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
@@ -401,7 +407,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<RequestCustomerBookingCancellationRequest, unknown>,
   ) {
-    return this.bookings.requestCustomerBookingCancellation(
+    return this.changes.requestCustomerBookingCancellation(
       request,
       grpcCallContext(metadata, call),
     );
@@ -416,7 +422,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<CustomerBookingIdRequest, unknown>,
   ) {
-    return this.bookings.customerDepartureChangeOptions(
+    return this.changes.customerDepartureChangeOptions(
       request,
       grpcCallContext(metadata, call),
     );
@@ -431,7 +437,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<RequestCustomerBookingDepartureChangeInput, unknown>,
   ) {
-    return this.bookings.requestCustomerBookingDepartureChange(
+    return this.changes.requestCustomerBookingDepartureChange(
       request,
       grpcCallContext(metadata, call),
     );
@@ -446,7 +452,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<ResolveBookingCancellationRequestInput, unknown>,
   ) {
-    return this.bookings.resolveBookingDepartureChangeRequest(
+    return this.changes.resolveBookingDepartureChangeRequest(
       request,
       grpcCallContext(metadata, call),
     );
@@ -461,7 +467,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<WithdrawCustomerBookingRequestInput, unknown>,
   ) {
-    return this.bookings.withdrawCustomerBookingRequest(
+    return this.changes.withdrawCustomerBookingRequest(
       request,
       grpcCallContext(metadata, call),
     );
@@ -476,7 +482,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<ResolveBookingCancellationRequestInput, unknown>,
   ) {
-    return this.bookings.resolveBookingCancellationRequest(
+    return this.changes.resolveBookingCancellationRequest(
       request,
       grpcCallContext(metadata, call),
     );
@@ -488,7 +494,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<ConfirmBookingRequest, unknown>,
   ) {
-    return this.bookings.confirm(request, grpcCallContext(metadata, call));
+    return this.changes.confirm(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(BOOKING_SERVICE_NAME, BOOKING_SERVICE_METHODS.EXTEND_BOOKING_HOLD)
@@ -497,7 +503,7 @@ export class ReservationController {
     metadata: Metadata,
     call: ServerUnaryCall<ExtendBookingHoldRequest, unknown>,
   ) {
-    return this.bookings.extendHold(request, grpcCallContext(metadata, call));
+    return this.holds.extendHold(request, grpcCallContext(metadata, call));
   }
 
   @GrpcMethod(
@@ -529,7 +535,7 @@ export class ReservationController {
     @Payload() request: CreateBookingRequest,
     @ProcessId() processId?: string,
   ) {
-    return this.bookings.create(request, processId);
+    return this.holds.create(request, processId);
   }
 
   @GrpcMethod(
@@ -540,7 +546,7 @@ export class ReservationController {
     @Payload() request: CreateCustomerBookingRequest,
     @ProcessId() processId?: string,
   ) {
-    return this.bookings.createCustomerBooking(request, processId);
+    return this.holds.createCustomerBooking(request, processId);
   }
 
   @GrpcMethod(

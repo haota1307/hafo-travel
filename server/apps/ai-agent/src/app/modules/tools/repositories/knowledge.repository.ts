@@ -54,11 +54,15 @@ export class KnowledgeRepository {
   }
 
   async read(id: string) {
-    const [row]: (Row & { content: string })[] = await this.db.query(
-      `SELECT ${summary},coalesce(d.content,string_agg(c.content,chr(10) ORDER BY c.content),'') AS content
-     ${documents} WHERE d.id=$1 GROUP BY d.id`,
+    const rows: (Row & { content: string })[] = await this.db.query(
+      `SELECT ${summary},
+              coalesce(d.content, string_agg(c.content, chr(10) ORDER BY c.content), '') AS content
+       ${documents}
+       WHERE d.id = $1
+       GROUP BY d.id`,
       [id],
     );
+    const row = rows.at(0);
 
     if (!row) {
       throw new NotFoundException();
@@ -78,14 +82,17 @@ export class KnowledgeRepository {
   }
 
   async source(id: string) {
-    const [source]: (SourceKey & {
+    const rows: (SourceKey & {
       title: string;
       content: string | null;
       version: string;
     })[] = await this.db.query(
-      'SELECT source_type AS kind,source_key AS key,title,locale,content,version FROM knowledge_documents WHERE id=$1',
+      `SELECT source_type AS kind, source_key AS key, title, locale, content, version
+       FROM knowledge_documents
+       WHERE id = $1`,
       [id],
     );
+    const source = rows.at(0);
 
     if (!source) {
       throw new NotFoundException();
@@ -95,13 +102,15 @@ export class KnowledgeRepository {
   }
 
   async active({ key, locale }: SourceKey) {
-    const [row]: { title: string; content: string }[] = await this.db.query(
-      `SELECT title,content FROM knowledge_documents WHERE source_key=$1 AND locale=$2
-       AND source_type='manual' AND enabled AND NOT failed`,
+    const rows: { title: string; content: string }[] = await this.db.query(
+      `SELECT title, content
+       FROM knowledge_documents
+       WHERE source_key = $1 AND locale = $2
+         AND source_type = 'manual' AND enabled AND NOT failed`,
       [key, locale],
     );
 
-    return row;
+    return rows.at(0);
   }
 
   async outdated(model: string): Promise<{ id: string; version: string }[]> {

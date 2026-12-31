@@ -1,11 +1,8 @@
-import { envNumber } from '@common/utils/env-number.util';
-import { IsNumber } from 'class-validator';
+import { IsInt, Max, Min } from 'class-validator';
 
 export class AppConfiguration {
-  @IsNumber()
-  PORT: number;
-
-  constructor() {
-    this.PORT = envNumber('PORT', 3300, undefined, 1, 65535);
-  }
+  @IsInt()
+  @Min(1)
+  @Max(65535)
+  PORT = Number(process.env['PORT'] || 3300);
 }

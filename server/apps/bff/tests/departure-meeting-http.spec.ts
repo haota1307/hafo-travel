@@ -167,6 +167,12 @@ describePostgres('departure meeting over BFF HTTP and Booking gRPC', () => {
     expect((await update(id, { ...firstMeeting, time: '24:00' })).status).toBe(
       400,
     );
+    expect((await update(id, { ...firstMeeting, time: '0805' })).status).toBe(
+      400,
+    );
+    expect(
+      (await update(id, { ...firstMeeting, contactPhone: '+( )-' })).status,
+    ).toBe(400);
     expect(
       (
         await update(id, {
@@ -566,7 +572,9 @@ describePostgres('departure meeting over BFF HTTP and Booking gRPC', () => {
 
     expect(missing.status).toBe(200);
     expect(await missing.json()).toMatchObject({ meeting: null });
-    expect((await update(departureId)).status).toBe(200);
+    const meeting = { ...firstMeeting, time: '08:05' };
+
+    expect((await update(departureId, meeting)).status).toBe(200);
 
     const [staff, customer, other] = await Promise.all([
       fetch(base + '/bookings/' + id),
@@ -576,8 +584,8 @@ describePostgres('departure meeting over BFF HTTP and Booking gRPC', () => {
 
     expect(staff.status).toBe(200);
     expect(customer.status).toBe(200);
-    expect(await staff.json()).toMatchObject({ meeting: firstMeeting });
-    expect(await customer.json()).toMatchObject({ meeting: firstMeeting });
+    expect(await staff.json()).toMatchObject({ meeting });
+    expect(await customer.json()).toMatchObject({ meeting });
     expect(other.status).toBe(404);
 
     const targetId = await fixture.departure();

@@ -34,8 +34,10 @@ export class ReconciliationService {
   ) {
     if (
       !isUUID(transactionId) ||
-      !actorUserId?.trim() ||
-      !reason?.trim() ||
+      !actorUserId ||
+      !actorUserId.trim() ||
+      !reason ||
+      !reason.trim() ||
       !(
         (action === 'RESOLVED' && paymentId === undefined) ||
         (action === 'CONFIRMED' && isUUID(paymentId))
@@ -71,7 +73,7 @@ export class ReconciliationService {
           }
 
           const { payment, paid } = target;
-          const late =
+          const lateTransferForCancelledDeparture =
             payment.cancelledDepartureId &&
             transfer.candidatePaymentId === paymentId &&
             (payment.status === 'CANCELLED' || payment.status === 'EXPIRED');
@@ -82,7 +84,7 @@ export class ReconciliationService {
             paid ||
             payment.method !== 'transfer' ||
             !payment.bankTransfer ||
-            (!late &&
+            (!lateTransferForCancelledDeparture &&
               ((payment.bookingCode && !payment.openRequest) ||
                 payment.status !== 'PENDING' ||
                 !payment.expiresAt ||

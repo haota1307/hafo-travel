@@ -36,10 +36,13 @@ import { MetadataKeys } from '@common/constants/common.constants';
 import { PERMISSION } from '@common/constants/enum/role.enum';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
-import type {
-  CreatePublicInquiryRequest,
-  Inquiry,
+import {
+  INQUIRY_SERVICE_NAME,
+  type CreatePublicInquiryRequest,
+  type Inquiry,
+  type InquiryServiceClient,
 } from '@common/interfaces/grpc/booking/v1/booking';
+import { requestGrpcData } from '@common/utils/rpc.util';
 import {
   IDENTITY_SERVICE_METHODS,
   IDENTITY_SERVICE_NAME,
@@ -516,6 +519,85 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
     });
   });
 
+  it('keeps an omitted follow-up, rejects impossible dates and clears only an explicit blank', async () => {
+    const original = (await (
+      await create(undefined, 'Follow-up dates')
+    ).json()) as Inquiry;
+    const read = async () =>
+      (await fetch(`${base}/inquiries/${original.id}`)).json();
+    const followUp = '2032-02-29';
+    const changes = {
+      status: 'working',
+      ownerUserId: staff.userId,
+      note: 'Call back',
+    };
+    const assigned = { ...original, ...changes, ownerName: staff.name };
+
+    expect((await patch(original.id, { followUp })).status).toBe(200);
+    expect((await patch(original.id, changes)).status).toBe(200);
+    expect(await read()).toEqual({ ...assigned, followUp });
+
+    for (const invalid of ['2031-02-29', '0000-01-01']) {
+      const response = await patch(original.id, {
+        followUp: invalid,
+        status: 'closed',
+      });
+
+      expect(response.status).toBe(400);
+      expect(await read()).toEqual({ ...assigned, followUp });
+    }
+
+    expect((await patch(original.id, { followUp: '' })).status).toBe(200);
+    expect(await read()).toEqual(assigned);
+  });
+
+  it('preserves contact, selection and ID error order for incomplete departures over gRPC', async () => {
+    const inquiries =
+      bookingClient.getService<InquiryServiceClient>(INQUIRY_SERVICE_NAME);
+    const name = 'Partial departure';
+    const contact = { name, retreatSlug: 'partial-departure' };
+    const departureSelection = {
+      departureId: 'invalid',
+      departureDate: '2032-02-29',
+      locale: 'vi',
+      adultCount: 1,
+      childCount: 0,
+    };
+    const request = {
+      ...contact,
+      email: 'inquiry@example.test',
+      departureSelection,
+    };
+
+    await expect(
+      requestGrpcData(inquiries.createPublicInquiry, {
+        ...contact,
+        departureSelection,
+      }),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Provide an email address or phone number',
+    });
+    await expect(
+      requestGrpcData(inquiries.createPublicInquiry, request),
+    ).rejects.toMatchObject({
+      status: 400,
+      message: 'Invalid departure selection',
+    });
+    await expect(
+      requestGrpcData(inquiries.createPublicInquiry, {
+        ...request,
+        departureSelection: { ...departureSelection, infantCount: 0 },
+      }),
+    ).rejects.toMatchObject({ status: 400, message: 'Invalid record ID' });
+
+    const list = await fetch(
+      `${base}/inquiries?search=${encodeURIComponent(name)}`,
+    );
+
+    expect(await list.json()).toMatchObject({ total: 0 });
+  });
+
   it('preserves every inquiry when bulk owner lookup times out and assigns them after recovery', async () => {
     const first = await create(
       undefined,
@@ -703,6 +785,24 @@ describePostgres('inquiries over HTTP and Booking gRPC', () => {
        VALUES ($1, $2, $3, 20, 500000, 'open')`,
         [departureId, tourId, departureDate],
       );
+
+      for (const counts of [
+        { infantCount: undefined },
+        { adultCount: 0, childCount: 0 },
+      ]) {
+        const invalid = await createPublic(
+          ip,
+          randomUUID(),
+          name,
+          {},
+          {
+            retreatSlug,
+            departureSelection: { ...selection.departureSelection, ...counts },
+          },
+        );
+
+        expect(invalid.status).toBe(400);
+      }
 
       const unavailable = await createPublic(
         ip,

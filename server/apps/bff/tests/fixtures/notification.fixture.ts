@@ -22,6 +22,7 @@ import { createInAppNotification } from '@common/notification-delivery/topic';
 import { NotificationsController } from '@bff/notification/controllers/notifications.controller';
 import { freePort } from '@bff/test/fixtures/network.fixture';
 import { InboxModule } from '@notification/inbox.module';
+import { InboxDatabase } from '@notification/repositories/inbox-database';
 import { NotificationClock } from '@notification/services/notification-retention';
 
 const url = process.env['BOOKING_TEST_DATABASE_URL'] ?? '';
@@ -216,7 +217,7 @@ export function notificationFixture(
           ignoreEnvFile: true,
           load: [
             () => ({
-              NOTIFICATION_RETENTION_DAYS: retention?.days,
+              NOTIFICATION_RETENTION_DAYS: retention?.days ?? 180,
               REDIS_CONFIG: {
                 HOST: redis.hostname,
                 PORT: Number(redis.port || 6379),
@@ -315,6 +316,7 @@ export function notificationFixture(
   }
 
   return {
+    connect: () => server.get(InboxDatabase).connect(),
     initialize,
     publishFrom,
     serve,

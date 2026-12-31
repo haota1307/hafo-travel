@@ -21,12 +21,21 @@ import type {
   RemoveRefundAttachmentRequest,
   VoidRefundRequest,
 } from '@common/interfaces/grpc/payment/v1/payment';
+import { isDateOnly } from '@common/utils/date.util';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { getProcessId } from '@common/utils/string.util';
 
 import { PaymentClock } from '@payment/common/payment-clock';
 import { RefundRepository } from '@payment/refund/repositories/refund.repository';
 import { RefundAttachmentService } from '@payment/refund/services/refund-attachment.service';
+
+function isRefundTime(value: string) {
+  return (
+    isISO8601(value, { strict: true, strictSeparator: true }) &&
+    /T.*(?:Z|[+-]\d\d:\d\d)$/.test(value) &&
+    Number.isFinite(Date.parse(value))
+  );
+}
 
 @Injectable()
 export class RefundService {
@@ -59,10 +68,7 @@ export class RefundService {
         bankReference.length > REFUND_BANK_REFERENCE_MAX_LENGTH) ||
       !isIn(refund.reason, REFUND_REASONS) ||
       (refund.reason === 'other' && !reasonDetail) ||
-      (occurredAt !== undefined &&
-        (!isISO8601(occurredAt, { strict: true, strictSeparator: true }) ||
-          !/T.*(?:Z|[+-]\d\d:\d\d)$/.test(occurredAt) ||
-          !Number.isFinite(Date.parse(occurredAt))))
+      (occurredAt !== undefined && !isRefundTime(occurredAt))
     ) {
       throw new BadRequestException('Invalid refund');
     }
@@ -210,11 +216,7 @@ export class RefundService {
     }
 
     for (const date of [occurredFrom, occurredTo]) {
-      if (
-        date !== undefined &&
-        (!/^\d{4}-\d{2}-\d{2}$/.test(date) ||
-          !isISO8601(date, { strict: true }))
-      ) {
+      if (date !== undefined && !isDateOnly(date)) {
         throw new BadRequestException('Invalid refund payout date');
       }
     }

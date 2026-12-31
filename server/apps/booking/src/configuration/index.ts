@@ -1,15 +1,19 @@
 import { Type } from 'class-transformer';
-import { ValidateNested } from 'class-validator';
+import { IsString, ValidateNested } from 'class-validator';
 
 import { AppConfiguration } from '@common/configuration/app.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
 import { KafkaConfiguration } from '@common/configuration/kafka.config';
+import { publicWebOrigin } from '@common/configuration/public-origin.config';
 import { RedisConfiguration } from '@common/configuration/redis.config';
 import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 
 class Configuration extends BaseConfiguration {
+  @IsString()
+  AUTH_PUBLIC_ORIGIN = publicWebOrigin();
+
   KAFKA_CONFIG = new KafkaConfiguration({
     clientId: 'booking',
     groupId: 'booking',

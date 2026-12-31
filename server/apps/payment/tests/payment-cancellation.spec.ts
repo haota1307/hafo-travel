@@ -10,6 +10,7 @@ import {
   createPaymentRequest,
   describePayment,
   PaymentFixture,
+  setPaymentTime,
 } from '@payment/test/payment-fixture';
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 
@@ -139,16 +140,15 @@ describePayment('Payment cancellation', () => {
 
   it('rejects cancellation once the payment deadline has passed', async () => {
     const payment = await fixture.create(createPaymentRequest());
-    const now = jest
-      .spyOn(Date, 'now')
-      .mockReturnValue(Date.parse(payment.expiresAt) + 1);
+
+    setPaymentTime(Date.parse(payment.expiresAt) + 1);
 
     try {
       await expect(cancel(payment.paymentId)).rejects.toMatchObject({
         code: GrpcStatus.ALREADY_EXISTS,
       });
     } finally {
-      now.mockRestore();
+      jest.useRealTimers();
     }
   });
 

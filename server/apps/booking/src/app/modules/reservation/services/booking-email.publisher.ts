@@ -57,9 +57,7 @@ export class BookingEmailPublisher
     @Inject(GRPC_SERVICES.PAYMENT_SERVICE)
     private readonly paymentClient: ClientGrpc,
   ) {
-    this.publicOrigin =
-      configuration.get<string>('AUTH_PUBLIC_ORIGIN') ||
-      (process.env['NODE_ENV'] === 'production' ? '' : 'http://localhost:3000');
+    this.publicOrigin = configuration.getOrThrow<string>('AUTH_PUBLIC_ORIGIN');
 
     this.worker = new OutboxWorker({
       name: 'booking email',

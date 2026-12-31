@@ -1,23 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
-import { envNumber } from '@common/utils/env-number.util';
+import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
 import type { GrpcCallContext } from '@common/utils/rpc.util';
 import { AgentRepository } from '@ai-agent/agent/repositories/agent.repository';
-
-export function redact(text: string) {
-  return text
-    .replace(/[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+/gu, '[email]')
-    .replace(
-      /(?<![\p{L}\d-])(?:\+\d{1,3}[\s.-]?)?(?:\(?\d\)?[ .-]?){8,13}\d(?![\p{L}\d-])/gu,
-      '[phone]',
-    );
-}
-
-export function safeJson(value: unknown) {
-  return JSON.stringify(value, (_key, field) =>
-    typeof field === 'string' ? redact(field) : field,
-  );
-}
+import { redact } from '@ai-agent/agent/domain/contact-redaction';
 
 export type TurnBudget = { remaining: number; context: GrpcCallContext };
 
@@ -44,7 +30,10 @@ type ProviderResult = {
 
 @Injectable()
 export class OpenAiService {
-  constructor(private readonly repository: AgentRepository) {}
+  constructor(
+    private readonly config: AgentConfiguration,
+    private readonly repository: AgentRepository,
+  ) {}
 
   async respond(
     input: object[],
@@ -52,15 +41,9 @@ export class OpenAiService {
     tools: object[],
     budget: TurnBudget,
   ) {
-    const model = process.env['AI_AGENT_MODEL'] || 'gpt-4.1-mini';
-    const maxOutput = envNumber(
-      'AI_AGENT_MAX_OUTPUT_TOKENS',
-      600,
-      undefined,
-      16,
-    );
+    const maxOutput = this.config.MAX_OUTPUT_TOKENS;
     const body = {
-      model,
+      model: this.config.MODEL,
       instructions,
       input,
       tools,
@@ -94,7 +77,7 @@ export class OpenAiService {
   }
 
   get embeddingModel() {
-    return process.env['AI_AGENT_EMBEDDING_MODEL'] || 'text-embedding-3-small';
+    return this.config.EMBEDDING_MODEL;
   }
 
   async embed(input: string[], budget: TurnBudget) {
@@ -130,7 +113,7 @@ export class OpenAiService {
     body: { model: string },
     budget: TurnBudget,
   ) {
-    const key = process.env['OPENAI_API_KEY'];
+    const key = this.config.API_KEY;
 
     if (!key) {
       throw new Error('Missing OpenAI configuration');

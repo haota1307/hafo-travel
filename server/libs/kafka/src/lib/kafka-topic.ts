@@ -19,8 +19,36 @@ interface KafkaTopicContract {
 
 const contracts = new Map<string, KafkaTopicContract>();
 
-const topicPattern =
-  /^([a-z][a-z0-9]*(?:-[a-z0-9]+)*\.(event|command)\.[a-z][a-z0-9]*(?:-[a-z0-9]+)*)\.v([1-9]\d*)$/;
+const maxTopicLength = 249;
+const topicSegment = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/;
+
+function parseTopicName(name: string, kind: KafkaTopicKind) {
+  if (typeof name !== 'string' || name.length > maxTopicLength) {
+    return undefined;
+  }
+
+  const parts = name.split('.');
+  const [domain, topicKind, action, versionTag] = parts;
+
+  if (
+    parts.length !== 4 ||
+    (topicKind !== 'event' && topicKind !== 'command') ||
+    topicKind !== kind ||
+    !topicSegment.test(domain) ||
+    !topicSegment.test(action) ||
+    !/^v[1-9]\d*$/.test(versionTag)
+  ) {
+    return undefined;
+  }
+
+  const version = Number(versionTag.slice(1));
+
+  if (!Number.isSafeInteger(version)) {
+    return undefined;
+  }
+
+  return { type: `${domain}.${kind}.${action}`, version };
+}
 
 export function defineKafkaTopic<
   Payload extends object,
@@ -33,16 +61,9 @@ export function defineKafkaTopic<
     ? [recipientGroupId: string]
     : []
 ): KafkaTopic<Payload, Kind> {
-  const match = topicPattern.exec(name);
-  const version = Number(match?.[3]);
+  const parsed = parseTopicName(name, kind);
 
-  if (
-    !match ||
-    match[0] !== name ||
-    match[2] !== kind ||
-    !Number.isSafeInteger(version) ||
-    name.length > 249
-  ) {
+  if (!parsed) {
     throw new Error(`Invalid Kafka ${kind} topic name`);
   }
 
@@ -67,8 +88,7 @@ export function defineKafkaTopic<
 
   if (!existing) {
     contracts.set(name, {
-      type: match[1],
-      version,
+      ...parsed,
       kind,
       dto,
       recipientGroupId,

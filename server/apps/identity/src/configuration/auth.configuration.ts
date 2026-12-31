@@ -1,34 +1,43 @@
 import { IsOptional, IsString } from 'class-validator';
 
 import { readTokenKey } from '@common/configuration/access-token.config';
+import { publicWebOrigin } from '@common/configuration/public-origin.config';
 import { ACCESS_TOKEN_MAX_AGE_SECONDS } from '@common/constants/access-token.constants';
-import { envNumber } from '@common/utils/env-number.util';
+
+const maxTokenLifetimeSeconds = 31_536_000;
+
+function tokenLifetime(name: string, fallback: number, minimum: number) {
+  const seconds = Number(process.env[name] || fallback);
+
+  if (
+    !Number.isInteger(seconds) ||
+    seconds < minimum ||
+    seconds > maxTokenLifetimeSeconds
+  ) {
+    throw new Error(
+      `${name} must be an integer between ${minimum} and ${maxTokenLifetimeSeconds}`,
+    );
+  }
+
+  return seconds;
+}
 
 export class AuthConfiguration {
   @IsString()
-  readonly PUBLIC_ORIGIN =
-    process.env['AUTH_PUBLIC_ORIGIN'] ||
-    (process.env['NODE_ENV'] === 'production' ? '' : 'http://localhost:3000');
+  readonly PUBLIC_ORIGIN = publicWebOrigin();
+
   @IsOptional()
   @IsString()
   readonly GOOGLE_CLIENT_ID = process.env['GOOGLE_CLIENT_ID']?.trim();
   readonly RF_TOKEN_KEY = readTokenKey('RF_TOKEN_KEY');
   readonly ACCESS_TTL_SECONDS = Math.min(
     ACCESS_TOKEN_MAX_AGE_SECONDS,
-    envNumber(
-      'AUTH_ACCESS_TTL_SECONDS',
-      ACCESS_TOKEN_MAX_AGE_SECONDS,
-      undefined,
-      1,
-      31_536_000,
-    ),
+    tokenLifetime('AUTH_ACCESS_TTL_SECONDS', ACCESS_TOKEN_MAX_AGE_SECONDS, 1),
   );
-  readonly REFRESH_TTL_SECONDS = envNumber(
+  readonly REFRESH_TTL_SECONDS = tokenLifetime(
     'AUTH_REFRESH_TTL_SECONDS',
     604_800,
-    undefined,
     2,
-    31_536_000,
   );
 
   constructor() {

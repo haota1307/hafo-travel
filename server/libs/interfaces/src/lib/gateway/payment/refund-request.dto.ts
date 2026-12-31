@@ -25,6 +25,7 @@ import {
   REFUND_SORT_FIELDS,
   REFUND_STATUSES,
 } from '@common/constants/refund.constants';
+import { DATE_ONLY_PATTERN } from '@common/utils/date.util';
 
 import { CatalogLocaleQueryDto } from '../booking/booking-request.dto';
 import { PaymentPaginationDto } from './payment-request.dto';
@@ -44,12 +45,12 @@ export class ListRefundsDto extends IntersectionType(
   search?: string;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   occurredFrom?: string;
 
   @IsOptional()
-  @Matches(/^\d{4}-\d{2}-\d{2}$/)
+  @Matches(DATE_ONLY_PATTERN)
   @IsISO8601({ strict: true })
   occurredTo?: string;
 

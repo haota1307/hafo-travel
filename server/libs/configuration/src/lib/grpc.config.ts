@@ -39,7 +39,6 @@ import {
   PAYMENT_V1_PACKAGE_NAME,
   protobufFileName as paymentProtoFile,
 } from '@common/interfaces/grpc/payment/v1/payment';
-import { envNumber } from '@common/utils/env-number.util';
 
 export enum GRPC_SERVICES {
   IDENTITY_SERVICE = 'GRPC_IDENTITY_SERVICE',
@@ -96,6 +95,17 @@ const definitions = {
   },
 };
 
+function servicePort(prefix: string, fallback: number) {
+  const name = prefix + '_PORT';
+  const port = Number(process.env[name] || fallback);
+
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    throw new Error(name + ' must be an integer between 1 and 65535');
+  }
+
+  return port;
+}
+
 export function grpcOptions(
   service: GRPC_SERVICES,
   endpoint: { host?: string; port?: number } = {},
@@ -107,15 +117,7 @@ export function grpcOptions(
     : resolve(__dirname, '../../../interfaces/src/lib/proto');
   const host =
     endpoint.host ?? process.env[`${definition.prefix}_HOST`] ?? 'localhost';
-  const port =
-    endpoint.port ??
-    envNumber(
-      `${definition.prefix}_PORT`,
-      definition.port,
-      undefined,
-      1,
-      65535,
-    );
+  const port = endpoint.port ?? servicePort(definition.prefix, definition.port);
   const isAudit = service === GRPC_SERVICES.AUDIT_SERVICE;
   const mediaMessageLimit = REFUND_ATTACHMENT_MAX_BYTES + 64 * 1024;
 

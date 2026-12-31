@@ -62,6 +62,25 @@ export default [
     },
   },
   {
+    files: ['**/*.{ts,tsx,cts,mts}'],
+    rules: {
+      '@typescript-eslint/no-unused-vars': 'error',
+    },
+  },
+  {
+    basePath: import.meta.dirname,
+    files: ['{apps,libs}/*/src/**/*.ts'],
+    languageOptions: {
+      parserOptions: {
+        projectService: true,
+        tsconfigRootDir: import.meta.dirname,
+      },
+    },
+    rules: {
+      '@typescript-eslint/no-unnecessary-condition': 'warn',
+    },
+  },
+  {
     basePath: import.meta.dirname,
     files: ['apps/*/{src,tests}/**/*.ts'],
     rules: {
@@ -103,6 +122,7 @@ export default [
     ['apps/bff/tests/fixtures/notification.fixture.ts'],
     [
       '@notification/inbox.module',
+      '@notification/repositories/inbox-database',
       '@notification/services/notification-retention',
       '@notification/migrations/1798416000000-notifications.cjs',
       '@notification/migrations/1798416000007-notification-work.cjs',
@@ -238,6 +258,10 @@ export default [
       '@booking/reservation/controllers/reservation.controller',
       '@booking/reservation/repositories/reservation.repository',
       '@booking/reservation/services/reservation.service',
+      '@booking/reservation/services/booking-change.service',
+      '@booking/reservation/services/booking-payment-sync.service',
+      '@booking/reservation/services/tour-review.service',
+      '@booking/reservation/services/booking-hold.service',
       '@booking/reservation/services/saga-intervention.service',
       '@booking/reservation/services/booking-hold-expiry.service',
       '@booking/reservation/services/booking-payment.service',
@@ -251,8 +275,15 @@ export default [
     ['apps/bff/tests/assistant-http.spec.ts'],
     [
       '@ai-agent/agent/agent.module',
+      '@ai-agent/config/agent.configuration',
       '@ai-agent/tools/services/knowledge.service',
       '@ai-agent/migrations/index.cjs',
+      '@booking/catalog/controllers/cart.controller',
+      '@booking/catalog/controllers/catalog.controller',
+      '@booking/catalog/repositories/cart.repository',
+      '@booking/catalog/repositories/catalog.repository',
+      '@booking/catalog/services/cart.service',
+      '@booking/catalog/services/catalog.service',
     ],
   ),
   createTestBoundaryRule(
