@@ -4,6 +4,8 @@ import {
   History,
   Maximize,
   MessageCircleMore,
+  MessageSquare,
+  MessageSquareText,
   Minimize,
   SquarePen,
   Trash2,
@@ -135,7 +137,8 @@ export function ChatPanel({
                 disabled={busy}
                 onClick={onNewChat}
                 aria-label={t("new")}
-                className="h-8 rounded-full max-[460px]:size-9 max-[460px]:p-0"
+                variant="ghost"
+                className="h-8 gap-1.5 rounded-full bg-accent px-3 text-primary hover:bg-primary/10 hover:text-primary max-[460px]:size-9 max-[460px]:p-0"
               >
                 <SquarePen />
                 <span className="max-[460px]:sr-only">{t("new")}</span>
@@ -175,7 +178,6 @@ export function ChatHistory({
   active,
   busy,
   onChange,
-  children,
 }: {
   items?: HistoryItem[];
   active?: string;
@@ -184,7 +186,6 @@ export function ChatHistory({
     action: { id: string; remove: boolean },
     options?: { onSettled: () => void },
   ) => void;
-  children: ReactNode;
 }) {
   const t = useTranslations("Assistant");
   const [open, setOpen] = useState(false);
@@ -197,7 +198,12 @@ export function ChatHistory({
         <LabeledTooltip label={t("history")}>
           <PopoverTrigger
             render={
-              <Button variant="ghost" size="icon" aria-label={t("history")} />
+              <Button
+                variant="ghost"
+                size="icon"
+                className="rounded-full aria-expanded:bg-accent aria-expanded:text-primary"
+                aria-label={t("history")}
+              />
             }
           >
             <History />
@@ -207,41 +213,79 @@ export function ChatHistory({
           portalContainer={portal}
           finalFocus={removeTarget ? false : undefined}
           align="end"
-          className="max-h-[min(22rem,65dvh)] max-w-[calc(100vw-2rem)] overflow-y-auto"
+          sideOffset={8}
+          className="max-h-[min(26rem,72dvh,var(--available-height))] w-80 max-w-[calc(100vw-1.5rem)] gap-0 overflow-hidden rounded-2xl p-0 shadow-xl shadow-primary/10 ring-primary/10"
         >
-          <PopoverTitle>{t("history")}</PopoverTitle>
-          {items?.length === 0 && (
-            <p className="text-muted-foreground">{t("emptyHistory")}</p>
-          )}
-          {items?.map(({ id, title }) => (
-            <div key={id} className="flex items-center gap-1">
-              <Button
-                className="min-w-0 flex-1 justify-start aria-current:bg-accent"
-                aria-current={id === active ? "true" : undefined}
-                variant="ghost"
-                disabled={busy}
-                onClick={() => {
-                  setOpen(false);
-                  onChange({ id, remove: false });
-                }}
-              >
-                <span className="truncate">{title}</span>
-              </Button>
-              <Button
-                variant="ghost"
-                size="icon-sm"
-                aria-label={t("remove") + " " + title}
-                disabled={busy}
-                onClick={() => {
-                  setOpen(false);
-                  setRemoveTarget({ id, title });
-                }}
-              >
-                <Trash2 />
-              </Button>
-            </div>
-          ))}
-          <div className="border-t pt-2">{children}</div>
+          <PopoverTitle className="flex shrink-0 items-center gap-2 px-4 pt-4 pb-2 text-sm font-semibold text-foreground">
+            {t("history")}
+            {!!items?.length && (
+              <span className="rounded-full bg-muted/70 px-2 py-0.5 text-xs font-medium text-muted-foreground tabular-nums">
+                {items.length}
+              </span>
+            )}
+          </PopoverTitle>
+          <div className="min-h-0 overflow-y-auto overscroll-contain px-2 pb-2">
+            {items?.length === 0 && (
+              <p className="px-2 py-4 text-center text-sm text-muted-foreground">
+                {t("emptyHistory")}
+              </p>
+            )}
+            {!!items?.length && (
+              <ul className="space-y-0.5">
+                {items.map(({ id, title }) => {
+                  const selected = id === active;
+                  const Icon = selected ? MessageSquareText : MessageSquare;
+
+                  return (
+                    <li
+                      key={id}
+                      className={cn(
+                        "group/chat flex items-center gap-1 rounded-xl pr-1 transition-colors",
+                        selected
+                          ? "bg-accent text-primary"
+                          : "text-foreground hover:bg-muted/60 focus-within:bg-muted/60",
+                      )}
+                    >
+                      <Button
+                        type="button"
+                        className="h-10 min-w-0 flex-1 justify-start gap-2.5 rounded-xl pr-0 pl-2.5 text-[0.8125rem] font-normal hover:bg-transparent focus-visible:inset-ring-2 focus-visible:inset-ring-ring focus-visible:ring-0 aria-current:font-semibold pointer-coarse:h-11"
+                        aria-current={selected ? "true" : undefined}
+                        variant="ghost"
+                        disabled={busy}
+                        onClick={() => {
+                          setOpen(false);
+                          onChange({ id, remove: false });
+                        }}
+                      >
+                        <Icon
+                          aria-hidden="true"
+                          className={cn(
+                            "size-4",
+                            !selected && "text-muted-foreground/75",
+                          )}
+                        />
+                        <span className="truncate">{title}</span>
+                      </Button>
+                      <TooltipButton
+                        type="button"
+                        variant="ghost"
+                        size="icon-sm"
+                        className="size-8 rounded-full text-muted-foreground opacity-0 transition-opacity group-focus-within/chat:opacity-100 group-hover/chat:opacity-100 hover:bg-destructive/10 hover:text-destructive pointer-coarse:size-9 pointer-coarse:opacity-100 [@media(hover:none)]:opacity-100"
+                        aria-label={t("remove") + " " + title}
+                        disabled={busy}
+                        onClick={() => {
+                          setOpen(false);
+                          setRemoveTarget({ id, title });
+                        }}
+                      >
+                        <Trash2 aria-hidden="true" className="size-3.5" />
+                      </TooltipButton>
+                    </li>
+                  );
+                })}
+              </ul>
+            )}
+          </div>
         </PopoverContent>
       </Popover>
       {removeTarget && (

@@ -632,6 +632,53 @@ export interface PublicTourReviewsResponse {
   nextCursor?: string | undefined;
 }
 
+export interface TourProfilesRequest {
+  locale: string;
+  choices: TourReference[];
+  party?: TourParty | undefined;
+}
+
+export interface TourParty {
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+}
+
+export interface TourReference {
+  slug: string;
+  departureId?: string | undefined;
+}
+
+export interface TourProfiles {
+  items: TourProfile[];
+}
+
+export interface TourProfile {
+  slug: string;
+  title: string;
+  path: string;
+  durationDays?: number | undefined;
+  highlights: string[];
+  averageRating?: number | undefined;
+  reviewCount: number;
+  departure?: PublicTourDeparture | undefined;
+  totalVnd?: number | undefined;
+  issue?: string | undefined;
+}
+
+export interface GroupTourQuery {
+  locale: string;
+  filters?: PublicTourFilters | undefined;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  maxTotal: number;
+}
+
+export interface GroupTourComparison {
+  quotes: PublicDepartureQuote[];
+}
+
 export interface PublicDepartureQuoteRequest {
   locale: string;
   slug: string;
@@ -2519,6 +2566,10 @@ export interface CatalogServiceClient {
     request: BulkDeleteToursRequest,
     metadata?: Metadata,
   ): Observable<BulkDeleteToursResponse>;
+  getTourProfiles(
+    request: TourProfilesRequest,
+    metadata?: Metadata,
+  ): Observable<TourProfiles>;
   listPublicTours(
     request: PublicTourListQuery,
     metadata?: Metadata,
@@ -2535,6 +2586,10 @@ export interface CatalogServiceClient {
     request: PublicDepartureQuoteRequest,
     metadata?: Metadata,
   ): Observable<PublicDepartureQuote>;
+  compareGroupTours(
+    request: GroupTourQuery,
+    metadata?: Metadata,
+  ): Observable<GroupTourComparison>;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -2577,6 +2632,10 @@ export interface CatalogServiceController {
     | Promise<BulkDeleteToursResponse>
     | Observable<BulkDeleteToursResponse>
     | BulkDeleteToursResponse;
+  getTourProfiles(
+    request: TourProfilesRequest,
+    metadata?: Metadata,
+  ): Promise<TourProfiles> | Observable<TourProfiles> | TourProfiles;
   listPublicTours(
     request: PublicTourListQuery,
     metadata?: Metadata,
@@ -2605,6 +2664,13 @@ export interface CatalogServiceController {
     | Promise<PublicDepartureQuote>
     | Observable<PublicDepartureQuote>
     | PublicDepartureQuote;
+  compareGroupTours(
+    request: GroupTourQuery,
+    metadata?: Metadata,
+  ):
+    | Promise<GroupTourComparison>
+    | Observable<GroupTourComparison>
+    | GroupTourComparison;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -3618,10 +3684,12 @@ export const CATALOG_SERVICE_METHODS = {
   PUBLISH_TOUR: 'PublishTour',
   UPDATE_TOUR_GUEST_AGE_RULES: 'UpdateTourGuestAgeRules',
   BULK_DELETE_TOURS: 'BulkDeleteTours',
+  GET_TOUR_PROFILES: 'GetTourProfiles',
   LIST_PUBLIC_TOURS: 'ListPublicTours',
   GET_PUBLIC_TOUR_SEARCH_OPTIONS: 'GetPublicTourSearchOptions',
   LIST_PUBLIC_TOUR_REVIEWS: 'ListPublicTourReviews',
   QUOTE_PUBLIC_DEPARTURE: 'QuotePublicDeparture',
+  COMPARE_GROUP_TOURS: 'CompareGroupTours',
   GET_PUBLIC_TOUR: 'GetPublicTour',
 } as const;
 

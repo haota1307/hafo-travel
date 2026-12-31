@@ -181,6 +181,9 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
                           { slug: 'hue' },
                           { slug: 'da-lat' },
                           { slug: 'ha-noi' },
+                          { slug: 'hoi-an' },
+                          { slug: 'ha-long' },
+                          { slug: 'phu-quoc' },
                         ]
                       : [],
                 }),
@@ -262,7 +265,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     }>;
   }
 
-  it('publishes up to three distinct public journeys in the homepage language and keeps drafts private', async () => {
+  it('publishes up to six distinct public journeys in the homepage language and keeps drafts private', async () => {
     const initial = (await (
       await fetch(base + '/home?locale=vi')
     ).json()) as ContentDetail;
@@ -300,7 +303,14 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
           },
         }),
       });
-    const selected = ['ha-noi', 'hue', 'da-lat'];
+    const selected = [
+      'ha-noi',
+      'hue',
+      'da-lat',
+      'hoi-an',
+      'ha-long',
+      'phu-quoc',
+    ];
 
     expect((await write([...selected, 'sa-pa'])).status).toBe(400);
     expect((await write(['hue', 'hue'])).status).toBe(400);
@@ -315,11 +325,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
     const { version } = (await draft.json()) as ContentDetail;
 
     expect((await write(selected, true, version)).status).toBe(201);
-    expect(await read('vi')).toEqual([
-      { slug: 'ha-noi' },
-      { slug: 'hue' },
-      { slug: 'da-lat' },
-    ]);
+    expect(await read('vi')).toEqual(selected.map((slug) => ({ slug })));
     expect(await read('en')).toEqual([]);
   });
 

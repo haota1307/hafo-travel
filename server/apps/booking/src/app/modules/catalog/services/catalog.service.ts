@@ -1,3 +1,5 @@
+import { publicTourPath } from '@booking/catalog/domain/tour-slug';
+import { mapDeparture } from '@booking/departure/mappers/departure.mapper';
 import { BookingClock } from '@booking/common/booking-clock';
 import {
   bookingDate,
@@ -20,6 +22,11 @@ import {
 import type {
   BulkDeleteToursRequest,
   CreateTourRequest,
+  GroupTourQuery,
+  TourProfilesRequest,
+  TourParty,
+  PublicTourDeparture,
+  TourPage,
   PublicTourDetail,
   PublicTourListQuery,
   PublicTourListResponse,
@@ -48,6 +55,8 @@ import {
   initialTourDraft,
 } from '@booking/catalog/domain/tour-page';
 import {
+  bookingItinerary,
+  publicTourPage,
   mapPublicTour,
   mapPublicTourCard,
 } from '@booking/catalog/mappers/public-tour.mapper';
@@ -285,6 +294,60 @@ export class CatalogService {
     return mapTourDetail(updated, locale);
   }
 
+  async getTourProfiles({ locale, choices, party }: TourProfilesRequest) {
+    if (!choices.length || choices.length > 12) {
+      throw new BadRequestException('Invalid number of tours');
+    }
+
+    for (const { slug, departureId } of choices) {
+      requirePublicTourIdentifier(slug);
+
+      if (departureId !== undefined) {
+        requireBookingId(departureId);
+      }
+    }
+
+    const rows = await this.catalog.tourProfiles(
+      requireTourLocale(locale),
+      choices,
+    );
+    const items = rows.map(
+      ({ slug, publicId, page, averageRating, reviewCount, departure }) => {
+        const visible: Partial<TourPage> = publicTourPage(page);
+        const trip = departure ? mapDeparture(departure) : undefined;
+        const pricing =
+          party && trip ? this.departurePricing(trip, party) : undefined;
+        const highlights = [
+          ...bookingItinerary(page).map((day) =>
+            [day.title, day.description].filter(Boolean).join(' · '),
+          ),
+          ...(visible.special ?? []),
+          ...(visible.schedule ?? []).map((item) => item.description),
+          ...(visible.about ?? []),
+          visible.description ?? '',
+        ]
+          .filter(Boolean)
+          .slice(0, 24)
+          .map((text) => text.slice(0, 400));
+
+        return {
+          slug,
+          title: page.title || slug,
+          path: publicTourPath(publicId, slug, page.title),
+          durationDays: page.durationDays ?? undefined,
+          highlights,
+          reviewCount,
+          averageRating: averageRating ?? undefined,
+          departure: trip,
+          totalVnd: pricing?.totalVnd,
+          issue: pricing?.issue,
+        };
+      },
+    );
+
+    return { items };
+  }
+
   async listPublic({
     locale,
     page,
@@ -324,6 +387,27 @@ export class CatalogService {
     };
   }
 
+  async compareGroupTours(query: GroupTourQuery) {
+    const { adultCount, childCount, infantCount, maxTotal } = query;
+    const locale = requireTourLocale(query.locale);
+
+    if (
+      !adultCount ||
+      adultCount + childCount + infantCount > MAX_ONLINE_BOOKING_GUESTS ||
+      !Number.isSafeInteger(maxTotal) ||
+      maxTotal < 0
+    ) {
+      throw new BadRequestException('Invalid group or budget');
+    }
+
+    const quotes = await this.catalog.compareGroupTours(
+      { ...query, locale },
+      bookingDate(this.clock.now()),
+    );
+
+    return { quotes };
+  }
+
   async quotePublicDeparture({
     locale,
     slug,
@@ -349,27 +433,35 @@ export class CatalogService {
       childPriceVnd: trip?.childPriceVnd,
       infantPriceVnd: trip?.infantPriceVnd,
     };
+
+    return { ...quote, ...this.departurePricing(trip, quote) };
+  }
+
+  private departurePricing(
+    trip: PublicTourDeparture | undefined,
+    party: TourParty,
+  ): Pick<PublicDepartureQuote, 'issue' | 'totalVnd'> {
     const today = bookingDate(this.clock.now());
+    const { adultCount, childCount, infantCount } = party;
     const count = adultCount + childCount + infantCount;
 
     if (!trip || trip.departureDate < today) {
-      return { ...quote, issue: 'unavailableDeparture' };
+      return { issue: 'unavailableDeparture' };
     }
     if (!adultCount) {
-      return { ...quote, issue: 'adultRequired' };
+      return { issue: 'adultRequired' };
     }
     if (count > MAX_ONLINE_BOOKING_GUESTS) {
-      return { ...quote, issue: 'largeGroup' };
+      return { issue: 'largeGroup' };
     }
     if (trip.departureDate === today) {
-      return { ...quote, issue: 'sameDay' };
+      return { issue: 'sameDay' };
     }
     if (trip.remainingSeats === undefined) {
-      return { ...quote, issue: 'seatAvailabilityUnknown' };
+      return { issue: 'seatAvailabilityUnknown' };
     }
     if (count > trip.remainingSeats) {
       return {
-        ...quote,
         issue: trip.remainingSeats === 0 ? 'soldOut' : 'notEnoughSeats',
       };
     }
@@ -377,12 +469,16 @@ export class CatalogService {
       (childCount > 0 && trip.childPriceVnd === undefined) ||
       (infantCount > 0 && trip.infantPriceVnd === undefined)
     ) {
-      return { ...quote, issue: 'priceOnRequest' };
+      return { issue: 'priceOnRequest' };
     }
 
     return {
-      ...quote,
-      totalVnd: bookingTotal({ ...quote, adultPriceVnd: trip.priceVnd }),
+      totalVnd: bookingTotal({
+        ...party,
+        adultPriceVnd: trip.priceVnd,
+        childPriceVnd: trip.childPriceVnd,
+        infantPriceVnd: trip.infantPriceVnd,
+      }),
     };
   }
 

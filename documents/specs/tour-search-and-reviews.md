@@ -14,7 +14,7 @@ Khách cũng chưa có nơi đọc đánh giá gắn với đơn đã xác minh.
 
 ### Giải pháp
 
-Trang chủ giới thiệu tối đa ba hành trình. Từ trang danh sách riêng, khách tìm theo điểm đến, lọc các chuyến phù hợp, so sánh giá và đánh giá rồi mở chi tiết với chuyến đã chọn sẵn. Sau khi nhân viên xác nhận kết thúc chuyến, chủ đơn đủ điều kiện có thể viết đánh giá từ **Tour đã đặt**. Nhân viên quản lý điểm đến, chọn tour nổi bật, phản hồi và kiểm duyệt đánh giá trên Dashboard.
+Trang chủ giới thiệu tối đa sáu hành trình. Từ trang danh sách riêng, khách tìm theo điểm đến, lọc các chuyến phù hợp, so sánh giá và đánh giá rồi mở chi tiết với chuyến đã chọn sẵn. Sau khi nhân viên xác nhận kết thúc chuyến, chủ đơn đủ điều kiện có thể viết đánh giá từ **Tour đã đặt**. Nhân viên quản lý điểm đến, chọn tour nổi bật, phản hồi và kiểm duyệt đánh giá trên Dashboard.
 
 Phạm vi gồm năm phần dùng dữ liệu thật trên website VI/EN và Dashboard. Các phần này dùng chung [hành trình và lịch khởi hành](tours-and-departures.md), [nội dung website](website-content.md), [đơn đặt tour của khách](customer-bookings.md), [điều hành chuyến](departure-operations.md) và [thông báo trong ứng dụng](in-app-notifications.md).
 
@@ -43,7 +43,7 @@ Phạm vi gồm năm phần dùng dữ liệu thật trên website VI/EN và Das
 21. Là người có bài bị ẩn, tôi muốn biết lý do để sửa nội dung và gửi lại cho nhân viên xem xét.
 22. Là nhân viên, tôi muốn quản lý điểm đến dùng chung bằng hai ngôn ngữ để các tour cùng địa điểm được tìm thấy nhất quán.
 23. Là nhân viên, tôi muốn rà soát những địa điểm cũ chưa xác định được để tránh gán nhầm điểm đến hoặc làm mất nội dung đã đăng.
-24. Là người biên tập, tôi muốn chọn và sắp thứ tự ba tour trên trang chủ để giới thiệu những hành trình ưu tiên.
+24. Là người biên tập, tôi muốn chọn và sắp thứ tự tối đa sáu tour trên trang chủ để giới thiệu những hành trình ưu tiên.
 25. Là nhân viên phụ trách đánh giá, tôi muốn lọc bài và xem thống kê để nhận diện các phản hồi cần xử lý.
 26. Là nhân viên có quyền phản hồi, tôi muốn xem đơn liên quan để trả lời công khai đúng hoàn cảnh của khách.
 27. Là người kiểm duyệt, tôi muốn ghi lý do ẩn bài và xem xét nội dung đã sửa để quyết định khi nào có thể hiện lại.
@@ -93,7 +93,7 @@ Ví dụ, tour có chuyến 10/03 giá 3 triệu đã hết chỗ và chuyến 2
 
 ### 3. Hành trình nổi bật trên trang chủ
 
-- Trong khối **Hành trình nổi bật** của trình biên tập trang chủ, nhân viên chọn tối đa ba tour và kéo thả để sắp xếp. Tuân theo bản nháp, xem trước và đăng theo ngôn ngữ của trang chủ.
+- Trong khối **Hành trình nổi bật** của trình biên tập trang chủ, nhân viên chọn tối đa sáu tour và kéo thả để sắp xếp. Tuân theo bản nháp, xem trước và đăng theo ngôn ngữ của trang chủ.
 - Trang chủ giữ bố cục giới thiệu hiện có và thứ tự các tour được chọn còn công khai. Khi thiếu, tự bổ sung từ tour đã đăng cùng ngôn ngữ, ưu tiên còn chỗ và không lặp. Nếu chỉ có hai tour hợp lệ thì hiện hai.
 - Nút **Xem tất cả hành trình** mở danh sách. Số lượng tour giới thiệu ở phần khác của trang chủ vẫn phản ánh tổng số tour đã đăng.
 
@@ -159,8 +159,8 @@ Nghiệm thu qua thao tác trên website, Dashboard và phản hồi HTTP của 
 
 - [ ] Nhân viên có quyền thêm, tìm, sửa điểm đến VI/EN và thay đổi trạng thái. Xóa điểm đang dùng bị chặn cả trên Dashboard và API. Xóa điểm chưa dùng thành công.
 - [ ] Tour qua ba điểm xuất hiện đúng một lần khi chọn một, hai hoặc cả ba điểm. Tour cũ khớp rõ ràng được liên kết. Tour chưa khớp giữ nguyên nội dung, URL, khả năng tìm kiếm và chỉnh sửa.
-- [ ] Sắp lại ba tour, xem trước và đăng cho VI. Trang VI hiển thị đúng thứ tự, EN giữ cấu hình của mình. Không lưu được lựa chọn thứ tư. Gỡ một tour khỏi danh sách công khai thì trang chủ bù tour hợp lệ, không trùng.
-- [ ] Khi có hơn ba tour, trang chủ chỉ giới thiệu ba, số tổng vẫn đúng. Menu, nút khám phá và nút xem tất cả mở đúng trang danh sách theo ngôn ngữ.
+- [ ] Sắp lại sáu tour, xem trước và đăng cho VI. Trang VI hiển thị đúng thứ tự, EN giữ cấu hình của mình. Không lưu được lựa chọn thứ bảy. Gỡ một tour khỏi danh sách công khai thì trang chủ bù tour hợp lệ, không trùng.
+- [ ] Khi có hơn sáu tour, trang chủ chỉ giới thiệu sáu, số tổng vẫn đúng. Menu, nút khám phá và nút xem tất cả mở đúng trang danh sách theo ngôn ngữ.
 
 ### Tìm kiếm và chọn chuyến
 

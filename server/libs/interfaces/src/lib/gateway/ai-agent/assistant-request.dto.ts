@@ -78,7 +78,7 @@ export class GuestMessageDto extends AssistantMessageDto {
 
   @IsOptional()
   @IsString()
-  @MaxLength(1000)
+  @MaxLength(4096)
   summary?: string;
 }
 

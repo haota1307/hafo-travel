@@ -1,4 +1,7 @@
-import { PublicContentText } from "@/features/public-site/components/public-content-text";
+import {
+  PublicContentText,
+  ResponsiveLineBreak,
+} from "@/features/public-site/components/public-content-text";
 import { useTranslations } from "next-intl";
 import { PublicImage } from "../components/public-image";
 import { SiteMark } from "../components/site-mark";
@@ -43,7 +46,9 @@ export function DestinationSection({
                     className="body-xl mobile-lg mobile-no-br"
                   >
                     <PublicContentText field="text">
-                      {t.rich("destinations.description", { br: () => <br /> })}
+                      {t.rich("destinations.description", {
+                        br: () => <ResponsiveLineBreak />,
+                      })}
                     </PublicContentText>
                   </div>
                 </div>

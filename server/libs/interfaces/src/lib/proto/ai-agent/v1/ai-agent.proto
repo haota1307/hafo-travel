@@ -5,6 +5,7 @@ package aiagent.v1;
 import "booking/v1/booking.proto";
 
 service AssistantService {
+  rpc Stream(AssistantRequest) returns (stream AssistantEvent);
   rpc Send(AssistantRequest) returns (AssistantResponse);
 }
 
@@ -161,6 +162,12 @@ message ChatLine {
   string text = 2;
 }
 
+message AssistantEvent {
+  optional string stage = 1;
+  optional string delta = 2;
+  AssistantResponse result = 3;
+}
+
 message AssistantResponse {
   AssistantReply reply = 1;
   optional string summary = 2;
@@ -174,6 +181,26 @@ message AssistantReply {
   optional bool contact = 4;
   repeated booking.v1.PublicDepartureQuote quotes = 5;
   Preference preference = 6;
+  TourComparison comparison = 7;
+}
+
+message TourComparison {
+  repeated ComparedTour items = 1;
+}
+
+message ComparedTour {
+  uint32 position = 1;
+  string title = 2;
+  string path = 3;
+  optional uint32 duration_days = 4;
+  optional string highlight = 5;
+  optional double average_rating = 6;
+  uint32 review_count = 7;
+  optional string departure_date = 8;
+  optional uint32 price_vnd = 9;
+  optional uint32 remaining_seats = 10;
+  optional double total_vnd = 11;
+  optional string issue = 12;
 }
 
 message SourceLink {

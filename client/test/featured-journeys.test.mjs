@@ -6,7 +6,15 @@ const { WebsiteContentView } =
   await import("../features/website-content/components/website-content-view.tsx");
 const { WebsiteContentProperties } =
   await import("../features/website-content/components/website-content-properties.tsx");
-const tours = ["hue", "da-lat", "ha-noi", "sa-pa"].map((slug) => ({
+const tours = [
+  "hue",
+  "da-lat",
+  "ha-noi",
+  "sa-pa",
+  "hoi-an",
+  "ha-long",
+  "phu-quoc",
+].map((slug) => ({
   slug,
   averageRating: slug === "hue" ? 4.5 : undefined,
   reviewCount: slug === "hue" ? 2 : 0,
@@ -45,13 +53,20 @@ test("the homepage preserves featured order, fills gaps once and counts every pu
       );
     const html = render(tours);
 
-    assert.deepEqual(paths(html), ["sa-pa-1", "hue-1", "da-lat-1"]);
+    assert.deepEqual(paths(html), [
+      "sa-pa-1",
+      "hue-1",
+      "da-lat-1",
+      "ha-noi-1",
+      "hoi-an-1",
+      "ha-long-1",
+    ]);
     assert.ok(html.includes(locale === "vi" ? "4,5" : "4.5"));
     assert.ok(html.includes(locale === "vi" ? "2 đánh giá" : "2 reviews"));
     assert.ok(
       html.includes(locale === "vi" ? "Chưa có đánh giá" : "No reviews yet"),
     );
-    assert.match(html, /about-item-head-2"[^>]*>04</);
+    assert.match(html, /about-item-head-2"[^>]*>07</);
     assert.ok(html.includes(`href="/${locale}/retreats"`));
     assert.ok(
       html.includes(
@@ -62,7 +77,7 @@ test("the homepage preserves featured order, fills gaps once and counts every pu
   }
 });
 
-test("editors see the ordered selection, missing journeys and the three-journey limit in both languages", () => {
+test("editors see the ordered selection, missing journeys and the six-journey limit in both languages", () => {
   for (const locale of ["vi", "en"]) {
     const render = (items) =>
       renderOverview(
@@ -75,16 +90,22 @@ test("editors see the ordered selection, missing journeys and the three-journey 
         },
         { locale },
       );
-    const full = render(featured.items);
+    const selection = [
+      ...featured.items,
+      { slug: "da-lat" },
+      { slug: "ha-noi" },
+      { slug: "hoi-an" },
+    ];
+    const full = render(selection);
 
     assert.match(full, /sa-pa.*hidden.*hue/);
-    assert.equal(full.match(/draggable="true"/g)?.length, 3);
+    assert.equal(full.match(/draggable="true"/g)?.length, 6);
     assert.ok(
       full.includes(
         locale === "vi" ? "Không còn công khai" : "No longer public",
       ),
     );
     assert.doesNotMatch(full, /role="combobox"/);
-    assert.match(render(featured.items.slice(1)), /role="combobox"/);
+    assert.match(render(selection.slice(1)), /role="combobox"/);
   }
 });

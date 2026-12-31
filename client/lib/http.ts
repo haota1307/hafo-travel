@@ -353,8 +353,12 @@ const http = {
       return { filename, blob: await response.blob() };
     });
   },
-  post: <T>(path: string, body?: HttpBody, options?: HttpOptions) =>
-    request<T>("POST", path, body, options),
+  post: <T>(
+    path: string,
+    body?: HttpBody,
+    options?: HttpOptions,
+    decode?: ResponseDecoder<T>,
+  ) => request<T>("POST", path, body, options, decode),
   put: <T>(path: string, body?: HttpBody, options?: HttpOptions) =>
     request<T>("PUT", path, body, options),
   patch: <T>(path: string, body?: HttpBody, options?: HttpOptions) =>

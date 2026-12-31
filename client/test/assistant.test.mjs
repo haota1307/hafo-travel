@@ -17,7 +17,10 @@ test("guest chat is isolated to the current tab", () => {
         reply: { text: "Where?", tours: [], sources: [], quotes: [] },
       },
     ],
-    summary: "",
+    summary: JSON.stringify({
+      notes: "a".repeat(1000),
+      choices: [{ slug: "trip-2" }],
+    }),
   };
   guestChat.save(store, conversation);
   assert.deepEqual(guestChat.read(store), conversation);
@@ -115,6 +118,72 @@ test("a chat reply shows each departure once, between the introduction and the f
   assert.equal(html.match(/Phú Quốc/g)?.length, 1);
   assert.equal(html.match(/Đà Lạt/g)?.length, 1);
   assert.match(html, /31\/12\/2026.*01\/01\/2027.*Bạn chọn chuyến nào/s);
+});
+
+test("comparison uses verified numbers, names, missing values and contextual prompts in both languages", async () => {
+  const { renderOverview } =
+    await import("./support/dashboard-overview-render.mjs");
+  const { AssistantMessage } =
+    await import("../features/assistant/components/assistant-message.tsx");
+  const { ReplySchema } =
+    await import("../features/assistant/assistant.schema.ts");
+  const items = [
+    {
+      position: 2,
+      title: "Huế",
+      path: "/retreats/hue",
+      highlight: "Đi thuyền",
+      reviewCount: 3,
+      averageRating: 4.5,
+      remainingSeats: 3,
+      priceVnd: 1000000,
+      totalVnd: 2000000,
+    },
+    {
+      position: 1,
+      title: "Đà Nẵng",
+      path: "/retreats/danang",
+      reviewCount: 0,
+      issue: "unavailableDeparture",
+    },
+    {
+      position: 3,
+      title: "Hội An",
+      path: "/retreats/hoi-an",
+      reviewCount: 0,
+      remainingSeats: 1,
+      issue: "notEnoughSeats",
+    },
+  ];
+
+  for (const locale of ["vi", "en"]) {
+    const {
+      default: { Assistant },
+    } = await import("../messages/" + locale + ".json");
+    const reply = ReplySchema.parse({ text: "OK", comparison: { items } });
+    const html = renderOverview(
+      AssistantMessage,
+      { reply, onFollowUp: () => {} },
+      { locale },
+    );
+    assert.match(html, /<table.*Huế.*Đà Nẵng.*<\/table>/s);
+    assert.match(html, /1[,.]000[,.]000/);
+    assert.match(html, /2[,.]000[,.]000/);
+    assert.match(html, /Đi thuyền/);
+    assert.ok(html.includes(Assistant.comparison.noReviews));
+    assert.ok(html.includes(Assistant.comparison.unavailable));
+    const {
+      default: { publicSite },
+    } = await import("../messages/" + locale + ".json");
+    assert.ok(html.includes(publicSite.booking.notEnoughSeats));
+    assert.ok(html.includes(Assistant.next.changeDate));
+    assert.equal(
+      renderOverview(AssistantMessage, { reply }, { locale }).includes(
+        Assistant.next.changeDate,
+      ),
+      false,
+    );
+  }
 });
 
 test("chat preserves extra advice and only links to verified tour and source paths", async () => {
@@ -413,6 +482,215 @@ test("chat only replays a refused account message once for the same session owne
   assert.equal(bodies.length, 7);
 });
 
+function mockFrames(t) {
+  const previous = globalThis.window;
+  let id = 0;
+  let time = 0;
+  const frames = new Map();
+  globalThis.window = {
+    requestAnimationFrame(callback) {
+      frames.set(++id, callback);
+
+      return id;
+    },
+    cancelAnimationFrame(handle) {
+      frames.delete(handle);
+    },
+    matchMedia: () => ({ matches: false }),
+  };
+  t.after(() => {
+    if (previous === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previous;
+    }
+  });
+
+  return () => {
+    time += 17;
+    const callbacks = [...frames.values()];
+    frames.clear();
+
+    for (const callback of callbacks) {
+      callback(time);
+    }
+  };
+}
+
+test("chat paces a burst of text, preserves Vietnamese and emoji, and discards queued text when stopped", async (t) => {
+  const { createReplyStream } =
+    await import("../features/assistant/reply-stream.ts");
+  const frame = mockFrames(t);
+  const stream = createReplyStream();
+  const updates = [];
+  const unsubscribe = stream.subscribe(() =>
+    updates.push(stream.snapshot().text),
+  );
+  const text = "Biển 👨‍👩‍👧‍👦 ở Đà Nẵng đẹp lắm, bạn muốn đi vào tháng nào?";
+
+  for (const delta of text) {
+    stream.push({ delta });
+  }
+
+  frame();
+  assert.equal(updates.length, 1);
+  assert.ok(updates[0].length > 0 && updates[0].length < text.length);
+
+  for (let i = 0; i < 30; i++) {
+    frame();
+  }
+
+  assert.equal(updates.at(-1), text);
+  assert.ok(
+    updates.every(
+      (value) =>
+        text.startsWith(value) &&
+        (!value.includes("👨") || value.includes("👨‍👩‍👧‍👦")),
+    ),
+  );
+  assert.ok(updates.length < 15);
+  stream.push({ delta: "Đoạn cũ chưa hiện" });
+  stream.push({ stage: "quote_departure" });
+  frame();
+  assert.deepEqual(stream.snapshot(), { text: "", stage: "quote_departure" });
+  stream.push({ delta: "Không hiển thị khi dừng" });
+  stream.stop();
+  frame();
+  assert.equal(stream.snapshot().text, "");
+  unsubscribe();
+});
+
+test("a final result delivered with the text burst gives the preview time to paint and never waits on a background tab", async (t) => {
+  const { createReplyStream } =
+    await import("../features/assistant/reply-stream.ts");
+  const frame = mockFrames(t);
+  const stream = createReplyStream();
+  const text = "Hạ Long có nhiều tour cho cả gia đình. ".repeat(8);
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  stream.push({ delta: text });
+  const finished = stream.finish(text);
+  frame();
+  const first = stream.snapshot().text;
+  assert.ok(first.length > 0 && first.length < text.length);
+
+  for (let i = 0; i < 8; i++) {
+    frame();
+  }
+
+  await finished;
+  assert.equal(stream.snapshot().text, text);
+  stream.reset();
+  stream.push({ delta: text });
+  const paused = stream.finish(text);
+  t.mock.timers.tick(180);
+  await paused;
+  frame();
+  assert.equal(stream.snapshot().text, "");
+});
+
+test("chat follows new lines, pauses when reading older messages and resumes at the bottom", async (t) => {
+  const { followChat } = await import("../features/assistant/chat-scroll.ts");
+  const frame = mockFrames(t);
+  let resize;
+  window.ResizeObserver = class {
+    constructor(callback) {
+      resize = callback;
+    }
+
+    observe() {}
+
+    disconnect() {}
+  };
+  const log = Object.assign(new EventTarget(), {
+    firstElementChild: {},
+    scrollTop: 0,
+    scrollHeight: 500,
+    clientHeight: 200,
+  });
+  const cleanup = followChat(log);
+  assert.equal(log.scrollTop, 300);
+  log.scrollHeight += 24;
+  resize();
+  frame();
+  assert.ok(log.scrollTop > 300 && log.scrollTop < 324);
+  log.scrollTop = 240;
+  log.dispatchEvent(new Event("scroll"));
+  log.scrollHeight += 100;
+  resize();
+  frame();
+  assert.equal(log.scrollTop, 240);
+  log.scrollTop = 424;
+  log.dispatchEvent(new Event("scroll"));
+  log.scrollHeight += 32;
+  resize();
+
+  for (let i = 0; i < 24; i++) {
+    frame();
+  }
+
+  assert.equal(log.scrollTop, 456);
+  log.scrollHeight += 48;
+  resize();
+  cleanup();
+  frame();
+  assert.equal(log.scrollTop, 456);
+});
+
+test("chat decodes split Vietnamese text and only accepts a completed stream", async (t) => {
+  const { sendMessage } =
+    await import("../features/assistant/assistant.api.ts");
+  const previous = globalThis.window;
+  globalThis.window = {};
+  t.after(() => {
+    if (previous === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previous;
+    }
+  });
+  const events = [
+    { stage: "compare_tours" },
+    { delta: "Biển" },
+    { result: { reply: { text: "Biển đẹp" } } },
+  ];
+  const updates = [];
+  t.mock.method(globalThis, "fetch", async (url, options) => {
+    assert.equal(options.headers.get("accept"), "text/event-stream");
+    const bytes = new TextEncoder().encode(
+      events.map((event) => "data: " + JSON.stringify(event) + "\n\n").join(""),
+    );
+
+    return new Response(
+      new ReadableStream({
+        start(controller) {
+          for (const byte of bytes) {
+            controller.enqueue(Uint8Array.of(byte));
+          }
+
+          controller.close();
+        },
+      }),
+      { headers: { "content-type": "text/event-stream" } },
+    );
+  });
+  const run = () =>
+    sendMessage(
+      "vi",
+      "So sánh",
+      { turns: [], summary: "" },
+      undefined,
+      undefined,
+      {
+        signal: new AbortController().signal,
+        onProgress: (event) => updates.push(event),
+      },
+    );
+  assert.equal((await run()).reply.text, "Biển đẹp");
+  assert.deepEqual(updates, [{ stage: "compare_tours" }, { delta: "Biển" }]);
+  events.pop();
+  await assert.rejects(run());
+});
+
 test("a preference requires a separate confirmation action in account chat", async () => {
   const { renderOverview } =
     await import("./support/dashboard-overview-render.mjs");
@@ -468,6 +746,16 @@ test("chat status renders pending, retry and rate limit messages in both languag
     const {
       default: { Assistant },
     } = await import("../messages/" + locale + ".json");
+
+    for (const [stage, label] of Object.entries(Assistant.stage)) {
+      assert.ok(
+        renderOverview(
+          ChatStatus,
+          { state: "waiting", stage },
+          { locale },
+        ).includes(label),
+      );
+    }
 
     for (const [key, status] of [
       ["waiting"],

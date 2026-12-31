@@ -2,6 +2,7 @@ import { Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
 
 import { AppConfiguration } from '@common/configuration/app.config';
+import { RedisConfiguration } from '@common/configuration/redis.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
@@ -10,6 +11,10 @@ import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
 
 class Configuration extends BaseConfiguration {
+  @ValidateNested()
+  @Type(() => RedisConfiguration)
+  REDIS_CONFIG = new RedisConfiguration();
+
   @ValidateNested()
   @Type(() => AgentConfiguration)
   AGENT_CONFIG = new AgentConfiguration();

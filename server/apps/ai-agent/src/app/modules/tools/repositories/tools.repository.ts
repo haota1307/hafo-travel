@@ -95,6 +95,16 @@ export class ToolsRepository {
     );
   }
 
+  async revision(locale: string) {
+    const [row] = await this.db.query<{ revision: string }[]>(
+      `SELECT concat(current_database(),':',current_schema(),':',count(*),':',max(updated_at)::text) AS revision
+       FROM knowledge_documents WHERE locale=$1 AND enabled AND NOT failed`,
+      [locale],
+    );
+
+    return row.revision;
+  }
+
   async search(
     locale: string,
     slug: string | undefined,

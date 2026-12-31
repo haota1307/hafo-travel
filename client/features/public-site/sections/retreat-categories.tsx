@@ -1,4 +1,7 @@
-import { PublicContentText } from "@/features/public-site/components/public-content-text";
+import {
+  PublicContentText,
+  ResponsiveLineBreak,
+} from "@/features/public-site/components/public-content-text";
 import { publicImages } from "../data/image-assets";
 import { SiteMark } from "@/features/public-site/components/site-mark";
 import { useTranslations } from "next-intl";
@@ -33,7 +36,9 @@ export function RetreatCategories({
                     className="h2 mobile-font-size-36 mobile-no-br"
                   >
                     <PublicContentText field="title">
-                      {t.rich("categories.headline", { br: () => <br /> })}
+                      {t.rich("categories.headline", {
+                        br: () => <ResponsiveLineBreak />,
+                      })}
                     </PublicContentText>
                   </h2>
                 </div>

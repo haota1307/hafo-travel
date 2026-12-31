@@ -8,6 +8,8 @@ import {
   CATALOG_SERVICE_NAME,
   type BulkDeleteToursRequest,
   type CreateTourRequest,
+  type GroupTourQuery,
+  type TourProfilesRequest,
   type PublicTourListQuery,
   type PublicDepartureQuoteRequest,
   type PublicTourRequest,
@@ -82,6 +84,11 @@ export class CatalogController {
     return this.catalog.write(request, true, grpcCallContext(metadata, call));
   }
 
+  @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.GET_TOUR_PROFILES)
+  getTourProfiles(request: TourProfilesRequest) {
+    return this.catalog.getTourProfiles(request);
+  }
+
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.LIST_PUBLIC_TOURS)
   listPublicTours(request: PublicTourListQuery) {
     return this.catalog.listPublic(request);
@@ -109,6 +116,11 @@ export class CatalogController {
   )
   quotePublicDeparture(request: PublicDepartureQuoteRequest) {
     return this.catalog.quotePublicDeparture(request);
+  }
+
+  @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.COMPARE_GROUP_TOURS)
+  compareGroupTours(request: GroupTourQuery) {
+    return this.catalog.compareGroupTours(request);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.GET_PUBLIC_TOUR)

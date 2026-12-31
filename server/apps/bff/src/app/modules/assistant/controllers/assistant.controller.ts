@@ -1,4 +1,7 @@
+import { PassThrough } from 'node:stream';
 import {
+  Headers,
+  StreamableFile,
   Body,
   Controller,
   Delete,
@@ -31,6 +34,7 @@ import {
   type ConversationServiceClient,
   ASSISTANT_SERVICE_NAME,
   type AssistantServiceClient,
+  type AssistantRequest,
 } from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
 import {
   requestGrpcRead,
@@ -68,15 +72,48 @@ export class AssistantController implements OnModuleInit {
     );
   }
 
+  private message(
+    input: AssistantRequest,
+    context: GrpcReadContext,
+    accept?: string,
+  ) {
+    const options = { ...context, deadline: Date.now() + 45000 };
+
+    if (accept !== 'text/event-stream') {
+      return requestGrpc(this.service.send, input, options, 45000);
+    }
+
+    const stream = new PassThrough();
+    const subscription = requestGrpc(
+      this.service.stream,
+      input,
+      options,
+      45000,
+    ).subscribe({
+      next: (event) => {
+        stream.write('data: ' + JSON.stringify(event) + '\n\n');
+      },
+      complete: () => stream.end(),
+      error: () => stream.end('data: {"error":true}\n\n'),
+    });
+    stream.once('close', () => subscription.unsubscribe());
+
+    return new StreamableFile(stream, {
+      type: 'text/event-stream; charset=utf-8',
+    });
+  }
+
   @Post('public/assistant/messages')
   @Authorization({ secured: false })
   @Throttle(chatLimit)
+  @Header('Cache-Control', 'no-store, no-transform')
+  @Header('X-Accel-Buffering', 'no')
   guest(
     @Body() body: GuestMessageDto,
     @ReadGrpcContext() context: GrpcReadContext,
+    @Headers('accept') accept?: string,
   ) {
-    return requestGrpc(
-      this.service.send,
+    return this.message(
       {
         locale: body.locale,
         message: body.message,
@@ -84,20 +121,22 @@ export class AssistantController implements OnModuleInit {
         history: body.history ?? [],
         summary: body.summary ?? undefined,
       },
-      { ...context, deadline: Date.now() + 45000 },
-      45000,
+      context,
+      accept,
     );
   }
 
   @Post('account/assistant/messages')
   @Throttle(chatLimit)
+  @Header('Cache-Control', 'no-store, no-transform')
+  @Header('X-Accel-Buffering', 'no')
   send(
     @Body() body: AccountMessageDto,
     @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
+    @Headers('accept') accept?: string,
   ) {
-    return requestGrpc(
-      this.service.send,
+    return this.message(
       {
         locale: body.locale,
         message: body.message,
@@ -106,8 +145,8 @@ export class AssistantController implements OnModuleInit {
         userId: actor.userId,
         history: [],
       },
-      { ...context, deadline: Date.now() + 45000 },
-      45000,
+      context,
+      accept,
     );
   }
 

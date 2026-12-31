@@ -11,6 +11,29 @@ export const PreferencesSchema = z.object({ items: z.array(PreferenceSchema) });
 
 export const ReplySchema = z.object({
   text: z.string(),
+  comparison: z
+    .object({
+      items: z
+        .array(
+          z.object({
+            position: z.number().int().min(1).max(3),
+            title: z.string(),
+            path: publicPath,
+            durationDays: z.number().optional(),
+            highlight: z.string().optional(),
+            averageRating: z.number().min(1).max(5).optional(),
+            reviewCount: z.number().int().nonnegative(),
+            departureDate: z.string().optional(),
+            priceVnd: z.number().nonnegative().optional(),
+            remainingSeats: z.number().int().nonnegative().optional(),
+            totalVnd: z.number().nonnegative().optional(),
+            issue: PublicDepartureQuoteSchema.shape.issue,
+          }),
+        )
+        .min(2)
+        .max(3),
+    })
+    .nullish(),
   tours: z
     .array(
       z.object({
@@ -39,9 +62,25 @@ export const AssistantResponseSchema = z.object({
   summary: z.string().optional(),
 });
 
+export const ProgressSchema = z.union([
+  z.object({
+    stage: z.enum([
+      "search_tours",
+      "compare_tours",
+      "compare_group",
+      "quote_departure",
+      "retrieve_knowledge",
+      "suggest_preference",
+    ]),
+  }),
+  z.object({ delta: z.string() }),
+]);
+
+export type ChatProgress = z.infer<typeof ProgressSchema>;
+
 export const ConversationSchema = z.object({
   turns: z.array(z.object({ message: z.string(), reply: ReplySchema })),
-  summary: z.string().max(1000).default(""),
+  summary: z.string().max(4096).default(""),
 });
 
 export type Conversation = z.infer<typeof ConversationSchema>;

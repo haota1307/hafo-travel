@@ -138,6 +138,12 @@ export interface ChatLine {
   text: string;
 }
 
+export interface AssistantEvent {
+  stage?: string | undefined;
+  delta?: string | undefined;
+  result?: AssistantResponse | undefined;
+}
+
 export interface AssistantResponse {
   reply?: AssistantReply | undefined;
   summary?: string | undefined;
@@ -151,6 +157,26 @@ export interface AssistantReply {
   contact?: boolean | undefined;
   quotes: PublicDepartureQuote[];
   preference?: Preference | undefined;
+  comparison?: TourComparison | undefined;
+}
+
+export interface TourComparison {
+  items: ComparedTour[];
+}
+
+export interface ComparedTour {
+  position: number;
+  title: string;
+  path: string;
+  durationDays?: number | undefined;
+  highlight?: string | undefined;
+  averageRating?: number | undefined;
+  reviewCount: number;
+  departureDate?: string | undefined;
+  priceVnd?: number | undefined;
+  remainingSeats?: number | undefined;
+  totalVnd?: number | undefined;
+  issue?: string | undefined;
 }
 
 export interface SourceLink {
@@ -170,6 +196,10 @@ export interface SuggestedTour {
 export const AIAGENT_V1_PACKAGE_NAME = 'aiagent.v1';
 
 export interface AssistantServiceClient {
+  stream(
+    request: AssistantRequest,
+    metadata?: Metadata,
+  ): Observable<AssistantEvent>;
   send(
     request: AssistantRequest,
     metadata?: Metadata,
@@ -177,6 +207,10 @@ export interface AssistantServiceClient {
 }
 
 export interface AssistantServiceController {
+  stream(
+    request: AssistantRequest,
+    metadata?: Metadata,
+  ): Observable<AssistantEvent>;
   send(
     request: AssistantRequest,
     metadata?: Metadata,
@@ -320,6 +354,7 @@ export interface ConversationServiceController {
 export const CONVERSATION_SERVICE_NAME = 'ConversationService';
 
 export const ASSISTANT_SERVICE_METHODS = {
+  STREAM: 'Stream',
   SEND: 'Send',
 } as const;
 

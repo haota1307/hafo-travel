@@ -1,4 +1,7 @@
-import { PublicContentText } from "@/features/public-site/components/public-content-text";
+import {
+  PublicContentText,
+  ResponsiveLineBreak,
+} from "@/features/public-site/components/public-content-text";
 import { publicImages } from "../data/image-assets";
 import { publicSiteConfig } from "../site.config";
 import { SiteMark } from "@/features/public-site/components/site-mark";
@@ -36,7 +39,9 @@ export function AboutSection({
                     className="h2 mobile-font-size-36 mobile-no-br"
                   >
                     <PublicContentText field="title">
-                      {t.rich("about.headline", { br: () => <br /> })}
+                      {t.rich("about.headline", {
+                        br: () => <ResponsiveLineBreak />,
+                      })}
                     </PublicContentText>
                   </h2>
                 </div>
@@ -60,7 +65,9 @@ export function AboutSection({
                   className="body-xl mobile-font-size-22 mobile-no-br"
                 >
                   <PublicContentText field="text">
-                    {t.rich("about.description", { br: () => <br /> })}
+                    {t.rich("about.description", {
+                      br: () => <ResponsiveLineBreak />,
+                    })}
                   </PublicContentText>
                 </div>
               </div>

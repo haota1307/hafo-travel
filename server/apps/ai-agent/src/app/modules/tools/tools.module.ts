@@ -1,6 +1,8 @@
 import { Module } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { ClientsModule } from '@nestjs/microservices';
+import { RedisProvider } from '@common/configuration/redis.config';
+import { KnowledgeCache } from '@ai-agent/tools/services/knowledge-cache.service';
 
 import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
@@ -28,6 +30,8 @@ import { KnowledgeRepository } from '@ai-agent/tools/repositories/knowledge.repo
         config.getOrThrow<AgentConfiguration>('AGENT_CONFIG'),
     },
     KnowledgeRepository,
+    RedisProvider,
+    KnowledgeCache,
     ToolsService,
     KnowledgeService,
     ToolsRepository,

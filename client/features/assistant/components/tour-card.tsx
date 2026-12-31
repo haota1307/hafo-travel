@@ -6,7 +6,8 @@ import {
   Users,
 } from "lucide-react";
 import { useFormatter, useLocale, useTranslations } from "next-intl";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
+import { cn } from "@/lib/utils";
 import { getGuestCounts } from "@/features/departures/departure-selection";
 import { PublicImage } from "@/features/public-site/components/public-image";
 import { SiteMark } from "@/features/public-site/components/site-mark";
@@ -25,23 +26,32 @@ export type TourActions = {
   onNavigate?: () => void;
 };
 
-function TourCover({ slug }: { slug: string }) {
+function TourCover({ slug, position }: { slug: string; position?: number }) {
   const locale = useLocale() as TourLocale;
   const { data } = usePublicTours(locale);
   const image = data?.find((item) => item.slug === slug)?.image;
   const [failed, setFailed] = useState(false);
 
   return (
-    <div className="relative grid min-h-22 place-items-center overflow-hidden rounded-lg bg-accent @sm:row-span-2">
+    <div className="relative grid aspect-square w-full place-items-center self-start overflow-hidden rounded-xl bg-accent @min-[19rem]:row-span-2 @min-[19rem]:aspect-[5/6] @min-[19rem]:self-center @min-[30rem]:row-span-1 @min-[30rem]:aspect-[5/4]">
       <SiteMark className="size-8 text-primary/40" />
       {image && !failed && (
         <PublicImage
           src={image}
           alt=""
-          sizes="144px"
+          decorative
+          sizes="104px"
           className="absolute inset-0 size-full object-cover"
           onError={() => setFailed(true)}
         />
+      )}
+      {position != null && (
+        <span
+          aria-hidden="true"
+          className="absolute top-1.5 left-1.5 grid size-5 place-items-center rounded-md bg-card/95 text-xs font-semibold text-primary tabular-nums shadow-xs"
+        >
+          {position}
+        </span>
       )}
     </div>
   );
@@ -49,10 +59,11 @@ function TourCover({ slug }: { slug: string }) {
 
 export function TourCard({
   tour,
+  position,
   onConsult,
   onNavigate,
   children,
-}: TourActions & { tour: CardTour; children?: ReactNode }) {
+}: TourActions & { tour: CardTour; position?: number; children?: ReactNode }) {
   const t = useTranslations("Assistant");
   const group = useTranslations("publicSite.departureQuote");
   const format = useFormatter();
@@ -80,11 +91,16 @@ export function TourCard({
   }
 
   return (
-    <section className="@container overflow-hidden rounded-2xl border bg-card shadow-xs">
-      <div className="grid grid-cols-[30%_minmax(0,1fr)] gap-3 p-3 @sm:grid-cols-[8.5rem_minmax(0,1fr)] @sm:gap-x-4">
-        <TourCover slug={slug} />
-        <div className="flex flex-col justify-center gap-1.5">
-          <h4 className="leading-snug font-semibold text-primary @sm:text-base">
+    <section
+      className={cn(
+        "@container",
+        quote && "overflow-hidden rounded-2xl border border-primary/10 bg-card",
+      )}
+    >
+      <div className="grid grid-cols-[4rem_minmax(0,1fr)] items-center gap-x-3 gap-y-2 p-3 @min-[19rem]:grid-cols-[5.25rem_minmax(0,1fr)] @min-[30rem]:grid-cols-[6.5rem_minmax(0,1fr)_auto] @min-[30rem]:gap-x-4">
+        <TourCover slug={slug} position={position} />
+        <div className="min-w-0 space-y-1 leading-5">
+          <h4 className="text-sm leading-snug font-semibold text-foreground wrap-anywhere @min-[30rem]:text-[0.9375rem]">
             {title}
           </h4>
           {date && (
@@ -93,7 +109,7 @@ export function TourCard({
                 dateTime={departureDate}
                 className="inline-flex items-center gap-1.5 tabular-nums"
               >
-                <CalendarDays className="size-3.5" />
+                <CalendarDays className="size-3.5" aria-hidden="true" />
                 {date}
               </time>
               {quote && (
@@ -110,7 +126,7 @@ export function TourCard({
             </span>
           )}
           {"fromPriceVnd" in tour && tour.fromPriceVnd != null && (
-            <p className="text-xs text-muted-foreground">
+            <p className="text-xs leading-5 text-muted-foreground">
               {t.rich("from", {
                 price: format.number(tour.fromPriceVnd, {
                   style: "currency",
@@ -125,27 +141,26 @@ export function TourCard({
             </p>
           )}
         </div>
-        <div className="col-span-2 grid grid-cols-2 gap-2 @max-[16rem]:grid-cols-1 @sm:col-span-1">
+        <div className="col-span-2 flex flex-wrap items-center gap-1.5 @min-[19rem]:col-span-1 @min-[30rem]:flex-col @min-[30rem]:gap-0.5">
           <Button
             type="button"
             disabled={!onConsult}
             onClick={consult}
-            className="cursor-pointer gap-1 px-1"
+            size="sm"
+            variant="ghost"
+            className="h-8 cursor-pointer gap-1.5 rounded-full bg-accent px-3 text-xs font-semibold text-primary hover:bg-primary hover:text-primary-foreground pointer-coarse:h-9"
           >
-            <MessagesSquare />
+            <MessagesSquare aria-hidden="true" className="size-3.5" />
             {t("consult")}
           </Button>
           <Link
             href={href}
             prefetch={false}
             onClick={onNavigate}
-            className={buttonVariants({
-              variant: "outline",
-              className: "gap-1 px-1",
-            })}
+            className="inline-flex h-8 items-center gap-1 rounded-full px-2.5 text-xs font-medium text-muted-foreground transition-colors outline-none hover:bg-muted/60 hover:text-primary focus-visible:ring-2 focus-visible:ring-ring pointer-coarse:h-9"
           >
             {t("details")}
-            <ArrowUpRight />
+            <ArrowUpRight aria-hidden="true" className="size-3.5" />
           </Link>
         </div>
       </div>

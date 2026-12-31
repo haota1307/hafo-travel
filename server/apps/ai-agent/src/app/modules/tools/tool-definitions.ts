@@ -1,4 +1,7 @@
+import { tripFields } from '@ai-agent/agent/domain/trip-state';
 import { isDateString } from 'class-validator';
+
+export class InvalidArguments extends Error {}
 
 function define(
   name: string,
@@ -12,8 +15,8 @@ function define(
     strict: true,
     parameters: {
       type: 'object',
-      properties,
-      required: Object.keys(properties),
+      properties: { ...properties, finalLookup: { type: 'boolean' } },
+      required: [...Object.keys(properties), 'finalLookup'],
       additionalProperties: false,
     },
   };
@@ -28,6 +31,22 @@ const passengers = {
   infantCount: optionalNumber,
 };
 
+const activities = { type: 'array', items: { type: 'string' }, maxItems: 6 };
+
+const criteria = {
+  interests: activities,
+  avoid: activities,
+  newTrip: { type: 'boolean' },
+  clear: { type: 'array', items: { type: 'string', enum: tripFields } },
+  preference: optionalText,
+  q: optionalText,
+  durationDays: optionalNumber,
+  sort: { type: ['string', 'null'], enum: ['soonest', 'price-asc', null] },
+  departureFrom: optionalText,
+  departureTo: optionalText,
+  ...passengers,
+};
+
 export const tools = [
   define(
     'suggest_preference',
@@ -35,21 +54,31 @@ export const tools = [
     { text: { type: 'string' } },
   ),
   define(
-    'compare_group',
-    'Find trips within a confirmed total group budget in VND using all passenger groups. Use null for unknowns.',
+    'compare_tours',
+    'Compare 2 or 3 specific numbered cards from the last list in requested order. The UI displays a table. Recommend one based on verified differences, no markdown table.',
     {
-      q: optionalText,
-      durationDays: optionalNumber,
-      departureFrom: optionalText,
-      departureTo: optionalText,
-      maxTotal: optionalNumber,
+      positions: {
+        type: 'array',
+        items: { type: 'integer', minimum: 1, maximum: 3 },
+        minItems: 2,
+        maxItems: 3,
+      },
       ...passengers,
     },
   ),
   define(
-    'quote_departure',
-    'Check live seats and exact price. useSelection=true for selected trip. Use null for unknowns. ages is entire group ages on departure, or null when using counts. Ask for missing groups and distinguish same-day departures by code.',
+    'compare_group',
+    'Compare live quotes within confirmed maxTotal VND for the entire party.',
     {
+      ...criteria,
+      maxTotal: optionalNumber,
+    },
+  ),
+  define(
+    'quote_departure',
+    'Get the live price and seats for one departure. useSelection=true for the current page. Provide all ages on departure or group counts.',
+    {
+      position: optionalNumber,
       slug: optionalText,
       date: optionalText,
       departureId: optionalText,
@@ -61,24 +90,28 @@ export const tools = [
   define(
     'retrieve_knowledge',
     'Read current published tour and website facts. Set slug when a specific tour is selected.',
-    { query: { type: 'string' }, slug: optionalText },
+    { query: { type: 'string' }, slug: optionalText, position: optionalNumber },
   ),
   define(
     'search_tours',
-    'Find public tours. Use destination as q, ISO dates, null for unspecified filters. maxPrice is VND per adult only after clarification.',
+    'Search by destination q, ISO dates and confirmed adult maxPrice (VND). Set clarifyOnly to update needs without searching.',
     {
-      q: optionalText,
-      durationDays: optionalNumber,
-      departureFrom: optionalText,
-      departureTo: optionalText,
+      ...criteria,
       maxPrice: optionalNumber,
+      clarifyOnly: { type: 'boolean' },
     },
   ),
 ];
 
 export function parseArguments(name: string, value: string) {
   const definition = tools.find((tool) => tool.name === name);
-  const args: unknown = JSON.parse(value);
+  let args: unknown;
+
+  try {
+    args = JSON.parse(value);
+  } catch {
+    throw new InvalidArguments('Invalid JSON');
+  }
 
   if (
     !definition ||
@@ -89,7 +122,7 @@ export function parseArguments(name: string, value: string) {
       (key) => !Object.hasOwn(definition.parameters.properties, key),
     )
   ) {
-    throw new Error('Invalid tool request');
+    throw new InvalidArguments('Invalid tool request');
   }
 
   return args as Record<string, unknown>;
@@ -105,7 +138,7 @@ export function optionalInteger(value: unknown, min = 0, max = 0xffffffff) {
     value < min ||
     value > max
   ) {
-    throw new Error('Invalid quantity');
+    throw new InvalidArguments('Invalid quantity');
   }
 
   return value;
@@ -120,7 +153,7 @@ export function optionalDate(value: unknown) {
     !/^\d{4}-\d{2}-\d{2}$/.test(value) ||
     !isDateString(value, { strict: true })
   ) {
-    throw new Error('Invalid date');
+    throw new InvalidArguments('Invalid date');
   }
 
   return value;
@@ -128,7 +161,11 @@ export function optionalDate(value: unknown) {
 
 export function passengerCounts(
   args: Record<string, unknown>,
-  selected?: { adultCount?: number; childCount?: number; infantCount?: number },
+  selected?: {
+    adultCount?: unknown;
+    childCount?: unknown;
+    infantCount?: unknown;
+  },
 ) {
   const adultCount = optionalInteger(
     args.adultCount ?? selected?.adultCount,

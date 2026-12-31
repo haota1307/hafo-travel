@@ -1,8 +1,16 @@
 "use client";
 
-import { lazy, Suspense, useEffect, useState } from "react";
+import {
+  lazy,
+  Suspense,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Square } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
@@ -13,8 +21,11 @@ import { HttpError } from "@/lib/http";
 import { useSelection, type TourSelection } from "../selection";
 import { ChatStatus } from "./chat-status";
 import { useGetSession } from "@/features/auth/auth.queries";
-import { PreferenceAction, Preferences } from "./preferences";
+import { PreferenceAction } from "./preferences";
 import { preferencesApi, conversationApi, sendMessage } from "../assistant.api";
+import { AssistantAvatar } from "./assistant-mascot";
+import { followChat } from "../chat-scroll";
+import { createReplyStream } from "../reply-stream";
 import type { Conversation } from "../assistant.schema";
 import { guestChat, showAssistant } from "../guest-chat";
 
@@ -58,6 +69,8 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
     summary: "",
   });
   const [draft, setDraft] = useState("");
+  const active = useRef<AbortController | null>(null);
+  const [stream] = useState(createReplyStream);
   const locale = useLocale();
   const [log, setLog] = useState<HTMLDivElement | null>(null);
   const preferencesKey = ["assistant", owner, "preferences"];
@@ -104,14 +117,37 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
     },
   });
   const send = useMutation({
-    mutationFn: ({ message, selection: selectedTour }: ChatInput) =>
-      sendMessage(
+    mutationFn: async ({ message, selection: selectedTour }: ChatInput) => {
+      const controller = new AbortController();
+      active.current = controller;
+      stream.reset();
+
+      const result = await sendMessage(
         locale,
         message,
         conversation,
         selectedTour ?? selection?.current,
         owner ? { userId: owner, conversationId } : undefined,
-      ),
+        {
+          signal: controller.signal,
+          onProgress: stream.push,
+        },
+      );
+      controller.signal.throwIfAborted();
+      active.current = null;
+      await stream.finish(result.reply.text);
+
+      return result;
+    },
+    onSettled: () => {
+      const cancelled = active.current?.signal.aborted;
+      active.current = null;
+      stream.stop();
+
+      if (cancelled) {
+        send.reset();
+      }
+    },
     onSuccess: (response, { message }) => {
       const next = {
         turns: [...conversation.turns, { message, reply: response.reply }],
@@ -135,11 +171,19 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
   const welcome =
     !conversation.turns.length && !send.isPending && !send.isError;
 
-  useEffect(() => {
+  useEffect(
+    () => () => {
+      stream.stop();
+      active.current?.abort();
+    },
+    [stream],
+  );
+
+  useLayoutEffect(() => {
     if (open && log && !welcome) {
-      log.scrollTo({ top: log.scrollHeight });
+      return followChat(log);
     }
-  }, [conversation, log, open, send.status, welcome]);
+  }, [log, open, welcome, send.submittedAt, change.data]);
 
   const busy = send.isPending || change.isPending;
 
@@ -177,15 +221,7 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
             active={conversationId}
             busy={busy}
             onChange={change.mutate}
-          >
-            {preferences.data && (
-              <Preferences
-                saved={preferences.data}
-                forget={(id) => memory.mutate({ id, forget: true })}
-                disabled={memory.isPending}
-              />
-            )}
-          </ChatHistory>
+          />
         )
       }
     >
@@ -197,35 +233,34 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
           {t("error")}
         </p>
       )}
-      <Suspense
-        fallback={
-          <div className="flex-1 p-4">
-            <ChatStatus state="waiting" />
-          </div>
-        }
+      <div
+        ref={setLog}
+        className="min-h-0 flex-1 overflow-y-auto overscroll-contain [scrollbar-gutter:stable]"
       >
-        <div
-          ref={setLog}
-          className="min-h-0 flex-1 overflow-y-auto overscroll-contain"
-        >
-          {welcome ? (
-            <AssistantWelcome
-              name={name}
-              disabled={busy}
-              onAsk={(message) => send.mutate({ message })}
-              onNavigate={() => setOpen(false)}
-            />
-          ) : (
-            <div
-              role="log"
-              aria-live="polite"
-              className="mx-auto max-w-2xl space-y-6 px-4 py-5 leading-relaxed wrap-anywhere"
-            >
-              {conversation.turns.map(({ message, reply }, index) => (
-                <div key={index} className="space-y-3">
-                  <UserMessage message={message} />
+        {welcome ? (
+          <AssistantWelcome
+            name={name}
+            disabled={busy}
+            onAsk={(message) => send.mutate({ message })}
+            onNavigate={() => setOpen(false)}
+          />
+        ) : (
+          <div
+            role="log"
+            aria-live="polite"
+            className="mx-auto max-w-2xl space-y-6 px-4 py-5 leading-relaxed wrap-anywhere"
+          >
+            {conversation.turns.map(({ message, reply }, index) => (
+              <div key={index} className="space-y-3">
+                <UserMessage message={message} />
+                <Suspense fallback={<ReplyPreview text={reply.text} />}>
                   <AssistantMessage
                     reply={reply}
+                    onFollowUp={
+                      !busy && index === conversation.turns.length - 1
+                        ? (message) => send.mutate({ message })
+                        : undefined
+                    }
                     onConsult={
                       busy
                         ? undefined
@@ -243,28 +278,28 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
                       />
                     )}
                   </AssistantMessage>
-                </div>
-              ))}
+                </Suspense>
+              </div>
+            ))}
 
-              {(send.isPending || send.isError) && (
-                <UserMessage message={send.variables.message} />
-              )}
-              {send.isPending && <ChatStatus state="waiting" />}
-              {send.isError && (
-                <ChatStatus
-                  state="error"
-                  status={
-                    send.error instanceof HttpError
-                      ? send.error.status
-                      : undefined
-                  }
-                  onNavigate={() => setOpen(false)}
-                />
-              )}
-            </div>
-          )}
-        </div>
-      </Suspense>
+            {(send.isPending || send.isError) && (
+              <UserMessage message={send.variables.message} />
+            )}
+            {send.isPending && <StreamingReply stream={stream} />}
+            {send.isError && (
+              <ChatStatus
+                state="error"
+                status={
+                  send.error instanceof HttpError
+                    ? send.error.status
+                    : undefined
+                }
+                onNavigate={() => setOpen(false)}
+              />
+            )}
+          </div>
+        )}
+      </div>
       <form
         className="mx-auto w-full max-w-2xl shrink-0 px-4 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))]"
         onSubmit={(event) => {
@@ -296,21 +331,63 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
               }
             }}
           />
-          <Button
-            type="submit"
-            size="icon"
-            className="absolute right-1.25 bottom-1.25 size-8 rounded-full"
-            aria-label={t("send")}
-            disabled={!draft.trim() || busy}
-          >
-            <ArrowUp />
-          </Button>
+          {send.isPending ? (
+            <Button
+              type="button"
+              size="icon"
+              className="absolute right-1.25 bottom-1.25 size-8 rounded-full"
+              aria-label={t("stop")}
+              onClick={() => {
+                stream.stop();
+                active.current?.abort();
+              }}
+            >
+              <Square className="size-3 fill-current" />
+            </Button>
+          ) : (
+            <Button
+              type="submit"
+              size="icon"
+              className="absolute right-1.25 bottom-1.25 size-8 rounded-full"
+              aria-label={t("send")}
+              disabled={!draft.trim() || busy}
+            >
+              <ArrowUp />
+            </Button>
+          )}
         </div>
         <p className="mt-3 text-center text-xs text-muted-foreground">
           {t("disclaimer")}
         </p>
       </form>
     </ChatPanel>
+  );
+}
+
+function StreamingReply({
+  stream,
+}: {
+  stream: ReturnType<typeof createReplyStream>;
+}) {
+  const { text, stage } = useSyncExternalStore(
+    stream.subscribe,
+    stream.snapshot,
+    stream.snapshot,
+  );
+
+  return text ? (
+    <ReplyPreview text={text} />
+  ) : (
+    <ChatStatus state="waiting" stage={stage} />
+  );
+}
+
+function ReplyPreview({ text }: { text: string }) {
+  return (
+    <div className="flex items-start gap-2" aria-busy="true">
+      <AssistantAvatar />
+      <p className="min-w-0 flex-1 pt-1.5 whitespace-pre-wrap">{text}</p>
+    </div>
   );
 }
 

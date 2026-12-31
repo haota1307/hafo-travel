@@ -226,10 +226,12 @@ service CatalogService {
   rpc PublishTour(WriteTourPageRequest) returns (TourDetail);
   rpc UpdateTourGuestAgeRules(UpdateTourGuestAgeRulesRequest) returns (TourGuestAgeRulesResponse);
   rpc BulkDeleteTours(BulkDeleteToursRequest) returns (BulkDeleteToursResponse);
+  rpc GetTourProfiles(TourProfilesRequest) returns (TourProfiles);
   rpc ListPublicTours(PublicTourListQuery) returns (PublicTourListResponse);
   rpc GetPublicTourSearchOptions(PublicTourSearchQuery) returns (PublicTourSearchOptions);
   rpc ListPublicTourReviews(PublicTourReviewsQuery) returns (PublicTourReviewsResponse);
   rpc QuotePublicDeparture(PublicDepartureQuoteRequest) returns (PublicDepartureQuote);
+  rpc CompareGroupTours(GroupTourQuery) returns (GroupTourComparison);
   rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
 }
 
@@ -705,6 +707,53 @@ message PublicTourReviewsResponse {
   TourReviewSummary summary = 1;
   repeated PublicTourReview items = 2;
   optional string next_cursor = 3;
+}
+
+message TourProfilesRequest {
+  string locale = 1;
+  repeated TourReference choices = 2;
+  TourParty party = 3;
+}
+
+message TourParty {
+  uint32 adult_count = 1;
+  uint32 child_count = 2;
+  uint32 infant_count = 3;
+}
+
+message TourReference {
+  string slug = 1;
+  optional string departure_id = 2;
+}
+
+message TourProfiles {
+  repeated TourProfile items = 1;
+}
+
+message TourProfile {
+  string slug = 1;
+  string title = 2;
+  string path = 3;
+  optional uint32 duration_days = 4;
+  repeated string highlights = 5;
+  optional double average_rating = 6;
+  uint32 review_count = 7;
+  PublicTourDeparture departure = 8;
+  optional double total_vnd = 9;
+  optional string issue = 10;
+}
+
+message GroupTourQuery {
+  string locale = 1;
+  PublicTourFilters filters = 2;
+  uint32 adult_count = 3;
+  uint32 child_count = 4;
+  uint32 infant_count = 5;
+  double max_total = 6;
+}
+
+message GroupTourComparison {
+  repeated PublicDepartureQuote quotes = 1;
 }
 
 message PublicDepartureQuoteRequest {

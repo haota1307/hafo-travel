@@ -1,4 +1,7 @@
-import { PublicContentText } from "@/features/public-site/components/public-content-text";
+import {
+  PublicContentText,
+  ResponsiveLineBreak,
+} from "@/features/public-site/components/public-content-text";
 import { publicImages } from "@/features/public-site/data/image-assets";
 import { useTranslations } from "next-intl";
 import { HowWorksItem } from "@/features/public-site/components/how-works-item";
@@ -73,7 +76,9 @@ export function HowItWorksSection() {
                     <span className="mobile-fw">{chunks}</span>
                   ),
                 })}
-                description={t.rich(step.description, { br: () => <br /> })}
+                description={t.rich(step.description, {
+                  br: () => <ResponsiveLineBreak />,
+                })}
               />
             ))}
           </div>

@@ -2,6 +2,7 @@ import {
   type CallHandler,
   type ExecutionContext,
   Injectable,
+  StreamableFile,
   type NestInterceptor,
 } from '@nestjs/common';
 import { map, type Observable } from 'rxjs';
@@ -14,24 +15,25 @@ import { ResponseDto } from '@common/interfaces/gateway/response.interface';
 @Injectable()
 export class HttpResponseInterceptor implements NestInterceptor<
   unknown,
-  ResponseDto<unknown>
+  ResponseDto<unknown> | StreamableFile
 > {
   intercept(
     context: ExecutionContext,
     next: CallHandler<unknown>,
-  ): Observable<ResponseDto<unknown>> {
+  ): Observable<ResponseDto<unknown> | StreamableFile> {
     const request = context.switchToHttp().getRequest<RequestContext>();
     const startTime = request[MetadataKeys.START_TIME] ?? Date.now();
 
     return next.handle().pipe(
-      map(
-        (data) =>
-          new ResponseDto({
-            data,
-            code: HTTP_MESSAGE.SUCCESS,
-            processId: request[MetadataKeys.PROCESS_ID],
-            duration: `${Date.now() - startTime} ms`,
-          }),
+      map((data) =>
+        data instanceof StreamableFile
+          ? data
+          : new ResponseDto({
+              data,
+              code: HTTP_MESSAGE.SUCCESS,
+              processId: request[MetadataKeys.PROCESS_ID],
+              duration: `${Date.now() - startTime} ms`,
+            }),
       ),
     );
   }

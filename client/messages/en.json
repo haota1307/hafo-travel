@@ -115,10 +115,35 @@
     "checking": "Checking…"
   },
   "Assistant": {
+    "stop": "Stop generating",
+    "stage": {
+      "search_tours": "Finding matching tours…",
+      "compare_tours": "Comparing itineraries and prices…",
+      "compare_group": "Checking costs for your group…",
+      "quote_departure": "Checking prices and seats…",
+      "retrieve_knowledge": "Reading published information…",
+      "suggest_preference": "Preparing a preference suggestion…"
+    },
+    "comparison": {
+      "title": "Compare",
+      "duration": "Duration",
+      "days": "{count, plural, one {# day} other {# days}}",
+      "date": "Departure",
+      "unavailable": "Departure unavailable",
+      "adult": "Per adult",
+      "total": "Group total",
+      "seats": "Seats left",
+      "rating": "Reviews",
+      "noReviews": "No reviews yet",
+      "highlight": "Itinerary"
+    },
+    "next": {
+      "compare": "Compare {count} options",
+      "details": "View itinerary",
+      "cheaper": "Find a cheaper tour",
+      "changeDate": "Change travel dates"
+    },
     "save": "Save preference",
-    "forget": "Forget preference",
-    "preferences": "Saved preferences",
-    "noPreferences": "No saved preferences yet.",
     "history": "Chat history",
     "remove": "Delete conversation",
     "manage": "Manage conversations",
