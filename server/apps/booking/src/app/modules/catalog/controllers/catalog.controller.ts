@@ -9,6 +9,7 @@ import {
   type BulkDeleteToursRequest,
   type CreateTourRequest,
   type PublicTourListQuery,
+  type PublicDepartureQuoteRequest,
   type PublicTourRequest,
   type PublicTourReviewsQuery,
   type PublicTourSearchQuery,
@@ -100,6 +101,14 @@ export class CatalogController {
   )
   listPublicTourReviews(request: PublicTourReviewsQuery) {
     return this.catalog.publicReviews(request);
+  }
+
+  @GrpcMethod(
+    CATALOG_SERVICE_NAME,
+    CATALOG_SERVICE_METHODS.QUOTE_PUBLIC_DEPARTURE,
+  )
+  quotePublicDeparture(request: PublicDepartureQuoteRequest) {
+    return this.catalog.quotePublicDeparture(request);
   }
 
   @GrpcMethod(CATALOG_SERVICE_NAME, CATALOG_SERVICE_METHODS.GET_PUBLIC_TOUR)

@@ -12,6 +12,52 @@ export const protobufPackage = 'booking.v1';
 
 export const protobufFileName = 'booking/v1/booking.proto';
 
+export interface MergeCartRequest {
+  customerUserId: string;
+  items: CartChoice[];
+}
+
+export interface MergeCartResult {
+  results: CartConfirmation[];
+}
+
+export interface CartOwner {
+  customerUserId: string;
+}
+
+export interface Cart {
+  items: PublicDepartureQuote[];
+}
+
+export interface CartChoice {
+  locale: string;
+  slug: string;
+  departureId: string;
+  departureDate: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  priceVnd: number;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+  totalVnd: number;
+}
+
+export interface SaveCartItemRequest {
+  customerUserId: string;
+  item?: CartChoice | undefined;
+}
+
+export interface CartConfirmation {
+  status: string;
+  quote?: PublicDepartureQuote | undefined;
+}
+
+export interface RemoveCartItemRequest {
+  customerUserId: string;
+  departureId: string;
+}
+
 export interface AgePolicyId {
   id: string;
 }
@@ -584,6 +630,33 @@ export interface PublicTourReviewsResponse {
   summary?: TourReviewSummary | undefined;
   items: PublicTourReview[];
   nextCursor?: string | undefined;
+}
+
+export interface PublicDepartureQuoteRequest {
+  locale: string;
+  slug: string;
+  departureId: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+}
+
+export interface PublicDepartureQuote {
+  slug: string;
+  title: string;
+  publicPath: string;
+  departureId: string;
+  departureCode: string;
+  departureDate: string;
+  adultCount: number;
+  childCount: number;
+  infantCount: number;
+  remainingSeats?: number | undefined;
+  priceVnd?: number | undefined;
+  childPriceVnd?: number | undefined;
+  infantPriceVnd?: number | undefined;
+  totalVnd?: number | undefined;
+  issue?: string | undefined;
 }
 
 export interface PublicTourRequest {
@@ -2150,6 +2223,44 @@ export interface DepartureReadiness {
 
 export const BOOKING_V1_PACKAGE_NAME = 'booking.v1';
 
+export interface CartServiceClient {
+  mergeCart(
+    request: MergeCartRequest,
+    metadata?: Metadata,
+  ): Observable<MergeCartResult>;
+  getCart(request: CartOwner, metadata?: Metadata): Observable<Cart>;
+  saveCartItem(
+    request: SaveCartItemRequest,
+    metadata?: Metadata,
+  ): Observable<CartConfirmation>;
+  removeCartItem(
+    request: RemoveCartItemRequest,
+    metadata?: Metadata,
+  ): Observable<Cart>;
+}
+
+export interface CartServiceController {
+  mergeCart(
+    request: MergeCartRequest,
+    metadata?: Metadata,
+  ): Promise<MergeCartResult> | Observable<MergeCartResult> | MergeCartResult;
+  getCart(
+    request: CartOwner,
+    metadata?: Metadata,
+  ): Promise<Cart> | Observable<Cart> | Cart;
+  saveCartItem(
+    request: SaveCartItemRequest,
+    metadata?: Metadata,
+  ):
+    Promise<CartConfirmation> | Observable<CartConfirmation> | CartConfirmation;
+  removeCartItem(
+    request: RemoveCartItemRequest,
+    metadata?: Metadata,
+  ): Promise<Cart> | Observable<Cart> | Cart;
+}
+
+export const CART_SERVICE_NAME = 'CartService';
+
 export interface InquiryServiceClient {
   createPublicInquiry(
     request: CreatePublicInquiryRequest,
@@ -2420,6 +2531,10 @@ export interface CatalogServiceClient {
     request: PublicTourReviewsQuery,
     metadata?: Metadata,
   ): Observable<PublicTourReviewsResponse>;
+  quotePublicDeparture(
+    request: PublicDepartureQuoteRequest,
+    metadata?: Metadata,
+  ): Observable<PublicDepartureQuote>;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -2483,6 +2598,13 @@ export interface CatalogServiceController {
     | Promise<PublicTourReviewsResponse>
     | Observable<PublicTourReviewsResponse>
     | PublicTourReviewsResponse;
+  quotePublicDeparture(
+    request: PublicDepartureQuoteRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<PublicDepartureQuote>
+    | Observable<PublicDepartureQuote>
+    | PublicDepartureQuote;
   getPublicTour(
     request: PublicTourRequest,
     metadata?: Metadata,
@@ -3446,6 +3568,13 @@ export interface BookingOverviewServiceController {
 
 export const BOOKING_OVERVIEW_SERVICE_NAME = 'BookingOverviewService';
 
+export const CART_SERVICE_METHODS = {
+  MERGE_CART: 'MergeCart',
+  GET_CART: 'GetCart',
+  SAVE_CART_ITEM: 'SaveCartItem',
+  REMOVE_CART_ITEM: 'RemoveCartItem',
+} as const;
+
 export const INQUIRY_SERVICE_METHODS = {
   CREATE_PUBLIC_INQUIRY: 'CreatePublicInquiry',
   REPLAY_PUBLIC_INQUIRY: 'ReplayPublicInquiry',
@@ -3492,6 +3621,7 @@ export const CATALOG_SERVICE_METHODS = {
   LIST_PUBLIC_TOURS: 'ListPublicTours',
   GET_PUBLIC_TOUR_SEARCH_OPTIONS: 'GetPublicTourSearchOptions',
   LIST_PUBLIC_TOUR_REVIEWS: 'ListPublicTourReviews',
+  QUOTE_PUBLIC_DEPARTURE: 'QuotePublicDeparture',
   GET_PUBLIC_TOUR: 'GetPublicTour',
 } as const;
 

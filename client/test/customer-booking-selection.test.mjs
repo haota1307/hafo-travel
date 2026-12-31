@@ -280,6 +280,21 @@ test("the public tour carries its booking selection through sign-in", async (t) 
     );
     await afterLogin.text();
 
+    const cartBooking = booking + "&cart=1";
+    const cartRedirect = await open(cartBooking);
+    assert.equal(cartRedirect.status, 307);
+    const cartLogin = new URL(cartRedirect.headers.get("location"), origin);
+    assert.equal(cartLogin.searchParams.get("next"), cartBooking);
+    await cartRedirect.text();
+
+    const cartReturn = await open(cartLogin, signedIn);
+    assert.equal(cartReturn.status, 307);
+    assert.equal(
+      new URL(cartReturn.headers.get("location"), origin).href,
+      origin + cartBooking,
+    );
+    await cartReturn.text();
+
     const stepTwo = await open(booking, signedIn);
     assert.equal(stepTwo.status, 200);
     const html = await stepTwo.text();

@@ -1,0 +1,1098 @@
+import { randomUUID } from 'node:crypto';
+import type { Request, Response, NextFunction } from 'express';
+import {
+  Global,
+  Module,
+  type INestApplication,
+  type INestMicroservice,
+  ValidationPipe,
+} from '@nestjs/common';
+import { ClientGrpcProxy, type GrpcOptions } from '@nestjs/microservices';
+import { Test } from '@nestjs/testing';
+import { APP_GUARD } from '@nestjs/core';
+import { ThrottlerGuard, ThrottlerModule } from '@nestjs/throttler';
+import { of } from 'rxjs';
+import { DataSource } from 'typeorm';
+
+import { MetadataKeys } from '@common/constants/common.constants';
+import { PermissionGuard } from '@common/guards/permissions.guard';
+import type {
+  AssistantReply,
+  AssistantResponse,
+  Conversation,
+  ConversationList,
+  KnowledgeItem,
+} from '@common/interfaces/grpc/ai-agent/v1/ai-agent';
+import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
+import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
+import { KnowledgeService } from '@ai-agent/tools/services/knowledge.service';
+import { AgentModule } from '@ai-agent/agent/agent.module';
+import { AssistantController } from '@bff/assistant/controllers/assistant.controller';
+import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
+import { KnowledgeController } from '@bff/assistant/controllers/knowledge.controller';
+import { freePort } from '@bff/test/fixtures/network.fixture';
+
+type ChatResponse = AssistantResponse & { reply: AssistantReply };
+
+const url = process.env['AI_AGENT_TEST_DATABASE_URL'];
+const suite = url ? describe : describe.skip;
+
+suite('Assistant via HTTP and gRPC', () => {
+  const schema = 'assistant_test_' + randomUUID().replaceAll('-', '');
+  const root = new DataSource({ type: 'postgres', url });
+  const db = new DataSource({
+    type: 'postgres',
+    url,
+    extra: { options: '-c search_path=' + schema + ',public' },
+    schema,
+    migrations: require('@ai-agent/migrations/index.cjs'),
+  });
+  @Global()
+  @Module({
+    providers: [{ provide: DataSource, useValue: db }],
+    exports: [DataSource],
+  })
+  class TestDatabaseModule {}
+  const website = {
+    listPublicWebsiteLinks: jest.fn(() => of({ paths: {} })),
+    getPublicWebsitePage: jest.fn(),
+  };
+  const catalog = {
+    listPublicTours: jest.fn(),
+    getPublicTour: jest.fn(),
+    quotePublicDeparture: jest.fn(),
+  };
+  const originalSync = process.env['AI_AGENT_SYNC_SECONDS'];
+  const originalKey = process.env['OPENAI_API_KEY'];
+  let knowledge: KnowledgeService;
+  let app: INestApplication;
+  let rpc: INestMicroservice;
+  let address: string;
+  let tracker = randomUUID();
+  const send = (input: object) =>
+    fetch(address + '/public/assistant/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify(input),
+    });
+
+  beforeAll(async () => {
+    process.env['OPENAI_API_KEY'] = 'test';
+    process.env['AI_AGENT_SYNC_SECONDS'] = '0';
+    await root.initialize();
+    await root.query('CREATE EXTENSION IF NOT EXISTS vector');
+    await root.query('CREATE SCHEMA ' + schema);
+    await db.initialize();
+    await db.runMigrations();
+    const options = grpcOptions(GRPC_SERVICES.AI_AGENT_SERVICE, {
+      host: '127.0.0.1',
+      port: await freePort(),
+    });
+    const module = await Test.createTestingModule({
+      imports: [TestDatabaseModule, AgentModule],
+    })
+      .overrideProvider(GRPC_SERVICES.IDENTITY_SERVICE)
+      .useValue({ getService: () => website })
+      .overrideProvider(GRPC_SERVICES.BOOKING_SERVICE)
+      .useValue({ getService: () => catalog })
+      .compile();
+    knowledge = module.get(KnowledgeService);
+    rpc = module.createNestMicroservice<GrpcOptions>(options);
+    rpc.useGlobalInterceptors(new GrpcLoggingInterceptor());
+    await rpc.listen();
+    const client = new ClientGrpcProxy(options.options);
+    const gateway = await Test.createTestingModule({
+      imports: [
+        ThrottlerModule.forRoot([
+          { limit: 100, ttl: 60000, getTracker: () => tracker },
+        ]),
+      ],
+      controllers: [AssistantController, KnowledgeController],
+      providers: [
+        { provide: APP_GUARD, useClass: ThrottlerGuard },
+        { provide: APP_GUARD, useClass: PermissionGuard },
+        { provide: GRPC_SERVICES.AI_AGENT_SERVICE, useValue: client },
+      ],
+    }).compile();
+    app = gateway.createNestApplication();
+    registerKnowledgeBodyParser(app, '');
+    app.use((req: Request, res: Response, next: NextFunction) => {
+      const userId = req.get('x-test-user');
+
+      if (userId) {
+        const permissions = req.get('x-test-permissions')?.split(',') ?? [];
+        Object.assign(req, {
+          [MetadataKeys.USER_DATA]: { userId, permissions },
+        });
+      }
+
+      next();
+    });
+    app.useGlobalPipes(
+      new ValidationPipe({
+        transform: true,
+        whitelist: true,
+        forbidNonWhitelisted: true,
+      }),
+    );
+    await app.listen(0, '127.0.0.1');
+    address = await app.getUrl();
+  });
+
+  afterAll(async () => {
+    if (originalSync) {
+      process.env['AI_AGENT_SYNC_SECONDS'] = originalSync;
+    } else {
+      delete process.env['AI_AGENT_SYNC_SECONDS'];
+    }
+    if (originalKey) {
+      process.env['OPENAI_API_KEY'] = originalKey;
+    } else {
+      delete process.env['OPENAI_API_KEY'];
+    }
+
+    await app?.close();
+    await rpc?.close();
+
+    if (db.isInitialized) {
+      await db.destroy();
+    }
+    if (root.isInitialized) {
+      await root.query('DROP SCHEMA IF EXISTS ' + schema + ' CASCADE');
+      await root.destroy();
+    }
+  });
+
+  const outbound: { input: object[]; model: string }[] = [];
+  const outputs: object[] = [];
+  const answer = {
+    type: 'message',
+    content: [{ type: 'output_text', text: 'Bạn muốn đi đâu?' }],
+  };
+  const input = {
+    locale: 'vi',
+    message: 'Tư vấn cho 0912345678',
+    history: [{ role: 'user', text: 'a@example.org' }],
+  };
+  const real = global.fetch;
+  let onEmbedding: (() => Promise<Response | undefined>) | undefined;
+
+  beforeEach(() => {
+    onEmbedding = undefined;
+    tracker = randomUUID();
+    jest.clearAllMocks();
+    outbound.length = 0;
+    outputs.length = 0;
+    jest
+      .spyOn(global, 'fetch')
+      .mockImplementation(async (endpoint, options) => {
+        if (String(endpoint).startsWith(address)) {
+          return real(endpoint, options);
+        }
+
+        outbound.push(JSON.parse(String(options?.body)));
+
+        if (String(endpoint).endsWith('/embeddings')) {
+          const response = await onEmbedding?.();
+
+          if (response) {
+            return response;
+          }
+
+          const data = outbound[outbound.length - 1].input.map(
+            (text, index) => ({
+              index,
+              embedding: [
+                /biển|beach|cát/.test(String(text)) ? 1 : 0,
+                1,
+                ...Array(510).fill(0),
+              ],
+            }),
+          );
+
+          return Promise.resolve(
+            Response.json({ data, usage: { prompt_tokens: 8 } }),
+          );
+        }
+
+        const item = outputs.shift();
+
+        if (!item) {
+          return Promise.resolve(Response.error());
+        }
+
+        return Promise.resolve(
+          Response.json({
+            output: [item],
+            usage: { input_tokens: 40, output_tokens: 10 },
+          }),
+        );
+      });
+  });
+
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
+
+  const reader = ['UI:dashboard/knowledge', 'knowledge.read'];
+  const editor = [
+    ...reader,
+    'knowledge.create',
+    'knowledge.update',
+    'knowledge.delete',
+  ];
+
+  function manage(
+    path = '',
+    method = 'GET',
+    body?: object,
+    permissions = editor,
+  ) {
+    return fetch(address + '/knowledge' + path, {
+      method,
+      headers: {
+        'x-test-user': 'editor',
+        'x-test-permissions': permissions.join(','),
+        'content-type': 'application/json',
+      },
+      body: JSON.stringify(body),
+    });
+  }
+
+  const guide = {
+    title: 'Hành lý',
+    locale: 'vi',
+    content: 'Mang theo áo khoác khi đi biển.',
+  };
+
+  it('keeps new documents disabled and separates viewing, editing and deleting', async () => {
+    expect((await fetch(address + '/knowledge')).status).toBe(401);
+    expect(
+      (await manage('', 'GET', undefined, ['knowledge.read'])).status,
+    ).toBe(403);
+    expect((await manage('', 'POST', guide, reader)).status).toBe(403);
+    expect((await manage('', 'POST', { ...guide, enabled: true })).status).toBe(
+      400,
+    );
+    expect((await manage('', 'POST', { ...guide, content: '  ' })).status).toBe(
+      400,
+    );
+    expect((await manage('', 'POST', guide)).ok).toBe(true);
+    const { items } = await (await manage()).json();
+    const item = items.find(
+      (entry: { title: string }) => entry.title === guide.title,
+    );
+    expect(item).toMatchObject({
+      kind: 'manual',
+      locale: 'vi',
+      status: 'disabled',
+      chunks: 0,
+      path: '',
+    });
+    const path = '/' + item.id;
+    expect(await (await manage(path)).json()).toMatchObject({
+      item,
+      content: guide.content,
+    });
+    expect((await manage(path, 'PUT', guide, reader)).status).toBe(403);
+    expect((await manage(path, 'DELETE', undefined, reader)).status).toBe(403);
+    expect((await manage(path, 'PUT', { ...guide, title: 'Lưu ý' })).ok).toBe(
+      true,
+    );
+    expect(await (await manage(path)).json()).toMatchObject({
+      item: { title: 'Lưu ý', status: 'disabled' },
+    });
+    expect((await manage(path, 'DELETE')).ok).toBe(true);
+    expect((await manage(path)).status).toBe(404);
+    expect(outbound).toHaveLength(0);
+  });
+
+  it('allows large Vietnamese document writes but keeps the default limit on chat', async () => {
+    const large = { ...guide, content: 'đ'.repeat(58000) };
+    expect((await manage('', 'POST', large)).ok).toBe(true);
+    const { items } = await (await manage()).json();
+    const path = '/' + items[0].id;
+    expect(
+      (await manage(path, 'PUT', { ...large, title: 'Hướng dẫn' })).ok,
+    ).toBe(true);
+    expect(await (await manage(path)).json()).toMatchObject({
+      content: large.content,
+    });
+    expect((await manage(path, 'DELETE')).ok).toBe(true);
+    expect((await send({ ...input, message: large.content })).status).toBe(413);
+  });
+
+  it('uses only enabled, current, matching language material for preview and customer answers', async () => {
+    const body = { ...guide, content: guide.content + ' Hotline 0912345678' };
+    await manage('', 'POST', body);
+    const { items } = await (await manage()).json();
+    const path =
+      '/' +
+      items.find((item: { title: string }) => item.title === guide.title).id;
+    const enable = (enabled: boolean) =>
+      manage(path + '/enabled', 'PUT', { enabled });
+    const preview = async (locale = 'vi') =>
+      (
+        await manage('/preview', 'POST', { locale, query: 'đi biển' }, reader)
+      ).json();
+
+    expect(
+      (await manage(path + '/enabled', 'PUT', { enabled: true }, reader))
+        .status,
+    ).toBe(403);
+    expect(await preview()).toEqual({ items: [] });
+    expect((await enable(true)).ok).toBe(true);
+    expect(await preview('en')).toEqual({ items: [] });
+    const result = await preview();
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        kind: 'manual',
+        title: guide.title,
+        path: '',
+        excerpt: expect.stringContaining(guide.content),
+        similarity: expect.closeTo(1),
+      }),
+    ]);
+    expect(JSON.stringify(outbound)).not.toContain('0912345678');
+
+    const lookup = tool('retrieve_knowledge', { query: 'đi biển', slug: null });
+    outputs.push(lookup, answer);
+    const response = await (await send(input)).json();
+    expect(response.reply.sources).toEqual([]);
+    expect(JSON.stringify(outbound.at(-1))).toContain(guide.content);
+    expect((await enable(false)).ok).toBe(true);
+    expect(await preview()).toEqual({ items: [] });
+    outputs.push(lookup);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { contact: true, sources: [] },
+    });
+    expect((await enable(true)).ok).toBe(true);
+    expect(
+      (await manage(path, 'PUT', { ...guide, content: 'Nội dung thay đổi' }))
+        .ok,
+    ).toBe(true);
+    expect(await preview()).toEqual({ items: [] });
+    expect((await enable(true)).ok).toBe(true);
+    expect((await manage(path, 'DELETE')).ok).toBe(true);
+    expect(await preview()).toEqual({ items: [] });
+  });
+
+  async function createBatch() {
+    const other = {
+      ...guide,
+      title: 'Giờ đi',
+      content: 'Khởi hành lúc 8 giờ.',
+    };
+    const drafts = [guide, other];
+
+    for (const draft of drafts) {
+      expect((await manage('', 'POST', draft)).ok).toBe(true);
+    }
+
+    const { items }: { items: KnowledgeItem[] } = await (await manage()).json();
+
+    const selected = items.filter((item) =>
+      drafts.some((draft) => item.title === draft.title),
+    );
+    expect(selected).toHaveLength(drafts.length);
+
+    return selected.map(({ id, updatedAt }) => ({ id, updatedAt }));
+  }
+
+  it('enables a batch of selected drafts in one request and reuses their embeddings', async () => {
+    const items = await createBatch();
+    const enable = (permissions: string[]) =>
+      manage('/bulk-enable', 'POST', { items }, permissions);
+
+    expect((await enable(reader)).status).toBe(403);
+    expect(outbound).toHaveLength(0);
+    expect((await enable([...reader, 'knowledge.update'])).ok).toBe(true);
+    expect(outbound).toHaveLength(1);
+    expect(outbound[0].input).toHaveLength(2);
+
+    for (const item of items) {
+      const path = '/' + item.id;
+      expect(await (await manage(path)).json()).toMatchObject({
+        item: { status: 'ready', chunks: 1 },
+      });
+      await manage(path + '/enabled', 'PUT', { enabled: false });
+      item.updatedAt = (await (await manage(path)).json()).item.updatedAt;
+    }
+
+    expect((await enable(editor)).ok).toBe(true);
+    expect(outbound).toHaveLength(1);
+
+    for (const item of items) {
+      await manage('/' + item.id, 'DELETE');
+    }
+  });
+
+  it('disables selected documents together only for editors with current revisions', async () => {
+    const items = await createBatch();
+    const disable = (permissions = editor) =>
+      manage('/bulk-disable', 'POST', { items }, permissions);
+
+    expect((await manage('/bulk-enable', 'POST', { items })).ok).toBe(true);
+    expect((await disable(reader)).status).toBe(403);
+
+    const read = async (id: string) =>
+      (await (await manage('/' + id)).json()).item;
+    items[0].updatedAt = (await read(items[0].id)).updatedAt;
+    expect((await disable()).status).toBe(409);
+    expect((await read(items[0].id)).status).toBe('ready');
+
+    items[1].updatedAt = (await read(items[1].id)).updatedAt;
+    expect((await disable([...reader, 'knowledge.update'])).ok).toBe(true);
+    expect(outbound).toHaveLength(1);
+
+    for (const { id } of items) {
+      expect(await read(id)).toMatchObject({ status: 'disabled', chunks: 1 });
+      await manage('/' + id, 'DELETE');
+    }
+  });
+
+  it('rejects invalid bulk selections before sending content to the provider', async () => {
+    const updatedAt = new Date().toISOString();
+    const item = { id: '1', updatedAt };
+    const oversized = Array.from({ length: 51 }, (_, i) => ({
+      id: String(i + 1),
+      updatedAt,
+    }));
+
+    for (const items of [
+      [],
+      [item, item],
+      [[item]],
+      [{ id: '0', updatedAt }],
+      oversized,
+    ]) {
+      expect((await manage('/bulk-enable', 'POST', { items })).status).toBe(
+        400,
+      );
+    }
+
+    expect(outbound).toHaveLength(0);
+  });
+
+  it('keeps the whole selection inactive on embedding failure or a concurrent edit', async () => {
+    const items = await createBatch();
+    const enable = () => manage('/bulk-enable', 'POST', { items });
+    const checkInactive = async () => {
+      for (const { id } of items) {
+        expect(await (await manage('/' + id)).json()).toMatchObject({
+          item: { status: 'disabled', chunks: 0 },
+        });
+      }
+    };
+
+    onEmbedding = async () => Response.error();
+    expect((await enable()).status).toBe(503);
+    await checkInactive();
+
+    onEmbedding = async () => {
+      await manage('/' + items[1].id, 'PUT', {
+        ...guide,
+        content: 'Nội dung mới',
+      });
+
+      return undefined;
+    };
+    expect((await enable()).status).toBe(409);
+    await checkInactive();
+
+    onEmbedding = undefined;
+    expect((await enable()).status).toBe(409);
+    expect(outbound).toHaveLength(2);
+
+    for (const item of items) {
+      await manage('/' + item.id, 'DELETE');
+    }
+  });
+
+  it('keeps a draft unavailable on embedding failure and rejects an outdated activation', async () => {
+    await manage('', 'POST', guide);
+    const { items } = await (await manage()).json();
+    const path =
+      '/' +
+      items.find((item: { title: string }) => item.title === guide.title).id;
+    const activate = () => manage(path + '/enabled', 'PUT', { enabled: true });
+    const detail = async () => (await manage(path)).json();
+
+    onEmbedding = async () => Response.error();
+    expect((await activate()).status).toBe(503);
+    expect(await detail()).toMatchObject({
+      item: { status: 'failed', chunks: 0 },
+      content: guide.content,
+    });
+
+    onEmbedding = async () => {
+      await manage(path, 'PUT', { ...guide, content: 'Lưu ý mới' });
+
+      return undefined;
+    };
+    expect((await activate()).status).toBe(409);
+    expect(await detail()).toMatchObject({
+      item: { status: 'disabled', chunks: 0 },
+      content: 'Lưu ý mới',
+    });
+
+    onEmbedding = undefined;
+    expect((await activate()).ok).toBe(true);
+    expect(await detail()).toMatchObject({
+      item: { status: 'ready', chunks: 1 },
+    });
+    expect((await manage(path, 'DELETE')).ok).toBe(true);
+  });
+
+  it('reindexes only enabled material when switching embedding models', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: [] }));
+    await manage('', 'POST', guide);
+    await manage('', 'POST', {
+      ...guide,
+      title: 'Draft',
+      content: 'Do not embed this',
+    });
+    const { items } = await (await manage()).json();
+    const path =
+      '/' +
+      items.find((item: { title: string }) => item.title === guide.title).id;
+    expect((await manage(path + '/enabled', 'PUT', { enabled: true })).ok).toBe(
+      true,
+    );
+    const previous = process.env['AI_AGENT_EMBEDDING_MODEL'];
+
+    try {
+      process.env['AI_AGENT_EMBEDDING_MODEL'] = 'updated-model';
+      await knowledge.sync();
+      await knowledge.sync();
+      expect(
+        outbound.filter((entry) => entry.model === 'updated-model'),
+      ).toEqual([expect.objectContaining({ input: [guide.content] })]);
+      expect(
+        await (
+          await manage('/preview', 'POST', { locale: 'vi', query: 'biển' })
+        ).json(),
+      ).toMatchObject({
+        items: [{ title: guide.title }],
+      });
+    } finally {
+      if (previous) {
+        process.env['AI_AGENT_EMBEDDING_MODEL'] = previous;
+      } else {
+        delete process.env['AI_AGENT_EMBEDDING_MODEL'];
+      }
+
+      for (const item of items) {
+        if (item.kind === 'manual') {
+          await manage('/' + item.id, 'DELETE');
+        }
+      }
+    }
+  });
+
+  it('answers a guest without leaking contacts or accepting a client account id', async () => {
+    outputs.push(answer);
+    expect((await send({ ...input, userId: 'another' })).status).toBe(400);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { text: 'Bạn muốn đi đâu?' },
+    });
+    expect(outbound).toHaveLength(1);
+    expect(JSON.stringify(outbound)).not.toMatch(/0912345678|example.org/);
+  });
+
+  it('offers contact on provider failure and stops before a request exceeding the budget', async () => {
+    expect(await (await send({ ...input, locale: 'en' })).json()).toMatchObject(
+      { reply: { contact: true, text: expect.stringContaining('retry') } },
+    );
+    const previous = process.env['AI_AGENT_MAX_TOKENS'];
+    process.env['AI_AGENT_MAX_TOKENS'] = '50';
+
+    try {
+      expect(await (await send(input)).json()).toMatchObject({
+        reply: { contact: true, text: expect.stringContaining('giới hạn') },
+      });
+      expect(outbound).toHaveLength(1);
+    } finally {
+      if (previous) {
+        process.env['AI_AGENT_MAX_TOKENS'] = previous;
+      } else {
+        delete process.env['AI_AGENT_MAX_TOKENS'];
+      }
+    }
+  });
+
+  function tool(name: string, args: object) {
+    return {
+      type: 'function_call',
+      call_id: 'test-' + outputs.length,
+      name,
+      arguments: JSON.stringify(args),
+    };
+  }
+
+  const search = tool('search_tours', { q: 'Hạ Long', durationDays: 2 });
+  const tours = [1, 2, 3, 4].map((index) => ({
+    slug: 'trip-' + index,
+    publicPath: '/retreats/trip-' + index,
+    title: ['Hạ Long ' + index],
+    fromPriceVnd: 1000000,
+  }));
+  it('validates and limits public searches, rejects unknown writes and stops loops', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    outputs.push(search, answer);
+    const result = (await (await send(input)).json()) as ChatResponse;
+    expect(catalog.listPublicTours.mock.calls[0][0]).toMatchObject({
+      locale: 'vi',
+      filters: { q: 'Hạ Long', durationDays: 2 },
+    });
+    expect(result.reply.tours).toHaveLength(3);
+    expect(result.reply.tours[0].path).toBe('/retreats/trip-1');
+
+    for (const call of [
+      tool('search_tours', { durationDays: -1 }),
+      tool('save_cart', {}),
+    ]) {
+      outputs.push(call);
+      expect(await (await send(input)).json()).toMatchObject({
+        reply: { tours: [], contact: true },
+      });
+    }
+
+    expect(catalog.listPublicTours).toHaveBeenCalledTimes(1);
+    outputs.push(...Array(10).fill(search));
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { contact: true },
+    });
+    expect(catalog.listPublicTours.mock.calls.length).toBeLessThanOrEqual(6);
+  });
+
+  const retrieve = tool('retrieve_knowledge', {
+    query: 'bãi cát',
+    slug: 'trip-1',
+  });
+  it('lets an editor retry a failed published source without changing the original or embedding unchanged text', async () => {
+    const page = {
+      title: 'Biển',
+      about: ['Đi biển'],
+      special: [],
+      included: [],
+      excluded: [],
+      itinerary: [],
+      schedule: [],
+      scheduleDescription: [],
+      team: [],
+    };
+    catalog.listPublicTours.mockImplementation(({ locale }) =>
+      of({ items: locale === 'vi' ? [tours[0]] : [] }),
+    );
+    catalog.getPublicTour.mockImplementation(() => of({ ...tours[0], page }));
+    jest.mocked(global.fetch).mockResolvedValueOnce(Response.error());
+    await knowledge.sync();
+    const { items } = await (await manage()).json();
+    const source = items.find(
+      (item: { path: string }) => item.path === tours[0].publicPath,
+    );
+    expect(source).toMatchObject({ status: 'failed', chunks: 0, kind: 'tour' });
+    expect(
+      (
+        await manage('/bulk-enable', 'POST', {
+          items: [{ id: source.id, updatedAt: source.updatedAt }],
+        })
+      ).status,
+    ).toBe(409);
+    const path = '/' + source.id;
+    expect((await manage(path, 'PUT', guide)).status).toBe(404);
+    expect((await manage(path, 'DELETE')).status).toBe(404);
+    expect(
+      (await manage(path + '/enabled', 'PUT', { enabled: false })).status,
+    ).toBe(404);
+    expect(
+      (await manage(path + '/sync', 'POST', undefined, reader)).status,
+    ).toBe(403);
+    expect((await manage(path + '/sync', 'POST')).ok).toBe(true);
+    expect(await (await manage(path)).json()).toMatchObject({
+      item: { status: 'ready', chunks: 1 },
+      content: 'Đi biển',
+    });
+    expect(outbound).toHaveLength(1);
+    expect((await manage(path + '/sync', 'POST')).ok).toBe(true);
+    expect(outbound).toHaveLength(1);
+    page.about = ['Lịch mới'];
+    expect(
+      await (
+        await manage('/preview', 'POST', { locale: 'vi', query: 'đi biển' })
+      ).json(),
+    ).toEqual({ items: [] });
+  });
+
+  it('indexes changed chunks only and verifies the selected tour before citing', async () => {
+    await db.query('DELETE FROM knowledge_documents WHERE source_key=$1', [
+      'trip-1',
+    ]);
+    const page = {
+      special: [],
+      included: [],
+      excluded: [],
+      itinerary: [],
+      schedule: [],
+      scheduleDescription: [],
+      team: [],
+      title: 'Hạ Long',
+      about: ['Tắm biển', 'Nghỉ ngơi'],
+      layout: { blocks: [{ hidden: true, title: 'SECRET' }] },
+    };
+    catalog.listPublicTours.mockImplementation(({ locale }) =>
+      of({ items: locale === 'vi' ? [tours[0]] : [] }),
+    );
+    catalog.getPublicTour.mockImplementation(() => of({ ...tours[0], page }));
+    await knowledge.sync();
+    expect(JSON.stringify(outbound)).not.toContain('SECRET');
+    const calls = outbound.length;
+    expect(await db.runMigrations()).toHaveLength(0);
+    await knowledge.sync();
+    expect(outbound).toHaveLength(calls);
+    page.about[1] = 'Ăn tối';
+    await knowledge.sync();
+    expect(outbound.at(-1)?.input).toHaveLength(1);
+    outputs.push(retrieve, answer);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { sources: [{ path: tours[0].publicPath }] },
+    });
+    expect(JSON.stringify(outbound.at(-1))).toContain('Tắm biển');
+    page.about = [
+      'Tắm biển',
+      'Ăn tối',
+      'Suối nước nóng',
+      'Đi bộ',
+      'Cắm trại',
+      'Lặn biển',
+    ];
+    await knowledge.sync();
+    outputs.push(
+      tool('retrieve_knowledge', { query: 'Suối nước nóng', slug: 'trip-1' }),
+      answer,
+    );
+    await send(input);
+    const finalInput = outbound.at(-1)?.input.at(-1) as { output: string };
+    const excerpts = JSON.parse(finalInput.output);
+    expect(excerpts).toHaveLength(4);
+    expect(excerpts[0].excerpt).toBe('Suối nước nóng');
+    page.about = [];
+    outputs.push(retrieve, answer);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { sources: [], contact: true },
+    });
+  });
+
+  it('resolves the latest published page link and excludes removed translations even before reindex', async () => {
+    await db.query("DELETE FROM knowledge_documents WHERE source_type='page'");
+    let path = '/pages/beach';
+    let live = true;
+    website.listPublicWebsiteLinks.mockImplementation(() =>
+      of({ paths: live ? { 'trip-1': path } : {} }),
+    );
+    website.getPublicWebsitePage.mockImplementation(({ locale }) =>
+      of({
+        id: 'trip-1',
+        locale,
+        path,
+        page: {
+          title: 'Policy',
+          description: locale === 'vi' ? 'Bãi biển' : 'Beach rules',
+          blocks: [{ hidden: true, text: 'SECRET' }],
+        },
+      }),
+    );
+    catalog.listPublicTours.mockReturnValue(of({ items: [] }));
+    await knowledge.sync();
+    expect(outbound).toHaveLength(2);
+    path = '/pages/new';
+    await knowledge.sync();
+    expect(outbound).toHaveLength(2);
+    const lookup = tool('retrieve_knowledge', { query: 'beach', slug: null });
+    outputs.push(lookup, answer);
+    expect(await (await send({ ...input, locale: 'en' })).json()).toMatchObject(
+      { reply: { sources: [{ path }] } },
+    );
+    expect(JSON.stringify(outbound.at(-1))).toContain('Beach rules');
+    expect(JSON.stringify(outbound.at(-1))).not.toMatch(/SECRET|Bãi biển/);
+    live = false;
+    outputs.push(lookup, answer);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { sources: [], contact: true },
+    });
+  });
+
+  const departures = [1, 2].map((index) => ({
+    id: 'fd5bfd26-b331-4b5b-a396-b969e3fd65d' + index,
+    code: 'KH-' + index,
+    departureDate: '2099-06-12',
+  }));
+  const selection = {
+    slug: 'trip-1',
+    departureId: departures[1].id,
+    adultCount: 2,
+    childCount: 0,
+    infantCount: 1,
+  };
+  const quote = {
+    ...selection,
+    publicPath: tours[0].publicPath,
+    title: 'Hạ Long',
+    departureCode: 'KH-2',
+    departureDate: departures[1].departureDate,
+    remainingSeats: 3,
+    priceVnd: 1500000,
+    infantPriceVnd: 0,
+    totalVnd: 3000000,
+  };
+  it('asks for a unique trip and uses selected departure and age rules at departure', async () => {
+    catalog.getPublicTour.mockReturnValue(
+      of({
+        slug: 'trip-1',
+        departures,
+        guestAgeRules: { childMinAge: 3, adultMinAge: 12 },
+      }),
+    );
+    catalog.quotePublicDeparture.mockReturnValue(of(quote));
+    outputs.push(
+      tool('quote_departure', { slug: 'trip-1', date: '2099-06-12' }),
+      answer,
+    );
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { quotes: [] },
+    });
+    expect(catalog.quotePublicDeparture).not.toHaveBeenCalled();
+    expect(JSON.stringify(outbound.at(-1))).toContain('KH-2');
+    outputs.push(tool('quote_departure', { useSelection: true }), answer);
+    expect(await (await send({ ...input, selection })).json()).toMatchObject({
+      reply: { quotes: [quote] },
+    });
+    expect(catalog.quotePublicDeparture.mock.calls[0][0]).toMatchObject({
+      ...selection,
+      locale: 'vi',
+    });
+    outputs.push(
+      tool('quote_departure', { useSelection: true, ages: [2, 3, 11, 12] }),
+      answer,
+    );
+    await send({ ...input, selection });
+    expect(catalog.quotePublicDeparture.mock.calls[1][0]).toMatchObject({
+      adultCount: 1,
+      childCount: 2,
+      infantCount: 1,
+    });
+  });
+
+  it('compares whole-party totals from Booking including infants, and stops on failure', async () => {
+    const compare = tool('compare_group', {
+      q: 'Hạ Long',
+      maxTotal: 3000000,
+      adultCount: 2,
+      childCount: 0,
+      infantCount: 1,
+    });
+    catalog.listPublicTours.mockReturnValue(of({ items: [tours[0]] }));
+    catalog.getPublicTour.mockReturnValue(
+      of({ departures: [...departures, { ...departures[1], id: 'other' }] }),
+    );
+    catalog.quotePublicDeparture.mockImplementation(({ departureId }) =>
+      of(
+        departureId === departures[1].id
+          ? quote
+          : {
+              ...quote,
+              totalVnd: undefined,
+              issue:
+                departureId === 'other' ? 'priceOnRequest' : 'notEnoughSeats',
+            },
+      ),
+    );
+    outputs.push(compare, answer);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { quotes: [quote], tours: [] },
+    });
+    expect(catalog.quotePublicDeparture).toHaveBeenCalledTimes(3);
+    catalog.quotePublicDeparture.mockImplementation(() => {
+      throw new Error('offline');
+    });
+    outputs.push(compare, answer);
+    expect(await (await send(input)).json()).toMatchObject({
+      reply: { quotes: [], contact: true },
+    });
+    expect(outbound).toHaveLength(3);
+  });
+
+  const alice = randomUUID();
+  const bob = randomUUID();
+  const account = (
+    path: string,
+    userId: string = alice,
+    method = 'GET',
+    body?: object,
+  ) =>
+    fetch(address + '/account/assistant/' + path, {
+      method,
+      headers: { 'content-type': 'application/json', 'x-test-user': userId },
+      body: JSON.stringify(body),
+    });
+  const speak = (
+    conversationId?: string,
+    userId: string = alice,
+    message = 'xin chào',
+  ) =>
+    account('messages', userId, 'POST', {
+      locale: 'vi',
+      message,
+      conversationId,
+    });
+
+  it('scopes history and renewal to one account and conversation for 90 days', async () => {
+    outputs.push(answer, answer, answer);
+    expect((await account('messages', alice, 'POST', input)).status).toBe(400);
+    const first = (await (await speak()).json()) as ChatResponse;
+    const second = (await (await speak()).json()) as ChatResponse;
+    const path = 'conversations/' + first.conversationId;
+    expect(first.conversationId).toBeTruthy();
+    expect((await account(path, bob)).status).toBe(404);
+    expect((await speak(first.conversationId, bob)).status).toBe(404);
+    expect((await account(path, bob, 'DELETE')).status).toBe(404);
+    expect((await account(path, '')).status).toBe(401);
+    await db.query(
+      "UPDATE conversations SET updated_at=now()-interval '89 days' WHERE user_id=$1",
+      [alice],
+    );
+    await speak(first.conversationId);
+    await db.query(
+      "UPDATE conversations SET updated_at=updated_at-interval '2 days' WHERE user_id=$1",
+      [alice],
+    );
+    expect(
+      ((await (await account('conversations')).json()) as ConversationList)
+        .items,
+    ).toHaveLength(1);
+    expect(
+      ((await (await account(path)).json()) as Conversation).turns,
+    ).toHaveLength(2);
+    expect(
+      (await account('conversations/' + second.conversationId)).status,
+    ).toBe(404);
+    expect((await account(path, alice, 'DELETE')).ok).toBe(true);
+    expect((await account(path)).status).toBe(404);
+    expect((await speak(first.conversationId)).status).toBe(404);
+  });
+
+  it('saves only confirmed preferences and isolates them from chat deletion', async () => {
+    const suggest = tool('suggest_preference', { text: 'thích đi biển' });
+    outputs.push(suggest, answer, answer, answer, answer);
+    const proposed = (await (
+      await speak(undefined, alice, 'Tôi thích đi biển')
+    ).json()) as ChatResponse;
+    const preference = proposed.reply.preference;
+
+    if (!preference) {
+      throw new Error('No suggestion');
+    }
+
+    expect(preference?.text).toBe('thích đi biển');
+    expect(await (await account('preferences')).json()).toMatchObject({
+      items: [],
+    });
+    await speak(undefined, alice, 'Gợi ý tour');
+    expect(JSON.stringify(outbound.at(-1))).not.toContain('đi biển');
+    const path = 'preferences/' + preference.id;
+    expect((await account(path, bob, 'PUT')).status).toBe(404);
+    expect((await account(path, alice, 'PUT')).ok).toBe(true);
+    await account('conversations/' + proposed.conversationId, alice, 'DELETE');
+    expect(await (await account('preferences')).json()).toMatchObject({
+      items: [preference],
+    });
+    expect(await (await account('preferences', bob)).json()).toMatchObject({
+      items: [],
+    });
+    await speak(undefined, alice, 'Gợi ý tour');
+    expect(JSON.stringify(outbound.at(-1))).toContain('đi biển');
+    expect((await account(path, bob, 'DELETE')).status).toBe(404);
+    expect((await account(path, alice, 'DELETE')).ok).toBe(true);
+    await speak(undefined, alice, 'Gợi ý tour');
+    expect(JSON.stringify(outbound.at(-1))).not.toContain('đi biển');
+    outputs.push(suggest);
+    expect(
+      ((await (await send(input)).json()) as ChatResponse).reply.preference,
+    ).toBeFalsy();
+  });
+
+  it('keeps bounded redacted context while retaining history and measuring each provider call', async () => {
+    const previous = await db.query(
+      'SELECT count(*)::int AS count FROM token_usage WHERE input_tokens=40 AND output_tokens=10',
+    );
+    outputs.push(...Array(7).fill(answer), search, answer);
+    const first = (await (
+      await speak(undefined, alice, 'Hạ Long 0912345678')
+    ).json()) as ChatResponse;
+
+    for (let index = 0; index < 6; index++) {
+      await speak(
+        first.conversationId,
+        alice,
+        'tin ' + index + ' a@example.org ' + 'a'.repeat(600),
+      );
+    }
+
+    const latest = outbound.at(-1);
+
+    if (!latest) {
+      throw new Error('Missing response');
+    }
+
+    expect(latest.input.length).toBeLessThanOrEqual(10);
+    expect(JSON.stringify(latest)).toContain('Hạ Long');
+    expect(JSON.stringify(latest)).not.toMatch(/0912345678|example.org/);
+    expect(
+      (
+        (await (
+          await account('conversations/' + first.conversationId)
+        ).json()) as Conversation
+      ).turns,
+    ).toHaveLength(7);
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    const result = (await (
+      await send({ ...input, summary: 'Hà Nội a@example.org' })
+    ).json()) as ChatResponse;
+    expect(result.summary).toContain('Hà Nội');
+    expect(result.summary).not.toContain('example.org');
+    expect(JSON.stringify(outbound.at(-1))).not.toMatch(
+      /0912345678|example.org/,
+    );
+    const after = await db.query(
+      'SELECT count(*)::int AS count FROM token_usage WHERE input_tokens=40 AND output_tokens=10',
+    );
+    expect(after[0].count - previous[0].count).toBe(9);
+  });
+
+  it('limits a chat before contacting the provider again', async () => {
+    const previous = process.env['AI_AGENT_CHAT_PER_MINUTE'];
+    process.env['AI_AGENT_CHAT_PER_MINUTE'] = '2';
+
+    try {
+      outputs.push(answer, answer, answer);
+      expect((await send(input)).ok).toBe(true);
+      expect((await send(input)).ok).toBe(true);
+      expect((await send(input)).status).toBe(429);
+      expect(outbound).toHaveLength(2);
+    } finally {
+      if (previous) {
+        process.env['AI_AGENT_CHAT_PER_MINUTE'] = previous;
+      } else {
+        delete process.env['AI_AGENT_CHAT_PER_MINUTE'];
+      }
+    }
+  });
+
+  it('does not send contact info from page data or tool arguments back to the provider', async () => {
+    outputs.push(tool('search_tours', { q: 'hello@example.com' }), answer);
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    await send({ ...input, selection: { slug: '0912345678' } });
+    expect(JSON.stringify(outbound)).not.toMatch(/example.com|0912345678/);
+  });
+});

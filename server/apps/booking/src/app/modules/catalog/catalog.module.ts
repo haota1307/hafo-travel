@@ -6,6 +6,9 @@ import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
 import { TourEntity } from '@common/entities/tour.entity';
 import { TourLocaleEntity } from '@common/entities/tour-locale.entity';
 
+import { CartController } from '@booking/catalog/controllers/cart.controller';
+import { CartRepository } from '@booking/catalog/repositories/cart.repository';
+import { CartService } from '@booking/catalog/services/cart.service';
 import { CatalogController } from '@booking/catalog/controllers/catalog.controller';
 import { AgePolicyController } from '@booking/catalog/controllers/age-policy.controller';
 import { DestinationController } from '@booking/catalog/controllers/destination.controller';
@@ -27,6 +30,7 @@ import { BookingClock } from '@booking/common/booking-clock';
     ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.MEDIA_SERVICE)]),
   ],
   controllers: [
+    CartController,
     CatalogController,
     AgePolicyController,
     DestinationController,
@@ -39,6 +43,8 @@ import { BookingClock } from '@booking/common/booking-clock';
     AgePolicyService,
     DestinationService,
     MeetingPointService,
+    CartService,
+    CartRepository,
     CatalogRepository,
     CatalogService,
     TourMediaService,

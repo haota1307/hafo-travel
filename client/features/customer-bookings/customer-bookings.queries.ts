@@ -324,6 +324,9 @@ export function useCreateCustomerBooking(userId: string) {
     mutationFn: (input: CreateCustomerBooking) =>
       customerBookingsApi.create(input, locale, userId),
     onSuccess: ({ outcome }) => {
+      if (outcome === "created") {
+        void queryClient.invalidateQueries({ queryKey: ["cart", userId] });
+      }
       if (outcome === "created" || outcome === "reopened") {
         void queryClient.invalidateQueries({
           queryKey: ["customer-bookings", userId],

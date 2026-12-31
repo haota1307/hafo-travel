@@ -103,7 +103,12 @@
         "age_policy.get_all",
         "age_policy.create",
         "age_policy.update",
-        "age_policy.delete"
+        "age_policy.delete",
+        "UI:dashboard/knowledge",
+        "knowledge.read",
+        "knowledge.create",
+        "knowledge.update",
+        "knowledge.delete"
       ]
     },
     {

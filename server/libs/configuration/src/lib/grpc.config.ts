@@ -136,6 +136,7 @@ export function grpcOptions(
         defaults: !isAudit,
         arrays: isAudit,
         oneofs:
+          service !== GRPC_SERVICES.AI_AGENT_SERVICE &&
           service !== GRPC_SERVICES.IDENTITY_SERVICE &&
           service !== GRPC_SERVICES.BOOKING_SERVICE &&
           service !== GRPC_SERVICES.PAYMENT_SERVICE &&

@@ -16,6 +16,7 @@ import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { Authorization } from '@common/decorators/authorization.decorator';
 import {
   CatalogLocaleQueryDto,
+  DepartureQuoteQueryDto,
   PublicTourIdPathDto,
   PublicTourListQueryDto,
   PublicTourSearchQueryDto,
@@ -137,6 +138,30 @@ export class PublicToursController implements OnModuleInit {
       this.catalog.getPublicTourSearchOptions,
       { locale, q },
       grpcContext,
+    );
+  }
+
+  @Get(':slug/quote')
+  @Header('Cache-Control', 'no-store')
+  @ApiOperation({
+    summary: 'Check live seats and prices for one public departure',
+  })
+  quote(
+    @Param() { slug }: PublicTourPathDto,
+    @Query()
+    {
+      locale,
+      departureId,
+      adultCount,
+      childCount,
+      infantCount,
+    }: DepartureQuoteQueryDto,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    return requestGrpcRead(
+      this.catalog.quotePublicDeparture,
+      { slug, locale, departureId, adultCount, childCount, infantCount },
+      context,
     );
   }
 

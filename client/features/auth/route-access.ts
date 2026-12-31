@@ -5,6 +5,7 @@ import {
   accessibleDestinations,
   canViewBookingCancellations,
   dashboardPath,
+  knowledgePages,
   navigationPath,
 } from "@/features/dashboard/sections";
 
@@ -13,11 +14,14 @@ export function signedInPath(
   locale: string,
   next?: string,
 ) {
-  const paths = accessibleDestinations(permissions).map((page) =>
-    dashboardPath(page),
-  );
+  const destinations = accessibleDestinations(permissions);
+  const paths = destinations.map((page) => dashboardPath(page));
 
   paths.push(...accessibleCatalogs(permissions).map(navigationPath));
+
+  if (destinations.includes("knowledge")) {
+    paths.push(...knowledgePages.map(navigationPath));
+  }
 
   if (canViewBookingCancellations(permissions)) {
     paths.push(navigationPath("booking-cancellations"));

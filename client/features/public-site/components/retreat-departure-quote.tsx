@@ -1,5 +1,8 @@
 "use client";
 
+import { useTourSelection } from "@/features/assistant/selection";
+import { CartAction } from "@/features/cart/components/cart-action";
+import { useDepartureQuote } from "@/features/cart/cart.queries";
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import {
@@ -49,11 +52,35 @@ export function RetreatDepartureQuote({
   );
   const departure =
     departures.find(({ id }) => id === departureId) ?? departures[0];
+  useTourSelection(editing ? undefined : slug, departure?.id, counts);
   const guests = GuestCountsSchema.safeParse(getGuestCounts(counts));
-  const quote =
+  const preview =
     booking && departure && guests.success
       ? getBookingQuote(departure, guests.data, booking.today)
       : undefined;
+  const live = useDepartureQuote(
+    slug,
+    booking && departure && guests.success && !editing
+      ? { departureId: departure.id, ...guests.data }
+      : undefined,
+  );
+  const quote = live.data;
+  const selected =
+    quote && quote.priceVnd !== undefined && departure
+      ? {
+          ...departure,
+          departureDate: quote.departureDate,
+          priceVnd: quote.priceVnd,
+          childPriceVnd: quote.childPriceVnd,
+          infantPriceVnd: quote.infantPriceVnd,
+          remainingSeats: quote.remainingSeats,
+        }
+      : departure;
+  const issue = live.isError
+    ? "seatAvailabilityUnknown"
+    : quote
+      ? quote.issue
+      : preview?.issue;
   const disabled = !canSubmitInquiry || Boolean(departure && !guests.success);
   const query = {
     retreat: slug,
@@ -65,12 +92,9 @@ export function RetreatDepartureQuote({
       }),
   };
   const inquiry = { pathname: "/contacts", query };
-  const checkExistingHold = isBookingCapacityIssue(quote?.issue);
+  const checkExistingHold = isBookingCapacityIssue(issue);
   const continueHref =
-    (quote?.total !== undefined || checkExistingHold) &&
-    booking &&
-    departure &&
-    guests.success
+    (!issue || checkExistingHold) && booking && departure && guests.success
       ? {
           pathname: booking.path,
           query: { departureId: departure.id, ...guests.data },
@@ -86,8 +110,13 @@ export function RetreatDepartureQuote({
           </h2>
           {departure ? (
             <DepartureSelectionFields
-              departures={departures}
-              departure={departure}
+              departures={departures.map((trip) =>
+                selected && trip.id === selected.id ? selected : trip,
+              )}
+              departure={selected}
+              quoteTotal={
+                quote || live.isError ? (quote?.totalVnd ?? null) : undefined
+              }
               guestAgeRules={guestAgeRules}
               counts={counts}
               onDepartureChange={setDepartureId}
@@ -98,15 +127,27 @@ export function RetreatDepartureQuote({
           ) : (
             <p role="status">{t("booking.noDepartures")}</p>
           )}
-          {quote?.issue && (
+          {issue && (
             <p role="status" className="text-sm text-muted-foreground">
-              {t(`booking.${quote.issue}`, { limit: MAX_ONLINE_GUESTS })}
+              {issue === "adultRequired"
+                ? t("departureQuote.adultRequired")
+                : t(`booking.${issue}`, { limit: MAX_ONLINE_GUESTS })}
+              {live.isError && (
+                <button
+                  type="button"
+                  className="ml-2 underline"
+                  onClick={() => live.refetch()}
+                >
+                  {t("departureQuote.retry")}
+                </button>
+              )}
             </p>
           )}
         </section>
       )}
       {booking && departure ? (
         <div className="grid gap-2">
+          {quote && !live.isError && <CartAction quote={quote} />}
           <PublicButton
             disabled={!continueHref}
             href={continueHref}

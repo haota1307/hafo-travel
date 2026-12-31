@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { CartSheet } from "@/features/cart/components/cart-sheet";
 import { Menu, X } from "lucide-react";
 import Image from "next/image";
 import { useTranslations } from "next-intl";
@@ -143,10 +144,11 @@ export function SiteHeader({
           </div>
           {session && (
             <NotificationBell
-              key={session.user.userId}
+              key={`notifications:${session.user.userId}`}
               userId={session.user.userId}
             />
           )}
+          <CartSheet key={`cart:${session?.user.userId ?? "guest"}`} />
           <LanguageSwitcher />
           <div className="header__burger">
             <Sheet

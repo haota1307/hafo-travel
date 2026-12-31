@@ -18,6 +18,7 @@ import { LoggerMiddleware } from '@common/middlewares/logger.middleware';
 
 import { AuditModule } from '@bff/audit/audit.module';
 import { AuthModule } from '@bff/auth/auth.module';
+import { AssistantModule } from '@bff/assistant/assistant.module';
 import { BookingModule } from '@bff/booking/booking.module';
 import { CONFIGURATION, TConfiguration } from '@bff/config';
 import { InquiryModule } from '@bff/inquiry/inquiry.module';
@@ -36,6 +37,7 @@ import { WebsiteContentModule } from '@bff/website-content/website-content.modul
     AccessTokenModule,
     AuditModule,
     AuthModule,
+    AssistantModule,
     BookingModule,
     InquiryModule,
     MediaModule,

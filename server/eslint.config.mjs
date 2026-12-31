@@ -248,6 +248,24 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    ['apps/bff/tests/assistant-http.spec.ts'],
+    [
+      '@ai-agent/agent/agent.module',
+      '@ai-agent/tools/services/knowledge.service',
+      '@ai-agent/migrations/index.cjs',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/customer-booking-create-http.spec.ts'],
+    [
+      '@booking/catalog/controllers/cart.controller',
+      '@booking/catalog/repositories/cart.repository',
+      '@booking/catalog/services/cart.service',
+      '@booking/catalog/repositories/catalog.repository',
+      '@booking/catalog/services/catalog.service',
+    ],
+  ),
+  createTestBoundaryRule(
     ['apps/bff/tests/public-booking-selection-http.spec.ts'],
     [
       '@booking/catalog/controllers/catalog.controller',

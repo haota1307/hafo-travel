@@ -1,4 +1,7 @@
 const {
+  CustomerCart1796256000084,
+} = require('../apps/booking/migrations/1796256000084-customer-cart.cjs');
+const {
   CancellationNotifications1796256000069,
 } = require('../apps/booking/migrations/1796256000069-cancellation-notifications.cjs');
 const {
@@ -254,4 +257,5 @@ migratePostgres('Booking', [
   DefaultAgePolicy1796256000081,
   DepartureMeetingPoint1796256000082,
   TourAgePolicies1796256000083,
+  CustomerCart1796256000084,
 ]);

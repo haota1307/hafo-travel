@@ -1,6 +1,7 @@
 import {
   type LucideIcon,
   Banknote,
+  BookOpen,
   CalendarDays,
   CalendarX2,
   ClipboardList,
@@ -65,6 +66,7 @@ export const sectionIcons = {
   transactions: Banknote,
   refunds: ReceiptText,
   content: FileText,
+  knowledge: BookOpen,
   "site-settings": Settings,
   users: UsersRound,
   customers: UsersRound,
@@ -98,6 +100,7 @@ export function accessibleDestinations(permissions: readonly string[]) {
       page === "refunds" ||
       page === "departure-operations" ||
       page === "reviews" ||
+      page === "knowledge" ||
       page === "catalogs"
         ? getPagePermissions(page, permissions).canView
         : permissions.includes(dashboardPermission(page)),
@@ -111,7 +114,16 @@ export const catalogSlugs = {
   agePolicies: "age-policies",
 } satisfies Record<CatalogTab, string>;
 
-type NavigationPage = Destination | CatalogTab | "booking-cancellations";
+export const knowledgePages = ["documents", "sources", "preview"] as const;
+
+export type KnowledgePage = (typeof knowledgePages)[number];
+
+type NavigationPage =
+  Destination | CatalogTab | KnowledgePage | "booking-cancellations";
+
+export function isKnowledgePage(page: string): page is KnowledgePage {
+  return knowledgePages.some((item) => item === page);
+}
 
 export function isCatalogPage(page: NavigationPage): page is CatalogTab {
   return Object.hasOwn(catalogSlugs, page);
@@ -131,6 +143,10 @@ export function canViewBookingCancellations(permissions: readonly string[]) {
 }
 
 export function navigationPath(page: NavigationPage) {
+  if (isKnowledgePage(page)) {
+    return dashboardPath("knowledge") + "/" + page;
+  }
+
   if (isCatalogPage(page)) {
     return dashboardPath("catalogs") + "/" + catalogSlugs[page];
   }
@@ -155,6 +171,10 @@ export function visibleNavigation(
       pages: group.pages
         .filter((page) => destinations.includes(page))
         .flatMap<NavigationPage>((page) => {
+          if (page === "knowledge") {
+            return knowledgePages;
+          }
+
           if (page === "catalogs") {
             return catalogs;
           }

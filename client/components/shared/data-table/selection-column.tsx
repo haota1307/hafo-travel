@@ -13,7 +13,7 @@ export function createSelectionColumn<TData extends object>(
     header: ({ table }) => (
       <Checkbox
         className="rounded-full shadow-xs"
-        disabled={table.getRowModel().rows.length === 0}
+        disabled={!table.getRowModel().rows.some((row) => row.getCanSelect())}
         checked={table.getIsAllPageRowsSelected()}
         indeterminate={
           table.getIsSomePageRowsSelected() && !table.getIsAllPageRowsSelected()
@@ -26,6 +26,7 @@ export function createSelectionColumn<TData extends object>(
       <Checkbox
         className="rounded-full shadow-xs"
         checked={row.getIsSelected()}
+        disabled={!row.getCanSelect()}
         onCheckedChange={(value) => row.toggleSelected(value)}
         aria-label={getRowLabel(row.original)}
       />
