@@ -318,6 +318,16 @@ export class ReservationRepository {
             request.paymentChoice,
           );
 
+          await transaction.query(
+            `DELETE FROM customer_cart_items
+             WHERE customer_user_id=$1 AND departure_id=$2 AND quote @> $3::jsonb`,
+            [
+              customerUserId,
+              departureId,
+              { adultCount, childCount, infantCount },
+            ],
+          );
+
           return {
             outcome: 'created',
             booking: this.customerBookingSummary(saved),

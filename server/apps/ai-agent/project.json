@@ -80,20 +80,6 @@
           "buildTarget": "ai-agent:build:production"
         }
       }
-    },
-    "seed": {
-      "executor": "nx:run-commands",
-      "options": {
-        "command": "node tools/seed.js apps/ai-agent/src/seeds migrate AI_AGENT_MONGODB_DB_NAME ai_agent"
-      }
-    },
-    "preview": {
-      "options": {
-        "args": ["--mode=production"],
-        "env": {
-          "NODE_ENV": "production"
-        }
-      }
     }
   }
 }

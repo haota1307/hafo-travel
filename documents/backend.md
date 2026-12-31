@@ -15,7 +15,7 @@ BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu ng
 | Notification | Gửi email qua Resend theo yêu cầu gRPC                                                                                                                         |
 | Booking      | Lưu yêu cầu tư vấn, hành trình, bản nháp và bản đã đăng theo ngôn ngữ, lịch khởi hành, đơn đặt tour và lịch sử thay đổi trong PostgreSQL. Quản lý giữ chỗ.     |
 | Payment      | Tạo yêu cầu thanh toán, nhận webhook, đồng bộ lịch sử chuyển khoản, đối soát và phát sự kiện qua outbox. [Hướng dẫn Payment](../server/apps/payment/README.md) |
-| AI Agent     | Khung module cho hội thoại. Xem luồng dự kiến trong [tổng quan](README.md)                                                                                     |
+| AI Agent     | Hội thoại, công cụ tra cứu, RAG và sở thích trên PostgreSQL với pgvector. Xem [luồng trợ lý](README.md#ai-agent-và-giỏ-hàng) |
 
 ## Phân quyền dashboard
 

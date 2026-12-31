@@ -19,12 +19,18 @@ import {
   DialogTrigger,
 } from "@/components/ui/dialog";
 import { useRouter } from "@/i18n/navigation";
-import { isCatalogPage, navigationPath, normalizeSearch } from "../sections";
+import {
+  isCatalogPage,
+  isKnowledgePage,
+  navigationPath,
+  normalizeSearch,
+} from "../sections";
 import { useDashboardLayout } from "./dashboard-layout-context";
 
 export function DashboardPageSearch() {
   const t = useTranslations("dashboard");
   const catalogs = useTranslations("catalogs.tabs");
+  const knowledge = useTranslations("Knowledge");
   const { container, navigation } = useDashboardLayout();
   const [open, setOpen] = useState(false);
   const common = useTranslations("template");
@@ -79,19 +85,17 @@ export function DashboardPageSearch() {
                   heading={group.label && t(group.label)}
                 >
                   {group.pages.map((section) => {
-                    const label = isCatalogPage(section)
-                      ? catalogs(section)
-                      : t(`nav.${section}`);
+                    const keywords = isCatalogPage(section)
+                      ? [catalogs(section), t("nav.catalogs")]
+                      : isKnowledgePage(section)
+                        ? [knowledge(section), t("nav.knowledge")]
+                        : [t(`nav.${section}`)];
 
                     return (
                       <CommandItem
                         key={section}
                         value={section}
-                        keywords={
-                          isCatalogPage(section)
-                            ? [label, t("nav.catalogs")]
-                            : [label]
-                        }
+                        keywords={keywords}
                         onSelect={() => {
                           setOpen(false);
                           requestNavigation(() =>
@@ -100,7 +104,7 @@ export function DashboardPageSearch() {
                         }}
                       >
                         <ArrowRight />
-                        {label}
+                        {keywords[0]}
                       </CommandItem>
                     );
                   })}

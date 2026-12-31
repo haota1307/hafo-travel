@@ -104,6 +104,28 @@ Quy tắc phân loại **Hành khách** thành em bé, trẻ em hoặc người 
 
 **Chính sách độ tuổi** được chọn sẵn khi tạo hành trình mới.
 
+## Tư vấn và chọn tour
+
+**Cuộc trò chuyện tư vấn**
+
+Chuỗi trao đổi giữa khách và trợ lý về nhu cầu đi tour. Khách có thể tiếp tục trao đổi về các lựa chọn trước đó hoặc bắt đầu cuộc trò chuyện khác.
+
+**Sở thích du lịch đã lưu**
+
+Sở thích mà khách đồng ý cho trợ lý dùng trong những **Cuộc trò chuyện tư vấn** sau, chẳng hạn thích đi biển hoặc ưu tiên hành trình ngắn ngày.
+
+**Giỏ hàng**
+
+Danh sách các **Chuyến trong giỏ** khách đã chọn từ trang hành trình hoặc khi trò chuyện với trợ lý. Thêm vào giỏ chưa giữ chỗ hay chốt giá.
+
+**Chuyến trong giỏ**
+
+Một lịch khởi hành cùng số người lớn, trẻ em và em bé mà khách muốn đặt. Mỗi lịch chỉ xuất hiện một lần trong **Giỏ hàng**, kể cả khi có nhiều lịch cùng ngày.
+
+**Tổng tạm tính**
+
+Tổng tiền của một chuyến theo số khách từng nhóm tuổi và mức giá tại thời điểm kiểm tra. Khoản này có thể thay đổi trước khi tạo **Đơn đặt tour**.
+
 ## Đặt tour
 
 **Đơn đặt tour**

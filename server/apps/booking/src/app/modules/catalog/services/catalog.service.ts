@@ -1,3 +1,9 @@
+import { BookingClock } from '@booking/common/booking-clock';
+import {
+  bookingDate,
+  bookingTotal,
+} from '@booking/reservation/domain/booking-policy';
+import { MAX_ONLINE_BOOKING_GUESTS } from '@common/constants/booking.constants';
 import { isDeepStrictEqual } from 'node:util';
 
 import {
@@ -19,6 +25,8 @@ import type {
   PublicTourDetail,
   PublicTourListQuery,
   PublicTourListResponse,
+  PublicDepartureQuote,
+  PublicDepartureQuoteRequest,
   PublicTourRequest,
   PublicTourReviewsQuery,
   PublicTourSearchQuery,
@@ -84,6 +92,7 @@ function validateTourAges(
 @Injectable()
 export class CatalogService {
   constructor(
+    private readonly clock: BookingClock,
     private readonly catalog: CatalogRepository,
     private readonly media: TourMediaService,
   ) {}
@@ -371,6 +380,68 @@ export class CatalogService {
       summary: result.summary,
       items,
       nextCursor: result.items.length > pageSize ? items.at(-1)?.id : undefined,
+    };
+  }
+
+  async quotePublicDeparture({
+    locale,
+    slug,
+    departureId,
+    adultCount,
+    childCount,
+    infantCount,
+  }: PublicDepartureQuoteRequest): Promise<PublicDepartureQuote> {
+    const tour = await this.getPublic({ slug, locale });
+    const trip = tour.departures.find(({ id }) => id === departureId);
+    const quote: PublicDepartureQuote = {
+      slug: tour.slug,
+      title: tour.page?.title ?? tour.slug,
+      publicPath: tour.publicPath ?? '',
+      departureId,
+      departureCode: trip?.code ?? '',
+      departureDate: trip?.departureDate ?? '',
+      adultCount,
+      childCount,
+      infantCount,
+      remainingSeats: trip?.remainingSeats,
+      priceVnd: trip?.priceVnd,
+      childPriceVnd: trip?.childPriceVnd,
+      infantPriceVnd: trip?.infantPriceVnd,
+    };
+    const today = bookingDate(this.clock.now());
+    const count = adultCount + childCount + infantCount;
+
+    if (!trip || trip.departureDate < today) {
+      return { ...quote, issue: 'unavailableDeparture' };
+    }
+    if (!adultCount) {
+      return { ...quote, issue: 'adultRequired' };
+    }
+    if (count > MAX_ONLINE_BOOKING_GUESTS) {
+      return { ...quote, issue: 'largeGroup' };
+    }
+    if (trip.departureDate === today) {
+      return { ...quote, issue: 'sameDay' };
+    }
+    if (trip.remainingSeats === undefined) {
+      return { ...quote, issue: 'seatAvailabilityUnknown' };
+    }
+    if (count > trip.remainingSeats) {
+      return {
+        ...quote,
+        issue: trip.remainingSeats === 0 ? 'soldOut' : 'notEnoughSeats',
+      };
+    }
+    if (
+      (childCount > 0 && trip.childPriceVnd === undefined) ||
+      (infantCount > 0 && trip.infantPriceVnd === undefined)
+    ) {
+      return { ...quote, issue: 'priceOnRequest' };
+    }
+
+    return {
+      ...quote,
+      totalVnd: bookingTotal({ ...quote, adultPriceVnd: trip.priceVnd }),
     };
   }
 

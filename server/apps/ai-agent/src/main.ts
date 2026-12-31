@@ -11,9 +11,7 @@ import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interc
 import { AppModule } from '@ai-agent/app';
 
 async function bootstrap() {
-  const options = grpcServerOptions(GRPC_SERVICES.AI_AGENT_SERVICE, {
-    registerPackage: false,
-  });
+  const options = grpcServerOptions(GRPC_SERVICES.AI_AGENT_SERVICE);
   const app = await NestFactory.createMicroservice<GrpcOptions>(
     AppModule,
     options,

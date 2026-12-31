@@ -116,6 +116,13 @@ const pages = {
       "website-content.archive",
     ],
   },
+  knowledge: {
+    group: "administration",
+    read: ["knowledge.read"],
+    create: ["knowledge.create"],
+    edit: ["knowledge.update"],
+    delete: ["knowledge.delete"],
+  },
   catalogs: { group: "administration" },
   users: {
     group: "administration",

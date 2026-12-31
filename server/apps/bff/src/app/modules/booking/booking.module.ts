@@ -13,6 +13,7 @@ import { SagasController } from '@bff/booking/controllers/sagas.controller';
 import { BookingsController } from '@bff/booking/controllers/bookings.controller';
 import { BookingOverviewController } from '@bff/booking/controllers/booking-overview.controller';
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
+import { CartController as CustomerCartController } from '@bff/booking/controllers/cart.controller';
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { CustomerPaymentEventsController } from '@bff/booking/controllers/customer-payment-events.controller';
 import { ReviewsController } from '@bff/booking/controllers/reviews.controller';
@@ -47,6 +48,7 @@ import { PaymentCreateController } from '@bff/payment/controllers/payment-create
     SagasController,
     BookingsController,
     BookingOverviewController,
+    CustomerCartController,
     CustomerBookingsController,
     CustomerBookingPaymentsController,
     CustomerPaymentEventsController,

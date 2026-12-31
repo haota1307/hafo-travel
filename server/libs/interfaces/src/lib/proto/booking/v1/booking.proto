@@ -4,6 +4,59 @@ package booking.v1;
 
 import "payment/v1/payment.proto";
 
+service CartService {
+  rpc MergeCart(MergeCartRequest) returns (MergeCartResult);
+  rpc GetCart(CartOwner) returns (Cart);
+  rpc SaveCartItem(SaveCartItemRequest) returns (CartConfirmation);
+  rpc RemoveCartItem(RemoveCartItemRequest) returns (Cart);
+}
+
+message MergeCartRequest {
+  string customer_user_id = 1;
+  repeated CartChoice items = 2;
+}
+
+message MergeCartResult {
+  repeated CartConfirmation results = 1;
+}
+
+message CartOwner {
+  string customer_user_id = 1;
+}
+
+message Cart {
+  repeated PublicDepartureQuote items = 1;
+}
+
+message CartChoice {
+  string locale = 1;
+  string slug = 2;
+  string departure_id = 3;
+  string departure_date = 4;
+  uint32 adult_count = 5;
+  uint32 child_count = 6;
+  uint32 infant_count = 7;
+  uint32 price_vnd = 8;
+  optional uint32 child_price_vnd = 9;
+  optional uint32 infant_price_vnd = 10;
+  double total_vnd = 11;
+}
+
+message SaveCartItemRequest {
+  string customer_user_id = 1;
+  CartChoice item = 2;
+}
+
+message CartConfirmation {
+  string status = 1;
+  PublicDepartureQuote quote = 2;
+}
+
+message RemoveCartItemRequest {
+  string customer_user_id = 1;
+  string departure_id = 2;
+}
+
 service InquiryService {
   rpc CreatePublicInquiry(CreatePublicInquiryRequest) returns (CreatePublicInquiryResponse);
   rpc ReplayPublicInquiry(CreatePublicInquiryRequest) returns (InquiryId);
@@ -176,6 +229,7 @@ service CatalogService {
   rpc ListPublicTours(PublicTourListQuery) returns (PublicTourListResponse);
   rpc GetPublicTourSearchOptions(PublicTourSearchQuery) returns (PublicTourSearchOptions);
   rpc ListPublicTourReviews(PublicTourReviewsQuery) returns (PublicTourReviewsResponse);
+  rpc QuotePublicDeparture(PublicDepartureQuoteRequest) returns (PublicDepartureQuote);
   rpc GetPublicTour(PublicTourRequest) returns (PublicTourDetail);
 }
 
@@ -651,6 +705,33 @@ message PublicTourReviewsResponse {
   TourReviewSummary summary = 1;
   repeated PublicTourReview items = 2;
   optional string next_cursor = 3;
+}
+
+message PublicDepartureQuoteRequest {
+  string locale = 1;
+  string slug = 2;
+  string departure_id = 3;
+  uint32 adult_count = 4;
+  uint32 child_count = 5;
+  uint32 infant_count = 6;
+}
+
+message PublicDepartureQuote {
+  string slug = 1;
+  string title = 2;
+  string public_path = 3;
+  string departure_id = 4;
+  string departure_code = 5;
+  string departure_date = 6;
+  uint32 adult_count = 7;
+  uint32 child_count = 8;
+  uint32 infant_count = 9;
+  optional uint32 remaining_seats = 10;
+  optional uint32 price_vnd = 11;
+  optional uint32 child_price_vnd = 12;
+  optional uint32 infant_price_vnd = 13;
+  optional double total_vnd = 14;
+  optional string issue = 15;
 }
 
 message PublicTourRequest {

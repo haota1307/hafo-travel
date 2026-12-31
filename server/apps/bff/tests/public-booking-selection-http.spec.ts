@@ -384,6 +384,80 @@ describePostgres('public booking selection over BFF HTTP', () => {
     );
   });
 
+  it('quotes the selected departure without consuming seats', async () => {
+    const id = await fixture.departure(3);
+    await fixture.postgres.query(
+      'UPDATE departures SET price_vnd = 1500000 WHERE id = $1',
+      [id],
+    );
+    const url =
+      base +
+      '/public/tours/mountain-tour/quote?locale=vi&departureId=' +
+      id +
+      '&adultCount=2&childCount=0&infantCount=1';
+
+    for (const response of [await fetch(url), await fetch(url)]) {
+      expect(response.status).toBe(200);
+      expect(await response.json()).toMatchObject({
+        departureId: id,
+        remainingSeats: 3,
+        priceVnd: 1500000,
+        infantPriceVnd: 0,
+        totalVnd: 3000000,
+      });
+    }
+  });
+
+  it('checks all guests, missing prices and public availability separately for same-day departures', async () => {
+    const small = await fixture.departure(2);
+    const big = await fixture.departure(12, '2030-01-12', 0, null);
+    const today = await fixture.departure(12, '2030-01-10');
+    const closed = await fixture.departure(12, '2030-01-12', 0, 0, 'closed');
+    const read = async (
+      departureId: string,
+      adultCount = 2,
+      infantCount = 1,
+    ) => {
+      const query = new URLSearchParams({
+        departureId,
+        locale: 'vi',
+        adultCount: String(adultCount),
+        childCount: '0',
+        infantCount: String(infantCount),
+      });
+      const response = await fetch(
+        base + '/public/tours/mountain-tour/quote?' + query,
+      );
+      expect(response.status).toBe(200);
+
+      return response.json();
+    };
+
+    expect(await read(small)).toMatchObject({
+      issue: 'notEnoughSeats',
+      remainingSeats: 2,
+    });
+    expect(await read(big)).toMatchObject({
+      issue: 'priceOnRequest',
+      remainingSeats: 12,
+    });
+    expect(await read(big, 10, 0)).toMatchObject({ totalVnd: 79000000 });
+    expect(await read(big, 10)).toMatchObject({ issue: 'largeGroup' });
+    expect(await read(big, 0)).toMatchObject({ issue: 'adultRequired' });
+    expect(await read(today)).toMatchObject({ issue: 'sameDay' });
+    expect(await read(closed)).toMatchObject({ issue: 'unavailableDeparture' });
+    expect(
+      (
+        await fetch(
+          base +
+            '/public/tours/mountain-tour/quote?locale=en&departureId=' +
+            big +
+            '&adultCount=1&childCount=0&infantCount=0',
+        )
+      ).status,
+    ).toBe(404);
+  });
+
   async function publishedDepartures() {
     const response = await fetch(
       `${base}/public/tours/mountain-tour?locale=vi`,

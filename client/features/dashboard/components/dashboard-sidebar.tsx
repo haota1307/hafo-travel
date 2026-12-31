@@ -52,6 +52,8 @@ import { cn } from "@/lib/utils";
 import {
   dashboardPath,
   isCatalogPage,
+  isKnowledgePage,
+  knowledgePages,
   navigationIcon,
   navigationPath,
 } from "../sections";
@@ -161,6 +163,7 @@ export function DashboardSidebar({
 }) {
   const t = useTranslations("dashboard");
   const catalogs = useTranslations("catalogs.tabs");
+  const knowledge = useTranslations("Knowledge");
   const auth = useTranslations("auth");
   const pathname = usePathname();
   const { container, destinations, navigation } = useDashboardLayout();
@@ -228,6 +231,21 @@ export function DashboardSidebar({
             )}
             <SidebarMenu className="gap-1">
               {group.pages.map((section) => {
+                if (isKnowledgePage(section)) {
+                  return section === knowledgePages[0] ? (
+                    <SidebarSubmenu
+                      key="knowledge"
+                      label={t("nav.knowledge")}
+                      icon={navigationIcon("knowledge")}
+                      items={knowledgePages.map((page) => ({
+                        href: navigationPath(page),
+                        label: knowledge(page),
+                      }))}
+                      pathname={pathname}
+                    />
+                  ) : null;
+                }
+
                 if (isCatalogPage(section)) {
                   const pages = group.pages.filter(isCatalogPage);
 

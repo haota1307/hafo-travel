@@ -5,6 +5,7 @@ import { ConversationRepository } from '@ai-agent/conversation/repositories/conv
 import { ConversationService } from '@ai-agent/conversation/services/conversation.service';
 
 @Module({
+  exports: [ConversationService],
   controllers: [ConversationController],
   providers: [ConversationRepository, ConversationService],
 })

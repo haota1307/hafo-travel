@@ -20,3 +20,5 @@ Website và trang quản trị dùng chung ứng dụng Next.js. BFF (Backend fo
 [![Sơ đồ kiến trúc Hafo Travel với các kết nối HTTP, gRPC và Kafka, kho dữ liệu và cổng chạy local của từng dịch vụ](documents/system-architecture.svg)](documents/system-architecture.svg)
 
 [Mở sơ đồ kích thước đầy đủ](documents/system-architecture.svg) · [Bản vẽ Excalidraw](documents/system-architecture.excalidraw)
+
+Kiến trúc cho trợ lý tư vấn tour và giỏ hàng có [sơ đồ riêng](documents/ai-agent-architecture.svg), [bản vẽ Excalidraw](documents/ai-agent-architecture.excalidraw) và [mô tả các luồng xử lý](documents/README.md#ai-agent-và-giỏ-hàng).
