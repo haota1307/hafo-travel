@@ -1,11 +1,31 @@
 import { Module } from '@nestjs/common';
+import { ClientsModule } from '@nestjs/microservices';
 
-import { ToolsController } from '@ai-agent/tools/controllers/tools.controller';
+import { GRPC_SERVICES, GrpcProvider } from '@common/configuration/grpc.config';
+import { AgentRepository } from '@ai-agent/agent/repositories/agent.repository';
+import { OpenAiService } from '@ai-agent/agent/services/open-ai.service';
+import { KnowledgeService } from '@ai-agent/tools/services/knowledge.service';
 import { ToolsRepository } from '@ai-agent/tools/repositories/tools.repository';
 import { ToolsService } from '@ai-agent/tools/services/tools.service';
+import { KnowledgeController } from '@ai-agent/tools/controllers/knowledge.controller';
+import { KnowledgeRepository } from '@ai-agent/tools/repositories/knowledge.repository';
 
 @Module({
-  controllers: [ToolsController],
-  providers: [ToolsRepository, ToolsService],
+  imports: [
+    ClientsModule.registerAsync([
+      GrpcProvider(GRPC_SERVICES.BOOKING_SERVICE),
+      GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
+    ]),
+  ],
+  controllers: [KnowledgeController],
+  providers: [
+    KnowledgeRepository,
+    ToolsService,
+    KnowledgeService,
+    ToolsRepository,
+    OpenAiService,
+    AgentRepository,
+  ],
+  exports: [ToolsService, OpenAiService],
 })
 export class ToolsModule {}

@@ -1,3 +1,191 @@
 syntax = "proto3";
 
 package aiagent.v1;
+
+import "booking/v1/booking.proto";
+
+service AssistantService {
+  rpc Send(AssistantRequest) returns (AssistantResponse);
+}
+
+service KnowledgeService {
+  rpc List(KnowledgeListRequest) returns (KnowledgeList);
+  rpc Read(KnowledgeKey) returns (KnowledgeDetail);
+  rpc Create(KnowledgeDraft) returns (Acknowledgement);
+  rpc Update(KnowledgeUpdate) returns (Acknowledgement);
+  rpc Delete(KnowledgeKey) returns (Acknowledgement);
+  rpc SetEnabled(KnowledgeToggle) returns (Acknowledgement);
+  rpc BulkEnable(KnowledgeBatch) returns (Acknowledgement);
+  rpc BulkDisable(KnowledgeBatch) returns (Acknowledgement);
+  rpc Sync(KnowledgeKey) returns (Acknowledgement);
+  rpc Preview(KnowledgeQuery) returns (KnowledgeResults);
+}
+
+message KnowledgeListRequest {}
+
+message KnowledgeKey {
+  string id = 1;
+}
+
+message KnowledgeItem {
+  string id = 1;
+  string kind = 2;
+  string locale = 3;
+  string title = 4;
+  string path = 5;
+  string status = 6;
+  uint32 chunks = 7;
+  string updated_at = 8;
+}
+
+message KnowledgeList {
+  repeated KnowledgeItem items = 1;
+}
+
+message KnowledgeDetail {
+  KnowledgeItem item = 1;
+  string content = 2;
+}
+
+message KnowledgeDraft {
+  string locale = 1;
+  string title = 2;
+  string content = 3;
+}
+
+message KnowledgeUpdate {
+  string id = 1;
+  KnowledgeDraft draft = 2;
+}
+
+message KnowledgeToggle {
+  string id = 1;
+  bool enabled = 2;
+}
+
+message KnowledgeSelection {
+  string id = 1;
+  string updated_at = 2;
+}
+
+message KnowledgeBatch {
+  repeated KnowledgeSelection items = 1;
+}
+
+message KnowledgeQuery {
+  string locale = 1;
+  string query = 2;
+}
+
+message KnowledgeMatch {
+  string kind = 1;
+  string title = 2;
+  string path = 3;
+  string excerpt = 4;
+  double similarity = 5;
+}
+
+message KnowledgeResults {
+  repeated KnowledgeMatch items = 1;
+}
+
+service ConversationService {
+  rpc List(Owner) returns (ConversationList);
+  rpc Read(ConversationKey) returns (Conversation);
+  rpc Delete(ConversationKey) returns (Acknowledgement);
+  rpc ListPreferences(Owner) returns (Preferences);
+  rpc ConfirmPreference(ConversationKey) returns (Acknowledgement);
+  rpc ForgetPreference(ConversationKey) returns (Acknowledgement);
+}
+
+message Preferences {
+  repeated Preference items = 1;
+}
+
+message Preference {
+  string id = 1;
+  string text = 2;
+}
+
+message Owner {
+  string user_id = 1;
+}
+
+message ConversationKey {
+  string user_id = 1;
+  string id = 2;
+}
+
+message Acknowledgement {
+  bool ok = 1;
+}
+
+message ConversationList {
+  repeated ConversationTitle items = 1;
+}
+
+message ConversationTitle {
+  string id = 1;
+  string title = 2;
+}
+
+message Conversation {
+  repeated ConversationTurn turns = 1;
+}
+
+message ConversationTurn {
+  string message = 1;
+  AssistantReply reply = 2;
+}
+
+message AssistantRequest {
+  string locale = 1;
+  string message = 2;
+  repeated ChatLine history = 3;
+  optional string summary = 4;
+  TourSelection selection = 5;
+  optional string user_id = 6;
+  optional string conversation_id = 7;
+}
+
+message TourSelection {
+  string slug = 1;
+  optional string departure_id = 2;
+  optional uint32 adult_count = 3;
+  optional uint32 child_count = 4;
+  optional uint32 infant_count = 5;
+}
+
+message ChatLine {
+  string role = 1;
+  string text = 2;
+}
+
+message AssistantResponse {
+  AssistantReply reply = 1;
+  optional string summary = 2;
+  optional string conversation_id = 3;
+}
+
+message AssistantReply {
+  string text = 1;
+  repeated SourceLink sources = 2;
+  repeated SuggestedTour tours = 3;
+  optional bool contact = 4;
+  repeated booking.v1.PublicDepartureQuote quotes = 5;
+  Preference preference = 6;
+}
+
+message SourceLink {
+  string title = 1;
+  string path = 2;
+}
+
+message SuggestedTour {
+  string title = 1;
+  string path = 2;
+  string slug = 3;
+  optional double from_price_vnd = 4;
+  optional string departure_date = 5;
+  optional string departure_id = 6;
+}

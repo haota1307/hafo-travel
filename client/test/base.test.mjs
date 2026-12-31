@@ -620,6 +620,30 @@ test("every dashboard action grants its page and revoking a page removes its ope
   }
 });
 
+test("knowledge editors can enable sources without receiving create or delete rights", async () => {
+  const { applyPermissionChanges } = await import(
+    moduleUrl("features/roles/role-permissions")
+  );
+  const { getPagePermissions } = await import(
+    moduleUrl("features/dashboard/page-permissions")
+  );
+  const codes = applyPermissionChanges(
+    [],
+    new Map([["knowledge.update", true]]),
+  );
+
+  assert.ok(codes.includes("knowledge.read"));
+  const access = getPagePermissions("knowledge", codes);
+  assert.equal(access.canView, true);
+  assert.equal(access.canEdit, true);
+  assert.equal(access.canCreate, false);
+  assert.equal(access.canDelete, false);
+  assert.deepEqual(
+    applyPermissionChanges(codes, new Map([["UI:dashboard/knowledge", false]])),
+    [],
+  );
+});
+
 test("page permissions keep partial payment grants separate and require page access", async () => {
   const { getPagePermissions } = await import(
     moduleUrl("features/dashboard/page-permissions")

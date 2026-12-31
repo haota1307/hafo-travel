@@ -24,6 +24,7 @@ type DataTableOptions<TData extends object> = Pick<
   | "columns"
   | "data"
   | "getRowId"
+  | "enableRowSelection"
   | "globalFilterFn"
   | "manualFiltering"
   | "manualPagination"

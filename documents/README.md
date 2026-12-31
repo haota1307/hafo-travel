@@ -27,4 +27,35 @@ flowchart LR
 | Giao diện, nội dung và ảnh của cụm public | [Tài liệu public site](../client/documents/public-site/README.md)           |
 | Cấu hình, chạy và kiểm tra local          | [README client](../client/README.md) · [README server](../server/README.md) |
 
-Booking lưu yêu cầu từ trang Liên hệ và dashboard trong PostgreSQL. Quy trình đặt tour và thanh toán vẫn ở giai đoạn thiết kế. Theo thiết kế này, AI Agent tra tour và chỗ từ Booking. Khi khách xác nhận, Booking giữ chỗ và yêu cầu Payment thu tiền. Payment phát kết quả qua Kafka để Booking xác nhận đơn và Notification gửi thông báo.
+Booking lưu yêu cầu từ trang Liên hệ và dashboard trong PostgreSQL. Xem [luồng đặt tour của khách hàng](specs/customer-bookings.md) và [thanh toán trực tuyến](specs/online-payment.md) để tra cứu quy tắc tạo đơn, giữ chỗ và thanh toán.
+
+## AI Agent và giỏ hàng
+
+Đây là kiến trúc của [trợ lý tư vấn tour và giỏ hàng](specs/ai-agent.md). Theo [ADR 0015](adr/0015-tour-assistant.md), AI Agent chuẩn bị lựa chọn cho khách. Khi khách xác nhận, website gọi Booking qua BFF để kiểm tra lại. Giỏ hàng và luồng đặt tour vẫn dùng được khi AI gián đoạn.
+
+[![Sơ đồ AI Agent, các dịch vụ tra cứu, bộ nhớ và đường xác nhận giỏ hàng qua Booking](ai-agent-architecture.svg)](ai-agent-architecture.svg)
+
+[Mở sơ đồ kích thước đầy đủ](ai-agent-architecture.svg) · [Chỉnh sửa bằng Excalidraw](ai-agent-architecture.excalidraw)
+
+### Một lượt tư vấn
+
+1. Next.js gửi câu hỏi, ngôn ngữ và lựa chọn đang xem đến BFF. BFF kiểm tra đầu vào, giới hạn tần suất qua Redis và xác định chủ tài khoản từ phiên đăng nhập nếu có.
+2. AI Agent ghép tóm tắt, tin gần nhất, sở thích liên quan và lựa chọn hiện tại trong giới hạn token. Dữ liệu gửi tới OpenAI được che thông tin liên hệ.
+3. OpenAI Responses có thể đề xuất gọi công cụ. AI Agent kiểm tra tên công cụ và tham số rồi gọi dịch vụ sở hữu dữ liệu qua gRPC. Ví dụ, với hai người lớn và một em bé miễn phí, Booking vẫn phải kiểm tra đủ ba chỗ trên đúng chuyến.
+4. AI Agent gửi kết quả tra cứu cần thiết về mô hình để soạn câu trả lời. Website nhận câu trả lời, nguồn và tối đa ba lựa chọn. Thẻ lấy số chỗ, đơn giá và tổng tạm tính từ Booking. AI Agent giới hạn số lần gọi công cụ và ghi nhận token thực dùng.
+
+### Nguồn tư vấn và bộ nhớ
+
+Theo [ADR 0016](adr/0016-ai-agent-storage.md), AI Agent dùng **PostgreSQL + pgvector** trong cơ sở dữ liệu riêng `ai_agent`. Xem [cấu hình và migration](../server/README.md#trợ-lý-du-lịch).
+
+Trang [Kho tri thức](../server/README.md#kho-tri-thức) trong Dashboard cho phép quản trị viên bật tài liệu dành cho tư vấn, kiểm tra nguồn đồng bộ và thử tìm đoạn theo câu hỏi. Tài liệu nhập tay không có đường dẫn công khai.
+
+- Để **tư vấn có dẫn nguồn (RAG)**, AI Agent đồng bộ bản đã đăng từ Booking và Identity theo ngôn ngữ. OpenAI Embeddings tạo vector cho các đoạn mới hoặc thay đổi. Khi khách hỏi, AI Agent kết hợp tìm kiếm toàn văn với so khớp vector của câu hỏi, kiểm tra lại nguồn rồi dùng tối đa bốn đoạn. Giá và chỗ luôn được tra lại từ Booking.
+- **Hội thoại vãng lai** chỉ tồn tại trong tab hiện tại và không tự chuyển vào tài khoản khi đăng nhập. AI Agent lưu hội thoại tài khoản trong 90 ngày từ lượt trao đổi cuối. Khách chủ động xác nhận lưu sở thích và có thể xóa từng sở thích độc lập với hội thoại.
+- **Giỏ vãng lai** vẫn còn trên trình duyệt sau khi đóng tab. Khi đăng nhập, Booking gộp các chuyến vào giỏ tài khoản trong PostgreSQL. Nếu trùng lịch, hệ thống giữ số khách từng nhóm của tài khoản và thông báo để khách kiểm tra lại.
+
+### Khi khách xác nhận
+
+Khách bấm **Thêm vào giỏ** hoặc **Cập nhật giỏ** từ thẻ chat hay trang hành trình. BFF gọi thẳng Booking để kiểm tra lại lịch, giá và chỗ. Giá đổi thì khách xem và xác nhận lại. Thiếu chỗ thì giỏ giữ nguyên. Chỉ khi tạo đơn mới thành công, Booking mới giữ chỗ, chốt giá và bỏ dòng giỏ khớp lịch cùng số người của từng nhóm.
+
+Sơ đồ dùng cổng BFF `3400` để khớp [sơ đồ tổng thể](system-architecture.svg). Cấu hình mẫu dùng `3300`. Khi chạy local, cổng trong `API_URL` của Next.js cần khớp với `PORT` của BFF.

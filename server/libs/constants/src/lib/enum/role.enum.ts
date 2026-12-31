@@ -16,6 +16,7 @@ export enum PERMISSION {
   UI_DASHBOARD_REFUNDS = 'UI:dashboard/refunds',
   UI_DASHBOARD_TRANSACTIONS = 'UI:dashboard/transactions',
   UI_DASHBOARD_CONTENT = 'UI:dashboard/content',
+  UI_DASHBOARD_KNOWLEDGE = 'UI:dashboard/knowledge',
   UI_DASHBOARD_CUSTOMERS = 'UI:dashboard/customers',
   UI_DASHBOARD_USERS = 'UI:dashboard/users',
   UI_DASHBOARD_ROLES = 'UI:dashboard/roles',
@@ -102,6 +103,10 @@ export enum PERMISSION {
   WEBSITE_CONTENT_UPDATE = 'website-content.update',
   WEBSITE_CONTENT_PUBLISH = 'website-content.publish',
   WEBSITE_CONTENT_ARCHIVE = 'website-content.archive',
+  KNOWLEDGE_READ = 'knowledge.read',
+  KNOWLEDGE_CREATE = 'knowledge.create',
+  KNOWLEDGE_UPDATE = 'knowledge.update',
+  KNOWLEDGE_DELETE = 'knowledge.delete',
 }
 
 export const DASHBOARD_PERMISSIONS = Object.values(PERMISSION).filter(

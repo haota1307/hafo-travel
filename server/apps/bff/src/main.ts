@@ -4,6 +4,7 @@ import { NestFactory } from '@nestjs/core';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 import { AppModule } from '@bff/app';
+import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
 import { tourPageBodyParser } from '@bff/booking/middlewares/tour-page-body-parser.middleware';
 import { registerPaymentWebhookParser } from '@bff/payment/payment.module';
 
@@ -17,6 +18,7 @@ async function bootstrap() {
     app.setGlobalPrefix(globalPrefix);
     registerPaymentWebhookParser(app, globalPrefix);
     app.use(tourPageBodyParser(globalPrefix));
+    registerKnowledgeBodyParser(app, globalPrefix);
     const taskParser = json({ limit: '3500kb' });
     const parseTask: RequestHandler = (request, response, next) => {
       if (

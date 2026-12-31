@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import { getTranslations, setRequestLocale } from "next-intl/server";
+import { SelectionProvider } from "@/features/assistant/selection";
+import { AssistantChat } from "@/features/assistant/components/assistant-chat";
 import { PublicExperience } from "@/features/public-site/components/public-experience";
 import { SiteHeader } from "@/features/public-site/components/site-header";
 import { SiteFooter } from "@/features/public-site/components/site-footer";
@@ -35,17 +37,20 @@ export default async function PublicLayout({
 
   return (
     <PublicExperience>
-      <a href="#public-main" className="skip-link">
-        {t("skipToContent")}
-      </a>
-      <SiteHeader name={settings.values.name} logo={settings.logo} />
-      <div className="page-wrapper flex min-h-[inherit] flex-col">
-        <main id="public-main" className="main-wrapper grow" tabIndex={-1}>
-          {children}
-        </main>
-        <SiteFooter settings={settings} />
-      </div>
-      <CookieNotice />
+      <SelectionProvider>
+        <a href="#public-main" className="skip-link">
+          {t("skipToContent")}
+        </a>
+        <SiteHeader name={settings.values.name} logo={settings.logo} />
+        <div className="page-wrapper flex min-h-[inherit] flex-col">
+          <main id="public-main" className="main-wrapper grow" tabIndex={-1}>
+            {children}
+          </main>
+          <SiteFooter settings={settings} />
+        </div>
+        <CookieNotice />
+        <AssistantChat />
+      </SelectionProvider>
     </PublicExperience>
   );
 }

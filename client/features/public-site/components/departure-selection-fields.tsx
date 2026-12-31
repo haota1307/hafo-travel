@@ -32,6 +32,7 @@ export function DepartureSelectionFields({
   onCountsChange,
   disabled,
   showAvailability,
+  quoteTotal,
 }: {
   departures: TourDeparture[];
   departure?: TourDeparture;
@@ -41,6 +42,7 @@ export function DepartureSelectionFields({
   onCountsChange: (counts: Partial<GuestCounts>) => void;
   disabled?: boolean;
   showAvailability?: boolean;
+  quoteTotal?: number | null;
 }) {
   const t = useTranslations("publicSite.departureQuote");
   const format = useFormatter();
@@ -50,9 +52,11 @@ export function DepartureSelectionFields({
   const guestCounts = getGuestCounts(counts);
   const validated = GuestCountsSchema.safeParse(guestCounts);
   const total =
-    departure && validated.success
-      ? getDepartureTotal(departure, validated.data)
-      : undefined;
+    quoteTotal !== undefined
+      ? quoteTotal
+      : departure && validated.success
+        ? getDepartureTotal(departure, validated.data)
+        : undefined;
   const groups = [
     { name: "adultCount", price: departure?.priceVnd },
     { name: "childCount", price: departure?.childPriceVnd },
@@ -234,7 +238,7 @@ export function DepartureSelectionFields({
           )}
         </p>
       )}
-      {departure && validated.success && (
+      {departure && validated.success && total !== null && (
         <div
           className="flex flex-wrap justify-between gap-x-3 gap-y-1 font-medium"
           aria-live="polite"

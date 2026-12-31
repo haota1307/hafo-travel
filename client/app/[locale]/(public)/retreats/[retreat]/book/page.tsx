@@ -8,6 +8,7 @@ import {
   readBookingSelection,
   type BookingSelection,
 } from "@/features/customer-bookings/booking-selection";
+import { CartResume } from "@/features/cart/components/cart-resume";
 import { BookingSelectionScreen } from "@/features/customer-bookings/components/booking-selection-screen";
 import { getPublicTourByRoute } from "@/features/tours/tours.server";
 import { getPathname, redirect } from "@/i18n/navigation";
@@ -34,7 +35,9 @@ async function SelectedDeparture({
   locale,
   retreat,
   selection,
+  fromCart,
 }: {
+  fromCart: boolean;
   locale: string;
   retreat: string;
   selection?: BookingSelection;
@@ -49,13 +52,20 @@ async function SelectedDeparture({
   }
   if (tour.publicPath !== `/retreats/${retreat}`) {
     return redirect({
-      href: { pathname: `${tour.publicPath}/book`, query: selection },
+      href: {
+        pathname: `${tour.publicPath}/book`,
+        query: fromCart ? { ...selection, cart: "1" } : selection,
+      },
       locale,
     });
   }
 
   if (!session || session === "renew" || session === "unavailable") {
     return null;
+  }
+
+  if (fromCart && selection) {
+    return <CartResume selection={selection} slug={tour.slug} />;
   }
 
   const { userId, fullName, email, phoneNumber } = session.user;
@@ -81,8 +91,12 @@ export default async function BookingPage({
 
   const t = await getTranslations("publicSite.booking");
   const selection = readBookingSelection(query);
+  const fromCart = query.cart === "1";
   const next = getPathname({
-    href: { pathname: `/retreats/${retreat}/book`, query: selection },
+    href: {
+      pathname: `/retreats/${retreat}/book`,
+      query: fromCart ? { ...selection, cart: "1" } : selection,
+    },
     locale,
   });
 
@@ -102,6 +116,7 @@ export default async function BookingPage({
           <SelectedDeparture
             locale={locale}
             retreat={retreat}
+            fromCart={fromCart}
             selection={selection}
           />
         </Suspense>

@@ -8,9 +8,9 @@ Dùng Node.js theo `engines` trong [package.json](package.json) và npm đi kèm
 
 1. Chạy `npm ci`.
 2. Tạo `server/.env` từ [.env.example](.env.example). Điền thông tin kết nối và hai khóa JWT theo phần [khởi tạo tài khoản](#khởi-tạo-tài-khoản).
-3. Chạy `docker compose -f docker-compose.provider.yaml up -d` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18.6, pgAdmin 9.19.0 và Kafka. MongoDB local khởi tạo replica set `rs0` có xác thực. Bốn dịch vụ đầu lưu dữ liệu trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Kafka dùng volume riêng. Các cổng mặc định cần còn trống.
-4. Chạy `npm run notification:migrate`, `npm run booking:migrate` và `npm run kafka:init` để chuẩn bị PostgreSQL và Kafka. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
-5. Chạy `npm run dev-lite` để bật BFF, Identity, Booking, Notification, Audit và Media.
+3. Chạy `docker compose -f docker-compose.provider.yaml up -d` để bật MongoDB 9.0.4, Redis 8.10.3, PostgreSQL 18 có pgvector, pgAdmin 9.19.0 và Kafka. MongoDB local khởi tạo replica set `rs0` có xác thực. Bốn dịch vụ đầu lưu dữ liệu trong `docker/docker_data`, với các thư mục `mongodb-9`, `redis-8`, `postgresql-18` và `pgadmin-9`. Kafka dùng volume riêng. Các cổng mặc định cần còn trống.
+4. Chạy `npm run notification:migrate`, `npm run booking:migrate`, `npm run ai-agent:migrate` và `npm run kafka:init` để chuẩn bị PostgreSQL và Kafka. Với database Identity mới, khởi tạo tài khoản theo hướng dẫn bên dưới.
+5. Chạy `npm run dev-lite` để bật BFF, Identity, Booking, Notification, Audit, Media và AI Agent.
 
 Notification dùng PostgreSQL riêng qua `NOTIFICATION_POSTGRES_DATABASE` (mặc định `notification`). Migration đầu tiên ghi mốc bật thông báo. Các sự kiện phát sinh trước mốc này bị bỏ qua khi đọc Kafka. Bật `KAFKA_ENABLED=true` cho Booking và Notification. Lệnh `notification.command.create-in-app.v1` dùng nhóm `notification`, có DLT và replay riêng.
 
@@ -18,13 +18,31 @@ Notification dùng PostgreSQL riêng qua `NOTIFICATION_POSTGRES_DATABASE` (mặc
 
 Từ thư mục `server`, dùng `npx nx serve booking` để chạy riêng Booking hoặc `npm run dev` để chạy cả tám app. Booking kết nối PostgreSQL bằng `TYPEORM_HOST`, `TYPEORM_PORT`, `TYPEORM_USERNAME`, `TYPEORM_PASSWORD` và `BOOKING_POSTGRES_DATABASE`. Migration có thể chạy lại. Nếu database chưa tồn tại, tài khoản chạy migration cần quyền tạo database. BFF và Identity dùng Redis/MongoDB theo cấu hình bên trên. Audit và Media cần MongoDB.
 
-Các app dùng chung `server/.env`. Identity, AI Agent, Audit và Media chọn database riêng qua `<APP>_MONGODB_DB_NAME`. Từ thư mục `server`, có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`.
+Các app dùng chung `server/.env`. Identity, Audit và Media chọn database riêng qua `<APP>_MONGODB_DB_NAME`. Từ thư mục `server`, có thể chạy bundle đã build bằng `node dist/apps/booking/main.js`.
 
 Swagger theo cấu hình mẫu: http://localhost:3300/api/docs.
 
 Compose mặc định dùng project `backend-provider`. MongoDB dùng cổng 27017, Redis 6379, PostgreSQL 5432, pgAdmin 5050 và Kafka 9092. Kafbat UI chỉ dùng cổng 8080 khi được bật riêng.
 
 Next kết nối qua `API_URL`, mặc định local là `http://localhost:3300/api`. BFF gọi Identity qua `IDENTITY_SERVICE_HOST` và `IDENTITY_SERVICE_PORT`. Giới hạn các cổng gRPC trong mạng nội bộ.
+
+## Trợ lý du lịch
+
+Đặt `OPENAI_API_KEY` trong môi trường server. Cấu hình model, giới hạn mỗi lượt, số lượt mỗi phút và chu kỳ đồng bộ theo [mẫu môi trường](.env.example). Khi thiếu khóa, chat báo chưa có kết quả và dừng đồng bộ. Giỏ hàng và đặt tour vẫn hoạt động qua Booking.
+
+AI Agent dùng kết nối `TYPEORM_*` với `AI_AGENT_POSTGRES_DATABASE` riêng, mặc định là `ai_agent`. Nếu đang dùng PostgreSQL 18 cũ, chuẩn bị pgvector trên máy chủ trước khi chạy migration. Compose đã ghim image PostgreSQL 18 có pgvector. Migration cần quyền tạo extension `vector`. Hãy chạy cả migration Booking cho giỏ tài khoản.
+
+Khi khởi động, AI Agent đồng bộ bản đã đăng từ Booking và Identity. Mặc định sau mỗi lần đồng bộ, dịch vụ chờ 300 giây rồi đọc lại. Đặt `AI_AGENT_SYNC_SECONDS=0` để tắt đồng bộ. Model embedding cần hỗ trợ 512 chiều. Đổi model sẽ tạo lại embedding khi đồng bộ. Mỗi lượt chat giới hạn bốn cặp tin gần nhất, bốn đoạn nguồn, ba gợi ý và số lần gọi công cụ do server cấu hình. Dịch vụ ước lượng trần đầu vào bằng kích thước UTF-8 và ghi số token thực tế vào `token_usage`.
+
+Để chạy `apps/bff/tests/assistant-http.spec.ts`, trỏ `AI_AGENT_TEST_DATABASE_URL` tới PostgreSQL thử có pgvector và quyền tạo schema. Suite mô phỏng OpenAI, Booking và Identity. Hai suite `public-booking-selection-http` và `customer-booking-create-http` dùng `BOOKING_TEST_DATABASE_URL` cùng Booking thật trên dữ liệu thử.
+
+### Kho tri thức
+
+Chạy `npm run ai-agent:migrate` từ `server/` trước khi cập nhật dịch vụ. Nếu Identity đã có vai trò `administrator`, chạy `node tools/knowledge-access.cjs migrate` để bổ sung quyền. Seed mới đã có các quyền này. Phiên đang mở cần access JWT mới. Với vai trò khác, cấp quyền qua hàng **Kho tri thức** trong Dashboard → Phân quyền.
+
+Tại `/{locale}/dashboard/knowledge`, nhập văn bản trực tiếp hoặc trích văn bản từ PDF có lớp chữ, DOCX, Markdown. Mỗi tệp tối đa 5 MiB, PDF tối đa 100 trang và mỗi tài liệu tối đa 60.000 ký tự. Trình duyệt chỉ gửi văn bản, tiêu đề và ngôn ngữ cho BFF. Không đưa dữ liệu mật vào tài liệu. Sau khi người có quyền sửa xác nhận **Bật tư vấn**, AI Agent dùng dịch vụ embedding và có thể chuyển đoạn liên quan cho mô hình trả lời khách. Lưu bản sửa sẽ tắt tư vấn cho tới khi bật lại. Tắt hoặc xóa chặn lượt truy xuất mới, không xóa nội dung trong lịch sử hội thoại.
+
+**Nguồn tự động** cho phép đồng bộ lại từng nguồn từ Booking hoặc Identity. **Kiểm tra truy xuất** dùng một lần tạo embedding cho câu hỏi và hiển thị tối đa bốn đoạn phù hợp sau khi xác minh lại nguồn. Điểm hiển thị là độ tương đồng cosine. Thứ tự kết quả còn tính mức khớp từ khóa. Thao tác này không gọi mô hình hội thoại hay ghi vào lịch sử chat.
 
 ## Khởi tạo tài khoản
 

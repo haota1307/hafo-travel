@@ -25,6 +25,7 @@ import { Test } from '@nestjs/testing';
 import { type ClientSession, Types } from 'mongoose';
 
 import { AccessTokenModule } from '@common/configuration/access-token.config';
+import { registerKnowledgeBodyParser } from '@bff/assistant/assistant.module';
 import { GRPC_SERVICES, grpcOptions } from '@common/configuration/grpc.config';
 import {
   ACCESS_TOKEN_AUDIENCE,
@@ -672,6 +673,7 @@ describe('BFF HTTP over real gRPC services', () => {
     }).compile();
     app = bffModule.createNestApplication({ logger: false });
     app.setGlobalPrefix('api');
+    registerKnowledgeBodyParser(app, 'api');
     app.useGlobalPipes(new ValidationPipe({ transform: true }));
     const middleware = new LoggerMiddleware();
     app.use(middleware.use.bind(middleware));

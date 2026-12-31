@@ -68,6 +68,7 @@ export function RetreatSummary({
           </ul>
         </CardContent>
         <RetreatDepartureQuote
+          key={JSON.stringify(booking?.selection)}
           slug={slug}
           departures={departures}
           guestAgeRules={guestAgeRules}

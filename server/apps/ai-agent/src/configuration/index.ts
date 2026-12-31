@@ -5,7 +5,7 @@ import { AppConfiguration } from '@common/configuration/app.config';
 import { BaseConfiguration } from '@common/configuration/base.config';
 import { createConfiguration } from '@common/configuration/create-configuration';
 import { GrpcConfiguration } from '@common/configuration/grpc.config';
-import { MongoConfig } from '@common/configuration/mongo.config';
+import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 
 class Configuration extends BaseConfiguration {
   @ValidateNested()
@@ -17,9 +17,9 @@ class Configuration extends BaseConfiguration {
   APP_CONFIG = new AppConfiguration();
 
   @ValidateNested()
-  @Type(() => MongoConfig)
-  MONGO_CONFIG = new MongoConfig({
-    DB_NAME: process.env['AI_AGENT_MONGODB_DB_NAME'] || 'ai_agent',
+  @Type(() => TypeOrmConfiguration)
+  TYPEORM_CONFIG = new TypeOrmConfiguration({
+    DATABASE: process.env['AI_AGENT_POSTGRES_DATABASE'] || 'ai_agent',
   });
 }
 

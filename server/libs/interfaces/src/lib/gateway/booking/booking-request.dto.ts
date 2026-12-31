@@ -137,6 +137,79 @@ export class CatalogLocaleQueryDto {
   locale: CatalogLocale = 'vi';
 }
 
+export class DepartureQuoteQueryDto extends CatalogLocaleQueryDto {
+  @ApiProperty()
+  @IsUUID('4')
+  departureId: string;
+
+  @ApiProperty({ minimum: 0, maximum: 0x7fffffff })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(0x7fffffff)
+  adultCount: number;
+
+  @ApiProperty({ minimum: 0, maximum: 0x7fffffff })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(0x7fffffff)
+  childCount: number;
+
+  @ApiProperty({ minimum: 0, maximum: 0x7fffffff })
+  @Type(() => Number)
+  @IsInt()
+  @Min(0)
+  @Max(0x7fffffff)
+  infantCount: number;
+}
+
+export class CartChoiceDto extends DepartureQuoteQueryDto {
+  @ApiProperty()
+  @IsString()
+  @MaxLength(TOUR_PAGE_LIMITS.slug)
+  @Matches(TOUR_SLUG_PATTERN)
+  slug: string;
+
+  @ApiProperty()
+  @IsDateString({ strict: true })
+  departureDate: string;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  priceVnd: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  childPriceVnd?: number;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(0xffffffff)
+  infantPriceVnd?: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(0)
+  @Max(Number.MAX_SAFE_INTEGER)
+  totalVnd: number;
+}
+
+export class MergeCartDto {
+  @ApiProperty({ type: [CartChoiceDto] })
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => CartChoiceDto)
+  items: CartChoiceDto[];
+}
+
 export class TourLocalePathDto extends CatalogIdDto {
   @ApiProperty({ enum: locales })
   @IsIn(locales)
