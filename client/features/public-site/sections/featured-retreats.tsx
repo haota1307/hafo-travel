@@ -5,7 +5,7 @@ import { PublicButton } from "@/features/public-site/components/public-button";
 import { RetreatCard } from "@/features/public-site/components/retreat-card";
 import type { PublicTourCard } from "@/features/tours/tours.schema";
 
-export const maxFeaturedTours = 3;
+export const maxFeaturedTours = 6;
 
 function featuredTours(items: PublicTourCard[], selected: string[]) {
   const remaining = new Map(items.map((tour) => [tour.slug, tour]));
@@ -65,7 +65,7 @@ export function FeaturedRetreats({
                 <div className="featured-section__head">
                   <div
                     data-animation="featured-head-description"
-                    className="body-md color-white-60 mobile-no-br"
+                    className="body-md color-white-60"
                   >
                     <PublicContentText field="text">
                       {t.rich("featured.description", { br: () => <br /> })}

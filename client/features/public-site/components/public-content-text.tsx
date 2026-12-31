@@ -4,6 +4,15 @@ import { createContext, useContext, type ReactNode } from "react";
 
 type ContentTextField = "title" | "text";
 
+export function ResponsiveLineBreak() {
+  return (
+    <>
+      {" "}
+      <br />
+    </>
+  );
+}
+
 export const PublicContentTextContext = createContext<
   ((field: ContentTextField, content: ReactNode) => ReactNode) | null
 >(null);

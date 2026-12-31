@@ -25,15 +25,16 @@ export class GrpcLoggingInterceptor implements NestInterceptor {
     Logger.log({ transport: 'gRPC', phase: 'start', processId, method });
 
     return next.handle().pipe(
-      tap(() =>
-        Logger.log({
-          transport: 'gRPC',
-          phase: 'finish',
-          processId,
-          method,
-          durationMs: Date.now() - started,
-        }),
-      ),
+      tap({
+        complete: () =>
+          Logger.log({
+            transport: 'gRPC',
+            phase: 'finish',
+            processId,
+            method,
+            durationMs: Date.now() - started,
+          }),
+      }),
       catchError((error: unknown) => {
         const { statusCode, ...grpcError } = toGrpcError(error);
         Logger.error({

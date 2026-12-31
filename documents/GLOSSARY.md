@@ -110,6 +110,18 @@ Quy tắc phân loại **Hành khách** thành em bé, trẻ em hoặc người 
 
 Chuỗi trao đổi giữa khách và trợ lý về nhu cầu đi tour. Khách có thể tiếp tục trao đổi về các lựa chọn trước đó hoặc bắt đầu cuộc trò chuyện khác.
 
+**Nhu cầu chuyến đi**
+
+Những điều khách đang tìm kiếm cho một chuyến đi trong **Cuộc trò chuyện tư vấn**, gồm **Điểm đến**, thời gian, số người theo nhóm tuổi, ngân sách và các ưu tiên riêng. Trong cùng một cuộc trò chuyện, khách có thể điều chỉnh nhu cầu của chuyến đang bàn hoặc chuyển sang một chuyến đi mới.
+
+**Danh sách gợi ý**
+
+Các hành trình hoặc chuyến mà trợ lý giới thiệu trong một lượt tư vấn, theo thứ tự khách nhìn thấy. Thứ tự này là căn cứ để hiểu những câu hỏi tiếp theo như “tour thứ hai còn chỗ không?”.
+
+**Ngân sách cả đoàn**
+
+Mức tiền tối đa khách dự kiến chi cho tất cả **Hành khách** trong đoàn trên cùng một chuyến. Mức này được đối chiếu với **Tổng tạm tính** của chuyến đó.
+
 **Sở thích du lịch đã lưu**
 
 Sở thích mà khách đồng ý cho trợ lý dùng trong những **Cuộc trò chuyện tư vấn** sau, chẳng hạn thích đi biển hoặc ưu tiên hành trình ngắn ngày.

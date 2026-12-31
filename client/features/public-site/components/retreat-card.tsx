@@ -39,15 +39,6 @@ export function RetreatCard({
 }) {
   const t = useTranslations("publicSite");
   const format = useFormatter();
-  const mobileImage = retreat.image && (
-    <div className="featured-item__visual mobile-visible">
-      <PublicImage
-        src={retreat.image}
-        alt={retreat.title.join(" ")}
-        className="featured-item__illustration"
-      />
-    </div>
-  );
 
   return (
     <Card className="featured-item rounded-none bg-transparent py-0 ring-0">
@@ -71,7 +62,9 @@ export function RetreatCard({
             data-animation="featured-item-cost"
             className="featured-item__cost"
           >
-            <div className="body-md color-white-60">{t("from")}</div>
+            {retreat.fromPriceVnd !== undefined && (
+              <div className="body-md color-white-60">{t("from")}</div>
+            )}
             <div className="body-lg-semibold">
               {retreat.fromPriceVnd === undefined
                 ? t("priceOnRequest")
@@ -79,7 +72,6 @@ export function RetreatCard({
             </div>
           </div>
         </CardHeader>
-        {mobileImage}
         <div className="featured-item__body">
           <div className="featured-item__properties">
             {retreat.properties.map(({ label, detail }, index) => {
@@ -132,10 +124,11 @@ export function RetreatCard({
         </div>
       </CardContent>
       {retreat.image && (
-        <div className="featured-item__visual mobile-hidden">
+        <div className="featured-item__visual">
           <PublicImage
             src={retreat.image}
             alt={retreat.title.join(" ")}
+            sizes="(max-width: 599px) 100vw, (max-width: 1099px) 50vw, 40vw"
             data-animation="featured-item-illustration"
             className="featured-item__illustration"
           />

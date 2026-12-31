@@ -43,6 +43,8 @@ import {
   pageChunks,
   chunks,
 } from '@ai-agent/tools/document';
+import { InvalidArguments } from '@ai-agent/tools/tool-definitions';
+import { KnowledgeCache } from '@ai-agent/tools/services/knowledge-cache.service';
 import { KnowledgeRepository } from '@ai-agent/tools/repositories/knowledge.repository';
 import {
   ToolsRepository,
@@ -68,6 +70,7 @@ export class KnowledgeService
     private readonly config: AgentConfiguration,
     private readonly repository: ToolsRepository,
     private readonly documents: KnowledgeRepository,
+    private readonly cache: KnowledgeCache,
     private readonly provider: OpenAiService,
   ) {}
 
@@ -417,7 +420,7 @@ export class KnowledgeService
       (slug != null && (typeof slug !== 'string' || slug.length > 150)) ||
       turn.excerpts >= 4
     ) {
-      throw new Error('Invalid retrieval');
+      throw new InvalidArguments('Invalid retrieval');
     }
 
     const selected = /this (?:tour|trip)|(?:chuyến|tour|hành trình) này/i.test(
@@ -470,14 +473,27 @@ export class KnowledgeService
     limit: number,
     slug?: string,
   ) {
-    const [vector] = await this.provider.embed([query], budget);
-    const matches = await this.repository.search(
-      locale,
-      slug,
-      redact(query),
-      this.provider.embeddingModel,
-      vector,
-    );
+    const model = this.provider.embeddingModel;
+    const text = redact(query).normalize('NFC').trim().replace(/\s+/gu, ' ');
+    const load = async () => {
+      const [vector] = await this.cache.read(
+        'embedding',
+        [model, text],
+        budget.metrics,
+        () => this.provider.embed([text], budget),
+      );
+
+      return this.repository.search(locale, slug, text, model, vector);
+    };
+    const matches = this.cache.available
+      ? await this.cache.read(
+          'matches',
+          [model, text, locale, slug, await this.repository.revision(locale)],
+          budget.metrics,
+          load,
+        )
+      : await load();
+
     const checked = new Map<string, Document | undefined>();
     const results: KnowledgeMatch[] = [];
 

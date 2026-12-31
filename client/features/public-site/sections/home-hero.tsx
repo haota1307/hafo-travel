@@ -47,7 +47,7 @@ export function HomeHero({ image }: { image?: string }) {
             <div
               data-anim-delay="0.2"
               data-anim="fade-up"
-              className="intro__button mobile-hidden z-index-3"
+              className="intro__button z-index-3"
             >
               <PublicButton href="/retreats" className="public-button-mobile">
                 {t("exploreRetreats")}
@@ -63,11 +63,6 @@ export function HomeHero({ image }: { image?: string }) {
         sizes="100vw"
         className="intro-bg-part intro-bg-part--2"
       />
-      <div className="intro__button mobile-visible z-index-3">
-        <PublicButton href="/retreats" className="public-button-mobile">
-          {t("exploreRetreats")}
-        </PublicButton>
-      </div>
     </section>
   );
 }

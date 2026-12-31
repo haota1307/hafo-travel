@@ -63,6 +63,11 @@ Khách dùng chung một giỏ từ trang hành trình và cuộc trò chuyện.
 32. Là chủ tài khoản, tôi muốn xóa riêng cuộc trò chuyện hoặc sở thích để kiểm soát dữ liệu được dùng về sau.
 33. Là khách đang chờ trả lời, tôi muốn biết trợ lý đang xử lý hay đã gặp lỗi để quyết định tiếp tục chờ, xem tour hoặc liên hệ.
 34. Là khách đã có chuyến trong giỏ, tôi muốn vẫn đặt được tour khi trợ lý gián đoạn để không lỡ lịch khởi hành.
+35. Là khách so sánh nhiều điểm đến, tôi muốn đổi riêng một điều kiện mà không phải nhập lại số người, thời gian và ngân sách.
+36. Là khách hỏi về “tour thứ hai”, tôi muốn trợ lý nhận ra đúng thẻ tôi đã thấy dù giá và thứ tự tìm kiếm đã đổi.
+37. Là khách có ngân sách cả đoàn, tôi muốn thấy cả chuyến phù hợp nằm ngoài trang đầu để không bỏ lỡ lựa chọn tốt.
+38. Là khách cần kiểm tra nhanh một chuyến, tôi muốn nhận kết quả đã xác minh ngay cả khi trợ lý không thể giải thích thêm.
+39. Là người vận hành, tôi muốn đối chiếu chi phí, độ trễ và chất lượng tư vấn trước và sau tối ưu mà không lưu thêm nội dung riêng của khách.
 
 ## Hành vi mong muốn
 
@@ -123,6 +128,19 @@ Trong tình huống kiểm thử, một gia đình gồm hai người lớn và 
 
 Đăng nhập không tự nhập lịch sử chat vãng lai vào tài khoản. Khi đổi tài khoản, khách chỉ xem được dữ liệu của mình. Xóa hội thoại và xóa sở thích là hai thao tác độc lập. Khi mở cuộc mới, chỉ dùng lại sở thích liên quan đã được khách cho phép, chẳng hạn thích đi biển hoặc thích tour ngắn ngày. Không mặc định dùng lại số khách, ngày đi, giá hay chỗ từ cuộc trước.
 
+### 7. Tiếp tục tư vấn và so sánh theo ngân sách
+
+- Giữ **Nhu cầu chuyến đi** theo từng cuộc trò chuyện. Khi khách hỏi “Thế còn Nha Trang?”, thay điểm đến, bỏ lựa chọn đã mất hiệu lực và nhắc ngắn gọn các điều kiện còn áp dụng. Khi chuyển sang chuyến đi mới, bỏ nhu cầu và danh sách cũ, chỉ dùng lại sở thích đã xác nhận phù hợp. Nếu chưa rõ ý định, hỏi lại.
+- Ghi **Danh sách gợi ý** theo thứ tự thẻ đã hiển thị, kèm định danh hành trình và chuyến nếu có. Giải quyết “tour thứ hai” theo danh sách khách đang nhắc tới. Phân biệt với “chuyến này” trên trang hiện tại. Nếu không xác định được, hỏi lại. Kiểm tra lại giá và chỗ qua Booking.
+- Với **Ngân sách cả đoàn**, Booking xét toàn bộ chuyến công khai đáp ứng đồng thời điều kiện tìm kiếm, số chỗ và quy tắc báo giá. Ưu tiên tiêu chí khách nêu rõ. Mặc định xếp theo tổng tạm tính tăng dần rồi ngày đi gần nhất. Ưu tiên các hành trình khác nhau khi chọn tối đa ba kết quả. Chỉ nới điều kiện sau khi khách đồng ý.
+- Mô hình diễn đạt cả báo giá đơn giản theo ngôn ngữ và cách xưng hô của khách. Dùng tổng tạm tính và số chỗ Booking đã xác minh, tránh lặp lại chi tiết trên thẻ trừ khi khách hỏi. Phân biệt thiếu thông tin, hết chỗ, chưa có giá, không có kết quả và lỗi dịch vụ. Gợi ý chuyến thay thế phù hợp khi hết chỗ.
+
+### 8. Chọn tour theo nhu cầu và theo dõi câu trả lời
+
+- Khi khách nêu sở thích hoặc có sở thích đã xác nhận phù hợp, ưu tiên trải nghiệm có trong lịch trình công khai, chỉ ra điểm hợp và điều cần cân nhắc. Dùng tối đa 12 kết quả trang đầu của Booking hoặc ba báo giá đoàn đã lọc. Giữ điều kiện bắt buộc và thứ tự giá/ngày khách yêu cầu. Không suy diễn khả năng tiếp cận, mức độ an toàn hay tiện nghi khi thiếu dữ liệu.
+- So sánh hai hoặc ba lựa chọn theo đúng số thứ tự khách chọn. Đọc lại lịch trình, số ngày, đánh giá công khai, giá người lớn và chỗ của đúng chuyến. Chỉ đưa tổng đoàn khi Booking báo giá thành công với số khách đã biết. Thiếu dữ liệu thì nêu rõ, không thay bằng chuyến khác. Bảng nằm trong hội thoại, có đường dẫn tới từng hành trình.
+- Khách và tài khoản nhận tiến độ theo công cụ thực tế, văn bản từng phần rồi kết quả hoàn chỉnh qua cùng endpoint POST với Accept text/event-stream. Giữ JSON cho client cũ. Dừng khi đang xử lý sẽ hủy yêu cầu và giữ bản nháp, không ghi câu trả lời dở dang. Chỉ kết quả hoàn chỉnh mới có thẻ và nút hỏi tiếp phù hợp với lượt mới nhất.
+
 ## Quyền và contract liên quan
 
 ### Trách nhiệm và dữ liệu trao đổi
@@ -166,6 +184,14 @@ Theo [ADR 0016](../adr/0016-ai-agent-storage.md), AI Agent quản lý cơ sở d
 - Cấu hình model và giới hạn token ở server. Giới hạn lượt chat, số lần gọi công cụ và lượng token. Ghi nhận số token thực dùng theo phản hồi của nhà cung cấp. Khi chạm giới hạn, dừng gọi thêm và thông báo cho khách nếu chưa thể trả lời đầy đủ.
 - Khi OpenAI, nguồn tra cứu hoặc công cụ gặp lỗi, chỉ trình bày phần đã xác minh. Khách có thể thử lại hoặc sang Liên hệ. Nếu dịch vụ AI gián đoạn, khách vẫn sử dụng được trang hành trình, giỏ và luồng đặt tour qua Booking.
 
+### Tối ưu từng lượt tư vấn
+
+- Giữ model hiện tại. Website chuyển ngữ cảnh có cấu trúc của khách vãng lai trong cùng tab qua BFF. Máy chủ kiểm tra đầu vào, chỉ dùng ngữ cảnh làm dữ kiện tư vấn. AI Agent quản lý ngữ cảnh tài khoản cùng thời hạn và quyền xóa của cuộc trò chuyện. Theo [ADR 0017](../adr/0017-group-tour-comparison.md), một RPC Booking nhận điều kiện tìm kiếm, cơ cấu đoàn, ngân sách và thứ tự ưu tiên để trả báo giá phù hợp.
+- Ước lượng token theo model, dành chỗ cho đầu ra. Khi cần thu gọn, giữ theo thứ tự ưu tiên từ cao xuống thấp gồm chỉ dẫn và câu hỏi hiện tại, nhu cầu có cấu trúc, kết quả công cụ cần thiết, tin gần nhất, tóm tắt cũ và sở thích liên quan. Loại dữ kiện trùng và giữ cặp yêu cầu công cụ với kết quả.
+- Giới hạn mặc định qua `.env` là 30 giây cho cả lượt, 15 giây mỗi lần gọi OpenAI, 5 lần gọi công cụ, 16.000 token mỗi lượt và 600 token đầu ra mỗi lần gọi model. Lỗi mạng tạm thời hoặc timeout được thử lại tối đa một lần. Tham số sai cho phép model sửa một lần. Mọi lần thử dùng chung hạn mức. Khi hết hạn mức, trả phần đã kiểm chứng và thông báo giới hạn.
+- Redis dùng chung giữa các instance. Tái sử dụng embedding truy vấn đã che thông tin liên hệ trong 24 giờ và kết quả truy xuất trong 5 phút. Phân biệt model, ngôn ngữ và phạm vi nguồn thích hợp. Vô hiệu hóa kết quả khi nguồn thay đổi và kiểm tra lại trước khi trích dẫn. Khi Redis gián đoạn, truy xuất trực tiếp. Không lưu câu hỏi nguyên văn trong khóa, lịch sử vãng lai hay câu trả lời hoàn chỉnh. Chỉ dùng lại kết quả công cụ trùng trong cùng lượt, không dùng giá hoặc chỗ của lượt trước.
+- Backend ghi nhận token đầu vào và đầu ra, chi phí ước tính theo đơn giá model, thời gian cả lượt và từng công cụ, số lần gọi model, công cụ và gRPC, lỗi, lượt chạm hạn mức và tỷ lệ dùng lại cache. Không ghi nội dung riêng của khách vào các chỉ số. Chưa thêm màn hình Dashboard.
+
 ## Cách kiểm thử
 
 Kiểm tra kết quả khách quan sát được và dữ liệu đọc lại sau thao tác. Dùng dữ liệu thử, đối chiếu cả trường hợp thành công và trường hợp bị từ chối. Ba phạm vi đã thống nhất gồm các phần dưới đây.
@@ -206,6 +232,40 @@ Kiểm tra kết quả khách quan sát được và dữ liệu đọc lại sa
 - [x] Khi đổi tài khoản hoặc gửi yêu cầu với mã hội thoại của người khác, khách không xem, sửa hay xóa được dữ liệu của tài khoản kia.
 - [x] Trong cuộc trò chuyện dài, yêu cầu gửi ra ngoài nằm trong hạn mức cấu hình, đã che thông tin liên hệ và không gửi toàn bộ lịch sử. Mức sử dụng ghi nhận khớp số token nhà cung cấp trả về.
 - [x] Khi vượt hạn mức hoặc công cụ không trả kết quả, trợ lý dừng và thông báo phù hợp. Khi dịch vụ AI ngừng hoạt động, khách vẫn thêm chuyến từ trang hành trình, xem giỏ và đi đặt được.
+
+### Tối ưu trợ lý
+
+- [x] Sau khi đổi điểm đến, chỉ điều kiện còn phù hợp được giữ lại. Chọn “tour thứ hai” sau nhiều lượt dùng đúng định danh. Chuyến đi mới không mang theo nhóm khách hay thẻ cũ.
+- [x] Chuyến hợp lệ ngoài 12 chuyến đầu được tìm thấy qua một lần so sánh ở Booking. Kiểm tra thứ tự mặc định, yêu cầu riêng, đa dạng hành trình, chỗ cho em bé, giá thiếu và giá bằng 0. Không nới điều kiện khi chưa được phép.
+- [x] Với báo giá đơn giản VI/EN, mô hình nhận kết quả Booking để viết lời nhắn. Thẻ giữ nguyên giá và số chỗ do Booking trả về. Câu hỏi cần giải thích vẫn nhận câu trả lời có căn cứ. Lỗi và hết hạn mức không làm mất kết quả đã xác minh hay thay đổi giỏ.
+- [x] Với lịch sử dài, token và thời gian nằm trong cấu hình, kể cả khi thử lại. Công cụ đọc trùng một lượt không truy vấn lại. Lượt mới lấy giá và chỗ mới.
+- [x] Câu hỏi lặp lại dùng cache đúng phạm vi. Tài liệu thay đổi hoặc bị tắt không còn được trích dẫn dù cache chưa hết hạn. Redis ngừng hoạt động vẫn trả kết quả từ nguồn hiện hành.
+- [x] So sánh trước và sau trên năm tình huống cố định gồm tìm kiếm đơn giản, ngân sách đoàn, báo giá và chỗ, RAG, hội thoại dài có đổi nhu cầu. Đối chiếu token, thời gian, số lần gọi model và gRPC, tính đúng của kết quả. Báo cáo riêng dữ liệu mô phỏng và số đo với model thật.
+
+### Tư vấn cá nhân, so sánh và phản hồi trực tiếp
+
+- [x] Ưu tiên tour có bằng chứng trong nội dung đã đăng, giữ thứ tự khách yêu cầu và tham chiếu đúng thẻ sau xếp hạng.
+- [x] So sánh đúng lựa chọn, phân biệt giá một người với tổng đoàn, không bịa đánh giá hoặc lấy giá cũ khi chuyến biến mất.
+- [x] Kiểm tra tiến độ, văn bản từng phần, kết quả cuối, hủy và lỗi qua BFF và client. Bảng và gợi ý hỏi tiếp hỗ trợ tiếng Việt và tiếng Anh.
+
+### Kết quả đo trên dữ liệu thử
+
+**Sau khi thêm tư vấn cá nhân, so sánh và phản hồi trực tiếp.** Năm ca cố định qua HTTP JSON với OpenAI mô phỏng đều trả kết quả đúng, mỗi ca dùng hai lần gọi Responses và một lần gọi Catalog. Tổng ước lượng trên JSON gửi đi là 9.717 token đầu vào khi cần tạo embedding và 9.695 khi Redis có sẵn embedding. Cả hai lần đều tính cả chỉ dẫn và tham số công cụ mới. Các ca này không yêu cầu xếp hạng theo sở thích. Kiểm thử riêng dùng luồng sự kiện mô phỏng để kiểm tra văn bản từng phần và hủy yêu cầu. Các số đo model thật bên dưới thuộc các phiên bản trước.
+
+**Báo giá do mô hình diễn đạt.** Với cùng câu hỏi về tổng giá và chỗ của chuyến đang chọn, lần đo riêng sau khi thay mẫu trả lời dùng 2 lần gọi Responses, 1 lần gọi Catalog, 1.477 token đầu vào và 133 token đầu ra trong 2.258 ms. Booking mô phỏng trả tổng tạm tính 3.000.000 đồng và 3 chỗ còn lại. Lời nhắn của mô hình và thẻ hiển thị cùng hai con số. Đây là một mẫu đo với `gpt-6-luna`.
+
+**Đối chiếu với phiên bản cũ.** Lần đo ban đầu ngày 31/12/2026 dùng mẫu trả lời nhanh cho báo giá. Số liệu sau đây thuộc phiên bản đó, trước khi chuyển phần diễn đạt báo giá sang mô hình. Đo qua HTTP BFF với OpenAI thật, model `gpt-6-luna`, dữ liệu Booking và Identity mô phỏng. Mỗi ô ghi kết quả trên `main` tại `0a1d21b6` → bản tối ưu. Bảng ghi một mẫu cho mỗi tình huống trên mỗi bản, dùng lần đo cuối sau khi hiệu chỉnh. Trong lần thử trung gian trước khi tắt suy luận bổ sung, năm ca dùng 2.138 token đầu ra. Ở lần đo cuối, số này giảm còn 623. Cả hai bản đều trả đúng thẻ, tổng tiền hoặc đường dẫn nguồn theo tiêu chí của từng ca.
+
+| Tình huống                           |     Token vào + ra |      Thời gian (ms) | Lần gọi Responses | Lần gọi Catalog |
+| ------------------------------------ | -----------------: | ------------------: | ----------------: | --------------: |
+| Tìm tour Hạ Long 2 ngày              |      1.671 → 1.309 |       7.461 → 3.728 |             2 → 2 |           1 → 1 |
+| Ngân sách cả đoàn                    |      3.184 → 1.393 |       4.000 → 2.447 |             3 → 2 |           5 → 1 |
+| Tổng giá và chỗ của chuyến đang chọn |        1.849 → 976 |         1.932 → 929 |             2 → 1 |           2 → 1 |
+| Hoạt động ở Bãi Cháy (RAG)           |      1.629 → 1.351 |       2.200 → 2.449 |             2 → 2 |           1 → 1 |
+| Đổi điểm đến sau bốn lượt            |      1.963 → 1.503 |       2.087 → 2.370 |             2 → 2 |           1 → 1 |
+| **Tổng**                             | **10.296 → 6.532** | **17.680 → 11.923** |        **11 → 9** |      **10 → 5** |
+
+Lượt RAG có thêm một lần tạo embedding ở mỗi bản, đã tính trong token. Lần chạy cuối của bản tối ưu dùng `reasoning.effort=none` và không dùng Redis. Hai ca cuối chậm hơn trong lần đo này. Số liệu chưa đủ để kết luận về độ trễ trung bình, tải thực tế hay chất lượng diễn đạt. Phép đo với OpenAI mô phỏng riêng cho tổng 9.848 → 7.374 token đầu vào ước lượng trên JSON gửi đi, không tính token đầu ra hay dùng thời gian mô phỏng để dự báo độ trễ.
 
 ## Kho tri thức trong Dashboard
 

@@ -115,10 +115,35 @@
     "checking": "Đang kiểm tra…"
   },
   "Assistant": {
+    "stop": "Dừng trả lời",
+    "stage": {
+      "search_tours": "Đang tìm tour phù hợp…",
+      "compare_tours": "Đang đối chiếu lịch trình và giá…",
+      "compare_group": "Đang tính chi phí cho cả đoàn…",
+      "quote_departure": "Đang kiểm tra giá và chỗ trống…",
+      "retrieve_knowledge": "Đang đọc thông tin đã đăng…",
+      "suggest_preference": "Đang chuẩn bị gợi ý sở thích…"
+    },
+    "comparison": {
+      "title": "So sánh",
+      "duration": "Thời lượng",
+      "days": "{count} ngày",
+      "date": "Khởi hành",
+      "unavailable": "Chuyến không còn mở",
+      "adult": "Giá người lớn",
+      "total": "Tổng đoàn",
+      "seats": "Chỗ trống",
+      "rating": "Đánh giá",
+      "noReviews": "Chưa có đánh giá",
+      "highlight": "Lịch trình"
+    },
+    "next": {
+      "compare": "So sánh {count} lựa chọn",
+      "details": "Xem lịch trình",
+      "cheaper": "Tìm tour rẻ hơn",
+      "changeDate": "Đổi ngày đi"
+    },
     "save": "Lưu sở thích",
-    "forget": "Xóa sở thích",
-    "preferences": "Sở thích đã lưu",
-    "noPreferences": "Bạn chưa lưu sở thích nào.",
     "history": "Lịch sử trò chuyện",
     "remove": "Xóa cuộc trò chuyện",
     "manage": "Quản lý hội thoại",

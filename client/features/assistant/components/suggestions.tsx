@@ -47,11 +47,12 @@ export function Suggestions({
   return (
     <>
       {!!cards.length && (
-        <ul className="space-y-3">
-          {cards.map((tour) => (
+        <ul className="divide-y divide-primary/10 overflow-hidden rounded-2xl border border-primary/10 bg-card">
+          {cards.map((tour, index) => (
             <li key={tour.departureId ?? tour.path}>
               <TourCard
                 tour={tour}
+                position={tours.length > 1 ? index + 1 : undefined}
                 onConsult={onConsult}
                 onNavigate={onNavigate}
               />

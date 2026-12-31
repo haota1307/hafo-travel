@@ -1,5 +1,9 @@
 import type { UUID } from 'node:crypto';
-import { of } from 'rxjs';
+import { firstValueFrom, of } from 'rxjs';
+import {
+  CATALOG_SERVICE_NAME,
+  type CatalogServiceClient,
+} from '@common/interfaces/grpc/booking/v1/booking';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { TourEntity } from '@common/entities/tour.entity';
@@ -33,7 +37,18 @@ describePostgres('public booking selection over BFF HTTP', () => {
       ) VALUES ($1, 'vi', 1, $2, $2, now())`,
       [
         fixture.tourId,
-        { title: 'Mountain tour', locationLabel: 'Ha Giang', durationDays: 3 },
+        {
+          title: 'Mountain tour',
+          locationLabel: 'Ha Giang',
+          durationDays: 3,
+          special: ['Hidden highlight'],
+          layout: {
+            blocks: [
+              { kind: 'special', hidden: true },
+              { kind: 'itinerary', days: [{ title: 'River cruise' }] },
+            ],
+          },
+        },
       ],
     );
 
@@ -98,6 +113,90 @@ describePostgres('public booking selection over BFF HTTP', () => {
 
     return (await response.json()) as PublicTourListResponse;
   }
+
+  it('reads only published profiles and exact live departures for comparison', async () => {
+    const service =
+      fixture.client.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+    const choices = [
+      { slug: 'mountain-tour', departureId: fixture.departureId },
+      { slug: 'mountain-tour' },
+    ];
+    const profiles = await firstValueFrom(
+      service.getTourProfiles({
+        locale: 'vi',
+        choices,
+        party: { adultCount: 2, childCount: 0, infantCount: 1 },
+      }),
+    );
+    expect(profiles.items).toHaveLength(2);
+    expect(profiles.items[0]).toMatchObject({
+      title: 'Mountain tour',
+      durationDays: 3,
+      reviewCount: 0,
+      highlights: ['River cruise'],
+      departure: { id: fixture.departureId, remainingSeats: 16 },
+      totalVnd: 15800000,
+    });
+    expect(profiles.items[1].departure).toBeNull();
+    expect(
+      (await firstValueFrom(service.getTourProfiles({ locale: 'en', choices })))
+        .items,
+    ).toHaveLength(0);
+  });
+
+  it('compares the entire group beyond twelve departures and honors zero and missing infant prices', async () => {
+    const client =
+      fixture.client.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+    const dates = Array.from(
+      { length: 12 },
+      (_, i) => '2031-06-' + String(i + 1).padStart(2, '0'),
+    );
+
+    for (const date of dates) {
+      await fixture.departure(2, date);
+    }
+
+    await fixture.departure(3, '2031-06-13', 0, null);
+    const id = await fixture.departure(3, '2031-06-14');
+    const query = {
+      locale: 'vi',
+      adultCount: 2,
+      childCount: 0,
+      infantCount: 1,
+      maxTotal: 15800000,
+      filters: {
+        q: 'ha giang',
+        departureFrom: '2031-06-01',
+        departureTo: '2031-06-30',
+        destinationIds: [],
+        featuredSlugs: [],
+      },
+    };
+
+    try {
+      const result = await firstValueFrom(client.compareGroupTours(query));
+      expect(result.quotes).toMatchObject([
+        {
+          departureId: id,
+          totalVnd: 15800000,
+          remainingSeats: 3,
+          infantPriceVnd: 0,
+        },
+      ]);
+      expect(
+        (
+          await firstValueFrom(
+            client.compareGroupTours({ ...query, maxTotal: 15799999 }),
+          )
+        ).quotes,
+      ).toEqual([]);
+    } finally {
+      await fixture.postgres.query(
+        "DELETE FROM departures WHERE tour_id=$1 AND departure_date BETWEEN '2031-06-01' AND '2031-06-30'",
+        [fixture.tourId],
+      );
+    }
+  });
 
   async function options(query: string) {
     const response = await fetch(
@@ -323,6 +422,32 @@ describePostgres('public booking selection over BFF HTTP', () => {
         10,split_part(slug,'-',2)::int * 1000000,'open' FROM added
     `);
     const query = 'locale=vi&q=sorted';
+    const client =
+      fixture.client.getService<CatalogServiceClient>(CATALOG_SERVICE_NAME);
+    const compare = async (sort?: string) => {
+      const { quotes } = await firstValueFrom(
+        client.compareGroupTours({
+          locale: 'vi',
+          adultCount: 1,
+          childCount: 0,
+          infantCount: 0,
+          maxTotal: 13000000,
+          filters: { q: 'sorted', sort, destinationIds: [], featuredSlugs: [] },
+        }),
+      );
+
+      return quotes.map((item) => item.slug);
+    };
+    expect(await compare()).toEqual(['sorted-1', 'sorted-2', 'sorted-3']);
+    expect(await compare('soonest')).toEqual([
+      'sorted-13',
+      'sorted-12',
+      'sorted-11',
+    ]);
+    await fixture.postgres
+      .query(`INSERT INTO departures(id,tour_id,departure_date,capacity,price_vnd,status)
+      SELECT gen_random_uuid(),id,'2030-05-28',8,1100000,'open' FROM tours WHERE slug='sorted-1'`);
+    expect(await compare()).toEqual(['sorted-1', 'sorted-2', 'sorted-3']);
     expect(await list(`${query}&page=2&sort=price-desc`)).toMatchObject({
       items: [{ slug: 'sorted-1' }],
       total: 13,

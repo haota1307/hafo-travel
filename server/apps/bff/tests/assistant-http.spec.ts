@@ -1,3 +1,4 @@
+import { countTokens } from 'gpt-tokenizer/encoding/o200k_base';
 import { randomUUID } from 'node:crypto';
 import type {
   Request,
@@ -98,6 +99,8 @@ describe('Assistant configuration at startup', () => {
   );
 
   it.each([
+    ['AI_AGENT_TURN_TIMEOUT_MS', '0'],
+    ['AI_AGENT_OPENAI_TIMEOUT_MS', '0'],
     ['AI_AGENT_SYNC_SECONDS', '86401'],
     ['AI_AGENT_MAX_TOOL_CALLS', '11'],
     ['AI_AGENT_MAX_TOKENS', '0'],
@@ -137,7 +140,13 @@ suite('Assistant via HTTP and gRPC', () => {
       { provide: DataSource, useValue: db },
       {
         provide: ConfigService,
-        useValue: new ConfigService({ AGENT_CONFIG: agentConfig }),
+        useValue: new ConfigService({
+          AGENT_CONFIG: agentConfig,
+          REDIS_CONFIG: {
+            HOST: '127.0.0.1',
+            PORT: Number(process.env['AI_AGENT_TEST_REDIS_PORT'] || 1),
+          },
+        }),
       },
     ],
     exports: [DataSource, ConfigService],
@@ -149,8 +158,10 @@ suite('Assistant via HTTP and gRPC', () => {
   };
   const catalog = {
     listPublicTours: jest.fn(),
+    getTourProfiles: jest.fn(),
     getPublicTour: jest.fn(),
     quotePublicDeparture: jest.fn(),
+    compareGroupTours: jest.fn(),
   };
   let knowledge: KnowledgeService;
   let app: INestApplication;
@@ -238,7 +249,11 @@ suite('Assistant via HTTP and gRPC', () => {
     }
   });
 
-  const outbound: { input: object[]; model: string }[] = [];
+  const outbound: {
+    input: object[];
+    model: string;
+    tools?: { name: string; parameters: { properties: object } }[];
+  }[] = [];
   const outputs: object[] = [];
   const answer = {
     type: 'message',
@@ -250,10 +265,14 @@ suite('Assistant via HTTP and gRPC', () => {
     history: [{ role: 'user', text: 'a@example.org' }],
   };
   const real = global.fetch;
+  let providerStarted: (() => void) | undefined;
+  let waitForCancellation: (() => void) | undefined;
   let onEmbedding: (() => Promise<Response | undefined>) | undefined;
 
   beforeEach(() => {
     onEmbedding = undefined;
+    providerStarted = undefined;
+    waitForCancellation = undefined;
     tracker = randomUUID();
     jest.clearAllMocks();
     outbound.length = 0;
@@ -290,18 +309,53 @@ suite('Assistant via HTTP and gRPC', () => {
           );
         }
 
+        if (waitForCancellation) {
+          const signal = options?.signal;
+
+          return new Promise<Response>((_, reject) => {
+            signal?.addEventListener(
+              'abort',
+              () => {
+                waitForCancellation?.();
+                reject(signal.reason);
+              },
+              { once: true },
+            );
+            providerStarted?.();
+          });
+        }
+
         const item = outputs.shift();
 
         if (!item) {
           return Promise.resolve(Response.error());
         }
 
-        return Promise.resolve(
-          Response.json({
-            output: [item],
-            usage: { input_tokens: 40, output_tokens: 10 },
-          }),
-        );
+        const response = {
+          output: [item],
+          status: 'completed',
+          usage: { input_tokens: 40, output_tokens: 10 },
+        };
+
+        if (JSON.parse(String(options?.body)).stream) {
+          const events = [
+            ...(item === answer
+              ? ['Bạn ', '\uE200cite', '\uE202ref\uE201muốn đi đâu?'].map(
+                  (delta) => ({ type: 'response.output_text.delta', delta }),
+                )
+              : []),
+            { type: 'response.completed', response },
+          ];
+
+          return new Response(
+            events
+              .map((event) => 'data: ' + JSON.stringify(event) + '\r\n\r\n')
+              .join(''),
+            { headers: { 'content-type': 'text/event-stream' } },
+          );
+        }
+
+        return Response.json(response);
       });
   });
 
@@ -460,6 +514,15 @@ suite('Assistant via HTTP and gRPC', () => {
     const response = (await (await send(input)).json()) as ChatResponse;
     expect(response.reply.sources).toEqual([]);
     expect(JSON.stringify(outbound.at(-1))).toContain(guide.content);
+
+    if (process.env['AI_AGENT_TEST_REDIS_PORT']) {
+      const count = outbound.length;
+      outputs.push(lookup, answer);
+      await send(input);
+      expect(JSON.stringify(outbound.at(-1))).toContain(guide.content);
+      expect(outbound).toHaveLength(count + 2);
+    }
+
     expect((await enable(false)).ok).toBe(true);
     expect(await preview()).toEqual({ items: [] });
     outputs.push(lookup);
@@ -741,6 +804,63 @@ suite('Assistant via HTTP and gRPC', () => {
     title: ['Hạ Long ' + index],
     fromPriceVnd: 1000000,
   }));
+  it('streams actual tool progress and text before one complete verified response', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    outputs.push(search, answer);
+    const result = await fetch(address + '/public/assistant/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+      },
+      body: JSON.stringify(input),
+    });
+    expect(result.headers.get('content-type')).toContain('text/event-stream');
+    const events = (await result.text())
+      .trim()
+      .split('\n\n')
+      .map((line) => JSON.parse(line.slice(6)));
+    expect(events.some((event) => event.stage === 'search_tours')).toBe(true);
+    expect(events.map((event) => event.delta).join('')).toBe(
+      'Bạn muốn đi đâu?',
+    );
+    expect(events.filter((event) => event.result)).toHaveLength(1);
+    expect(events.at(-1).result.reply.tours).toHaveLength(3);
+    expect(events.at(-1).result.reply.text).toBe('Bạn muốn đi đâu?');
+  });
+
+  it('ranks published activity matches before limiting cards and honors explicit price order', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    catalog.getTourProfiles.mockReturnValue(
+      of({
+        items: tours.map(({ slug }, index) => ({
+          slug,
+          highlights: [index === 3 ? 'Nghỉ dưỡng tại bãi biển' : 'Leo núi'],
+        })),
+      }),
+    );
+    const needs = {
+      q: 'Hạ Long',
+      preference: 'thích nghỉ dưỡng',
+      interests: ['nghỉ dưỡng'],
+      avoid: ['leo núi'],
+    };
+    outputs.push(
+      tool('search_tours', needs),
+      answer,
+      tool('search_tours', { ...needs, sort: 'price-asc' }),
+      answer,
+    );
+    const first = (await (await send(input)).json()) as ChatResponse;
+    expect(first.reply.tours[0].slug).toBe('trip-4');
+    expect(JSON.parse(first.summary ?? '{}').choices[0].slug).toBe('trip-4');
+    expect(JSON.stringify(outbound[1].input)).toContain(
+      'Nghỉ dưỡng tại bãi biển',
+    );
+    const next = (await (await send(input)).json()) as ChatResponse;
+    expect(next.reply.tours[0].slug).toBe('trip-1');
+  });
+
   it('validates and limits public searches, rejects unknown writes and stops loops', async () => {
     catalog.listPublicTours.mockReturnValue(of({ items: tours }));
     outputs.push(search, answer);
@@ -949,6 +1069,66 @@ suite('Assistant via HTTP and gRPC', () => {
     infantPriceVnd: 0,
     totalVnd: 3000000,
   };
+  it('lets the model phrase each verified quote while keeping the Booking card in both languages', async () => {
+    for (const locale of ['vi', 'en']) {
+      const remainingSeats = locale === 'vi' ? 3 : 5;
+      const verified = { ...quote, remainingSeats };
+      const text =
+        locale === 'vi'
+          ? 'Tạm tính cả nhà mình hết 3.000.000 đồng nhé. Chuyến này còn 3 chỗ.'
+          : 'Your group total is VND 3,000,000. There are 5 seats left.';
+      catalog.quotePublicDeparture.mockReturnValueOnce(of(verified));
+      outputs.push(
+        tool('quote_departure', { useSelection: true, finalLookup: true }),
+        {
+          type: 'message',
+          content: [
+            {
+              type: 'output_text',
+              text: text + ' \uE200cite\uE202turn0\uE201',
+            },
+          ],
+        },
+      );
+
+      const { reply } = (await (
+        await send({
+          locale,
+          message: locale === 'vi' ? 'Giá chuyến này?' : 'Price?',
+          selection,
+        })
+      ).json()) as ChatResponse;
+      expect(reply.text).toBe(text);
+      expect(reply.quotes).toMatchObject([verified]);
+      const definition = outbound
+        .at(-2)
+        ?.tools?.find((item) => item.name === 'quote_departure');
+      expect(definition?.parameters.properties).not.toHaveProperty('simple');
+      const result = outbound.at(-1)?.input.at(-1) as { output: string };
+      expect(JSON.parse(result.output)).toMatchObject({
+        totalVnd: 3000000,
+        remainingSeats,
+      });
+      expect(outbound.at(-1)).toMatchObject({ tools: [] });
+    }
+
+    expect(outbound).toHaveLength(4);
+    expect(catalog.quotePublicDeparture).toHaveBeenCalledTimes(2);
+    expect(catalog.getPublicTour).not.toHaveBeenCalled();
+  });
+
+  it('allows one argument correction, reuses the lookup and retains verified cards at the tool limit', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    outputs.push(
+      tool('search_tours', { durationDays: -1 }),
+      ...Array(5).fill(search),
+    );
+    const { reply } = (await (await send(input)).json()) as ChatResponse;
+    expect(reply.text).toContain('giới hạn');
+    expect(reply.tours).toHaveLength(3);
+    expect(catalog.listPublicTours).toHaveBeenCalledTimes(1);
+  });
+
   it('asks for a unique trip and uses selected departure and age rules at departure', async () => {
     catalog.getPublicTour.mockReturnValue(
       of({
@@ -987,6 +1167,392 @@ suite('Assistant via HTTP and gRPC', () => {
     });
   });
 
+  const benchmark = process.env['ASSISTANT_BENCHMARK'];
+  const measure = benchmark === 'mock' || benchmark === 'live' ? it : it.skip;
+
+  measure(
+    'benchmarks five fixed assistant scenarios',
+    async () => {
+      const live = benchmark === 'live';
+      const previous = { ...agentConfig };
+      const samples: object[] = [];
+      const page = {
+        title: 'Hạ Long',
+        special: [],
+        included: [],
+        excluded: [],
+        itinerary: [],
+        schedule: [],
+        scheduleDescription: [],
+        team: [],
+        about: ['Tắm biển tại Bãi Cháy'],
+      };
+      const simulated = jest.mocked(global.fetch).getMockImplementation();
+
+      if (!simulated) {
+        throw new Error('Missing provider mock');
+      }
+
+      let providerCalls = 0;
+      let embeddings = 0;
+      let tokens = 0;
+      let outputTokens = 0;
+
+      if (live) {
+        const key = process.env['OPENAI_API_KEY'];
+
+        if (!key) {
+          throw new Error('Provide OPENAI_API_KEY for live measurements');
+        }
+
+        agentConfig.API_KEY = key;
+      }
+
+      agentConfig.MODEL = process.env['AI_AGENT_MODEL'] || previous.MODEL;
+      jest
+        .mocked(global.fetch)
+        .mockImplementation(async (endpoint, options) => {
+          if (String(endpoint).startsWith(address)) {
+            return real(endpoint, options);
+          }
+          if (String(endpoint).endsWith('/responses')) {
+            providerCalls++;
+          } else {
+            embeddings++;
+          }
+
+          const response = await (live ? real : simulated)(
+            endpoint,
+            options,
+          ).catch((error: Error) => {
+            process.stderr.write(
+              'Benchmark transport: ' +
+                error.name +
+                ' ' +
+                (error.cause as { code?: string })?.code +
+                '\n',
+            );
+            throw error;
+          });
+
+          if (live && !response.ok) {
+            const body = (await response.clone().json()) as {
+              error?: { code?: string };
+            };
+            process.stderr.write(
+              'Benchmark provider: ' +
+                response.status +
+                ' ' +
+                body.error?.code +
+                '\n',
+            );
+          }
+          if (live && response.ok) {
+            const { usage } = (await response.clone().json()) as {
+              usage: {
+                input_tokens?: number;
+                prompt_tokens?: number;
+                output_tokens?: number;
+              };
+            };
+            tokens += usage.input_tokens ?? usage.prompt_tokens ?? 0;
+            outputTokens += usage.output_tokens ?? 0;
+          } else if (!live) {
+            tokens += countTokens(String(options?.body));
+          }
+
+          return response;
+        });
+
+      try {
+        const compare = tool('compare_group', {
+          q: 'Hạ Long',
+          adultCount: 2,
+          childCount: 0,
+          infantCount: 1,
+          maxTotal: 3000000,
+        });
+        const cases = [
+          { id: 'search', message: 'Tìm tour Hạ Long 2 ngày', call: search },
+          {
+            id: 'group',
+            message:
+              'Tìm tour Hạ Long cho 2 người lớn và 1 em bé, không trẻ em, tổng cả đoàn tối đa 3 triệu đồng',
+            call: compare,
+          },
+          {
+            id: 'quote',
+            message: 'Tổng giá và chỗ còn lại của chuyến đang chọn?',
+            call: tool('quote_departure', { useSelection: true }),
+          },
+          {
+            id: 'rag',
+            message: 'Tour này có hoạt động gì ở Bãi Cháy?',
+            call: tool('retrieve_knowledge', {
+              query: 'Bãi Cháy',
+              slug: 'trip-1',
+            }),
+          },
+          {
+            id: 'history',
+            message: 'Đổi sang Hạ Long, vẫn đi 2 ngày nhé',
+            call: search,
+          },
+        ];
+        const history = [
+          'Tìm tour Đà Lạt',
+          'Đi 3 ngày',
+          'Đổi thành 2 ngày',
+          'Chuyển qua Nha Trang',
+        ].flatMap((text) => [
+          { role: 'user', text },
+          { role: 'assistant', text: 'Đã ghi nhận.' },
+        ]);
+        catalog.listPublicTours.mockImplementation(({ locale }) =>
+          of({ items: locale === 'vi' ? [tours[0]] : [] }),
+        );
+        catalog.getPublicTour.mockReturnValue(
+          of({ ...tours[0], departures: [departures[1]], page }),
+        );
+        catalog.quotePublicDeparture.mockReturnValue(of(quote));
+        catalog.compareGroupTours.mockReturnValue(of({ quotes: [quote] }));
+        await knowledge.sync();
+
+        for (const { id, message, call } of cases) {
+          for (const method of Object.values(catalog)) {
+            method.mockClear();
+          }
+
+          providerCalls = embeddings = tokens = outputTokens = 0;
+          const args = JSON.parse(call.arguments);
+
+          if (!process.env['ASSISTANT_BASELINE']) {
+            args.finalLookup = true;
+          }
+
+          outputs.splice(0, outputs.length, tool(call.name, args), answer);
+          const start = Date.now();
+          const { reply } = (await (
+            await send({
+              message,
+              locale: 'vi',
+              selection: ['quote', 'rag'].includes(id) ? selection : undefined,
+              history: id === 'history' ? history : [],
+              summary:
+                id === 'history'
+                  ? history
+                      .filter((h) => h.role === 'user')
+                      .map((h) => h.text)
+                      .join('\n')
+                  : '',
+            })
+          ).json()) as ChatResponse;
+          const grpc = Object.values(catalog).reduce(
+            (n, method) => n + method.mock.calls.length,
+            0,
+          );
+          const valid =
+            id === 'rag'
+              ? reply.sources[0]?.path === tours[0].publicPath
+              : id === 'quote' || id === 'group'
+                ? reply.quotes[0]?.totalVnd === 3000000
+                : reply.tours[0]?.slug === 'trip-1' &&
+                  catalog.listPublicTours.mock.calls[0]?.[0].filters
+                    .durationDays === 2;
+          samples.push({
+            id,
+            valid,
+            ms: Date.now() - start,
+            providerCalls,
+            embeddings,
+            grpc,
+            tokens,
+            outputTokens: live ? outputTokens : undefined,
+          });
+        }
+
+        process.stdout.write(
+          JSON.stringify({ benchmark, model: agentConfig.MODEL, samples }) +
+            '\n',
+        );
+        expect(samples).toHaveLength(5);
+        expect(samples).toEqual(
+          expect.arrayContaining(
+            cases.map(({ id }) => expect.objectContaining({ id, valid: true })),
+          ),
+        );
+      } finally {
+        Object.assign(agentConfig, previous);
+      }
+    },
+    200000,
+  );
+
+  it('keeps numbered tours across follow-ups, carries filters and clears them for a new trip', async () => {
+    catalog.listPublicTours.mockReturnValue(of({ items: tours }));
+    catalog.getPublicTour.mockReturnValue(of({ departures: [] }));
+    outputs.push(
+      search,
+      answer,
+      answer,
+      tool('quote_departure', { position: 2 }),
+      answer,
+      tool('search_tours', { q: 'Nha Trang' }),
+      answer,
+      tool('search_tours', { newTrip: true, q: 'Hue' }),
+      answer,
+    );
+    const first = (await (await send(input)).json()) as ChatResponse;
+    const more = (await (
+      await send({ ...input, summary: first.summary, message: 'Cảm ơn' })
+    ).json()) as ChatResponse;
+    await send({
+      ...input,
+      summary: more.summary,
+      message: 'Tour thứ hai còn chỗ không?',
+    });
+    expect(catalog.getPublicTour.mock.calls[0]?.[0]).toMatchObject({
+      slug: 'trip-2',
+    });
+    const next = (await (
+      await send({
+        ...input,
+        summary: more.summary,
+        message: 'Thế còn Nha Trang?',
+      })
+    ).json()) as ChatResponse;
+    expect(catalog.listPublicTours.mock.calls[1][0].filters).toMatchObject({
+      q: 'Nha Trang',
+      durationDays: 2,
+    });
+    await send({
+      ...input,
+      summary: next.summary,
+      message: 'Chuyến đi mới đến Huế',
+    });
+    expect(
+      catalog.listPublicTours.mock.calls[2][0].filters.durationDays,
+    ).toBeUndefined();
+  });
+
+  it('keeps the original list when a follow-up quotes only the second option', async () => {
+    catalog.listPublicTours.mockReturnValue(
+      of({
+        items: tours.map((item, index) => ({
+          ...item,
+          departureId: departures[index]?.id,
+        })),
+      }),
+    );
+    catalog.quotePublicDeparture.mockReturnValue(
+      of({ ...quote, slug: 'trip-2' }),
+    );
+    outputs.push(
+      search,
+      answer,
+      tool('quote_departure', {
+        position: 2,
+        adultCount: 2,
+        childCount: 0,
+        infantCount: 1,
+        finalLookup: true,
+      }),
+      answer,
+      tool('quote_departure', { position: 1 }),
+      answer,
+    );
+    const first = (await (await send(input)).json()) as ChatResponse;
+    const second = (await (
+      await send({
+        ...input,
+        summary: first.summary,
+        message: 'Báo giá tour thứ hai',
+      })
+    ).json()) as ChatResponse;
+    await send({
+      ...input,
+      summary: second.summary,
+      message: 'So với tour đầu tiên thì sao?',
+    });
+    expect(catalog.quotePublicDeparture.mock.calls[1]?.[0]).toMatchObject({
+      slug: 'trip-1',
+      departureId: departures[0].id,
+      adultCount: 2,
+      infantCount: 1,
+    });
+  });
+
+  it('compares numbered cards in request order with fresh seats and no stale prices', async () => {
+    const choices = tours
+      .slice(0, 2)
+      .map(({ slug }, i) => ({ slug, departureId: departures[i].id }));
+    const summary = JSON.stringify({
+      version: 1,
+      choices,
+      needs: { adultCount: 2, childCount: 0, infantCount: 1 },
+    });
+    catalog.getTourProfiles.mockReturnValue(
+      of({
+        items: [
+          {
+            slug: 'trip-2',
+            title: 'Second',
+            path: '/second',
+            durationDays: 2,
+            highlights: ['Bơi ở biển'],
+            averageRating: 4.5,
+            reviewCount: 2,
+            totalVnd: 3000000,
+            departure: {
+              id: departures[1].id,
+              departureDate: quote.departureDate,
+              priceVnd: 1500000,
+              remainingSeats: 3,
+            },
+          },
+          {
+            slug: 'trip-1',
+            title: 'First',
+            path: '/first',
+            highlights: [],
+            reviewCount: 0,
+          },
+        ],
+      }),
+    );
+    outputs.push(tool('compare_tours', { positions: [2, 1] }), answer);
+    const response = (await (
+      await send({ ...input, summary })
+    ).json()) as ChatResponse;
+    expect(response.reply.comparison?.items).toMatchObject([
+      {
+        position: 2,
+        title: 'Second',
+        averageRating: 4.5,
+        remainingSeats: 3,
+        totalVnd: 3000000,
+        highlight: 'Bơi ở biển',
+      },
+      {
+        position: 1,
+        title: 'First',
+        reviewCount: 0,
+        issue: 'unavailableDeparture',
+      },
+    ]);
+    expect(response.reply.comparison?.items[1].priceVnd).toBeUndefined();
+    expect(catalog.quotePublicDeparture).not.toHaveBeenCalled();
+    expect(catalog.getTourProfiles.mock.calls[0][0].party).toEqual({
+      adultCount: 2,
+      childCount: 0,
+      infantCount: 1,
+    });
+    expect(catalog.getTourProfiles.mock.calls[0][0].choices).toEqual([
+      choices[1],
+      choices[0],
+    ]);
+  });
+
   it('compares whole-party totals from Booking including infants, and stops on failure', async () => {
     const compare = tool('compare_group', {
       q: 'Hạ Long',
@@ -995,28 +1561,22 @@ suite('Assistant via HTTP and gRPC', () => {
       childCount: 0,
       infantCount: 1,
     });
-    catalog.listPublicTours.mockReturnValue(of({ items: [tours[0]] }));
-    catalog.getPublicTour.mockReturnValue(
-      of({ departures: [...departures, { ...departures[1], id: 'other' }] }),
-    );
-    catalog.quotePublicDeparture.mockImplementation(({ departureId }) =>
-      of(
-        departureId === departures[1].id
-          ? quote
-          : {
-              ...quote,
-              totalVnd: undefined,
-              issue:
-                departureId === 'other' ? 'priceOnRequest' : 'notEnoughSeats',
-            },
-      ),
-    );
+    catalog.compareGroupTours.mockReturnValue(of({ quotes: [quote] }));
     outputs.push(compare, answer);
     expect(await (await send(input)).json()).toMatchObject({
       reply: { quotes: [quote], tours: [] },
     });
-    expect(catalog.quotePublicDeparture).toHaveBeenCalledTimes(3);
-    catalog.quotePublicDeparture.mockImplementation(() => {
+    expect(catalog.compareGroupTours).toHaveBeenCalledTimes(1);
+    expect(catalog.compareGroupTours.mock.calls[0][0]).toMatchObject({
+      adultCount: 2,
+      childCount: 0,
+      infantCount: 1,
+      maxTotal: 3000000,
+      filters: { q: 'Hạ Long' },
+    });
+    expect(catalog.quotePublicDeparture).not.toHaveBeenCalled();
+    expect(catalog.listPublicTours).not.toHaveBeenCalled();
+    catalog.compareGroupTours.mockImplementation(() => {
       throw new Error('offline');
     });
     outputs.push(compare, answer);
@@ -1049,6 +1609,34 @@ suite('Assistant via HTTP and gRPC', () => {
       message,
       conversationId,
     });
+
+  it('cancels generation on disconnect without saving a partial member conversation', async () => {
+    const user = randomUUID();
+    const controller = new AbortController();
+    const started = new Promise<void>((resolve) => {
+      providerStarted = resolve;
+    });
+    const cancelled = new Promise<void>((resolve) => {
+      waitForCancellation = resolve;
+    });
+    const request = fetch(address + '/account/assistant/messages', {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        accept: 'text/event-stream',
+        'x-test-user': user,
+      },
+      body: JSON.stringify({ locale: 'en', message: 'Find a tour' }),
+      signal: controller.signal,
+    }).catch(() => undefined);
+    await started;
+    controller.abort();
+    await Promise.all([request, cancelled]);
+    const list = (await (
+      await account('conversations', user)
+    ).json()) as ConversationList;
+    expect(list.items).toHaveLength(0);
+  }, 10000);
 
   describePostgres('Assistant cart confirmation', () => {
     it('only saves a verified departure when the customer confirms the card', async () => {
@@ -1280,6 +1868,72 @@ suite('Assistant via HTTP and gRPC', () => {
       'SELECT count(*)::int AS count FROM token_usage WHERE input_tokens=40 AND output_tokens=10',
     );
     expect(after[0].count - previous[0].count).toBe(9);
+  });
+
+  it('keeps a Vietnamese message within the token budget even when UTF-8 bytes would exceed it', async () => {
+    const previous = agentConfig.MAX_TOKENS;
+    agentConfig.MAX_TOKENS = 4000;
+
+    try {
+      outputs.push(answer);
+      const response = await send({
+        ...input,
+        message: 'Tư vấn Đà Lạt. '.repeat(50),
+      });
+      expect(await response.json()).toMatchObject({
+        reply: { text: 'Bạn muốn đi đâu?' },
+      });
+    } finally {
+      agentConfig.MAX_TOKENS = previous;
+    }
+  });
+
+  it('retries a temporary connection error once and stops on the turn deadline', async () => {
+    const previous = agentConfig.TURN_TIMEOUT_MS;
+    const request = jest.mocked(global.fetch);
+    const original = request.getMockImplementation();
+
+    if (!original) {
+      throw new Error('Missing provider mock');
+    }
+
+    let attempts = 0;
+    request.mockImplementation(async (endpoint, init) => {
+      if (String(endpoint).startsWith(address)) {
+        return real(endpoint, init);
+      }
+
+      attempts++;
+
+      if (attempts === 1) {
+        throw new TypeError('connection reset');
+      }
+      if (attempts > 2) {
+        return new Promise<Response>((_, reject) =>
+          init?.signal?.addEventListener(
+            'abort',
+            () => reject(init.signal?.reason),
+            { once: true },
+          ),
+        );
+      }
+
+      return original(endpoint, init);
+    });
+
+    try {
+      outputs.push(answer);
+      expect(await (await send(input)).json()).toMatchObject({
+        reply: { text: 'Bạn muốn đi đâu?' },
+      });
+      agentConfig.TURN_TIMEOUT_MS = 100;
+      expect(await (await send(input)).json()).toMatchObject({
+        reply: { text: expect.stringContaining('thời gian') },
+      });
+      expect(attempts).toBe(3);
+    } finally {
+      agentConfig.TURN_TIMEOUT_MS = previous;
+    }
   });
 
   it('limits a chat before contacting the provider again', async () => {

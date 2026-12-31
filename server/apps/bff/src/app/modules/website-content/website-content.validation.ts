@@ -6,6 +6,8 @@ import {
 } from '@common/constants/tour.constants';
 import type { ContentData } from '@common/interfaces/website-content/website-content';
 
+const MAX_FEATURED_TOURS = 6;
+
 function isText(value: unknown, max: number): value is string {
   return typeof value === 'string' && value.length <= max;
 }
@@ -77,7 +79,7 @@ export function validateContentData({
 
       if (
         hasFeatured ||
-        slugs.length > 3 ||
+        slugs.length > MAX_FEATURED_TOURS ||
         new Set(slugs).size !== slugs.length ||
         slugs.some(
           (slug) =>

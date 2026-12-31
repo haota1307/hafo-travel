@@ -29,6 +29,7 @@ export type GrpcCallContext = {
 };
 
 export type GrpcReadContext = GrpcCallContext & {
+  onAttempt?: () => void;
   maxRetries?: 0 | 1 | 2;
   retryStatuses?: readonly number[];
 };
@@ -98,7 +99,11 @@ export function requestGrpcRead<TInput, TResult>(
     }
 
     return requestWithDeadline(
-      (deadline) => method(request, metadata, { deadline }),
+      (deadline) => {
+        context.onAttempt?.();
+
+        return method(request, metadata, { deadline });
+      },
       {
         ...context,
         maxRetries,
