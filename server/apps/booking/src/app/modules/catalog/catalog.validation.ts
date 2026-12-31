@@ -67,11 +67,15 @@ export function normalizeTitle(text: string) {
   return trim(text, TOUR_PAGE_LIMITS.title);
 }
 
-export function requireTourDuration(days: number) {
+export function requireTourDuration(days: number, nights?: number) {
   if (
     !Number.isInteger(days) ||
     days < 1 ||
-    days > TOUR_PAGE_LIMITS.durationDays
+    days > TOUR_PAGE_LIMITS.durationDays ||
+    (nights !== undefined &&
+      (!Number.isInteger(nights) ||
+        nights < 0 ||
+        nights > TOUR_PAGE_LIMITS.durationNights))
   ) {
     throw new BadRequestException('Invalid tour duration');
   }
@@ -83,7 +87,7 @@ export function normalizeTourPage(page: TourPage): TourPage {
   const { program, food, meeting, layout } = page;
 
   if (page.durationDays !== undefined) {
-    requireTourDuration(page.durationDays);
+    requireTourDuration(page.durationDays, page.durationNights);
   }
 
   return {
@@ -96,6 +100,7 @@ export function normalizeTourPage(page: TourPage): TourPage {
       'Duplicate destination IDs',
     ),
     durationDays: page.durationDays,
+    durationNights: page.durationNights,
     dates: trim(page.dates, TOUR_PAGE_LIMITS.title),
     guests: trim(page.guests, TOUR_PAGE_LIMITS.title),
     images: items(page.images, TOUR_PAGE_LIMITS.images),

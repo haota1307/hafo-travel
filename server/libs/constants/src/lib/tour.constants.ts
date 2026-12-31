@@ -26,6 +26,7 @@ export const TOUR_PAGE_LIMITS = {
   icon: 64,
   slug: 120,
   durationDays: 365,
+  durationNights: 365,
   entries: 100,
   images: 4,
   columns: 2,

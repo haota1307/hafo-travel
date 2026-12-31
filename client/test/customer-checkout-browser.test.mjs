@@ -188,10 +188,14 @@ test(
     });
 
     await children.hover();
-    await visitor.getByText("Từ 3 đến dưới 10 tuổi", { exact: true }).waitFor();
+    await visitor
+      .getByText("Từ 3 đến dưới 10 tuổi, tính vào ngày khởi hành", {
+        exact: true,
+      })
+      .waitFor();
     const selection = await visitor.locator("body").innerText();
 
-    assert.match(selection, /Tuổi tính vào ngày khởi hành/);
+    assert.doesNotMatch(selection, /Tuổi tính vào ngày khởi hành\./);
     assert.match(selection, /Trẻ em\s+450\.000\s+VND/);
     assert.match(selection, /Em bé\s+Miễn phí/);
     await visitor.close();

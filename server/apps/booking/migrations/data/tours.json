@@ -3,56 +3,21 @@
     "slug": "kham-pha-ha-giang",
     "locales": {
       "vi": {
-        "title": "Hà Giang, những cung đường xanh",
-        "description": "Chậm lại giữa cao nguyên đá, dòng Nho Quế và những bản làng nép bên sườn núi.",
-        "headline": ["Hà Giang, những cung đường xanh"],
+        "title": "Hà Giang 3N2Đ – Đồng Văn, Mã Pí Lèng và sông Nho Quế",
+        "description": "Từ đỉnh Mã Pí Lèng, dòng Nho Quế chỉ nhỏ như một sợi chỉ xanh. Vài giờ sau, bạn ngồi trên thuyền, ngước lên giữa hai vách đá của hẻm Tu Sản.",
+        "headline": ["Hà Giang 3N2Đ – Đồng Văn, Mã Pí Lèng và sông Nho Quế"],
         "locationLabel": "Hà Giang, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 3,
+        "durationNights": 2,
+        "dates": "",
+        "guests": "Nhóm bạn thích khám phá",
         "about": [
-          "Một hành trình dành cho những ai muốn nhìn Việt Nam từ một góc khác. Những con đường uốn theo triền núi mở ra thung lũng, mái nhà nhỏ và khoảng trời rộng của cao nguyên đá.",
-          "Dành thời gian cho Đồng Văn, một buổi đi thuyền trên sông Nho Quế và những khoảng dừng để ngắm cảnh. Đây là ý tưởng hành trình; cung đường và thời lượng sẽ được trao đổi trước chuyến đi."
+          "Từ đỉnh Mã Pí Lèng, dòng Nho Quế chỉ nhỏ như một sợi chỉ xanh. Vài giờ sau, bạn ngồi trên thuyền, ngước lên giữa hai vách đá của hẻm Tu Sản.",
+          "Ba ngày đi xe qua cao nguyên đá, ngủ một đêm ở Đồng Văn và một đêm ở Mèo Vạc. Tour bắt đầu và kết thúc tại Hà Giang, phù hợp nếu bạn đã đặt xe đêm từ Hà Nội."
         ],
-        "special": [
-          "Chậm lại giữa cao nguyên đá, dòng Nho Quế và những bản làng nép bên sườn núi.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Đón ánh sáng trên cao nguyên"
-          },
-          {
-            "time": "08:00",
-            "description": "Ăn sáng và dạo quanh bản làng"
-          },
-          {
-            "time": "10:00",
-            "description": "Khám phá những cung đường Đồng Văn"
-          },
-          {
-            "time": "14:00",
-            "description": "Gợi ý trải nghiệm sông Nho Quế"
-          },
-          {
-            "time": "17:00",
-            "description": "Dừng chân ngắm núi và thung lũng"
-          },
-          {
-            "time": "19:00",
-            "description": "Bữa tối và nghỉ ngơi"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["nghi-duong-da-lat", "kham-pha-ninh-binh"],
         "images": [
           {
@@ -71,22 +36,18 @@
         "coverImage": {
           "asset": "/public-site/images/ha-giang-02.webp"
         },
-        "cardTitle": ["Hà Giang, những cung đường xanh"],
+        "cardTitle": ["Hà Giang – Từ đỉnh đèo xuống lòng sông"],
         "cardProperties": [
           {
-            "label": "Hà Giang, Việt Nam",
+            "label": "Đón tại Hà Giang",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Nhóm bạn thích khám phá",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Thuyền trên sông Nho Quế",
             "detail": ""
           }
         ],
@@ -95,81 +56,73 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "1 đêm khách sạn và 1 đêm homestay, phòng đôi"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Xe đi trọn tuyến từ Hà Giang"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "2 bữa sáng, 3 bữa trưa, 2 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Vé thuyền qua hẻm Tu Sản"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "Vé vào các điểm trong lịch trình"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên theo đoàn"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Hà Giang – Quản Bạ – Đồng Văn",
+            "description": "07:30, xe đón đoàn tại bến xe Hà Giang. Dừng ở cổng trời Quản Bạ, ăn trưa tại Yên Minh rồi ghé làng Lũng Cẩm. Chiều nhận phòng ở Đồng Văn, ăn tối và đi bộ vào phố cổ."
+          },
+          {
+            "title": "Ngày 2 · Đèo Mã Pí Lèng – Hẻm Tu Sản – Mèo Vạc",
+            "description": "Sau bữa sáng, xe dừng tại điểm ngắm sông trên đèo Mã Pí Lèng. Đoàn xuống bến, đi thuyền qua hẻm Tu Sản rồi ăn trưa. Chiều về Mèo Vạc, dùng bữa tối cùng chủ homestay."
+          },
+          {
+            "title": "Ngày 3 · Mèo Vạc – Yên Minh – Hà Giang",
+            "description": "Ăn sáng, trả phòng và ghé chợ Mèo Vạc. Xe đưa đoàn về qua Yên Minh, dừng ăn trưa dọc đường. Dự kiến trả khách tại bến xe Hà Giang lúc 17:30."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Ở Đồng Văn, thử bánh cuốn nóng chấm nước dùng thay cho nước mắm. Bữa tối tại Mèo Vạc là mâm cơm chung với thịt lợn bản, rau cải và canh nóng."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-01.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-02.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-04.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ha-giang-02.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Những ngôi nhà nhỏ, con đường quanh co và câu chuyện của người bản địa tạo nên một Hà Giang rất riêng. Hãy dành khoảng trống trong lịch trình để quan sát và lắng nghe."
+              "Giày đế bám sẽ tiện hơn dép khi đi xuống bến. Nếu bạn dễ say xe, hãy báo trước để được sắp xếp chỗ ngồi phù hợp trên những đoạn đèo."
             ],
-            "name": "Nhịp sống cao nguyên"
+            "name": "Đoạn đường xuống bến thuyền"
           }
         ],
         "meeting": {
-          "address": ["Hà Giang", "Việt Nam"],
+          "address": ["Bến xe Hà Giang"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "07:15 tại cổng chính. Xe khởi hành lúc 07:30. Nếu đi xe khách về Hà Nội, bạn nên chọn chuyến sau 19:00 để có thời gian ăn tối."
           ],
           "image": {
             "asset": "/public-site/images/ha-giang-03.webp"
@@ -178,69 +131,119 @@
         "excluded": [
           {
             "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
+              "Vé xe đến và rời Hà Giang",
+              "Bữa sáng ngày đầu và bữa tối ngày cuối"
             ]
           },
           {
             "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
+              "Phụ thu ở phòng riêng",
+              "Đồ uống gọi thêm và chi tiêu cá nhân"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Ha Giang, beyond the mountain roads",
-        "description": "Slow down among limestone peaks, the Nho Que River and villages tucked into the hills.",
-        "headline": ["Ha Giang, beyond the mountain roads"],
+        "title": "Ha Giang in 3 days – Dong Van, Ma Pi Leng and the Nho Que River",
+        "description": "From Ma Pi Leng Pass, the Nho Que River looks like a thread of green. A few hours later, you’ll be looking up from a boat between the cliffs of Tu San Canyon.",
+        "headline": [
+          "Ha Giang in 3 days – Dong Van, Ma Pi Leng and the Nho Que River"
+        ],
         "locationLabel": "Ha Giang, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 3,
+        "durationNights": 2,
+        "dates": "",
+        "guests": "Friends & explorers",
         "about": [
-          "A journey for those who want to see another side of Vietnam. Winding roads reveal deep valleys, small homes and the open skies of the limestone plateau.",
-          "Make time for Dong Van, a boat ride on the Nho Que River and unhurried stops along the way. This is an itinerary idea; the route and duration are discussed before travel."
+          "From Ma Pi Leng Pass, the Nho Que River looks like a thread of green. A few hours later, you’ll be looking up from a boat between the cliffs of Tu San Canyon.",
+          "Spend three days on the road across the rocky plateau, with nights in Dong Van and Meo Vac. The trip starts and ends in Ha Giang, a convenient connection if you’re taking the overnight bus from Hanoi."
         ],
-        "special": [
-          "Slow down among limestone peaks, the Nho Que River and villages tucked into the hills.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Morning light over the plateau"
-          },
-          {
-            "time": "08:00",
-            "description": "Breakfast and a village walk"
-          },
-          {
-            "time": "10:00",
-            "description": "Explore the roads around Dong Van"
-          },
-          {
-            "time": "14:00",
-            "description": "An idea for time on the Nho Que River"
-          },
-          {
-            "time": "17:00",
-            "description": "Pause for mountain and valley views"
-          },
-          {
-            "time": "19:00",
-            "description": "Dinner and a quiet evening"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["nghi-duong-da-lat", "kham-pha-ninh-binh"],
         "images": [
           {
@@ -259,22 +262,18 @@
         "coverImage": {
           "asset": "/public-site/images/ha-giang-02.webp"
         },
-        "cardTitle": ["Ha Giang, beyond the mountain roads"],
+        "cardTitle": ["Ha Giang – From the pass to the river"],
         "cardProperties": [
           {
-            "label": "Ha Giang, Vietnam",
+            "label": "Starts in Ha Giang",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Friends & explorers",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Nho Que boat trip",
             "detail": ""
           }
         ],
@@ -283,81 +282,73 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "One hotel night and one homestay night, twin share"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Road transfers from and back to Ha Giang"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "2 breakfasts, 3 lunches and 2 dinners"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Tu San Canyon boat ticket"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "Admission to the listed sights"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Guide throughout the trip"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Ha Giang to Dong Van via Quan Ba",
+            "description": "Meet at Ha Giang bus station at 07:30. Stop at Quan Ba Heaven’s Gate, have lunch in Yen Minh and visit Lung Cam village. Check in at Dong Van, then walk into the old quarter after dinner."
+          },
+          {
+            "title": "Day 2 · Ma Pi Leng Pass and Tu San Canyon",
+            "description": "After breakfast, stop at the river lookout on Ma Pi Leng Pass. Head down to the pier for a boat ride through Tu San Canyon before lunch. Continue to Meo Vac for dinner with your homestay hosts."
+          },
+          {
+            "title": "Day 3 · Meo Vac to Ha Giang via Yen Minh",
+            "description": "Visit Meo Vac market after breakfast and check-out. Drive back through Yen Minh with a lunch stop. Expect to reach Ha Giang bus station around 17:30."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "Try Dong Van’s steamed rice rolls dipped in hot broth. In Meo Vac, share a family dinner of local pork, mustard greens and soup."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-01.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-02.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-04.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ha-giang-02.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "Small homes, winding paths and local stories give Ha Giang its character. Leave space in your itinerary to observe and listen."
+              "Choose grippy shoes for the descent to the boat. If winding roads make you queasy, let us know in advance so we can help with seating."
             ],
-            "name": "Life in the highlands"
+            "name": "The path to the pier"
           }
         ],
         "meeting": {
-          "address": ["Ha Giang", "Vietnam"],
+          "address": ["Ha Giang bus station"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet by the main entrance at 07:15 for a 07:30 start. For the return to Hanoi, a bus after 19:00 leaves time for dinner."
           ],
           "image": {
             "asset": "/public-site/images/ha-giang-03.webp"
@@ -366,17 +357,100 @@
         "excluded": [
           {
             "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
+              "Travel to and from Ha Giang",
+              "First breakfast and final dinner"
             ]
           },
           {
             "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
+              "Single room supplement",
+              "Extra drinks and personal purchases"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   },
@@ -384,56 +458,21 @@
     "slug": "nghi-duong-da-lat",
     "locales": {
       "vi": {
-        "title": "Đà Lạt, một khoảng bình yên",
-        "description": "Rừng thông, sương sớm và những khoảng nghỉ dịu dàng giữa cao nguyên.",
-        "headline": ["Đà Lạt, một khoảng bình yên"],
+        "title": "Đà Lạt 3N2Đ – Săn mây Cầu Đất và dạo hồ Tuyền Lâm",
+        "description": "Buổi sáng thứ hai, bạn rời khách sạn khi phố còn tối. Đến lúc nắng chạm những luống chè Cầu Đất, ly cà phê trên tay vẫn còn nóng.",
+        "headline": ["Đà Lạt 3N2Đ – Săn mây Cầu Đất và dạo hồ Tuyền Lâm"],
         "locationLabel": "Đà Lạt, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 3,
+        "durationNights": 2,
+        "dates": "",
+        "guests": "Cặp đôi · Nhóm bạn",
         "about": [
-          "Đà Lạt dành chỗ cho những buổi sáng không vội. Bắt đầu bằng một tách cà phê, dạo dưới tán thông rồi trở về một không gian lưu trú yên tĩnh.",
-          "Ý tưởng nghỉ dưỡng kết hợp cảnh quan cao nguyên, những quán nhỏ và thời gian riêng. Hình ảnh nơi lưu trú mang tính tham khảo; địa điểm và dịch vụ cụ thể được xác nhận khi tư vấn."
+          "Buổi sáng thứ hai, bạn rời khách sạn khi phố còn tối. Đến lúc nắng chạm những luống chè Cầu Đất, ly cà phê trên tay vẫn còn nóng.",
+          "Cả hai đêm đều ở cùng một khách sạn gần chợ Đà Lạt. Sau buổi dậy sớm, bạn có trọn buổi chiều tự do để ngủ bù, tìm quán cà phê hoặc dạo quanh hồ Xuân Hương."
         ],
-        "special": [
-          "Rừng thông, sương sớm và những khoảng nghỉ dịu dàng giữa cao nguyên.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Đón sương sớm bên rừng thông"
-          },
-          {
-            "time": "08:00",
-            "description": "Bữa sáng nhẹ và cà phê"
-          },
-          {
-            "time": "10:00",
-            "description": "Dạo bộ trong không gian xanh"
-          },
-          {
-            "time": "14:00",
-            "description": "Thời gian riêng tại nơi lưu trú"
-          },
-          {
-            "time": "17:00",
-            "description": "Tìm một góc ngắm đồi xa"
-          },
-          {
-            "time": "19:00",
-            "description": "Khám phá hương vị Đà Lạt"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["trai-nghiem-hoi-an", "hanh-trinh-ha-long"],
         "images": [
           {
@@ -452,22 +491,18 @@
         "coverImage": {
           "asset": "/public-site/images/da-lat-03.webp"
         },
-        "cardTitle": ["Đà Lạt, một khoảng bình yên"],
+        "cardTitle": ["Đà Lạt – Bình minh trên đồi chè"],
         "cardProperties": [
           {
-            "label": "Đà Lạt, Việt Nam",
+            "label": "Đón tại Đà Lạt",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Cặp đôi · Nhóm bạn",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Săn mây tại Cầu Đất",
             "detail": ""
           }
         ],
@@ -476,50 +511,55 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "2 đêm khách sạn 3 sao, 2 khách/phòng"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Xe đưa đón theo lịch trình"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "2 bữa sáng, 2 bữa trưa, 1 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Vé điểm ngắm bình minh và ga Đà Lạt"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "1 ly cà phê tại Cầu Đất"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên các buổi tham quan"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Đồi thông và hồ Tuyền Lâm",
+            "description": "09:00, đón khách tại Quảng trường Lâm Viên. Ghé Thiền viện Trúc Lâm, đi bộ xuống hồ Tuyền Lâm rồi ăn trưa. Chiều nhận phòng và nghỉ ngơi trước bữa tối lẩu gà lá é."
+          },
+          {
+            "title": "Ngày 2 · Săn mây ở Cầu Đất",
+            "description": "04:30, xe đón tại khách sạn để lên điểm ngắm bình minh. Sau bữa sáng, đi bộ giữa các luống chè và thưởng thức cà phê. Ăn trưa ở trung tâm rồi tự do đến hết ngày."
+          },
+          {
+            "title": "Ngày 3 · Ga Đà Lạt và chợ trung tâm",
+            "description": "Ăn sáng, ghé ga Đà Lạt để xem đầu máy và những toa tàu cũ. Đoàn về chợ mua đặc sản, trả phòng trước 12:00 và kết thúc tại Quảng trường Lâm Viên."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Lẩu gà lá é thơm mùi lá vừa thả vào nồi là bữa tối đầu tiên của đoàn. Tối hôm sau, bạn có thể ghé chợ ăn bánh tráng nướng và uống sữa đậu nành nóng."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-da-lat-01.webp"
@@ -540,17 +580,17 @@
             "image": {
               "asset": "/public-site/images/da-lat-06.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Đôi khi, điểm nhấn của chuyến đi chỉ là một khu vườn yên tĩnh và tách cà phê còn ấm. Chọn ít điểm dừng hơn để có thêm thời gian tận hưởng."
+              "Biển mây phụ thuộc vào thời tiết. Hôm trời quang, bạn sẽ nhìn rõ từng nếp đồi phía xa. Nhớ mang áo khoác vì lúc chờ mặt trời lên khá lạnh."
             ],
-            "name": "Cà phê và những khu vườn"
+            "name": "Một buổi sáng trên đồi chè"
           }
         ],
         "meeting": {
-          "address": ["Đà Lạt", "Việt Nam"],
+          "address": ["Quảng trường Lâm Viên, Đà Lạt"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "Có mặt lúc 08:45 cạnh công trình nụ hoa atisô. Xe trả khách tại đây lúc 12:00 ngày cuối."
           ],
           "image": {
             "asset": "/public-site/images/da-lat-05.webp"
@@ -559,69 +599,119 @@
         "excluded": [
           {
             "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
+              "Vé máy bay hoặc xe đến Đà Lạt",
+              "Đưa đón sân bay Liên Khương"
             ]
           },
           {
             "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
+              "Bữa tối ngày hai và bữa trưa ngày ba",
+              "Phòng đơn và chi tiêu cá nhân"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Da Lat, a little room to breathe",
-        "description": "Pine forests, morning mist and gentle pauses in the highlands.",
-        "headline": ["Da Lat, a little room to breathe"],
+        "title": "Da Lat in 3 days – Sunrise at Cau Dat and Tuyen Lam Lake",
+        "description": "On your second morning, leave the hotel while the city is still asleep. Watch the first light reach the rows of tea at Cau Dat over a hot coffee.",
+        "headline": [
+          "Da Lat in 3 days – Sunrise at Cau Dat and Tuyen Lam Lake"
+        ],
         "locationLabel": "Da Lat, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 3,
+        "durationNights": 2,
+        "dates": "",
+        "guests": "Couples & friends",
         "about": [
-          "Da Lat makes room for slow mornings. Begin with coffee, walk beneath the pines and return to a quiet place to stay.",
-          "This stay idea brings together highland scenery, small cafes and time for yourself. Accommodation photographs are inspiration; specific stays and services are confirmed during consultation."
+          "On your second morning, leave the hotel while the city is still asleep. Watch the first light reach the rows of tea at Cau Dat over a hot coffee.",
+          "Stay two nights at the same hotel near Da Lat market. After the early start, the afternoon is yours for a nap, a café visit or a walk around Xuan Huong Lake."
         ],
-        "special": [
-          "Pine forests, morning mist and gentle pauses in the highlands.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Morning mist among the pines"
-          },
-          {
-            "time": "08:00",
-            "description": "A light breakfast and coffee"
-          },
-          {
-            "time": "10:00",
-            "description": "A walk through green surroundings"
-          },
-          {
-            "time": "14:00",
-            "description": "Personal time at your stay"
-          },
-          {
-            "time": "17:00",
-            "description": "Find a view across the hills"
-          },
-          {
-            "time": "19:00",
-            "description": "Discover the flavours of Da Lat"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["trai-nghiem-hoi-an", "hanh-trinh-ha-long"],
         "images": [
           {
@@ -640,22 +730,18 @@
         "coverImage": {
           "asset": "/public-site/images/da-lat-03.webp"
         },
-        "cardTitle": ["Da Lat, a little room to breathe"],
+        "cardTitle": ["Da Lat – Sunrise over the tea hills"],
         "cardProperties": [
           {
-            "label": "Da Lat, Vietnam",
+            "label": "Starts in Da Lat",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Couples & friends",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Cau Dat at dawn",
             "detail": ""
           }
         ],
@@ -664,50 +750,55 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "Two nights in a 3-star hotel, twin share"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Transport for scheduled outings"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "2 breakfasts, 2 lunches and 1 dinner"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Sunrise viewpoint and station admission"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "One coffee at Cau Dat"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Guide on scheduled visits"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Pine woods and Tuyen Lam Lake",
+            "description": "Meet at Lam Vien Square at 09:00. Visit Truc Lam Monastery and walk down to Tuyen Lam Lake before lunch. Check in and rest before a chicken hotpot dinner with fragrant basil."
+          },
+          {
+            "title": "Day 2 · Dawn at Cau Dat",
+            "description": "Leave the hotel at 04:30 for the sunrise viewpoint. After breakfast, walk among the tea bushes and stop for coffee. Have lunch in town and spend the rest of the day as you please."
+          },
+          {
+            "title": "Day 3 · Da Lat railway station and market",
+            "description": "After breakfast, visit the old locomotives and carriages at Da Lat station. Browse the market for local treats, check out before noon and finish at Lam Vien Square."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "On the first night, drop fresh basil into a bubbling chicken hotpot. The next evening is a good time to try grilled rice paper and hot soy milk at the market."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-da-lat-01.webp"
@@ -728,17 +819,17 @@
             "image": {
               "asset": "/public-site/images/da-lat-06.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "Sometimes the highlight is simply a quiet garden and a warm cup of coffee. Choose fewer stops and allow more time to enjoy them."
+              "Cloud cover varies with the weather. On a clear morning, you can trace the hills all the way to the horizon. Pack a warm layer for the wait before sunrise."
             ],
-            "name": "Coffee and garden corners"
+            "name": "A morning on the tea hills"
           }
         ],
         "meeting": {
-          "address": ["Da Lat", "Vietnam"],
+          "address": ["Lam Vien Square, Da Lat"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet by the glass artichoke bud at 08:45. Return to the same spot at noon on the final day."
           ],
           "image": {
             "asset": "/public-site/images/da-lat-05.webp"
@@ -747,17 +838,100 @@
         "excluded": [
           {
             "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
+              "Flights or bus tickets to Da Lat",
+              "Lien Khuong Airport transfers"
             ]
           },
           {
             "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
+              "Dinner on day two and lunch on day three",
+              "Single room supplement and personal expenses"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   },
@@ -765,56 +939,21 @@
     "slug": "trai-nghiem-hoi-an",
     "locales": {
       "vi": {
-        "title": "Hội An, chạm vào miền di sản",
-        "description": "Dạo qua những mái ngói, khoảng sân xanh và phố đèn lồng bên sông.",
-        "headline": ["Hội An, chạm vào miền di sản"],
+        "title": "Hội An 2N1Đ – Rừng dừa Bảy Mẫu và đêm hoa đăng",
+        "description": "Buổi sáng, người chèo thúng đưa bạn len qua những lạch nước dưới tán dừa Cẩm Thanh. Tối đến, bạn lại xuống thuyền, lần này để ngắm phố cổ lên đèn từ sông Hoài.",
+        "headline": ["Hội An 2N1Đ – Rừng dừa Bảy Mẫu và đêm hoa đăng"],
         "locationLabel": "Hội An, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Gia đình · Cặp đôi",
         "about": [
-          "Hội An đẹp trong những chi tiết nhỏ: sắc vàng trên tường cũ, bóng cây trước hiên và ánh đèn lồng khi phố lên đèn. Hãy khám phá bằng bước chân chậm rãi.",
-          "Gợi ý hành trình kết hợp phố cổ, văn hóa địa phương và những khoảng nghỉ bên sông. Các hoạt động và nơi lưu trú được lựa chọn theo thời gian và mong muốn của bạn."
+          "Buổi sáng, người chèo thúng đưa bạn len qua những lạch nước dưới tán dừa Cẩm Thanh. Tối đến, bạn lại xuống thuyền, lần này để ngắm phố cổ lên đèn từ sông Hoài.",
+          "Nghỉ một đêm gần phố cổ để có thể đi bộ ra chợ sớm, khi hàng mì vừa mở và những gánh rau còn đầy."
         ],
-        "special": [
-          "Dạo qua những mái ngói, khoảng sân xanh và phố đèn lồng bên sông.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Dạo phố khi nắng còn dịu"
-          },
-          {
-            "time": "08:00",
-            "description": "Dừng chân với bữa sáng địa phương"
-          },
-          {
-            "time": "10:00",
-            "description": "Khám phá kiến trúc phố cổ"
-          },
-          {
-            "time": "14:00",
-            "description": "Ghé một khoảng sân và quán nhỏ"
-          },
-          {
-            "time": "17:00",
-            "description": "Ngắm phố bên dòng sông"
-          },
-          {
-            "time": "19:00",
-            "description": "Dạo phố đèn lồng"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["kham-pha-ninh-binh", "nghi-duong-phu-quoc"],
         "images": [
           {
@@ -833,22 +972,18 @@
         "coverImage": {
           "asset": "/public-site/images/hoi-an-03.webp"
         },
-        "cardTitle": ["Hội An, chạm vào miền di sản"],
+        "cardTitle": ["Hội An – Đêm hoa đăng trên sông Hoài"],
         "cardProperties": [
           {
-            "label": "Hội An, Việt Nam",
+            "label": "Đón tại Đà Nẵng",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Gia đình · Cặp đôi",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Thuyền thúng ở Cẩm Thanh",
             "detail": ""
           }
         ],
@@ -857,50 +992,51 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "1 đêm khách sạn gần phố cổ, phòng đôi"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Xe khứ hồi Đà Nẵng – Hội An"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "1 bữa sáng, 2 bữa trưa, 1 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Thuyền thúng, thuyền sông Hoài và hoa đăng"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "Vé phố cổ và trải nghiệm làm vườn"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên tại các điểm tham quan"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Cẩm Thanh – Phố cổ – Sông Hoài",
+            "description": "08:00, xe đón tại Đà Nẵng và đưa đoàn đến rừng dừa Bảy Mẫu. Đi thuyền thúng, ăn trưa rồi nhận phòng. Chiều đi bộ qua Chùa Cầu và nhà cổ Tấn Ký. Sau bữa tối, xuống thuyền thả hoa đăng."
+          },
+          {
+            "title": "Ngày 2 · Chợ Hội An – Làng rau Trà Quế",
+            "description": "Dạo chợ, ăn sáng rồi trả phòng. Tại Trà Quế, cùng người trồng rau xới đất, tưới luống và hái rau thơm dùng cho bữa trưa. Xe đưa đoàn về Đà Nẵng lúc 15:00."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Cao lầu có sợi mì dày, thịt xá xíu thái mỏng và rau sống. Đến Trà Quế, bạn sẽ gặp lại những loại rau thơm ấy ngay trên luống rồi dùng cùng bánh xèo nóng."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-hoi-an-01.webp"
@@ -921,17 +1057,17 @@
             "image": {
               "asset": "/public-site/images/hoi-an-04.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Từ một mái nhà cũ đến ánh đèn phản chiếu trên mặt nước, Hội An luôn có điều để bạn dừng lại. Giữ sự tôn trọng với không gian sinh hoạt và văn hóa địa phương."
+              "Sau chuyến thuyền tối, bạn có thể đi bộ về khách sạn. Nếu thích chụp ảnh, thử quay lại đường Trần Phú trước bữa sáng để thấy những dãy cửa gỗ khi hàng quán chưa mở."
             ],
-            "name": "Những góc phố có câu chuyện"
+            "name": "Đi bộ trong phố cổ"
           }
         ],
         "meeting": {
-          "address": ["Hội An", "Việt Nam"],
+          "address": ["Bảo tàng Điêu khắc Chăm, Đà Nẵng"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "Gặp hướng dẫn viên trước cổng đường 2 Tháng 9 lúc 07:45. Xe khởi hành lúc 08:00 và trả khách tại cùng địa điểm ngày hôm sau."
           ],
           "image": {
             "asset": "/public-site/images/hoi-an-05.webp"
@@ -939,70 +1075,114 @@
         },
         "excluded": [
           {
-            "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
-            ]
+            "items": ["Chi phí đến Đà Nẵng", "May đo và mua sắm trong phố cổ"]
           },
           {
-            "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
-            ]
+            "items": ["Đồ uống ngoài bữa ăn", "Phụ thu phòng đơn"]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Hoi An, moments of living heritage",
-        "description": "Wander past tiled rooftops, green courtyards and lantern-lit streets by the river.",
-        "headline": ["Hoi An, moments of living heritage"],
+        "title": "Hoi An in 2 days – Coconut palms and lanterns on the river",
+        "description": "In the morning, a local boatman steers your round basket boat through the palms of Cam Thanh. After dark, board a wooden boat to see the old town lit up from the Hoai River.",
+        "headline": [
+          "Hoi An in 2 days – Coconut palms and lanterns on the river"
+        ],
         "locationLabel": "Hoi An, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Families & couples",
         "about": [
-          "Hoi An reveals itself in small details: yellow walls, shaded doorways and lanterns as evening arrives. Discover it at an unhurried pace.",
-          "This itinerary idea combines the old town, local culture and pauses by the river. Activities and stays are selected around your time and preferences."
+          "In the morning, a local boatman steers your round basket boat through the palms of Cam Thanh. After dark, board a wooden boat to see the old town lit up from the Hoai River.",
+          "Stay within walking distance of the old town so you can visit the market as the first noodle stalls open and the produce sellers unpack."
         ],
-        "special": [
-          "Wander past tiled rooftops, green courtyards and lantern-lit streets by the river.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Walk the streets in the soft morning light"
-          },
-          {
-            "time": "08:00",
-            "description": "Pause for a local breakfast"
-          },
-          {
-            "time": "10:00",
-            "description": "Discover old-town architecture"
-          },
-          {
-            "time": "14:00",
-            "description": "Visit a courtyard and a small cafe"
-          },
-          {
-            "time": "17:00",
-            "description": "Watch the town along the river"
-          },
-          {
-            "time": "19:00",
-            "description": "An evening among the lanterns"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["kham-pha-ninh-binh", "nghi-duong-phu-quoc"],
         "images": [
           {
@@ -1021,22 +1201,18 @@
         "coverImage": {
           "asset": "/public-site/images/hoi-an-03.webp"
         },
-        "cardTitle": ["Hoi An, moments of living heritage"],
+        "cardTitle": ["Hoi An – Lanterns on the Hoai River"],
         "cardProperties": [
           {
-            "label": "Hoi An, Vietnam",
+            "label": "Starts in Da Nang",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Families & couples",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Cam Thanh basket boats",
             "detail": ""
           }
         ],
@@ -1045,50 +1221,51 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "One night near the old town, twin share"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Return transfers from Da Nang"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "1 breakfast, 2 lunches and 1 dinner"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Basket boat, riverboat and lantern"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "Old town ticket and gardening activity"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Guide on all visits"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Cam Thanh, the old town and the Hoai River",
+            "description": "Leave Da Nang at 08:00 for a basket boat ride in Bay Mau coconut forest. Have lunch and check in. Walk to the Japanese Covered Bridge and Tan Ky Old House in the afternoon. After dinner, take a riverboat out to float a lantern."
+          },
+          {
+            "title": "Day 2 · Hoi An market and Tra Que vegetable village",
+            "description": "Explore the market, have breakfast and check out. At Tra Que, help a grower turn the soil, water the beds and gather herbs for lunch. Return to Da Nang by 15:00."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "Thick cao lau noodles come with sliced roast pork and fresh greens. At Tra Que, spot the same herbs in the garden before wrapping them around a crisp rice pancake at lunch."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-hoi-an-01.webp"
@@ -1109,17 +1286,17 @@
             "image": {
               "asset": "/public-site/images/hoi-an-04.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "From an old roof to lantern light reflected on the water, Hoi An gives you reasons to pause. Be mindful of local homes and cultural spaces."
+              "Walk back to the hotel after the evening boat trip. For a quieter view, return to Tran Phu Street before breakfast while the wooden shopfronts are still closed."
             ],
-            "name": "Streets with stories to tell"
+            "name": "Walking the old town"
           }
         ],
         "meeting": {
-          "address": ["Hoi An", "Vietnam"],
+          "address": ["Museum of Cham Sculpture, Da Nang"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet the guide at the 2 Thang 9 Street entrance at 07:45. The vehicle leaves at 08:00 and returns here the next day."
           ],
           "image": {
             "asset": "/public-site/images/hoi-an-05.webp"
@@ -1128,17 +1305,100 @@
         "excluded": [
           {
             "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
+              "Travel to Da Nang",
+              "Tailoring and shopping in the old town"
             ]
           },
           {
             "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
+              "Drinks outside scheduled meals",
+              "Single room supplement"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   },
@@ -1146,56 +1406,21 @@
     "slug": "kham-pha-ninh-binh",
     "locales": {
       "vi": {
-        "title": "Ninh Bình, giữa miền non nước",
-        "description": "Một nhịp chèo, một khoảng xanh và những dãy núi đá vôi soi bóng xuống dòng nước.",
-        "headline": ["Ninh Bình, giữa miền non nước"],
+        "title": "Ninh Bình 2N1Đ – Tràng An, Hang Múa và chùa Bái Đính",
+        "description": "Ngày đầu, chiếc đò nhỏ đưa bạn qua những hang thấp ở Tràng An. Sáng hôm sau, từ lối lên đỉnh Hang Múa, bạn nhìn thấy cả dòng sông uốn giữa những thửa ruộng Tam Cốc.",
+        "headline": ["Ninh Bình 2N1Đ – Tràng An, Hang Múa và chùa Bái Đính"],
         "locationLabel": "Ninh Bình, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Gia đình · Nhóm bạn",
         "about": [
-          "Ninh Bình mở ra một khung cảnh vừa gần gũi vừa khác biệt. Những dãy núi đá vôi, đồng ruộng và dòng nước tạo nên nhịp khám phá nhẹ nhàng.",
-          "Dành thời gian cho Tràng An, Tam Cốc và những con đường nhỏ giữa thiên nhiên. Lịch trình là gợi ý để bạn trao đổi cùng Hafo Travel, không phải lịch khởi hành đã mở bán."
+          "Ngày đầu, chiếc đò nhỏ đưa bạn qua những hang thấp ở Tràng An. Sáng hôm sau, từ lối lên đỉnh Hang Múa, bạn nhìn thấy cả dòng sông uốn giữa những thửa ruộng Tam Cốc.",
+          "Đêm ở Tam Cốc giúp bạn lên Hang Múa từ sớm, trước khi các đoàn xe từ Hà Nội tới. Ai muốn nghỉ chân có thể ở lại khu vườn dưới chân núi."
         ],
-        "special": [
-          "Một nhịp chèo, một khoảng xanh và những dãy núi đá vôi soi bóng xuống dòng nước.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Đón ngày mới giữa thung lũng"
-          },
-          {
-            "time": "08:00",
-            "description": "Ăn sáng và chuẩn bị cho ngày khám phá"
-          },
-          {
-            "time": "10:00",
-            "description": "Gợi ý trải nghiệm thuyền Tràng An"
-          },
-          {
-            "time": "14:00",
-            "description": "Dạo giữa cảnh quan Tam Cốc"
-          },
-          {
-            "time": "17:00",
-            "description": "Ngắm ánh chiều trên mặt nước"
-          },
-          {
-            "time": "19:00",
-            "description": "Bữa tối và thời gian thư giãn"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["hanh-trinh-ha-long", "kham-pha-ha-giang"],
         "images": [
           {
@@ -1214,22 +1439,18 @@
         "coverImage": {
           "asset": "/public-site/images/ninh-binh-01.webp"
         },
-        "cardTitle": ["Ninh Bình, giữa miền non nước"],
+        "cardTitle": ["Ninh Bình – Thuyền Tràng An, đỉnh Hang Múa"],
         "cardProperties": [
           {
-            "label": "Ninh Bình, Việt Nam",
+            "label": "Đón tại Hà Nội",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Gia đình · Nhóm bạn",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Ngủ đêm ở Tam Cốc",
             "detail": ""
           }
         ],
@@ -1238,81 +1459,69 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "1 đêm phòng đôi tại Tam Cốc"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Xe khứ hồi từ Hà Nội"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "1 bữa sáng, 2 bữa trưa, 1 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Đò Tràng An và xe điện Bái Đính"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "Vé Hang Múa và cố đô Hoa Lư"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên suốt tuyến"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Hà Nội – Bái Đính – Tràng An",
+            "description": "07:00, khởi hành từ Nhà hát Lớn Hà Nội. Đi xe điện vào khu chùa Bái Đính và thăm hành lang La Hán. Sau bữa trưa, dành khoảng ba giờ đi đò Tràng An. Nhận phòng tại Tam Cốc và ăn tối."
+          },
+          {
+            "title": "Ngày 2 · Hang Múa – Hoa Lư – Hà Nội",
+            "description": "Ăn sáng rồi đi Hang Múa lúc 07:30. Đoàn về trả phòng, ghé đền vua Đinh và đền vua Lê tại cố đô Hoa Lư. Ăn trưa trước khi lên xe về Hà Nội, dự kiến đến nơi lúc 16:30."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Bữa trưa có dê núi ăn kèm lá sung và cơm cháy chấm sốt nóng. Nếu không ăn thịt dê, bạn có thể báo trước để đổi sang món gà."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-06.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-03.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-07.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ninh-binh-06.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Nhìn cảnh quan từ mặt nước mang lại một cảm nhận khác về Ninh Bình. Những khoảng lặng và âm thanh tự nhiên là một phần đáng nhớ của trải nghiệm."
+              "Bạn có thể dừng ở lưng chừng để ngắm đồng lúa hoặc tiếp tục leo lên cao. Hẹn gặp lại cả đoàn tại lối vào để cùng đi Hoa Lư."
             ],
-            "name": "Một nhịp chèo thật chậm"
+            "name": "Chọn điểm dừng ở Hang Múa"
           }
         ],
         "meeting": {
-          "address": ["Ninh Bình", "Việt Nam"],
+          "address": ["Nhà hát Lớn Hà Nội"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "Tập trung lúc 06:45 tại khu vực trước Nhà hát Lớn, số 1 Tràng Tiền. Xe rời điểm đón lúc 07:00."
           ],
           "image": {
             "asset": "/public-site/images/ninh-binh-01.webp"
@@ -1320,70 +1529,112 @@
         },
         "excluded": [
           {
-            "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
-            ]
+            "items": ["Đưa đón tại nhà riêng", "Thuê xe đạp tại Tam Cốc"]
           },
           {
-            "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
-            ]
+            "items": ["Đồ uống gọi thêm", "Phòng đơn và chi tiêu cá nhân"]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Ninh Binh, where rivers meet the mountains",
-        "description": "Quiet waterways, green valleys and limestone peaks reflected in the river.",
-        "headline": ["Ninh Binh, where rivers meet the mountains"],
+        "title": "Ninh Binh in 2 days – Trang An, Hang Mua and Bai Dinh",
+        "description": "On the first day, duck under low cave roofs in a rowing boat at Trang An. The next morning, climb Hang Mua for a view of the river winding through the fields of Tam Coc.",
+        "headline": ["Ninh Binh in 2 days – Trang An, Hang Mua and Bai Dinh"],
         "locationLabel": "Ninh Binh, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Families & friends",
         "about": [
-          "Ninh Binh feels both familiar and extraordinary. Limestone peaks, open fields and waterways set an easy rhythm for exploration.",
-          "Make time for Trang An, Tam Coc and small paths through the countryside. This is inspiration to discuss with Hafo Travel, rather than a scheduled departure on sale."
+          "On the first day, duck under low cave roofs in a rowing boat at Trang An. The next morning, climb Hang Mua for a view of the river winding through the fields of Tam Coc.",
+          "A night in Tam Coc gives you an early start at Hang Mua before the coaches arrive from Hanoi. If you prefer to skip the climb, enjoy the garden at the foot of the hill."
         ],
-        "special": [
-          "Quiet waterways, green valleys and limestone peaks reflected in the river.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Greet the day in the valley"
-          },
-          {
-            "time": "08:00",
-            "description": "Breakfast and time to get ready"
-          },
-          {
-            "time": "10:00",
-            "description": "An idea for a Trang An boat journey"
-          },
-          {
-            "time": "14:00",
-            "description": "Explore the landscape around Tam Coc"
-          },
-          {
-            "time": "17:00",
-            "description": "Watch the afternoon light on the water"
-          },
-          {
-            "time": "19:00",
-            "description": "Dinner and time to unwind"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["hanh-trinh-ha-long", "kham-pha-ha-giang"],
         "images": [
           {
@@ -1402,22 +1653,18 @@
         "coverImage": {
           "asset": "/public-site/images/ninh-binh-01.webp"
         },
-        "cardTitle": ["Ninh Binh, where rivers meet the mountains"],
+        "cardTitle": ["Ninh Binh – Trang An by boat, Hang Mua on foot"],
         "cardProperties": [
           {
-            "label": "Ninh Binh, Vietnam",
+            "label": "Starts in Hanoi",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Families & friends",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Overnight in Tam Coc",
             "detail": ""
           }
         ],
@@ -1426,81 +1673,69 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "One night in Tam Coc, twin share"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Return transport from Hanoi"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "1 breakfast, 2 lunches and 1 dinner"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Trang An boat and Bai Dinh shuttle"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "Admission to Hang Mua and Hoa Lu"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Guide throughout the trip"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Hanoi to Bai Dinh and Trang An",
+            "description": "Depart Hanoi Opera House at 07:00. Take the electric shuttle into Bai Dinh and visit the Arhat corridor. After lunch, spend about three hours on a rowing boat at Trang An. Check in and have dinner in Tam Coc."
+          },
+          {
+            "title": "Day 2 · Hang Mua and Hoa Lu, then back to Hanoi",
+            "description": "Head to Hang Mua at 07:30 after breakfast. Check out and visit the temples of Kings Dinh and Le in the former capital of Hoa Lu. After lunch, drive back to Hanoi for an estimated 16:30 arrival."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "Lunch features local goat served with fig leaves and crispy rice dipped in warm sauce. Let us know in advance if you would prefer chicken."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-06.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-ha-noi-03.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-07.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ninh-binh-06.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "Seeing the landscape from the water offers a different perspective on Ninh Binh. Quiet moments and natural sounds are part of what makes it memorable."
+              "Pause halfway up for a view across the rice fields or continue to the top. Everyone meets again by the entrance before travelling to Hoa Lu."
             ],
-            "name": "A slower rhythm on the river"
+            "name": "Choosing a viewpoint at Hang Mua"
           }
         ],
         "meeting": {
-          "address": ["Ninh Binh", "Vietnam"],
+          "address": ["Hanoi Opera House"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet in front of the Opera House at 1 Trang Tien at 06:45. The coach leaves at 07:00."
           ],
           "image": {
             "asset": "/public-site/images/ninh-binh-01.webp"
@@ -1508,18 +1743,98 @@
         },
         "excluded": [
           {
-            "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
-            ]
+            "items": ["Private home pickup", "Bike hire in Tam Coc"]
           },
           {
             "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
+              "Extra drinks",
+              "Single room supplement and personal expenses"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   },
@@ -1527,56 +1842,21 @@
     "slug": "hanh-trinh-ha-long",
     "locales": {
       "vi": {
-        "title": "Hạ Long, thảnh thơi giữa vịnh",
-        "description": "Mặt nước êm, những đảo đá vôi và một khoảng nghỉ hướng ra chân trời.",
-        "headline": ["Hạ Long, thảnh thơi giữa vịnh"],
+        "title": "Du thuyền Hạ Long 2N1Đ – Hang Sửng Sốt và đảo Ti Tốp",
+        "description": "Khi những chuyến tàu trong ngày quay về cảng, bạn vẫn còn cả buổi tối trên vịnh. Từ boong tàu, nhìn nắng tắt dần sau các đảo đá trước khi xuống nhà hàng ăn tối.",
+        "headline": ["Du thuyền Hạ Long 2N1Đ – Hang Sửng Sốt và đảo Ti Tốp"],
         "locationLabel": "Hạ Long, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Cặp đôi · Gia đình",
         "about": [
-          "Hạ Long phù hợp với những ngày muốn đổi nhịp. Ngắm các đảo đá vôi từ mặt nước, dành thời gian trên boong và cảm nhận không gian rộng mở của vịnh.",
-          "Ảnh du thuyền và cảnh quan là tư liệu gợi cảm hứng. Tàu, tuyến đi, phòng và dịch vụ sẽ được trao đổi, xác nhận riêng trước khi bạn quyết định."
+          "Khi những chuyến tàu trong ngày quay về cảng, bạn vẫn còn cả buổi tối trên vịnh. Từ boong tàu, nhìn nắng tắt dần sau các đảo đá trước khi xuống nhà hàng ăn tối.",
+          "Hành trình hai ngày xuất phát từ Tuần Châu. Bạn nghỉ trong cabin riêng có cửa sổ, dành buổi chiều đầu ở đảo Ti Tốp và sáng hôm sau khám phá hang Sửng Sốt."
         ],
-        "special": [
-          "Mặt nước êm, những đảo đá vôi và một khoảng nghỉ hướng ra chân trời.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Ngắm ánh sáng sớm trên vịnh"
-          },
-          {
-            "time": "08:00",
-            "description": "Bữa sáng với tầm nhìn rộng mở"
-          },
-          {
-            "time": "10:00",
-            "description": "Khám phá cảnh quan từ mặt nước"
-          },
-          {
-            "time": "14:00",
-            "description": "Thời gian thư giãn trên hành trình"
-          },
-          {
-            "time": "17:00",
-            "description": "Ngắm các đảo đá vôi lúc chiều"
-          },
-          {
-            "time": "19:00",
-            "description": "Bữa tối và một buổi tối yên tĩnh"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["nghi-duong-phu-quoc", "nghi-duong-da-lat"],
         "images": [
           {
@@ -1595,22 +1875,18 @@
         "coverImage": {
           "asset": "/public-site/images/ha-long-05.webp"
         },
-        "cardTitle": ["Hạ Long, thảnh thơi giữa vịnh"],
+        "cardTitle": ["Hạ Long – Một đêm trên vịnh"],
         "cardProperties": [
           {
-            "label": "Hạ Long, Việt Nam",
+            "label": "Đón tại Tuần Châu",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Cặp đôi · Gia đình",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Cabin riêng trên du thuyền",
             "detail": ""
           }
         ],
@@ -1619,81 +1895,69 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "1 đêm cabin riêng cho 2 khách"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Thuyền trung chuyển giữa tàu và bờ"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "1 bữa sáng nhẹ, 2 bữa trưa, 1 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Vé tham quan vịnh, hang và đảo"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "Dụng cụ câu mực buổi tối"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên trên tàu"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Tuần Châu – Đảo Ti Tốp – Đêm trên vịnh",
+            "description": "11:30, làm thủ tục ở cảng Tuần Châu. Nhận cabin và ăn trưa khi tàu rời bến. Chiều lên đảo Ti Tốp, chọn tắm biển hoặc leo lên đài quan sát. Trở lại tàu lúc 17:00, ăn tối và thử câu mực cùng thủy thủ đoàn."
+          },
+          {
+            "title": "Ngày 2 · Hang Sửng Sốt – Tuần Châu",
+            "description": "06:30, dùng bữa sáng nhẹ trên tàu. Thuyền nhỏ đưa đoàn vào bờ để đi bộ qua các khoang hang Sửng Sốt. Về tàu trả cabin lúc 09:30, ăn trưa sớm và cập cảng khoảng 11:30."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Bữa tối trên tàu có cá hấp, tôm và rau theo mùa. Sáng hôm sau, bữa ăn được chia làm hai lần để bạn có thể lên bờ thăm hang từ sớm. Hãy báo trước nếu bạn dị ứng hải sản."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-hoi-an-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-thanh-pho-ho-chi-minh-01.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-06.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-08.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ha-long-06.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Giữa các đảo đá và mặt nước, hãy dành thời gian cho những điều thật đơn giản: ngắm cảnh, đọc sách và trò chuyện cùng người đồng hành."
+              "Nếu muốn chụp toàn cảnh vịnh, hãy đi thẳng lên đài quan sát khi vừa cập đảo. Nếu đi cùng trẻ nhỏ, bãi cát gần cầu tàu thuận tiện hơn. Cả nhóm gặp lại nhau ở cầu tàu trước giờ về."
             ],
-            "name": "Khoảng trời trên mặt nước"
+            "name": "Hai cách khám phá Ti Tốp"
           }
         ],
         "meeting": {
-          "address": ["Hạ Long", "Việt Nam"],
+          "address": ["Cảng tàu khách quốc tế Tuần Châu, Hạ Long"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "Có mặt tại sảnh nhà ga lúc 11:15. Mang theo giấy tờ tùy thân để làm thủ tục lưu trú trên vịnh. Tuyến tham quan có thể thay đổi theo điều phối của cảng vụ."
           ],
           "image": {
             "asset": "/public-site/images/ha-long-05.webp"
@@ -1702,69 +1966,116 @@
         "excluded": [
           {
             "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
+              "Xe đến và rời cảng Tuần Châu",
+              "Đồ uống tại quầy bar và minibar"
             ]
           },
           {
-            "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
-            ]
+            "items": ["Dịch vụ spa trên tàu", "Phụ thu ở cabin một mình"]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Ha Long, an unhurried escape on the bay",
-        "description": "Calm water, limestone islands and a pause with the horizon in view.",
-        "headline": ["Ha Long, an unhurried escape on the bay"],
+        "title": "Ha Long Bay overnight cruise – Sung Sot Cave and Ti Top Island",
+        "description": "As the day boats head back to port, your evening on the bay is just beginning. Watch the last light fade behind the limestone islands from the upper deck before heading down to dinner.",
+        "headline": [
+          "Ha Long Bay overnight cruise – Sung Sot Cave and Ti Top Island"
+        ],
         "locationLabel": "Ha Long, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 2,
+        "durationNights": 1,
+        "dates": "",
+        "guests": "Couples & families",
         "about": [
-          "Ha Long invites a change of pace. See limestone islands from the water, spend time on deck and enjoy the openness of the bay.",
-          "Cruise and landscape photographs are inspiration. The vessel, route, cabin and services are discussed and confirmed separately before you decide."
+          "As the day boats head back to port, your evening on the bay is just beginning. Watch the last light fade behind the limestone islands from the upper deck before heading down to dinner.",
+          "Sail from Tuan Chau and spend the night in a private cabin with a window. The first afternoon is for Ti Top Island, with a visit to Sung Sot Cave the following morning."
         ],
-        "special": [
-          "Calm water, limestone islands and a pause with the horizon in view.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Morning light across the bay"
-          },
-          {
-            "time": "08:00",
-            "description": "Breakfast with an open view"
-          },
-          {
-            "time": "10:00",
-            "description": "Discover the landscape from the water"
-          },
-          {
-            "time": "14:00",
-            "description": "Time to relax along the way"
-          },
-          {
-            "time": "17:00",
-            "description": "Limestone islands in the afternoon light"
-          },
-          {
-            "time": "19:00",
-            "description": "Dinner and a quiet evening"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["nghi-duong-phu-quoc", "nghi-duong-da-lat"],
         "images": [
           {
@@ -1783,22 +2094,18 @@
         "coverImage": {
           "asset": "/public-site/images/ha-long-05.webp"
         },
-        "cardTitle": ["Ha Long, an unhurried escape on the bay"],
+        "cardTitle": ["Ha Long Bay – A night on board"],
         "cardProperties": [
           {
-            "label": "Ha Long, Vietnam",
+            "label": "Starts at Tuan Chau",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Couples & families",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Private cruise cabin",
             "detail": ""
           }
         ],
@@ -1807,81 +2114,69 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "One night in a private cabin for two"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Tender transfers to and from shore"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "1 light breakfast, 2 lunches and 1 dinner"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Bay, cave and island admission"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "Evening squid fishing equipment"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Onboard guide"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Tuan Chau to Ti Top Island",
+            "description": "Check in at Tuan Chau port at 11:30. Settle into your cabin and have lunch as the boat sets sail. On Ti Top Island, swim or climb to the lookout. Return to the boat at 17:00 for dinner and a chance to try squid fishing with the crew."
+          },
+          {
+            "title": "Day 2 · Sung Sot Cave and the return to Tuan Chau",
+            "description": "Have a light breakfast at 06:30. A tender takes you ashore to walk through the chambers of Sung Sot Cave. Check out of your cabin at 09:30 and enjoy brunch on the return cruise, arriving around 11:30."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "Dinner on board includes steamed fish, prawns and seasonal greens. A light breakfast before the cave visit leaves time for a leisurely brunch on the way back. Please tell us about seafood allergies in advance."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
-          "images": [
-            {
-              "asset": "/public-site/images/am-thuc-hoi-an-05.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-thanh-pho-ho-chi-minh-01.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-06.webp"
-            },
-            {
-              "asset": "/public-site/images/am-thuc-da-lat-08.webp"
-            }
-          ]
+          "meals": [],
+          "diets": [],
+          "images": []
         },
         "team": [
           {
             "image": {
               "asset": "/public-site/images/ha-long-06.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "Among the islands and waterways, make time for simple things: the view, a book and a conversation with your travelling companion."
+              "For a wide view of the bay, head straight to the lookout on arrival. Families with young children may prefer the sandy beach by the pier. Meet back at the pier for the tender ride."
             ],
-            "name": "Open skies above the water"
+            "name": "Two ways to enjoy Ti Top"
           }
         ],
         "meeting": {
-          "address": ["Ha Long", "Vietnam"],
+          "address": ["Tuan Chau International Passenger Port, Ha Long"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet in the passenger terminal at 11:15. Bring identification for overnight registration. The port authority may adjust the sailing route."
           ],
           "image": {
             "asset": "/public-site/images/ha-long-05.webp"
@@ -1890,17 +2185,97 @@
         "excluded": [
           {
             "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
+              "Transport to and from Tuan Chau",
+              "Bar and minibar drinks"
             ]
           },
           {
-            "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
-            ]
+            "items": ["Onboard spa treatments", "Single occupancy supplement"]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   },
@@ -1908,66 +2283,31 @@
     "slug": "nghi-duong-phu-quoc",
     "locales": {
       "vi": {
-        "title": "Phú Quốc, những ngày bên biển",
-        "description": "Biển xanh, bóng dừa và những khoảng nghỉ chỉ dành cho bạn.",
-        "headline": ["Phú Quốc, những ngày bên biển"],
+        "title": "Phú Quốc 4N3Đ – Bãi Khem, Nam đảo và cáp treo Hòn Thơm",
+        "description": "Từ cabin cáp treo rời ga An Thới, bạn có thể nhìn xuống những chiếc tàu cá neo sát nhau trong cảng. Qua khỏi mũi đất, trước mắt là cả một vùng biển xanh và những hòn đảo nhỏ.",
+        "headline": ["Phú Quốc 4N3Đ – Bãi Khem, Nam đảo và cáp treo Hòn Thơm"],
         "locationLabel": "Phú Quốc, Việt Nam",
-        "dates": "Thời gian trao đổi khi tư vấn",
-        "guests": "Cặp đôi · Gia đình · Nhóm bạn",
+        "durationDays": 4,
+        "durationNights": 3,
+        "dates": "",
+        "guests": "Gia đình · Nhóm bạn",
         "about": [
-          "Một kỳ nghỉ ở Phú Quốc có thể bắt đầu rất đơn giản: đi chân trần trên cát, nhìn mặt biển đổi màu và dành thêm thời gian cho người thân.",
-          "Từ Bãi Khem đến những không gian nghỉ dưỡng nhiều cây xanh, hành trình được gợi mở theo nhịp của bạn. Hình ảnh resort mang tính tham khảo, không xác nhận quan hệ đối tác hay đặt phòng."
+          "Từ cabin cáp treo rời ga An Thới, bạn có thể nhìn xuống những chiếc tàu cá neo sát nhau trong cảng. Qua khỏi mũi đất, trước mắt là cả một vùng biển xanh và những hòn đảo nhỏ.",
+          "Ba đêm ở cùng một khách sạn gần biển. Một ngày dành cho Hòn Thơm, một ngày ghé làng chài và Bãi Khem. Bạn có hai buổi tối tự do để ăn hải sản hoặc đi chợ đêm."
         ],
-        "special": [
-          "Biển xanh, bóng dừa và những khoảng nghỉ chỉ dành cho bạn.",
-          "Không cần đi thật nhiều để có một chuyến đi đáng nhớ. Hãy chọn những trải nghiệm phù hợp và dành thời gian cảm nhận."
-        ],
-        "program": {
-          "checkIn": "Theo nơi lưu trú",
-          "checkOut": "Theo nơi lưu trú",
-          "description": [
-            "Lịch dưới đây là ý tưởng cho một ngày trải nghiệm. Thứ tự, thời gian và dịch vụ cụ thể được trao đổi theo nhu cầu; chưa phải chương trình đã xác nhận."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "Dạo biển trong ánh sáng sớm"
-          },
-          {
-            "time": "08:00",
-            "description": "Bữa sáng và thời gian nghỉ ngơi"
-          },
-          {
-            "time": "10:00",
-            "description": "Khám phá một góc biển yêu thích"
-          },
-          {
-            "time": "14:00",
-            "description": "Thư giãn dưới bóng cây"
-          },
-          {
-            "time": "17:00",
-            "description": "Ngắm biển khi ngày dịu lại"
-          },
-          {
-            "time": "19:00",
-            "description": "Bữa tối với hương vị miền biển"
-          }
-        ],
-        "scheduleDescription": [
-          "Bạn có thể dành thêm thời gian nghỉ hoặc thay đổi các điểm dừng khi trao đổi lịch trình. Mỗi lựa chọn cần phù hợp với thời tiết, điều kiện thực tế và người đồng hành."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["kham-pha-ha-giang", "trai-nghiem-hoi-an"],
         "images": [
-          {
-            "asset": "/public-site/images/phu-quoc-02.webp"
-          },
           {
             "asset": "/public-site/images/phu-quoc-04.webp"
           },
           {
             "asset": "/public-site/images/phu-quoc-03.webp"
+          },
+          {
+            "asset": "/public-site/images/phu-quoc-02.webp"
           },
           {
             "asset": "/public-site/images/phu-quoc-06.webp"
@@ -1976,22 +2316,18 @@
         "coverImage": {
           "asset": "/public-site/images/phu-quoc-05.webp"
         },
-        "cardTitle": ["Phú Quốc, những ngày bên biển"],
+        "cardTitle": ["Phú Quốc – Từ Bãi Khem đến Hòn Thơm"],
         "cardProperties": [
           {
-            "label": "Phú Quốc, Việt Nam",
+            "label": "Đón tại sân bay Phú Quốc",
             "detail": ""
           },
           {
-            "label": "Lịch trình gợi ý",
+            "label": "Gia đình · Nhóm bạn",
             "detail": ""
           },
           {
-            "label": "Đi theo nhịp của bạn",
-            "detail": ""
-          },
-          {
-            "label": "Thiên nhiên & văn hóa",
+            "label": "Cáp treo khứ hồi Hòn Thơm",
             "detail": ""
           }
         ],
@@ -2000,50 +2336,59 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Cảm hứng lựa chọn nơi lưu trú"
+                "label": "3 đêm khách sạn 4 sao, 2 khách/phòng"
               },
               {
-                "icon": "optional",
-                "label": "Thời gian khám phá cảnh quan"
+                "icon": "integration-icon",
+                "label": "Đưa đón sân bay và xe tham quan"
               },
               {
                 "icon": "meals",
-                "label": "Gợi ý hương vị địa phương"
+                "label": "3 bữa sáng, 3 bữa trưa, 1 bữa tối"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Khoảng nghỉ theo nhu cầu"
+                "icon": "workshops",
+                "label": "Cáp treo Hòn Thơm hai chiều"
               },
               {
-                "icon": "workshops",
-                "label": "Những điểm dừng văn hóa"
+                "icon": "optional",
+                "label": "Vé công viên nước trên đảo"
               },
               {
                 "icon": "support",
-                "label": "Trao đổi trực tiếp cùng Hafo"
+                "label": "Hướng dẫn viên các buổi tham quan"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Ngày 1 · Sân bay Phú Quốc – Dương Đông",
+            "description": "11:00, xe đón đoàn tại sân bay. Ăn trưa, nhận phòng từ 14:00 và nghỉ ngơi. Chiều đi bộ ra biển ngắm hoàng hôn, tối dùng bữa cùng đoàn tại Dương Đông."
+          },
+          {
+            "title": "Ngày 2 · An Thới – Cáp treo Hòn Thơm",
+            "description": "Sau bữa sáng, xe đưa đoàn đến ga An Thới. Đi cáp treo vượt biển sang Hòn Thơm, vui chơi ở công viên nước và ăn trưa trên đảo. Chiều về bằng cáp treo, dạo thị trấn Hoàng Hôn. Bữa tối tự túc."
+          },
+          {
+            "title": "Ngày 3 · Làng chài Hàm Ninh – Bãi Khem",
+            "description": "Buổi sáng ghé làng chài Hàm Ninh và vườn tiêu. Sau bữa trưa, dành cả buổi chiều ở Bãi Khem để tắm biển. Xe đón về khách sạn lúc 16:30. Tối tự do khám phá chợ đêm Phú Quốc."
+          },
+          {
+            "title": "Ngày 4 · Dương Đông – Sân bay Phú Quốc",
+            "description": "Ăn sáng tại khách sạn, tự do tắm biển hoặc mua đặc sản. Trả phòng lúc 11:00, xe đưa đoàn ra sân bay khoảng 12:00."
+          }
+        ],
         "food": {
           "description": [
-            "Dành một khoảng dừng cho bữa ăn, quán nhỏ và hương vị Việt. Bộ ảnh bên dưới là tư liệu gợi cảm hứng ẩm thực Việt Nam, không phải thực đơn hoặc dịch vụ đã bao gồm trong hành trình."
+            "Bữa tối đầu tiên có gỏi cá trích cuốn bánh tráng với dừa nạo và rau thơm. Nếu thích món chín, bạn có thể chọn cá nướng. Khi đi chợ đêm, thử thêm một ly kem dừa."
           ],
-          "meals": [
-            "Bữa sáng thong thả",
-            "Bữa trưa theo nhịp khám phá",
-            "Bữa tối cùng người đồng hành"
-          ],
-          "diets": [
-            "Trao đổi khẩu vị trước chuyến đi",
-            "Thông báo thực phẩm dị ứng",
-            "Xác nhận lựa chọn ăn riêng"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-phu-quoc-01.webp"
@@ -2064,17 +2409,17 @@
             "image": {
               "asset": "/public-site/images/phu-quoc-05.webp"
             },
-            "role": "Cảm hứng địa phương",
+            "role": "",
             "bio": [
-              "Không cần lấp đầy từng giờ. Chừa một buổi chiều cho bãi biển, một cuốn sách hoặc khoảng thời gian bên gia đình."
+              "Để sẵn đồ bơi, khăn và một bộ quần áo khô trong túi mang theo lên cáp treo. Sau khi chơi ở công viên nước, bạn có thể thay đồ ngay trên đảo trước khi về An Thới."
             ],
-            "name": "Ở lại thêm một chút"
+            "name": "Một túi nhỏ mang sang đảo"
           }
         ],
         "meeting": {
-          "address": ["Phú Quốc", "Việt Nam"],
+          "address": ["Sảnh đến quốc nội, sân bay Phú Quốc"],
           "description": [
-            "Điểm đón, nơi lưu trú và địa chỉ cụ thể sẽ được xác nhận khi trao đổi hành trình. Hình ảnh giới thiệu không gian của điểm đến."
+            "Gặp hướng dẫn viên lúc 10:45 tại lối ra sảnh đến. Nên chọn chuyến bay đến trước 10:15 ngày đầu và rời Phú Quốc sau 14:00 ngày cuối."
           ],
           "image": {
             "asset": "/public-site/images/phu-quoc-07.webp"
@@ -2083,69 +2428,119 @@
         "excluded": [
           {
             "items": [
-              "Thời gian và thời lượng chuyến đi",
-              "Nơi lưu trú và phương tiện"
+              "Vé máy bay khứ hồi Phú Quốc",
+              "Bữa tối ngày hai, ngày ba và bữa trưa ngày cuối"
             ]
           },
           {
             "items": [
-              "Ngân sách và dịch vụ lựa chọn",
-              "Điều kiện xác nhận và thay đổi"
+              "Trò chơi có thu phí riêng tại bãi biển",
+              "Phụ thu phòng đơn và chi tiêu cá nhân"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Tổng quan",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Lịch trình từng ngày",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Giá tour bao gồm",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Chi phí tự túc",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Ẩm thực",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Kinh nghiệm đi tour",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Điểm đón và trả khách",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       },
       "en": {
-        "title": "Phu Quoc, days by the sea",
-        "description": "Blue water, palm shade and time that belongs entirely to you.",
-        "headline": ["Phu Quoc, days by the sea"],
+        "title": "Phu Quoc in 4 days – Khem Beach and the Hon Thom cable car",
+        "description": "As the cable car leaves An Thoi, look down at fishing boats moored side by side in the harbour. Beyond the headland, the view opens out to blue water dotted with small islands.",
+        "headline": [
+          "Phu Quoc in 4 days – Khem Beach and the Hon Thom cable car"
+        ],
         "locationLabel": "Phu Quoc, Vietnam",
-        "dates": "Dates discussed on enquiry",
-        "guests": "Couples · Families · Friends",
+        "durationDays": 4,
+        "durationNights": 3,
+        "dates": "",
+        "guests": "Families & friends",
         "about": [
-          "A Phu Quoc escape can begin simply: bare feet on the sand, changing colours on the water and more time with the people you love.",
-          "From Khem Beach to green resort surroundings, this journey is shaped as inspiration for your pace. Resort photographs do not confirm a partnership or a reservation."
+          "As the cable car leaves An Thoi, look down at fishing boats moored side by side in the harbour. Beyond the headland, the view opens out to blue water dotted with small islands.",
+          "Settle into one seaside hotel for three nights. Spend a day on Hon Thom and another visiting a fishing village and Khem Beach. Two evenings are free for seafood dinners or the night market."
         ],
-        "special": [
-          "Blue water, palm shade and time that belongs entirely to you.",
-          "A memorable journey does not need a long checklist. Choose experiences that feel right and leave time to enjoy them."
-        ],
-        "program": {
-          "checkIn": "Confirmed with your stay",
-          "checkOut": "Confirmed with your stay",
-          "description": [
-            "The schedule below is an idea for an experience day. Order, timing and services are discussed around your needs; this is not a confirmed programme."
-          ]
-        },
-        "schedule": [
-          {
-            "time": "06:30",
-            "description": "A beach walk in the morning light"
-          },
-          {
-            "time": "08:00",
-            "description": "Breakfast and a slow start"
-          },
-          {
-            "time": "10:00",
-            "description": "Discover a favourite stretch of coast"
-          },
-          {
-            "time": "14:00",
-            "description": "Relax beneath the palms"
-          },
-          {
-            "time": "17:00",
-            "description": "Watch the sea as the day softens"
-          },
-          {
-            "time": "19:00",
-            "description": "Dinner with coastal flavours"
-          }
-        ],
-        "scheduleDescription": [
-          "You can leave more time to rest or discuss alternative stops. Every choice should suit the weather, current conditions and your travelling companions."
-        ],
+        "special": [],
+        "schedule": [],
+        "scheduleDescription": [],
         "relatedSlugs": ["kham-pha-ha-giang", "trai-nghiem-hoi-an"],
         "images": [
           {
@@ -2164,22 +2559,18 @@
         "coverImage": {
           "asset": "/public-site/images/phu-quoc-05.webp"
         },
-        "cardTitle": ["Phu Quoc, days by the sea"],
+        "cardTitle": ["Phu Quoc – Khem Beach to Hon Thom"],
         "cardProperties": [
           {
-            "label": "Phu Quoc, Vietnam",
+            "label": "Airport pickup in Phu Quoc",
             "detail": ""
           },
           {
-            "label": "An itinerary idea",
+            "label": "Families & friends",
             "detail": ""
           },
           {
-            "label": "Travel at your own pace",
-            "detail": ""
-          },
-          {
-            "label": "Nature & culture",
+            "label": "Return cable car ride",
             "detail": ""
           }
         ],
@@ -2188,50 +2579,59 @@
             "items": [
               {
                 "icon": "accomodation",
-                "label": "Inspiration for a place to stay"
+                "label": "Three nights in a 4-star hotel, twin share"
               },
               {
-                "icon": "optional",
-                "label": "Time to explore the landscape"
+                "icon": "integration-icon",
+                "label": "Airport transfers and sightseeing transport"
               },
               {
                 "icon": "meals",
-                "label": "Ideas for local flavours"
+                "label": "3 breakfasts, 3 lunches and 1 dinner"
               }
             ]
           },
           {
             "items": [
               {
-                "icon": "meditation",
-                "label": "Space to rest at your own pace"
+                "icon": "workshops",
+                "label": "Return Hon Thom cable car ticket"
               },
               {
-                "icon": "workshops",
-                "label": "Cultural moments along the way"
+                "icon": "optional",
+                "label": "Island water park admission"
               },
               {
                 "icon": "support",
-                "label": "A direct conversation with Hafo"
+                "label": "Guide on scheduled outings"
               }
             ]
           }
         ],
-        "itinerary": [],
+        "itinerary": [
+          {
+            "title": "Day 1 · Phu Quoc Airport to Duong Dong",
+            "description": "Meet at the airport at 11:00. Have lunch and check in from 14:00. Walk down to the beach for sunset before a group dinner in Duong Dong."
+          },
+          {
+            "title": "Day 2 · An Thoi and the Hon Thom cable car",
+            "description": "After breakfast, drive to An Thoi for the cable car crossing to Hon Thom. Visit the water park and have lunch on the island. Ride back in the afternoon and walk around Sunset Town. Dinner is at your own expense."
+          },
+          {
+            "title": "Day 3 · Ham Ninh fishing village and Khem Beach",
+            "description": "Visit Ham Ninh fishing village and a pepper farm in the morning. After lunch, spend the afternoon swimming at Khem Beach. Leave for the hotel at 16:30. Explore Phu Quoc night market at your own pace this evening."
+          },
+          {
+            "title": "Day 4 · Duong Dong to Phu Quoc Airport",
+            "description": "After breakfast at the hotel, take a final swim or shop for local produce. Check out at 11:00 and reach the airport around noon."
+          }
+        ],
         "food": {
           "description": [
-            "Make room for a meal, a small cafe and the flavours of Vietnam. The photographs below are Vietnamese culinary inspiration, rather than a menu or services included in this journey."
+            "The first dinner features herring salad wrapped in rice paper with grated coconut and herbs. Grilled fish is available if you prefer a cooked dish. Save room for coconut ice cream at the night market."
           ],
-          "meals": [
-            "A leisurely breakfast",
-            "Lunch along the way",
-            "Dinner with your companions"
-          ],
-          "diets": [
-            "Discuss your preferences before travel",
-            "Share any food allergies",
-            "Confirm any dietary requirements"
-          ],
+          "meals": [],
+          "diets": [],
           "images": [
             {
               "asset": "/public-site/images/am-thuc-phu-quoc-01.webp"
@@ -2252,17 +2652,17 @@
             "image": {
               "asset": "/public-site/images/phu-quoc-05.webp"
             },
-            "role": "Local inspiration",
+            "role": "",
             "bio": [
-              "There is no need to fill every hour. Leave an afternoon for the beach, a book or time with family."
+              "Take swimwear, a towel and dry clothes in a day bag on the cable car. Change on the island after the water park before heading back to An Thoi."
             ],
-            "name": "Stay a little longer"
+            "name": "Packing for Hon Thom"
           }
         ],
         "meeting": {
-          "address": ["Phu Quoc", "Vietnam"],
+          "address": ["Domestic arrivals, Phu Quoc Airport"],
           "description": [
-            "Pickup points, accommodation and specific addresses are confirmed when discussing your journey. The photograph introduces the destination surroundings."
+            "Meet your guide at the arrivals exit at 10:45. Choose flights arriving before 10:15 on day one and departing after 14:00 on the last day."
           ],
           "image": {
             "asset": "/public-site/images/phu-quoc-07.webp"
@@ -2271,17 +2671,100 @@
         "excluded": [
           {
             "items": [
-              "Travel dates and duration",
-              "Accommodation and transport"
+              "Return flights to Phu Quoc",
+              "Dinner on days two and three and lunch on day four"
             ]
           },
           {
             "items": [
-              "Budget and selected services",
-              "Confirmation and change conditions"
+              "Optional beach activities",
+              "Single room supplement and personal expenses"
             ]
           }
-        ]
+        ],
+        "layout": {
+          "hero": "mosaic",
+          "relatedHidden": false,
+          "blocks": [
+            {
+              "id": "about",
+              "kind": "about",
+              "title": "Overview",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "full-program",
+              "kind": "full-program",
+              "title": "Daily itinerary",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "included",
+              "kind": "included",
+              "title": "Included in the price",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "excluded",
+              "kind": "excluded",
+              "title": "Not included",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "food",
+              "kind": "food",
+              "title": "Food",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "team",
+              "kind": "team",
+              "title": "Travel tips",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            },
+            {
+              "id": "location",
+              "kind": "location",
+              "title": "Meeting point",
+              "hidden": false,
+              "variant": "",
+              "text": [],
+              "images": [],
+              "caption": "",
+              "days": []
+            }
+          ]
+        }
       }
     }
   }

@@ -184,6 +184,7 @@ export class CatalogService {
       agePolicyId,
       guestAgeRules,
       durationDays,
+      durationNights,
       actorUserId,
       idempotencyKey,
     }: CreateTourRequest,
@@ -195,7 +196,7 @@ export class CatalogService {
 
     const title = normalizeTitle(name);
     const locationLabel = normalizeTitle(destination);
-    const days = requireTourDuration(durationDays);
+    const days = requireTourDuration(durationDays, durationNights);
 
     if (!title || !locationLabel) {
       throw new BadRequestException('Provide a tour title and destination');
@@ -208,6 +209,7 @@ export class CatalogService {
       locationLabel,
       days,
       requireDistinctBookingIds(destinationIds, 'Duplicate destination IDs'),
+      durationNights,
     );
 
     return this.catalog.withCreateKey(
@@ -216,6 +218,7 @@ export class CatalogService {
         title: name,
         locationLabel: destination,
         durationDays,
+        ...(durationNights !== undefined ? { durationNights } : {}),
         ...(agePolicyId ? { agePolicyId } : {}),
         ...(guestAgeRules ? { guestAgeRules } : {}),
         ...(destinationIds.length ? { destinationIds } : {}),

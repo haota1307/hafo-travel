@@ -41,6 +41,7 @@ test(
       title: "Khám phá Huế",
       locationLabel: "Huế, Việt Nam",
       durationDays: 2,
+      durationNights: 1,
       locales: ["vi", "en"].map((locale) => ({
         locale,
         version: locale === "vi" ? 5 : 3,
@@ -167,6 +168,7 @@ test(
             guests: "",
             dates: "",
             durationDays: 2,
+            durationNights: 1,
             destinationIds: [destinations[0].id],
             cardTitle: ["Custom card"],
             layout: {
@@ -208,6 +210,7 @@ test(
     await page.goto(url, { timeout: 240_000, waitUntil: "domcontentloaded" });
     await actions.waitFor({ timeout: 90_000 });
     page.setDefaultTimeout(7000);
+    await page.getByText("2 ngày 1 đêm", { exact: true }).waitFor();
     const add = "Thêm điểm đến";
     const destination = page.getByRole("dialog", { name: add });
     const create = page.getByRole("dialog", { name: "Thêm hành trình" });
@@ -323,6 +326,7 @@ test(
     );
     assert.equal(destinations.length, 2);
     await create.getByRole("button", { name: "Đóng" }).click();
+    await button("Bỏ thay đổi").click();
 
     await openEdit();
     const sheet = page.getByRole("dialog", { name: "Chỉnh sửa thông tin" });
@@ -334,6 +338,7 @@ test(
     assert.equal(await label.inputValue(), "Huế, Việt Nam");
     await title.click();
     await button("Hủy").click();
+    await button("Bỏ thay đổi").click();
     await openEdit();
     await sheet.getByText("EN", { exact: true }).click();
     await page.waitForFunction(() =>
@@ -346,6 +351,8 @@ test(
     await page.getByRole("option", { name: /Hoi An/ }).click();
     assert.equal(await label.inputValue(), "Hue – Hoi An");
     await sheet.getByLabel("Số ngày").fill("4");
+    assert.equal(await sheet.getByLabel("Số đêm").inputValue(), "1");
+    await sheet.getByLabel("Số đêm").fill("0");
     await label.fill("Heritage trail");
     await destinationPicker(sheet).click();
     await search.fill("Đà Nẵng");
@@ -373,6 +380,7 @@ test(
     assert.equal(body.version, 3);
     assert.equal(body.page.title, "Central Vietnam");
     assert.equal(body.page.durationDays, 4);
+    assert.equal(body.page.durationNights, 0);
     assert.equal(body.page.locationLabel, "Heritage trail");
     assert.equal(destinations.length, 3);
     assert.deepEqual(
@@ -385,8 +393,8 @@ test(
 
     await openEdit();
     await title.fill("Đang biên soạn");
-    page.once("dialog", (dialog) => dialog.dismiss());
     await button("EN").click();
+    await button("Tiếp tục chỉnh sửa").click();
     assert.equal(await title.inputValue(), "Đang biên soạn");
     tour.locales[0].version++;
     pages.vi.title = "Bản mới hơn";
@@ -395,8 +403,8 @@ test(
     await reload.waitFor();
     assert.equal(await title.inputValue(), "Đang biên soạn");
     assert.equal(await button("Lưu thay đổi").isDisabled(), true);
-    page.once("dialog", (dialog) => dialog.accept());
     await reload.click();
+    await button("Bỏ thay đổi").click();
     await reload.waitFor({ state: "hidden" });
     assert.equal(await title.inputValue(), "Bản mới hơn");
     await button("Hủy").click();
@@ -424,6 +432,7 @@ test(
     await sheet.getByText("Đà Nẵng", { exact: true }).waitFor();
     assert.equal(await label.inputValue(), "Huế, Việt Nam");
     await button("Hủy").click();
+    await button("Bỏ thay đổi").click();
 
     await button("Thêm hành trình").click();
     await create.getByText("Gia đình", { exact: true }).waitFor();

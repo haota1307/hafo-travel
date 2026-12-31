@@ -1424,6 +1424,47 @@ describePostgres('tour creation over HTTP and Booking gRPC', () => {
     expect(unpublished.status).toBe(404);
   });
 
+  it('keeps zero nights and publishes the edited duration on tour cards', async () => {
+    const title = 'Island escape';
+    const input = {
+      title,
+      locationLabel: 'Phú Quốc',
+      durationDays: 1,
+      durationNights: 0,
+    };
+
+    expect(
+      (await change('', { ...input, durationNights: -1 }, 'POST')).status,
+    ).toBe(400);
+
+    const created = await change('', input, 'POST');
+    expect(created.status).toBe(201);
+    const { tour, page } = (await created.json()) as TourDetail;
+
+    expect(page).toMatchObject(input);
+    expect(await list(title)).toMatchObject({ items: [input] });
+
+    const duration = { durationDays: 4, durationNights: 3 };
+    const published = await change(
+      tour?.id + '/publish/vi',
+      {
+        version: 1,
+        page: {
+          ...page,
+          ...duration,
+          images: [{ asset: '/public-site/images/am-thuc-da-lat-01.webp' }],
+        },
+      },
+      'POST',
+    );
+
+    expect(published.status).toBe(200);
+    expect(await list(title)).toMatchObject({ items: [duration] });
+
+    const cards = await fetch(base + '/public/tours?locale=vi&q=Island+escape');
+    expect(await cards.json()).toMatchObject({ items: [duration] });
+  });
+
   it('counts linked tours once and limits destination usage details to tour readers', async () => {
     const input = { ...destination, nameVi: 'Hồ Tây', nameEn: 'West Lake' };
     const stop = (await (

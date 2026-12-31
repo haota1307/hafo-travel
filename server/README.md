@@ -142,6 +142,15 @@ Với Identity đã có role `administrator`, chạy `node tools/inquiry-access.
 
 Chạy `npm run booking:migrate` trước khi khởi động Booking với danh mục mới. Migration nhập sáu hành trình hiện có với hai bản VI/EN đã đăng. Lịch khởi hành được nhập từ dashboard.
 
+Để đưa sáu tour demo lên môi trường mới, chạy từ thư mục `server` với cấu hình PostgreSQL của Booking, `MONGODB_URL`, `MEDIA_MONGODB_DB_NAME` và ba biến `MEDIA_CLOUDINARY_*` của tài khoản chứa 48 ảnh đã tải lên.
+
+```sh
+npm run booking:migrate
+npm run booking:seed-tours
+```
+
+[Seed tour](tools/seed-tours.cjs) đọc [nội dung Việt và Anh](apps/booking/migrations/data/tours.json), kiểm tra ảnh trên Cloudinary và đăng ký ảnh còn thiếu trong Media. Seed thêm sáu điểm đến chính còn thiếu vào danh mục và liên kết tour theo tên tiếng Việt hoặc tiếng Anh cho cả bản nháp và bản đã đăng. Seed tạo tour còn thiếu và chuyển ảnh sang Cloudinary khi cả bản nháp lẫn bản đã đăng vẫn khớp dữ liệu mẫu. Có thể chạy lại mà không tải lại ảnh, ghi đè bản sửa hoặc khôi phục tour đã xóa. Seed không sao chép lịch khởi hành, giá bán hay đơn đặt tour từ máy phát triển.
+
 Với Identity đã có role `administrator`, chạy `node tools/booking-access.cjs migrate` để cấp quyền quản lý hành trình, lịch khởi hành, đơn đặt tour và upload ảnh. Quyền mới có hiệu lực trong access JWT tiếp theo. Với vai trò tùy chỉnh, cấp quyền theo các hàng **Hành trình**, **Lịch khởi hành** và **Đơn đặt tour**. Chức năng tải ảnh dùng quyền `media.upload`.
 
 Đơn đặt tour và lịch sử được tạo trống khi chạy `npm run booking:migrate`. API `/bookings` dùng quyền trang `UI:dashboard/bookings`, `booking.get_all` để đọc và `booking.create` để tạo. Chuyến có thể chọn trả qua `/bookings/departures` theo quyền tạo đơn. Booking lưu giá và mốc tuổi trên đơn, khóa chuyến trong giao dịch giữ chỗ và ghi lịch sử cùng kết quả chống trùng.

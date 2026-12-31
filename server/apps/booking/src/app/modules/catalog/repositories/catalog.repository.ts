@@ -116,6 +116,10 @@ const summaryFields = `
   ${summaryTitle} AS title,
   ${summaryLocation} AS "locationLabel",
   COALESCE((${requestedDraft})->>'durationDays', vi.draft_page->>'durationDays')::integer AS "durationDays",
+  (CASE WHEN (${requestedDraft})->>'durationDays' IS NOT NULL
+    THEN (${requestedDraft})->>'durationNights'
+    ELSE vi.draft_page->>'durationNights'
+  END)::integer AS "durationNights",
   vi.version AS "viVersion",
   vi.published_at AS "viPublishedAt",
   vi.draft_page IS DISTINCT FROM vi.published_page AS "viHasChanges",
@@ -190,6 +194,7 @@ export type TourSummaryRow = {
   title: string;
   locationLabel: string;
   durationDays: number | null;
+  durationNights: number | null;
   viVersion: string | null;
   viPublishedAt: Date | null;
   viHasChanges: boolean;
@@ -233,6 +238,7 @@ export type PublicTourCardRow = {
     | 'title'
     | 'locationLabel'
     | 'durationDays'
+    | 'durationNights'
     | 'cardTitle'
     | 'cardProperties'
     | 'images'
@@ -878,6 +884,7 @@ export class CatalogRepository {
            'title', tour.published_page->'title',
            'locationLabel', tour.published_page->'locationLabel',
            'durationDays', tour.published_page->'durationDays',
+           'durationNights', tour.published_page->'durationNights',
            'cardTitle', tour.published_page->'cardTitle',
            'cardProperties', tour.published_page->'cardProperties',
            'images', tour.published_page->'images',

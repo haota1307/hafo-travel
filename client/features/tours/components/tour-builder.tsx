@@ -140,7 +140,9 @@ export function TourBuilder({
   const { tour, version, departures, fromPriceVnd, guestAgeRules, publicPath } =
     detail.data;
   const page =
-    entry?.page ?? detail.data.page ?? blankTourPage(tour.durationDays);
+    entry?.page ??
+    detail.data.page ??
+    blankTourPage(tour.durationDays, tour.durationNights);
   const publication = tour.locales.find((item) => item.locale === locale);
   const relatedOptions = (publicTours.data ?? []).filter(
     (item) => item.slug !== tour.slug,
@@ -206,10 +208,14 @@ export function TourBuilder({
       return;
     }
     if (
-      page.durationDays !== undefined &&
-      (!Number.isInteger(page.durationDays) ||
-        page.durationDays < 1 ||
-        page.durationDays > 365)
+      (page.durationDays !== undefined &&
+        (!Number.isInteger(page.durationDays) ||
+          page.durationDays < 1 ||
+          page.durationDays > 365)) ||
+      (page.durationNights !== undefined &&
+        (!Number.isInteger(page.durationNights) ||
+          page.durationNights < 0 ||
+          page.durationNights > 365))
     ) {
       showField("summary");
       toast.add({ type: "error", title: t("fieldInvalid") });

@@ -69,6 +69,7 @@ export function mapPublicTourCard({
     image: page.coverImage ?? page.images?.[0],
     locationLabel: page.locationLabel ?? undefined,
     durationDays: page.durationDays ?? undefined,
+    durationNights: page.durationNights ?? undefined,
     departureDate: departureDate ?? undefined,
     departureId: departureId ?? undefined,
     averageRating: averageRating ?? undefined,

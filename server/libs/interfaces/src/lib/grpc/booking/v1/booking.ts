@@ -448,6 +448,7 @@ export interface TourPage {
   relatedSlugs: string[];
   layout?: TourLayout | undefined;
   destinationIds: string[];
+  durationNights?: number | undefined;
 }
 
 export interface TourLocaleState {
@@ -464,6 +465,7 @@ export interface TourSummary {
   locationLabel: string;
   durationDays?: number | undefined;
   locales: TourLocaleState[];
+  durationNights?: number | undefined;
 }
 
 export interface TourListQuery {
@@ -549,6 +551,7 @@ export interface CreateTourRequest {
   destinationIds: string[];
   agePolicyId?: string | undefined;
   guestAgeRules?: TourGuestAgeRules | undefined;
+  durationNights?: number | undefined;
 }
 
 export interface WriteTourPageRequest {
@@ -725,6 +728,7 @@ export interface PublicTourCard {
   departureId?: string | undefined;
   averageRating?: number | undefined;
   reviewCount: number;
+  durationNights?: number | undefined;
 }
 
 export interface PublicTourListResponse {

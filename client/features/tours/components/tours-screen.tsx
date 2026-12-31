@@ -1,5 +1,6 @@
 "use client";
 
+import { useTourDuration } from "@/features/tours/use-tour-duration";
 import { useState } from "react";
 import type {
   ColumnFiltersState,
@@ -54,6 +55,7 @@ export function ToursScreen({
   const t = useTranslations("dashboard");
   const labels = useTranslations("tourManagement");
   const common = useTranslations("template");
+  const formatDuration = useTourDuration();
   const locale = useLocale() as TourLocale;
   const params = useSearchParams();
   const router = useRouter();
@@ -200,7 +202,7 @@ export function ToursScreen({
       { id: "locationLabel", get: (tour: TourSummary) => tour.locationLabel },
       {
         id: "durationDays",
-        get: (tour: TourSummary) => tour.durationDays?.toString() ?? "",
+        get: formatDuration,
       },
       ...(["vi", "en"] as const).map((language) => ({
         id: language,

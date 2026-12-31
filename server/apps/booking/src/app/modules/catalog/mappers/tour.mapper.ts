@@ -23,6 +23,7 @@ export function mapTour(row: TourSummaryRow): TourSummary {
     title: row.title,
     locationLabel: row.locationLabel,
     durationDays: row.durationDays ?? undefined,
+    durationNights: row.durationNights ?? undefined,
     locales: TOUR_LOCALES.map((locale) => ({
       locale,
       version: Number(row[`${locale}Version`] ?? 0),
