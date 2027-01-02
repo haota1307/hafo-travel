@@ -73,7 +73,7 @@ export const bookingSelect = `SELECT booking.data || jsonb_build_object(
   'createdAt', to_char(booking.created_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"'), 'createdBy', booking.created_by
   ) || jsonb_strip_nulls(jsonb_build_object('customerRequest', ${customerRequestProjection}, 'meeting', departure.meeting_details))
   AS item, departure.operation_status AS "departureOperationStatus",
-  booking.departure_change_run_id IS NOT NULL AS "updatingFare"
+  (booking.departure_change_run_id IS NOT NULL OR EXISTS(SELECT 1 FROM payment_adjustment_outbox WHERE booking_id=booking.id AND status<>'synced')) AS "updatingFare"
   FROM bookings booking JOIN departures departure ON departure.id = booking.departure_id ${joins}
   ${bookingReceiptBalance}
   ${bookingRefundBalance}`;

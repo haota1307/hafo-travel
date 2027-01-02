@@ -15,14 +15,17 @@ import {
   type IdentityServiceClient,
 } from '@common/interfaces/grpc/identity/v1/identity';
 import {
-  NOTIFICATION_SERVICE_NAME,
-  type NotificationServiceClient,
+  type EmailLookup,
+  type PreparedEmail,
 } from '@common/interfaces/grpc/notification/v1/notification';
+import type { EmailResult } from '@common/interfaces/kafka/email.dto';
+import { KafkaService, sendEmail } from '@common/kafka';
+import { retryDelay } from '@common/utils/outbox-worker.util';
 import {
   PAYMENT_SERVICE_NAME,
   type PaymentServiceClient,
 } from '@common/interfaces/grpc/payment/v1/payment';
-import { normalizeError } from '@common/utils/error.util';
+
 import { OutboxWorker } from '@common/utils/outbox-worker.util';
 import { requestGrpcData } from '@common/utils/rpc.util';
 
@@ -34,17 +37,15 @@ import {
 
 const DELIVERY_WINDOW_MS = 23 * 60 * 60_000;
 
-type DeliveryResult = 'sent' | 'skipped' | 'failed' | 'lost';
-
 @Injectable()
 export class BookingEmailPublisher
   implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
 {
   private readonly logger = new Logger(BookingEmailPublisher.name);
-  private readonly worker: OutboxWorker<BookingEmailEntry, DeliveryResult>;
+  private readonly worker: OutboxWorker<BookingEmailEntry, void>;
   private readonly publicOrigin: string;
   private identity: IdentityServiceClient;
-  private notification: NotificationServiceClient;
+
   private payments: PaymentServiceClient;
 
   constructor(
@@ -52,8 +53,7 @@ export class BookingEmailPublisher
     configuration: ConfigService,
     @Inject(GRPC_SERVICES.IDENTITY_SERVICE)
     private readonly identityClient: ClientGrpc,
-    @Inject(GRPC_SERVICES.NOTIFICATION_SERVICE)
-    private readonly notificationClient: ClientGrpc,
+    private readonly kafka: KafkaService,
     @Inject(GRPC_SERVICES.PAYMENT_SERVICE)
     private readonly paymentClient: ClientGrpc,
   ) {
@@ -87,38 +87,24 @@ export class BookingEmailPublisher
         ]);
       },
       claim: (now, lease) => this.repository.claim(now, lease),
-      deliver: (entry) => this.deliver(entry),
-      complete: (entry, result) => {
-        if (result === 'lost') {
-          return Promise.resolve();
-        }
-
-        if (result === 'failed') {
-          this.logger.warn({
-            entryId: entry.id,
-            message: 'Email delivery window ended',
-          });
-        }
-
-        return this.repository.finish(entry, result);
-      },
-      fail: (entry, failure) => {
-        if (failure.retryAt) {
-          return this.repository.retry(entry, failure.attempt, failure.retryAt);
-        }
-
-        return this.repository.finish(entry, 'failed', failure.attempt);
-      },
-      classifyError: (error) => {
-        const { statusCode } = normalizeError(error);
-
-        return {
-          code: statusCode,
-          permanent:
-            statusCode < 500 && ![408, 425, 429, 499].includes(statusCode),
-        };
-      },
-      warnAtAttempt: 5,
+      deliver: (entry) =>
+        this.kafka.sendCommand(
+          sendEmail,
+          { requestId: entry.id, source: 'booking', kind: 'booking' },
+          {
+            key: entry.id,
+            messageId: entry.leaseToken,
+            processId: entry.processId,
+          },
+        ),
+      complete: () => Promise.resolve(),
+      fail: (entry) =>
+        this.repository.retry(
+          entry,
+          entry.attempts,
+          new Date(Date.now() + 5000),
+        ),
+      classifyError: () => ({ code: 'broker' }),
     });
   }
 
@@ -126,10 +112,7 @@ export class BookingEmailPublisher
     this.identity = this.identityClient.getService<IdentityServiceClient>(
       IDENTITY_SERVICE_NAME,
     );
-    this.notification =
-      this.notificationClient.getService<NotificationServiceClient>(
-        NOTIFICATION_SERVICE_NAME,
-      );
+
     this.payments =
       this.paymentClient.getService<PaymentServiceClient>(PAYMENT_SERVICE_NAME);
   }
@@ -142,20 +125,50 @@ export class BookingEmailPublisher
     return this.worker.stop();
   }
 
-  private async deliver(entry: BookingEmailEntry): Promise<DeliveryResult> {
+  async accept({ requestId, status }: EmailResult, leaseToken: string) {
+    const entry = await this.repository.current(requestId, leaseToken);
+
+    if (!entry) {
+      return;
+    }
+    if (status === 'retry') {
+      await this.repository.retry(
+        entry,
+        entry.attempts + 1,
+        new Date(Date.now() + retryDelay(entry.attempts + 1)),
+      );
+
+      return;
+    }
+
+    await this.repository.finish(
+      entry,
+      status === 'expired' ? 'failed' : status,
+    );
+  }
+
+  async prepare({
+    requestId,
+    leaseToken,
+  }: EmailLookup): Promise<PreparedEmail> {
+    const entry = await this.repository.current(requestId, leaseToken);
+
+    if (!entry || entry.leaseExpiresAt.getTime() <= Date.now()) {
+      return { status: 'lost' };
+    }
     if (entry.refundNoticeSent === false) {
-      return 'skipped';
+      return { status: 'skipped' };
     }
 
     if (
       entry.deliveryExpiresAt &&
       entry.deliveryExpiresAt.getTime() <= Date.now()
     ) {
-      return 'failed';
+      return { status: 'failed' };
     }
 
     if (!(await this.repository.hasLinkedOwner(entry))) {
-      return 'skipped';
+      return { status: 'skipped' };
     }
 
     const { processId, customerUserId, bookingId, locale } = entry;
@@ -172,7 +185,7 @@ export class BookingEmailPublisher
       !email ||
       (entry.request && entry.request.to !== email)
     ) {
-      return 'skipped';
+      return { status: 'skipped' };
     }
 
     const request = entry.request ?? {
@@ -192,7 +205,7 @@ export class BookingEmailPublisher
         )
       : undefined;
 
-    if (!entry.request && entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
+    if (entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
       const refundId = entry.eventKey.slice(REFUND_RECORDED_EMAIL.length);
       const refund = await requestGrpcData(
         this.payments.getRefund,
@@ -201,7 +214,7 @@ export class BookingEmailPublisher
       );
 
       if (refund.bookingId !== bookingId || refund.voidedAt) {
-        return 'skipped';
+        return { status: 'skipped' };
       }
     }
 
@@ -212,20 +225,8 @@ export class BookingEmailPublisher
       payment,
     );
 
-    if (result !== 'ready') {
-      return result;
-    }
-
-    const { emailId } = await requestGrpcData(
-      this.notification.sendEmail,
-      request,
-      context,
-    );
-
-    if (!emailId) {
-      throw new Error('Email delivery was not acknowledged');
-    }
-
-    return 'sent';
+    return result === 'ready'
+      ? { status: result, request }
+      : { status: result };
   }
 }

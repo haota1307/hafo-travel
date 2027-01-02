@@ -1,4 +1,10 @@
 {
+  "knowledge.event.changed.v1": ["ai-agent"],
+  "knowledge.command.index.v1": ["ai-agent-index"],
+  "payment.command.adjust-collections.v1": ["payment"],
+  "payment.event.collections-adjusted.v1": ["booking"],
+  "email.command.send.v1": ["notification"],
+  "email.event.delivery-result.v1": ["booking", "identity"],
   "notification.command.create-in-app.v1": ["notification"],
   "audit.event.submitted.v1": ["audit"],
   "audit.event.receipt.v1": ["identity", "booking", "media", "payment"],

@@ -9,6 +9,7 @@ import {
   Inject,
   type OnModuleInit,
   Param,
+  ParseUUIDPipe,
   Query,
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
@@ -49,6 +50,18 @@ function authorized(actor: AuthenticatedActor, step: string, action: string) {
   );
 }
 
+function canRetryAdjustment(actor: AuthenticatedActor, step?: string) {
+  if (step === 'collection') {
+    return [
+      PERMISSION.UI_DASHBOARD_PAYMENTS,
+      PERMISSION.PAYMENT_READ,
+      PERMISSION.PAYMENT_SYNC,
+    ].every((permission) => actor.permissions.includes(permission));
+  }
+
+  return !!step && authorized(actor, step, 'retry');
+}
+
 @ApiTags('Sagas')
 @Authorization({ secured: true })
 @Controller('sagas')
@@ -80,6 +93,44 @@ export class SagasController implements OnModuleInit {
       this.bookings.getOperationProgress,
       { scope, id, includeLink },
       context,
+    ).pipe(
+      map(({ items }) => ({
+        items: items.map((item) =>
+          item.adjustmentId && !canRetryAdjustment(actor, item.step)
+            ? { ...item, adjustmentId: undefined, step: undefined }
+            : item,
+        ),
+      })),
+    );
+  }
+
+  @Get('status/sagas/:id')
+  @Permissions([PERMISSION.UI_DASHBOARD_SAGAS, PERMISSION.SAGA_READ])
+  @Header('Cache-Control', 'no-store')
+  sagaProgress(
+    @Param() { id }: CatalogIdDto,
+    @UserData() actor: AuthenticatedActor,
+    @ReadGrpcContext() context: GrpcReadContext,
+  ) {
+    return this.progress('sagas', id, actor, context);
+  }
+
+  @Post('adjustments/:id/:step/retry')
+  @Header('Cache-Control', 'no-store')
+  retryAdjustment(
+    @Param('id', ParseUUIDPipe) id: string,
+    @Param('step') step: string,
+    @UserData() actor: AuthenticatedActor,
+    @ProcessId() processId: string,
+  ) {
+    if (!canRetryAdjustment(actor, step)) {
+      throw new ForbiddenException();
+    }
+
+    return requestGrpc(
+      this.bookings.retryPaymentAdjustment,
+      { id, step, actorUserId: actor.userId },
+      { processId },
     );
   }
 

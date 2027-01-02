@@ -12,8 +12,12 @@ const {
   NotificationPreferences1798416000008,
 } = require('../apps/notification/migrations/1798416000008-notification-preferences.cjs');
 
+const {
+  EmailDelivery1798800000001,
+} = require('../apps/notification/migrations/1798800000001-email-delivery.cjs');
 migratePostgres('Notification', [
   Notifications1798416000000,
   NotificationWork1798416000007,
   NotificationPreferences1798416000008,
+  EmailDelivery1798800000001,
 ]);

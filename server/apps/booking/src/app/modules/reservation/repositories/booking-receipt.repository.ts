@@ -97,6 +97,7 @@ export class BookingReceiptRepository {
       processId,
     }: Pick<KafkaMessageMetadata, 'messageId' | 'processId'>,
     sagas: SagaOrchestrationService,
+    manuallyConfirmed = false,
   ) {
     const {
       referenceId,
@@ -232,7 +233,17 @@ export class BookingReceiptRepository {
             )
           : current.customerRequest?.status === 'pending');
 
-      if (event.bookingTransfer && (inactive || duringCustomerRequest)) {
+      const mismatched =
+        !manuallyConfirmed &&
+        (amount > current.remainingVnd ||
+          (collection.paymentType === 'full' &&
+            amount !== current.remainingVnd) ||
+          (collection.paymentType === 'deposit' && amount >= current.totalVnd));
+
+      if (
+        event.bookingTransfer &&
+        (inactive || duringCustomerRequest || mismatched)
+      ) {
         const [received] = await manager.query<{ collection_id: string }[]>(
           `SELECT collection_id FROM booking_receipts
            WHERE collection_id = $1 AND payment_id = $2 AND transaction_id = $3 AND NOT voided`,

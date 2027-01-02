@@ -1,5 +1,6 @@
 "use client";
 
+import { HttpError } from "@/lib/http";
 import { useQueryClient } from "@tanstack/react-query";
 import { Copy, Download } from "lucide-react";
 import Image from "next/image";
@@ -219,6 +220,18 @@ export function CustomerBookingPaymentTracker({
   useEffect(() => {
     onStatusChange?.(payment.status);
   }, [onStatusChange, payment.status]);
+
+  if (status.isError && ongoing) {
+    return (
+      <p role="status">
+        {t(
+          status.error instanceof HttpError && status.error.status === 409
+            ? "updatingFare"
+            : "paymentCheckFailed",
+        )}
+      </p>
+    );
+  }
 
   return (
     <section className="space-y-5">

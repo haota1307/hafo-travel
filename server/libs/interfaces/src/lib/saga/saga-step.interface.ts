@@ -5,6 +5,7 @@ export type SagaSignal<Result = unknown> = {
   step: string;
   signalId: string;
   signalToken?: string;
+  direction?: 'execute' | 'compensate';
 } & ({ status: 'succeeded'; result: Result } | { status: 'rejected' });
 
 export interface SagaRetryPolicy {
@@ -43,8 +44,11 @@ export interface SagaCompensation<
     void
   >;
   execute(
-    context: SagaContext<Input, Results> & { result: Result },
-  ): Promise<void>;
+    context: SagaContext<Input, Results> & {
+      result: Result;
+      signalToken: string;
+    },
+  ): Promise<void | typeof WAIT_FOR_SIGNAL>;
 }
 
 export interface SagaStep<

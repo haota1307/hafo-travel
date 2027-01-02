@@ -1,3 +1,4 @@
+import { PaymentAdjustmentConsumer } from '@payment/transaction/controllers/payment-adjustment.consumer';
 import { NotificationOutboxModule } from '@common/notification-delivery/postgres.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule } from '@nestjs/config';
@@ -25,5 +26,6 @@ import { TransactionModule } from '@payment/transaction/transaction.module';
     TransactionModule,
   ],
   providers: [PaymentSyncWorker],
+  controllers: [PaymentAdjustmentConsumer],
 })
 export class AppModule {}

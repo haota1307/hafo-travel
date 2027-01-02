@@ -1,11 +1,13 @@
 import { z } from "zod";
 
-export type OperationScope = "bookings" | "departures" | "payments" | "refunds";
+export type OperationScope =
+  "sagas" | "bookings" | "departures" | "payments" | "refunds";
 
 export const OperationProgressSchema = z.object({
   items: z.array(
     z.object({
       operation: z.enum([
+        "adjustment",
         "checkout",
         "closePayment",
         "departureChange",
@@ -14,7 +16,16 @@ export const OperationProgressSchema = z.object({
         "cancellation",
         "cancelBooking",
       ]),
-      status: z.enum(["syncing", "review", "completed"]),
+      status: z.enum([
+        "syncing",
+        "review",
+        "completed",
+        "pending",
+        "failed",
+        "requires_intervention",
+      ]),
+      adjustmentId: z.uuid().optional(),
+      step: z.string().optional(),
       reference: z.string().optional(),
       runId: z.uuid().optional(),
     }),

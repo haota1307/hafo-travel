@@ -17,6 +17,7 @@ import {
 } from '@booking/reservation/domain/booking-email';
 import {
   applyBookingRefund,
+  type AdjustmentStep,
   enqueuePaymentRevision,
 } from '@booking/reservation/repositories/booking-payment.repository';
 import { enqueueBookingEmail } from '@booking/reservation/repositories/booking-email-outbox.repository';
@@ -39,6 +40,7 @@ export async function consumeBookingRefundChange(
     processId,
     timestamp,
   }: Pick<KafkaMessageMetadata, 'messageId' | 'processId' | 'timestamp'>,
+  step?: AdjustmentStep,
 ) {
   const [message] = await transaction.query<{ message_id: string }[]>(
     'INSERT INTO booking_receipt_messages (message_id) VALUES ($1) ON CONFLICT DO NOTHING RETURNING message_id',
@@ -106,11 +108,12 @@ export async function consumeBookingRefundChange(
     }
   }
 
-  if (voided && owner && owner.status !== 'cancelled') {
+  if (!event.historyOnly && owner && owner.status !== 'cancelled') {
     await enqueuePaymentRevision(
       transaction,
       { referenceId: bookingId, totalVnd: owner.totalVnd },
       processId,
+      step,
     );
   }
 

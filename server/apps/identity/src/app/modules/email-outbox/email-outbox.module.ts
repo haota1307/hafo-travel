@@ -1,9 +1,9 @@
 import { Module } from '@nestjs/common';
-import { ClientsModule } from '@nestjs/microservices';
+import { AccountEmailController } from '@identity/email-outbox/account-email.controller';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { AccessTokenModule } from '@common/configuration/access-token.config';
-import { GrpcProvider, GRPC_SERVICES } from '@common/configuration/grpc.config';
+
 import { EmailOutboxDestination } from '@common/schemas/email-outbox.schema';
 import { UserDestination } from '@common/schemas/user.schema';
 
@@ -18,11 +18,10 @@ import { EmailOutboxService } from '@identity/email-outbox/services/email-outbox
   imports: [
     AccessTokenModule,
     AuditOutboxModule,
-    ClientsModule.registerAsync([
-      GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
-    ]),
+
     MongooseModule.forFeature([EmailOutboxDestination, UserDestination]),
   ],
+  controllers: [AccountEmailController],
   providers: [
     AccountEmailService,
     EmailActionTokenService,

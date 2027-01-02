@@ -21,6 +21,7 @@ import { WebsiteContentModule } from '@identity/website-content/website-content.
     KafkaModule.forRoot({
       ...CONFIGURATION.KAFKA_CONFIG,
       startPosition: 'EARLIEST',
+      consumeReplay: true,
     }),
     MongoProvider,
     AuthModule,

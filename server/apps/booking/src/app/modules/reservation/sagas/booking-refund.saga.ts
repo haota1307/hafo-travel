@@ -1,3 +1,5 @@
+import { WAIT_FOR_SIGNAL } from '@common/saga-orchestration';
+import type { AdjustmentStep } from '@booking/reservation/repositories/booking-payment.repository';
 import type { DataSource } from 'typeorm';
 
 import type { Refund } from '@common/interfaces/grpc/payment/v1/payment';
@@ -32,7 +34,7 @@ export class BookingRefundSaga implements SagaDefinition<RefundReference> {
           maxAttempts: configuration.syncAttempts,
         },
         onUnknown: 'resend',
-        execute: async ({ input, runId }) => {
+        execute: async ({ input, runId, commandKey, signalToken }) => {
           const receipt = await this.payments.getRefund(input.refundId, runId);
 
           if (
@@ -43,15 +45,25 @@ export class BookingRefundSaga implements SagaDefinition<RefundReference> {
             throw new SagaRejectedError();
           }
 
-          await this.sync(receipt, runId);
+          const result = { refundId: receipt.refundId, code: receipt.code };
+          const pending = await this.sync(receipt, runId, undefined, {
+            commandKey,
+            signalToken,
+            result,
+          });
 
-          return { refundId: receipt.refundId, code: receipt.code };
+          return pending ? WAIT_FOR_SIGNAL : result;
         },
       },
     ];
   }
 
-  sync(receipt: Refund, processId: string, historyOnly?: true) {
+  sync(
+    receipt: Refund,
+    processId: string,
+    historyOnly?: true,
+    step?: AdjustmentStep,
+  ) {
     const {
       refundId,
       bookingId,
@@ -67,8 +79,8 @@ export class BookingRefundSaga implements SagaDefinition<RefundReference> {
     const voided = Boolean(voidedAt);
     const action = historyOnly ? 'history' : voided ? 'voided' : 'recorded';
 
-    return this.database.transaction((manager) =>
-      consumeBookingRefundChange(
+    return this.database.transaction(async (manager) => {
+      await consumeBookingRefundChange(
         manager,
         {
           refundId,
@@ -86,7 +98,19 @@ export class BookingRefundSaga implements SagaDefinition<RefundReference> {
           processId,
           timestamp: voidedAt ?? createdAt,
         },
-      ),
-    );
+        step,
+      );
+
+      if (!step) {
+        return false;
+      }
+
+      const [, count] = await manager.query<[unknown[], number]>(
+        "UPDATE payment_adjustment_outbox SET signal_token=$2 WHERE command_key=$1 AND status<>'synced'",
+        [step.commandKey, step.signalToken],
+      );
+
+      return count > 0;
+    });
   }
 }

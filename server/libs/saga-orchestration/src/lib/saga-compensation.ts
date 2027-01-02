@@ -1,3 +1,4 @@
+import { WAIT_FOR_SIGNAL } from '@common/interfaces/saga/saga-step.interface';
 import type { SagaDefinition } from '@common/interfaces/saga/saga-step.interface';
 import type {
   SagaCompensationProgress,
@@ -71,6 +72,7 @@ export async function processCompensation(
     ({ compensation }) =>
       compensation?.status === 'pending' ||
       compensation?.status === 'running' ||
+      compensation?.status === 'waiting' ||
       compensation?.status === 'verifying',
   );
   const progress = run.steps[index];
@@ -95,6 +97,14 @@ export async function processCompensation(
   );
 
   if (!response) {
+    return;
+  }
+
+  if (response.status === 'succeeded' && response.result === WAIT_FOR_SIGNAL) {
+    compensation.status = 'waiting';
+    run.dueAt = response.deadlineAt;
+    await saveTransition(options, run, compensation);
+
     return;
   }
 

@@ -1,3 +1,10 @@
+import {
+  PaymentAdjustment,
+  PaymentAdjustmentResult,
+} from '@common/interfaces/kafka/payment-adjustment.dto';
+import { defineKafkaTopic } from '@common/kafka';
+import { PaymentAdjustmentService } from '@payment/transaction/services/payment-adjustment.service';
+import type { PaymentFixture } from '@payment/test/payment-fixture';
 import { createHmac, randomUUID } from 'node:crypto';
 
 import { ConfigService } from '@nestjs/config';
@@ -29,6 +36,48 @@ import { BookingRefundService } from '@booking/reservation/services/booking-refu
 import { PaymentKafkaFixture } from '@payment/test/payment-kafka-fixture';
 
 export const kafka = new PaymentKafkaFixture();
+const adjustPayment = defineKafkaTopic(
+  kafka.topic('adjust-collections', 'command'),
+  'command',
+  PaymentAdjustment,
+  kafka.groupId('adjustments'),
+);
+const paymentAdjusted = defineKafkaTopic(
+  kafka.topic('collections-adjusted'),
+  'event',
+  PaymentAdjustmentResult,
+);
+
+jest.doMock('@common/kafka', () => ({
+  ...jest.requireActual('@common/kafka'),
+  adjustPayment,
+  paymentAdjusted,
+}));
+
+export async function startAdjustmentConsumer(
+  payment: PaymentFixture,
+  options: Partial<import('@common/kafka').KafkaModuleOptions> = {},
+) {
+  const { PaymentAdjustmentConsumer } = jest.requireActual<
+    typeof import('@payment/transaction/controllers/payment-adjustment.consumer')
+  >('@payment/transaction/controllers/payment-adjustment.consumer');
+  await kafka.createTopic(adjustPayment);
+  await kafka.createTopic(paymentAdjusted);
+
+  return kafka.startApp(
+    [
+      PaymentAdjustmentConsumer,
+      { provide: PaymentAdjustmentService, useValue: payment.adjustments },
+    ],
+    {
+      mode: 'BOTH',
+      clientId: 'payment',
+      groupId: kafka.groupId('adjustments'),
+      ...options,
+      startPosition: 'EARLIEST',
+    },
+  );
+}
 
 export const bookingRedisProvider = {
   provide: RedisProvider,
@@ -144,12 +193,18 @@ export async function startBookingConsumer(
   database: DataSource,
   now: () => Date,
   payment: ClientGrpc,
+  options: Partial<import('@common/kafka').KafkaModuleOptions> = {},
 ) {
+  const { PaymentAdjustmentService: BookingAdjustments } = jest.requireActual<
+    typeof import('@booking/reservation/services/payment-adjustment.service')
+  >('@booking/reservation/services/payment-adjustment.service');
   const { PaymentConsumer } = jest.requireActual<
     typeof import('@booking/reservation/consumers/payment.consumer')
   >('@booking/reservation/consumers/payment.consumer');
 
   await Promise.all([
+    kafka.createTopic(adjustPayment),
+    kafka.createTopic(paymentAdjusted),
     kafka.createTopic(kafka.topics.expired),
     kafka.createTopic(kafka.topics.cancelled),
     kafka.createTopic(kafka.topics.refundChanged),
@@ -158,6 +213,7 @@ export async function startBookingConsumer(
   return kafka.startApp(
     [
       PaymentConsumer,
+      BookingAdjustments,
       BookingReceiptService,
       BookingRefundService,
       BookingPaymentRepository,
@@ -176,7 +232,9 @@ export async function startBookingConsumer(
       { provide: DataSource, useValue: database },
     ],
     {
-      mode: 'CONSUMER',
+      mode: 'BOTH',
+      clientId: 'booking',
+      ...options,
       groupId: kafka.groupId('booking'),
       startPosition: 'EARLIEST',
     },

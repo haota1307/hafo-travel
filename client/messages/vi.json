@@ -271,6 +271,7 @@
       "DEPARTURE_REMINDER": "Nhắc giờ tập trung",
       "DEPARTURE_MEETING_CHANGED": "Thay đổi thông tin tập trung",
       "REFUND_REQUIRED": "Đơn cần hoàn tiền",
+      "PAYMENT_ADJUSTMENT_REQUIRED": "Cần kiểm tra khoản thu",
       "SAGA_INTERVENTION_REQUIRED": "Saga cần can thiệp",
       "REFUND_RECORDED": "Đã ghi nhận hoàn tiền",
       "REFUND_VOIDED": "Đính chính hoàn tiền",
@@ -2342,6 +2343,16 @@
     }
   },
   "operationProgress": {
+    "pending": "Đang chờ",
+    "failed": "Chưa gửi được",
+    "requires_intervention": "Cần can thiệp",
+    "retryAdjustment": "Thử lại",
+    "retryFailed": "Không thể thử lại. Vui lòng kiểm tra trạng thái mới nhất.",
+    "adjustment": {
+      "pending": "Đang cập nhật khoản thu. Tạm dừng thanh toán bằng QR.",
+      "failed": "Không gửi được điều chỉnh khoản thu. Hệ thống sẽ thử lại.",
+      "requires_intervention": "Chưa nhận được xác nhận của Payment. Kiểm tra khoản thu trước khi thử lại."
+    },
     "syncing": "Đang đồng bộ",
     "review": "Cần kiểm tra",
     "completed": "Đã đồng bộ",
@@ -3082,7 +3093,7 @@
       "transferReviewGuidance": "Nếu tài khoản đã bị trừ tiền, hãy cung cấp mã đơn {code} khi liên hệ để xác minh trước khi chuyển lại.",
       "transferReviewContact": "Liên hệ hỗ trợ",
       "contactSupport": "Chưa thể xác minh yêu cầu thanh toán. Vui lòng liên hệ hỗ trợ và cung cấp mã đơn. Nếu đã chuyển tiền, bạn đừng chuyển thêm.",
-      "updatingFare": "Đang cập nhật giá sau khi đổi chuyến. Vui lòng chờ và không chuyển tiền theo mã QR cũ.",
+      "updatingFare": "Đang cập nhật khoản thanh toán. Vui lòng chờ và không chuyển tiền theo mã QR cũ.",
       "paymentCreating": "Đang tạo thanh toán",
       "paymentCreateFailed": "Không thể mở yêu cầu thanh toán.",
       "retryPayment": "Thử lại",

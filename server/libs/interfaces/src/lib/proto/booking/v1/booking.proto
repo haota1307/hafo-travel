@@ -2,7 +2,13 @@ syntax = "proto3";
 
 package booking.v1;
 
+import "notification/v1/notification.proto";
+
 import "payment/v1/payment.proto";
+
+service EmailSourceService {
+  rpc PrepareEmail(notification.v1.EmailLookup) returns (notification.v1.PreparedEmail);
+}
 
 service CartService {
   rpc MergeCart(MergeCartRequest) returns (MergeCartResult);
@@ -1234,6 +1240,7 @@ service BookingService {
   rpc ListTourReviews(TourReviewListQuery) returns (TourReviewListResponse);
   rpc ReplyToTourReview(ReplyToTourReviewRequest) returns (TourReviewReply);
   rpc ModerateTourReview(ModerateTourReviewRequest) returns (TourReviewModeration);
+  rpc RetryPaymentAdjustment(RetryPaymentAdjustmentRequest) returns (OperationProgress);
   rpc GetOperationProgress(OperationProgressRequest) returns (OperationProgressResponse);
   rpc ListSagas(SagaListRequest) returns (SagaListResponse);
   rpc GetSaga(SagaDetailRequest) returns (SagaDetail);
@@ -1394,6 +1401,12 @@ message TourReviewListResponse {
   repeated DepartureTourOption tours = 4;
 }
 
+message RetryPaymentAdjustmentRequest {
+ string id = 1;
+ string step = 2;
+ string actor_user_id = 3;
+}
+
 message OperationProgressRequest {
   string scope = 1;
   string id = 2;
@@ -1405,6 +1418,8 @@ message OperationProgress {
   string status = 2;
   optional string run_id = 3;
   optional string reference = 4;
+  optional string adjustment_id = 5;
+  optional string step = 6;
 }
 
 message OperationProgressResponse {

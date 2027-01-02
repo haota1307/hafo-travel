@@ -1,3 +1,4 @@
+import { NOTIFICATION_SERVICE_METHODS } from '@common/interfaces/grpc/notification/v1/notification';
 import { randomUUID } from 'node:crypto';
 
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
@@ -65,6 +66,9 @@ describePostgres('Customer booking emails through BFF HTTP', () => {
     });
   }
 
+  it('has no legacy RPC that can send the same request twice', () => {
+    expect(NOTIFICATION_SERVICE_METHODS).not.toHaveProperty('SEND_EMAIL');
+  });
   it('sends one localized hold notice to the owner and retains authorization on the linked page', async () => {
     const key = randomUUID();
     const response = await create(fixture.departureId, 7_900_000, key, 'en');
@@ -75,6 +79,12 @@ describePostgres('Customer booking emails through BFF HTTP', () => {
     };
 
     await waitForKafka(() => attempts.length === 2);
+    expect(mailer.commands).toHaveLength(2);
+    expect(mailer.commands[0]).toEqual({
+      requestId: expect.any(String),
+      source: 'booking',
+      kind: 'booking',
+    });
     expect(attempts[0]).toEqual(attempts[1]);
     expect([...emails.values()]).toEqual([
       expect.objectContaining({

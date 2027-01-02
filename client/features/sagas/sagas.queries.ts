@@ -17,18 +17,47 @@ export function useOperationProgress(
   reader: { actorId: string; roleId: string },
   permissions: string[],
 ) {
-  const { canView } = usePagePermissions("sagas", permissions);
+  const { canView, can } = usePagePermissions("sagas", permissions);
+  const canRetry = can("saga.retry");
+  const canSync =
+    usePagePermissions("payments", permissions).canView &&
+    permissions.includes("payment.sync");
 
   return useQuery({
-    queryKey: ["sagas", "progress", scope, id, reader, canView],
+    queryKey: [
+      "sagas",
+      "progress",
+      scope,
+      id,
+      reader,
+      canView,
+      canRetry,
+      canSync,
+    ],
     enabled: !!id,
     queryFn: ({ signal }) => sagasApiRequest.progress(scope, id ?? "", signal),
     select: (items) =>
-      canView ? items : items.map((item) => ({ ...item, runId: undefined })),
+      items.map((item) => ({
+        ...item,
+        runId: canView ? item.runId : undefined,
+        adjustmentId: (item.step === "collection" ? canSync : canRetry)
+          ? item.adjustmentId
+          : undefined,
+      })),
     staleTime: 0,
     gcTime: 0,
     refetchInterval: ({ state }) =>
       state.data?.some((item) => item.status !== "completed") ? 3000 : 15000,
+  });
+}
+
+export function useRetryAdjustment() {
+  const client = useQueryClient();
+
+  return useMutation({
+    mutationFn: ({ id, step }: { id: string; step: string }) =>
+      sagasApiRequest.retryAdjustment(id, step),
+    onSettled: () => client.invalidateQueries({ queryKey: ["sagas"] }),
   });
 }
 
@@ -61,6 +90,10 @@ export function useGetSaga(
     queryKey: sagasQueryKeys.detail(readerId, readerRoleId, id, canViewBooking),
     queryFn: ({ signal }) => sagasApiRequest.detail(id, signal),
     staleTime: 0,
+    refetchInterval: ({ state }) =>
+      ["running", "waiting", "compensating"].includes(state.data?.status ?? "")
+        ? 3000
+        : false,
   });
 }
 

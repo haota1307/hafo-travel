@@ -462,11 +462,26 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
     return entry ?? null;
   }
 
+  async current(id: string, leaseToken: string) {
+    const rows = await this.database.query<DepartureNotificationEntry[]>(
+      `SELECT ${noticeColumns},attempts,lease_token AS "leaseToken",lease_expires_at AS "leaseExpiresAt" FROM departure_notifications WHERE id=$1 AND lease_token=$2 AND status='pending'`,
+      [id, leaseToken],
+    );
+
+    return rows.at(0);
+  }
+
+  finish(entry: DepartureNotificationEntry, status: TerminalNoticeStatus) {
+    return this.database.transaction((manager) =>
+      this.release(manager, entry, status, entry.attempts),
+    );
+  }
+
   deliver(
     entry: DepartureNotificationEntry,
     evaluate: (
       manager: EntityManager,
-    ) => Promise<TerminalNoticeStatus | 'deferred'>,
+    ) => Promise<TerminalNoticeStatus | 'deferred' | 'ready'>,
   ) {
     return this.database.transaction(async (manager) => {
       await this.lockDeparture(manager, entry.departureId);
@@ -483,6 +498,15 @@ AND (affected.outcome IN ('hold_cancelled','cancellation_approved') OR booking.s
       }
 
       const status = await evaluate(manager);
+
+      if (status === 'ready') {
+        await manager.query(
+          'UPDATE departure_notifications SET recipient=$2 WHERE id=$1',
+          [entry.id, entry.recipient],
+        );
+
+        return true;
+      }
 
       if (status === 'deferred') {
         return this.release(

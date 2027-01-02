@@ -271,6 +271,7 @@
       "DEPARTURE_REMINDER": "Departure reminder",
       "DEPARTURE_MEETING_CHANGED": "Meeting details updated",
       "REFUND_REQUIRED": "Refund required",
+      "PAYMENT_ADJUSTMENT_REQUIRED": "Payment adjustment needs review",
       "SAGA_INTERVENTION_REQUIRED": "Saga needs intervention",
       "REFUND_RECORDED": "Refund recorded",
       "REFUND_VOIDED": "Refund correction",
@@ -2342,6 +2343,16 @@
     }
   },
   "operationProgress": {
+    "pending": "Pending",
+    "failed": "Delivery failed",
+    "requires_intervention": "Needs attention",
+    "retryAdjustment": "Retry",
+    "retryFailed": "Retry unavailable. Check the latest status.",
+    "adjustment": {
+      "pending": "Updating the amount due. QR payments are paused.",
+      "failed": "Adjustment delivery failed. Another attempt is scheduled.",
+      "requires_intervention": "Payment has not confirmed the adjustment. Review the collection before retrying."
+    },
     "syncing": "Syncing",
     "review": "Needs review",
     "completed": "Synced",
@@ -3082,7 +3093,7 @@
       "transferReviewGuidance": "If your account was debited, share booking code {code} to check with us before sending another transfer.",
       "transferReviewContact": "Contact support",
       "contactSupport": "We could not verify your payment request. Contact support with your booking code. If you have already paid, do not send another transfer.",
-      "updatingFare": "Updating your fare after the departure change. Please wait and do not pay using the old QR code.",
+      "updatingFare": "Updating your payment. Please wait and do not pay using the old QR code.",
       "paymentCreating": "Preparing your payment QR…",
       "paymentCreateFailed": "We couldn’t open your payment request.",
       "retryPayment": "Try again",

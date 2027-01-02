@@ -38,6 +38,6 @@ import { KnowledgeRepository } from '@ai-agent/tools/repositories/knowledge.repo
     OpenAiService,
     AgentRepository,
   ],
-  exports: [AgentConfiguration, ToolsService, OpenAiService],
+  exports: [KnowledgeService, AgentConfiguration, ToolsService, OpenAiService],
 })
 export class ToolsModule {}

@@ -53,7 +53,7 @@ import { UserDestination } from '@common/schemas/user.schema';
 import { AuthModule } from '@identity/auth/auth.module';
 import { AuditOutboxPublisher } from '@identity/audit-outbox/services/audit-outbox.publisher';
 import { EmailOutboxPublisher } from '@identity/email-outbox/services/email-outbox.publisher';
-import { NotificationModule } from '@notification/notification.module';
+import { connectAccountEmail } from '@bff/test/fixtures/account-email.fixture';
 
 import { waitForKafka } from '@common/kafka-test/kafka-fixture';
 import {
@@ -97,8 +97,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
   let connection: Connection;
   let identity: INestMicroservice;
   let identityOptions: GrpcOptions;
-  let notification: INestMicroservice;
-  let notificationOptions: GrpcOptions;
+
   let audit: INestMicroservice;
   let auditOptions: GrpcOptions;
   let auditClient: ClientGrpcProxy;
@@ -145,32 +144,6 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       roleId: administrator.id,
     };
     staffRoleId = staff.id;
-
-    const endpoint = { host: '127.0.0.1', port: await freePort() };
-    notificationOptions = grpcOptions(
-      GRPC_SERVICES.NOTIFICATION_SERVICE,
-      endpoint,
-    );
-    const notificationModule = await Test.createTestingModule({
-      imports: [
-        ConfigModule.forRoot({
-          isGlobal: true,
-          ignoreEnvFile: true,
-          load: [
-            () => ({
-              EMAIL_CONFIG: { API_KEY: 'test', FROM: 'test@example.test' },
-            }),
-          ],
-        }),
-        NotificationModule,
-      ],
-    }).compile();
-    notification = notificationModule.createNestMicroservice({
-      ...notificationOptions,
-      logger: false,
-    });
-    notification.useGlobalInterceptors(new GrpcLoggingInterceptor());
-    await notification.listen();
 
     await createAuditTopics();
     auditOptions = grpcOptions(GRPC_SERVICES.AUDIT_SERVICE, {
@@ -235,7 +208,6 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
             () => ({
               AUTH_CONFIG: keys,
               GRPC_SERV: {
-                [GRPC_SERVICES.NOTIFICATION_SERVICE]: notificationOptions,
                 [GRPC_SERVICES.MEDIA_SERVICE]: grpcOptions(
                   GRPC_SERVICES.MEDIA_SERVICE,
                 ),
@@ -267,6 +239,8 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
       auditScheduler.mockRestore();
     }
 
+    connectAccountEmail(service, options);
+
     return service;
   }
 
@@ -293,7 +267,7 @@ describeWithMongo('Account invitations through BFF and Identity', () => {
     identityClient?.close();
     auditClient?.close();
     await identity?.close();
-    await notification?.close();
+
     await audit?.close();
     await auditKafka.close();
 

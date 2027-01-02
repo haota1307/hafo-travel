@@ -6,7 +6,7 @@ import type {
 import { fingerprintCreateInput } from '@common/utils/create-idempotency.util';
 
 import { commandContext } from './saga-command';
-import { confirmFailure } from './saga-compensation';
+import { confirmFailure, confirmCompensation } from './saga-compensation';
 import { findDefinition } from './saga-definition';
 import { confirmSuccess } from './saga-execution';
 import {
@@ -146,6 +146,44 @@ export async function receiveSignal(
 
     const index = run.steps.findIndex(({ name }) => name === step);
     const progress = run.steps[index];
+
+    if (signal.direction === 'compensate') {
+      const compensation = progress?.compensation;
+      const definition = findDefinition(definitions, run);
+
+      if (
+        !definition?.steps[index]?.compensate ||
+        definition.steps[index].name !== step ||
+        run.status !== 'compensating' ||
+        !compensation?.deadlineAt ||
+        receivedAt >= compensation.deadlineAt ||
+        (compensation.status !== 'waiting' &&
+          !(
+            compensation.status === 'running' &&
+            signalToken &&
+            compensation.signalTokenFingerprint ===
+              fingerprintCreateInput({ signalToken })
+          ))
+      ) {
+        return false;
+      }
+
+      compensation.signalId = signalId;
+      delete compensation.signalTokenFingerprint;
+      confirmCompensation(
+        run,
+        compensation,
+        definition,
+        status === 'succeeded' ? 'succeeded' : 'failed',
+        receivedAt,
+      );
+
+      if (await saveTransition(options, run, compensation)) {
+        return true;
+      }
+
+      continue;
+    }
 
     if (
       progress?.status !== 'succeeded' &&

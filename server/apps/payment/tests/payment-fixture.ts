@@ -1,3 +1,4 @@
+import { PaymentAdjustmentService } from '@payment/transaction/services/payment-adjustment.service';
 import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
@@ -173,6 +174,10 @@ export class PaymentFixture {
 
   create(request: CreatePaymentRequest) {
     return firstValueFrom(this.rpc.createPayment(request));
+  }
+
+  get adjustments() {
+    return this.app.get(PaymentAdjustmentService);
   }
 
   get postgres() {

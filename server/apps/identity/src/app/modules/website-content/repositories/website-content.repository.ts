@@ -1,3 +1,5 @@
+import { PageKnowledgeRepository } from '@identity/website-content/repositories/page-knowledge.repository';
+import { CONTENT_LOCALES } from '@common/constants/website-content.constants';
 import { randomUUID } from 'node:crypto';
 
 import { ConflictException, Injectable } from '@nestjs/common';
@@ -96,6 +98,7 @@ const createResultLifetimeMs = 24 * 60 * 60 * 1_000;
 export class WebsiteContentRepository {
   constructor(
     private readonly audit: AuditOutboxService,
+    private readonly knowledge: PageKnowledgeRepository,
     @InjectModel(websiteContentModel.name) private readonly pages: Model<Page>,
     @InjectModel(websiteContentCreateModel.name)
     private readonly creates: Model<CreateClaim>,
@@ -273,6 +276,33 @@ export class WebsiteContentRepository {
         )
         .lean<Page>()
         .exec();
+
+      if (
+        value &&
+        ['page.publish', 'page.unpublish', 'page.archive'].includes(
+          event.action,
+        )
+      ) {
+        const language = event.changes.details?.fields.find(
+          (field) => field.name === 'locale',
+        )?.after;
+
+        for (const locale of CONTENT_LOCALES) {
+          if (event.action === 'page.archive' || language === locale) {
+            await this.knowledge.enqueue(
+              session,
+              {
+                kind: 'page',
+                key: value._id,
+                version: value.revision,
+                locale,
+                removed: !value.translations[locale]?.published,
+              },
+              context.processId,
+            );
+          }
+        }
+      }
 
       return { value, event: value ? event : undefined };
     });

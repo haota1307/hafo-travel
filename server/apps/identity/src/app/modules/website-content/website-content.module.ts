@@ -1,3 +1,6 @@
+import { KnowledgeOutboxDestination } from '@common/schemas/knowledge-outbox.schema';
+import { PageKnowledgeRepository } from '@identity/website-content/repositories/page-knowledge.repository';
+import { PageKnowledgePublisher } from '@identity/website-content/services/page-knowledge.publisher';
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
 
@@ -14,11 +17,20 @@ import { WebsiteContentService } from '@identity/website-content/services/websit
 
 @Module({
   imports: [
-    MongooseModule.forFeature([websiteContentModel, websiteContentCreateModel]),
+    MongooseModule.forFeature([
+      KnowledgeOutboxDestination,
+      websiteContentModel,
+      websiteContentCreateModel,
+    ]),
     AuditOutboxModule,
     UserModule,
   ],
   controllers: [WebsiteContentController],
-  providers: [WebsiteContentRepository, WebsiteContentService],
+  providers: [
+    PageKnowledgeRepository,
+    PageKnowledgePublisher,
+    WebsiteContentRepository,
+    WebsiteContentService,
+  ],
 })
 export class WebsiteContentModule {}

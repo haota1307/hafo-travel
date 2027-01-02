@@ -21,6 +21,7 @@ import { ReservationModule } from '@booking/reservation/reservation.module';
     KafkaModule.forRoot({
       ...CONFIGURATION.KAFKA_CONFIG,
       startPosition: 'EARLIEST',
+      consumeReplay: true,
     }),
     PostgresAuditModule.forRoot('booking'),
     NotificationOutboxModule,

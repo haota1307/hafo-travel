@@ -39,6 +39,18 @@ const policies = new Map<string, { view: PERMISSION[]; handle: PERMISSION[] }>([
     },
   ],
   [
+    'BOOKING_ADJUSTMENT',
+    {
+      view: [
+        ...viewBookings,
+        PERMISSION.UI_DASHBOARD_PAYMENTS,
+        PERMISSION.PAYMENT_READ,
+        PERMISSION.PAYMENT_SYNC,
+      ],
+      handle: [],
+    },
+  ],
+  [
     'BOOKING_REFUND',
     {
       view: [

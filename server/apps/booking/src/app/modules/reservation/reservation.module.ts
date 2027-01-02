@@ -1,3 +1,4 @@
+import { PaymentAdjustmentService } from '@booking/reservation/services/payment-adjustment.service';
 import { SagaOrchestrationService } from '@common/saga-orchestration';
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
@@ -49,7 +50,6 @@ import { SagaInterventionService } from '@booking/reservation/services/saga-inte
       GrpcProvider(GRPC_SERVICES.MEDIA_SERVICE),
       GrpcProvider(GRPC_SERVICES.PAYMENT_SERVICE),
       GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
-      GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
     ]),
   ],
   controllers: [
@@ -58,7 +58,11 @@ import { SagaInterventionService } from '@booking/reservation/services/saga-inte
     BookingPaymentController,
     PaymentConsumer,
   ],
-  exports: [SagaOrchestrationService, BookingSagaOptions],
+  exports: [
+    BookingEmailPublisher,
+    SagaOrchestrationService,
+    BookingSagaOptions,
+  ],
   providers: [
     ...bookingSagaProviders,
     BookingEmailOutboxRepository,
@@ -76,6 +80,7 @@ import { SagaInterventionService } from '@booking/reservation/services/saga-inte
     BookingHoldService,
     BookingChangeService,
     BookingPaymentSyncService,
+    PaymentAdjustmentService,
     TourReviewService,
     SagaInterventionService,
     TourMediaService,

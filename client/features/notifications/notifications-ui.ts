@@ -56,6 +56,7 @@ export function notificationHref(item: NotificationItem) {
       return "/dashboard/sagas?record=" + target.id;
     case "TRANSACTION":
       return "/dashboard/transactions?record=" + target.id;
+    case "BOOKING_ADJUSTMENT":
     case "BOOKING_REFUND":
       return "/dashboard/bookings?record=" + target.id + "&mode=payments";
     case "CUSTOMER_MEETING":
@@ -138,10 +139,11 @@ export function notificationContent(
           amount: Number(item.data.amountVnd),
         }),
       };
+    case "PAYMENT_ADJUSTMENT_REQUIRED":
     case "REFUND_REQUIRED":
       return {
         Icon: CreditCard,
-        title: t("types.REFUND_REQUIRED"),
+        title: t(`types.${item.type}`),
         description: t("bookingNumber", { code: item.data.bookingCode }),
       };
     case "REFUND_RECORDED":

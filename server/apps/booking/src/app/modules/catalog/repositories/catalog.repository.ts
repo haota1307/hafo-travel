@@ -1,3 +1,4 @@
+import { getProcessId } from '@common/utils/string.util';
 import { isDeepStrictEqual } from 'node:util';
 import { bookingItinerary } from '@booking/catalog/mappers/public-tour.mapper';
 import { notifyBookingOwner } from '@booking/reservation/repositories/booking-notification';
@@ -472,6 +473,11 @@ export class CatalogRepository {
         .execute();
 
       for (const row of result.raw as { id: string; public_id: number }[]) {
+        await manager.query(
+          `INSERT INTO tour_knowledge_outbox(slug,locale,removed,process_id)
+SELECT t.slug,l.locale,true,$2 FROM tours t JOIN tour_locales l ON l.tour_id=t.id WHERE t.id=$1 AND l.published_page IS NOT NULL`,
+          [row.id, audit.processId],
+        );
         await recordBookingAudit(manager, audit, 'tour.delete', {
           id: row.id,
           code: String(row.public_id),
@@ -682,6 +688,13 @@ export class CatalogRepository {
         draftPage.destinationIds,
         publish,
       );
+
+      if (publish) {
+        await manager.query(
+          'INSERT INTO tour_knowledge_outbox(slug,locale,removed,process_id) SELECT slug,$2,false,$3 FROM tours WHERE id=$1',
+          [id, locale, audit?.processId ?? getProcessId()],
+        );
+      }
 
       if (
         publish &&

@@ -41,6 +41,7 @@ import {
   kafka,
   replayPayment,
   startBookingConsumer,
+  startAdjustmentConsumer,
   transfer,
   waitForReceipts,
 } from '@payment/test/booking-payment.fixture';
@@ -78,16 +79,13 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
   const initialTime = new Date('2030-01-11T03:00:00.000Z');
   let now = initialTime;
   let base: string;
-  let deferRequestClosure = false;
+  let adjustments: Awaited<ReturnType<typeof startAdjustmentConsumer>>;
   let beforeCreate: (() => Promise<void>) | undefined;
   let unavailable = false;
   let loseCreateResponse = false;
-  let loseRejectionResponse = false;
   let cannotVerifyTransfer = false;
-  let rejections = 0;
   let afterCreate: (() => Promise<void>) | undefined;
   let beforeCheckoutCheck: (() => Promise<void>) | undefined;
-  const closedBookings: string[] = [];
   let createCalls = 0;
   let consumer: Awaited<ReturnType<typeof startBookingConsumer>>;
   const checkoutChecks: Date[] = [];
@@ -103,6 +101,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       'reconciled',
     ]);
     await payment.start();
+    adjustments = await startAdjustmentConsumer(payment);
     await bank.start(payment);
     await booking.initialize();
     await booking.postgres.query(
@@ -215,45 +214,6 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
                         : of(result),
                     ),
                   ),
-                reviseBookingCollections: (
-                  ...args: Parameters<
-                    typeof payment.rpc.reviseBookingCollections
-                  >
-                ) => {
-                  if (args[0].departureChange && unavailable) {
-                    return throwError(() => ({ code: GrpcStatus.UNAVAILABLE }));
-                  }
-
-                  if (args[0].rejectedTransfer) {
-                    rejections++;
-
-                    return payment.rpc.reviseBookingCollections(...args).pipe(
-                      mergeMap((result) =>
-                        loseRejectionResponse
-                          ? throwError(() => ({
-                              code: GrpcStatus.UNAVAILABLE,
-                            }))
-                          : of(result),
-                      ),
-                    );
-                  }
-
-                  if (deferRequestClosure && args[0].closeRequests) {
-                    return throwError(() => ({ code: GrpcStatus.UNAVAILABLE }));
-                  }
-
-                  if (args[0].cancelled) {
-                    if (unavailable) {
-                      return throwError(() => ({
-                        code: GrpcStatus.UNAVAILABLE,
-                      }));
-                    }
-
-                    closedBookings.push(args[0].referenceId);
-                  }
-
-                  return payment.rpc.reviseBookingCollections(...args);
-                },
               }),
             },
           },
@@ -266,7 +226,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
   beforeEach(() => {
     now = initialTime;
-    deferRequestClosure = false;
+
     unavailable = false;
     loseCreateResponse = false;
     createCalls = 0;
@@ -888,7 +848,9 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       expect(response.status).toBe(204);
       await booking.runAnotherSagaWorker();
 
-      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+      await waitForKafka(
+        async () => (await checkout())?.status === 'succeeded',
+      );
       release();
       await worker;
 
@@ -904,7 +866,9 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       now = new Date(order.holdExpiresAt);
       await booking.expire();
       await booking.runAnotherSagaWorker();
-      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+      await waitForKafka(
+        async () => (await checkout())?.status === 'succeeded',
+      );
     } finally {
       beforeCreate = undefined;
       release();
@@ -937,6 +901,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
       now = new Date(order.holdExpiresAt);
       unavailable = true;
+      await kafka.closeApp(adjustments);
       const [expired] = await Promise.all([
         detail(),
         booking.expire(),
@@ -951,65 +916,58 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       await booking.runAnotherSagaWorker();
 
       expect(await checkout()).toMatchObject({
-        status: 'running',
+        status: 'waiting',
         steps: [
           { status: 'skipped' },
           { status: 'succeeded', result: { status: 'expired' } },
-          { status: 'pending', attempts: 1 },
+          { status: 'waiting', attempts: 1 },
         ],
       });
 
       unavailable = false;
+      adjustments = await startAdjustmentConsumer(payment);
       now = new Date(now.getTime() + 1000);
       base = await booking.restart();
       await booking.runAnotherSagaWorker();
-      expect(await checkout()).toMatchObject({ status: 'succeeded' });
+      await waitForKafka(
+        async () => (await checkout())?.status === 'succeeded',
+      );
       await Promise.all([
         detail(),
         booking.expire(),
         booking.runAnotherSagaWorker(),
       ]);
-      expect(closedBookings.filter((id) => id === order.id)).toHaveLength(1);
+      await waitForKafka(
+        async () => (await checkout())?.status === 'succeeded',
+      );
     } finally {
       unavailable = false;
       base = await booking.restart();
     }
   }, 20000);
 
-  it('uses configured retry limits when closing an expired checkout', async () => {
-    const env = jest.replaceProperty(process, 'env', {
-      ...process.env,
-      BOOKING_SAGA_MAX_RETRY_DELAY_MS: '500',
-      BOOKING_SAGA_SYNC_ATTEMPTS: '2',
-    });
+  it('does not multiply attempts while waiting for an expired checkout adjustment', async () => {
+    await booking.stopSagaWorker();
+    const order = await createBooking();
+    const checkout = await booking.activeCheckout(order.id);
+    await issued(await createQr(order.id, 'deposit'));
+    await kafka.closeApp(adjustments);
 
     try {
-      base = await booking.restart();
-      await booking.stopSagaWorker();
-      const order = await createBooking();
-      const checkout = await booking.activeCheckout(order.id);
-      await issued(await createQr(order.id, 'deposit'));
-
-      unavailable = true;
       now = new Date(order.holdExpiresAt);
       await booking.expire();
       await booking.runAnotherSagaWorker();
-      expect(await checkout()).toMatchObject({ dueAt: now.getTime() + 500 });
-
-      now = new Date(now.getTime() + 500);
+      now = new Date(now.getTime() + 60000);
       await booking.runAnotherSagaWorker();
       expect(await checkout()).toMatchObject({
-        status: 'reconciling',
-        dueAt: null,
-        steps: [{}, {}, { name: 'closePayments', attempts: 2 }],
+        status: 'waiting',
+        steps: [{}, {}, { name: 'closePayments', attempts: 1 }],
       });
     } finally {
-      unavailable = false;
-      env.restore();
+      adjustments = await startAdjustmentConsumer(payment);
       base = await booking.restart();
     }
-  }, 20000);
-
+  });
   it('honors the full staff hold and expires it without any open QR', async () => {
     const headers = { 'x-test-actor': 'staff' };
     const response = await booking.create(
@@ -1645,18 +1603,15 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
       expect(run.steps[0].status).toBe('running');
       now = new Date(now.getTime() + 30000);
-      rejections = 0;
-      loseRejectionResponse = true;
+
       await booking.runAnotherSagaWorker();
       await booking.runAnotherSagaWorker();
       await booking.runAnotherSagaWorker();
 
-      expect(await service.inspect(run.id)).toMatchObject({
-        status: 'compensated',
-      });
-      expect(rejections).toBe(1);
+      await waitForKafka(
+        async () => (await service.inspect(run.id))?.status === 'compensated',
+      );
     } finally {
-      loseRejectionResponse = false;
       base = await booking.restart();
     }
 
@@ -1751,7 +1706,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       return response.json() as Promise<CustomerBookingDetail>;
     };
 
-    deferRequestClosure = true;
+    await kafka.closeApp(adjustments);
     await booking.stopSagaWorker();
 
     try {
@@ -1792,7 +1747,6 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
       await booking.runAnotherSagaWorker();
       cannotVerifyTransfer = true;
-      rejections = 0;
 
       for (const delay of [0, 1000, 2000, 4000, 8000, 16000]) {
         now = new Date(now.getTime() + delay);
@@ -1816,10 +1770,13 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         ).json();
 
       expect(await progress()).toEqual({
-        items: [{ operation: 'transfer', runId: run.id, status: 'review' }],
+        items: [
+          { operation: 'transfer', runId: run.id, status: 'review' },
+          { operation: 'adjustment', status: 'pending' },
+        ],
       });
       expect(await detail()).toMatchObject({ transferNeedsReview: true });
-      expect(rejections).toBe(0);
+
       cannotVerifyTransfer = false;
 
       if (!failed) {
@@ -1842,15 +1799,15 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
       });
 
       expect(retry.status).toBe(201);
+      adjustments = await startAdjustmentConsumer(payment);
       await booking.runAnotherSagaWorker();
-      expect(await service.inspect(run.id)).toMatchObject({
-        status: 'compensated',
-      });
-      expect(await progress()).toEqual({ items: [] });
-      expect(rejections).toBe(1);
+      await waitForKafka(
+        async () => (await service.inspect(run.id))?.status === 'compensated',
+      );
+      await waitForKafka(async () => (await progress()).items.length === 0);
     } finally {
       cannotVerifyTransfer = false;
-      deferRequestClosure = false;
+
       base = await booking.restart();
     }
 
@@ -2277,6 +2234,10 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
 
       unavailable = remainingVnd > 0;
 
+      if (unavailable) {
+        await kafka.closeApp(adjustments);
+      }
+
       const approved = await fetch(
         `${base}/bookings/${order.id}/departure-change-requests/${customerRequest.id}/resolve`,
         {
@@ -2313,6 +2274,7 @@ describeCustomerPayment('Customer QR payment through BFF HTTP', () => {
         });
 
         unavailable = false;
+        adjustments = await startAdjustmentConsumer(payment);
         now = new Date(now.getTime() + 60000);
         await waitForKafka(async () => {
           const response = await currentPayment(order.id);

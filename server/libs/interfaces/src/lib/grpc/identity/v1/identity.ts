@@ -2,6 +2,7 @@ import type { Metadata } from '@grpc/grpc-js';
 import { Observable } from 'rxjs';
 
 import { MediaImage } from '../../media/v1/media';
+import { EmailLookup, PreparedEmail } from '../../notification/v1/notification';
 
 export const protobufPackage = 'identity.v1';
 
@@ -635,6 +636,22 @@ export interface UpdateSiteSettingsRequest {
 
 export const IDENTITY_V1_PACKAGE_NAME = 'identity.v1';
 
+export interface EmailSourceServiceClient {
+  prepareEmail(
+    request: EmailLookup,
+    metadata?: Metadata,
+  ): Observable<PreparedEmail>;
+}
+
+export interface EmailSourceServiceController {
+  prepareEmail(
+    request: EmailLookup,
+    metadata?: Metadata,
+  ): Promise<PreparedEmail> | Observable<PreparedEmail> | PreparedEmail;
+}
+
+export const EMAIL_SOURCE_SERVICE_NAME = 'EmailSourceService';
+
 export interface WebsiteContentServiceClient {
   listWebsitePages(
     request: WebsitePageListRequest,
@@ -1212,6 +1229,10 @@ export interface IdentityServiceController {
 }
 
 export const IDENTITY_SERVICE_NAME = 'IdentityService';
+
+export const EMAIL_SOURCE_SERVICE_METHODS = {
+  PREPARE_EMAIL: 'PrepareEmail',
+} as const;
 
 export const WEBSITE_CONTENT_SERVICE_METHODS = {
   LIST_WEBSITE_PAGES: 'ListWebsitePages',

@@ -1,3 +1,4 @@
+import { PaymentAdjustmentService } from '@payment/transaction/services/payment-adjustment.service';
 import { Module } from '@nestjs/common';
 import { TypeOrmModule } from '@nestjs/typeorm';
 
@@ -39,6 +40,7 @@ import { TransactionService } from '@payment/transaction/services/transaction.se
     ReconciliationController,
   ],
   providers: [
+    PaymentAdjustmentService,
     PaymentClock,
     PaymentSyncRepository,
     TransactionRepository,
@@ -55,6 +57,11 @@ import { TransactionService } from '@payment/transaction/services/transaction.se
     PaymentExpiryWorker,
     PaymentSyncService,
   ],
-  exports: [PaymentClock, PaymentEvents, PaymentSyncService],
+  exports: [
+    PaymentAdjustmentService,
+    PaymentClock,
+    PaymentEvents,
+    PaymentSyncService,
+  ],
 })
 export class TransactionModule {}

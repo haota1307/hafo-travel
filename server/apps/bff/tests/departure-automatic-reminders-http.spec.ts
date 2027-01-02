@@ -229,6 +229,9 @@ describePostgres('automatic departure reminders', () => {
       recipient: fixture.body.email,
       requestedAt: '2029-12-23T16:00:00.000Z',
     });
+    expect(
+      delivery.commands.filter((command) => command.kind === 'departure'),
+    ).toHaveLength(2);
     expect(sent?.actorUserId).toBeUndefined();
     expect(attemptsFor(booking.code)).toHaveLength(2);
     expect(

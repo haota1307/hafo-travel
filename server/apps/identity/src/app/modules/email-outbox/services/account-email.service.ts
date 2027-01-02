@@ -1,20 +1,7 @@
-import {
-  Inject,
-  Injectable,
-  BadRequestException,
-  type OnModuleInit,
-} from '@nestjs/common';
+import { Injectable, BadRequestException } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
-import type { ClientGrpc } from '@nestjs/microservices';
-
-import { GRPC_SERVICES } from '@common/configuration/grpc.config';
-import {
-  NOTIFICATION_SERVICE_NAME,
-  type NotificationServiceClient,
-  type SendEmailRequest,
-} from '@common/interfaces/grpc/notification/v1/notification';
+import type { SendEmailRequest } from '@common/interfaces/grpc/notification/v1/notification';
 import type { EmailAction } from '@common/schemas/email-outbox.schema';
-import { requestGrpcData, type GrpcCallContext } from '@common/utils/rpc.util';
 
 import type { AuthConfiguration } from '@identity/config/auth.configuration';
 
@@ -58,22 +45,11 @@ const messages = {
 };
 
 @Injectable()
-export class AccountEmailService implements OnModuleInit {
-  private notification: NotificationServiceClient;
+export class AccountEmailService {
   private readonly config: AuthConfiguration;
 
-  constructor(
-    @Inject(GRPC_SERVICES.NOTIFICATION_SERVICE)
-    private readonly client: ClientGrpc,
-    configuration: ConfigService,
-  ) {
+  constructor(configuration: ConfigService) {
     this.config = configuration.getOrThrow<AuthConfiguration>('AUTH_CONFIG');
-  }
-
-  onModuleInit() {
-    this.notification = this.client.getService<NotificationServiceClient>(
-      NOTIFICATION_SERVICE_NAME,
-    );
   }
 
   compose(
@@ -102,17 +78,5 @@ export class AccountEmailService implements OnModuleInit {
       text: `${message}\n\n${link.href}`,
       idempotencyKey,
     };
-  }
-
-  async deliver(request: SendEmailRequest, context: GrpcCallContext) {
-    const result = await requestGrpcData(
-      this.notification.sendEmail,
-      request,
-      context,
-    );
-
-    if (!result.emailId) {
-      throw new Error('Email delivery was not acknowledged');
-    }
   }
 }

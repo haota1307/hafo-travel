@@ -21,6 +21,13 @@ export const sagasApiRequest = {
     return OperationProgressSchema.parse(payload).items;
   },
 
+  async retryAdjustment(id: string, step: string) {
+    await http.post(
+      `/sagas/adjustments/${encodeURIComponent(id)}/${encodeURIComponent(step)}/retry`,
+      {},
+    );
+  },
+
   async intervene(id: string, decision: SagaDecision) {
     const { payload } = await http.post(
       `/sagas/${encodeURIComponent(id)}/interventions`,

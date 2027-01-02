@@ -168,7 +168,6 @@ export default [
       '@identity/auth/auth.module',
       '@identity/email-outbox/services/email-outbox.publisher',
       '@identity/notification-outbox/notification-outbox.module',
-      '@notification/notification.module',
     ],
   ),
   createTestBoundaryRule(
@@ -277,6 +276,7 @@ export default [
       '@ai-agent/agent/agent.module',
       '@ai-agent/config/agent.configuration',
       '@ai-agent/tools/services/knowledge.service',
+      '@ai-agent/tools/knowledge.consumer',
       '@ai-agent/migrations/index.cjs',
       '@booking/catalog/controllers/cart.controller',
       '@booking/catalog/controllers/catalog.controller',
@@ -319,8 +319,29 @@ export default [
     ],
   ),
   createTestBoundaryRule(
+    ['apps/bff/tests/fixtures/account-email.fixture.ts'],
+    [
+      '@identity/email-outbox/services/email-outbox.publisher',
+      '@notification/services/notification.service',
+    ],
+  ),
+  createTestBoundaryRule(
+    ['apps/bff/tests/workflow-broker.spec.ts'],
+    [
+      '@booking/departure-operations/controllers/email-source.controller',
+      '@booking/departure-operations/services/departure-notifications.publisher',
+      '@notification/consumers/email.consumer',
+      '@notification/repositories/inbox-database',
+      '@notification/services/notification.service',
+      '@notification/migrations/1798800000001-email-delivery.cjs',
+    ],
+  ),
+  createTestBoundaryRule(
     ['apps/bff/tests/fixtures/booking-email.fixture.ts'],
     [
+      '@booking/departure-operations/services/departure-notifications.publisher',
+      '@notification/consumers/email.consumer',
+      '@notification/repositories/inbox-database',
       '@booking/reservation/repositories/booking-email-outbox.repository',
       '@booking/reservation/services/booking-email.publisher',
       '@notification/services/notification.service',

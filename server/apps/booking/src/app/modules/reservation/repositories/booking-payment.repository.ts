@@ -102,26 +102,47 @@ export async function hasBookingCollections(
   return Boolean(collection);
 }
 
+export type AdjustmentStep = {
+  commandKey: string;
+  signalToken: string;
+  result?: unknown;
+};
+
 export async function enqueuePaymentRevision(
   manager: EntityManager,
   request: ReviseBookingCollectionsRequest,
   processId = getProcessId(),
+  step?: AdjustmentStep,
 ) {
-  await manager.query(
-    `INSERT INTO booking_payment_revisions (booking_id, request, process_id)
-     SELECT $1, $2, $3 WHERE EXISTS (
-       SELECT 1 FROM booking_collections
-       WHERE booking_id = $1 AND cancelled_departure_id IS NULL
-     )`,
-    [request.referenceId, JSON.stringify(request), processId],
+  await manager.query('SELECT id FROM bookings WHERE id=$1 FOR UPDATE', [
+    request.referenceId,
+  ]);
+  const [row] = await manager.query<{ status: string }[]>(
+    `INSERT INTO payment_adjustment_outbox (
+        booking_id, sequence, request, process_id, command_key, signal_token, step_result
+      )
+      SELECT $1, coalesce((
+        SELECT max(sequence) FROM payment_adjustment_outbox WHERE booking_id = $1
+      ), 0) + 1, $2, $3, $4, $5, $6
+      WHERE $4::text IS NOT NULL OR EXISTS (
+        SELECT 1 FROM booking_collections
+        WHERE booking_id = $1 AND cancelled_departure_id IS NULL
+      )
+      ON CONFLICT (command_key) DO UPDATE SET signal_token = excluded.signal_token,
+        next_attempt_at = CASE WHEN payment_adjustment_outbox.status <> 'synced' THEN now() END
+      RETURNING status`,
+    [
+      request.referenceId,
+      request,
+      processId,
+      step?.commandKey,
+      step?.signalToken,
+      step?.result,
+    ],
   );
-}
 
-type PaymentRevision = {
-  id: string;
-  request: ReviseBookingCollectionsRequest;
-  processId: string;
-};
+  return row?.status === 'synced';
+}
 
 export type BookingPaymentIssue = Omit<
   CreateBookingPaymentRequest,
@@ -136,6 +157,16 @@ export class BookingPaymentRepository {
 
   hasCollections(id: string) {
     return hasBookingCollections(this.database.manager, id);
+  }
+
+  adjust(
+    request: ReviseBookingCollectionsRequest,
+    step: AdjustmentStep,
+    processId?: string,
+  ) {
+    return this.database.transaction((manager) =>
+      enqueuePaymentRevision(manager, request, processId, step),
+    );
   }
 
   async departureChangeLimits(bookingId: string, runId: string) {
@@ -158,35 +189,6 @@ export class BookingPaymentRepository {
       'UPDATE bookings SET departure_change_run_id=NULL WHERE id=$1 AND departure_change_run_id=$2',
       [bookingId, runId],
     );
-  }
-
-  async pendingRevisions(id?: string) {
-    return this.database.query<{ bookingId: string }[]>(
-      `SELECT booking_id AS "bookingId" FROM booking_payment_revisions
-       WHERE ($1::uuid IS NULL OR booking_id = $1) GROUP BY booking_id ORDER BY min(id) LIMIT 100`,
-      [id],
-    );
-  }
-
-  deliverRevisions(
-    id: string,
-    deliver: (revision: PaymentRevision) => Promise<void>,
-  ) {
-    return this.database.transaction(async (manager) => {
-      const rows = await manager.query<PaymentRevision[]>(
-        `SELECT id, request, process_id AS "processId" FROM booking_payment_revisions
-         WHERE booking_id = $1 ORDER BY id FOR UPDATE`,
-        [id],
-      );
-
-      for (const row of rows) {
-        await deliver(row);
-        await manager.query(
-          'DELETE FROM booking_payment_revisions WHERE id = $1',
-          [row.id],
-        );
-      }
-    });
   }
 
   async tourRevenue(
@@ -258,6 +260,8 @@ export class BookingPaymentRepository {
         checkoutPaymentChoice: string | null;
         departureChangeRunId: string | null;
         checkoutRunId: string | null;
+        adjusting: boolean;
+        intervention: boolean;
         unverifiedTransfer: boolean;
         received: boolean;
         cancelledDeparture: boolean;
@@ -275,6 +279,8 @@ export class BookingPaymentRepository {
         'holdExpiresAt', to_char(booking.hold_expires_at AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"')
       ) AS booking, booking.checkout_payment_choice AS "checkoutPaymentChoice",
         ${hasUnverifiedTransfer} AS "unverifiedTransfer",
+        EXISTS(SELECT 1 FROM payment_adjustment_outbox WHERE booking_id=booking.id AND status<>'synced') AS adjusting,
+        EXISTS (SELECT 1 FROM payment_adjustment_outbox WHERE booking_id=booking.id AND status='requires_intervention') AS intervention,
         booking.departure_change_run_id AS "departureChangeRunId",
         booking.checkout_run_id AS "checkoutRunId",
         departure.operation_status='cancelled' AS "cancelledDeparture", receipts.received,
@@ -295,7 +301,7 @@ export class BookingPaymentRepository {
       throw new NotFoundException('Booking not found');
     }
 
-    return row;
+    return { ...row, paymentBlocked: row.paymentBlocked || row.adjusting };
   }
 
   private async collection(
@@ -388,7 +394,7 @@ export class BookingPaymentRepository {
       }
 
       const [revision] = await manager.query<{ id: string }[]>(
-        'SELECT id FROM booking_payment_revisions WHERE booking_id = $1 LIMIT 1',
+        "SELECT id FROM payment_adjustment_outbox WHERE booking_id = $1 AND status <> 'synced' LIMIT 1",
         [id],
       );
 

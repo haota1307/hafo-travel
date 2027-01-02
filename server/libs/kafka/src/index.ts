@@ -1,3 +1,5 @@
+export * from './lib/knowledge';
+export { adjustPayment, paymentAdjusted } from './lib/payment-adjustment';
 export {
   KafkaCommand,
   KafkaEvent,
@@ -40,3 +42,5 @@ export {
   type KafkaHealthCheck,
   type KafkaHealthStatus,
 } from './lib/kafka-health.service';
+
+export * from './lib/email';

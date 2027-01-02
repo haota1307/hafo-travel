@@ -2,7 +2,13 @@ syntax = "proto3";
 
 package identity.v1;
 
+import "notification/v1/notification.proto";
+
 import "media/v1/media.proto";
+
+service EmailSourceService {
+  rpc PrepareEmail(notification.v1.EmailLookup) returns (notification.v1.PreparedEmail);
+}
 
 service WebsiteContentService {
   rpc ListWebsitePages(WebsitePageListRequest) returns (WebsitePageListResponse);

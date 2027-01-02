@@ -1,3 +1,4 @@
+import { KafkaConfiguration } from '@common/configuration/kafka.config';
 import { Type } from 'class-transformer';
 import { ValidateNested } from 'class-validator';
 
@@ -11,6 +12,12 @@ import { TypeOrmConfiguration } from '@common/configuration/type-orm.config';
 import { AgentConfiguration } from '@ai-agent/config/agent.configuration';
 
 class Configuration extends BaseConfiguration {
+  KAFKA_CONFIG = new KafkaConfiguration({
+    clientId: 'ai-agent',
+    groupId: 'ai-agent',
+    mode: 'BOTH',
+    required: false,
+  });
   @ValidateNested()
   @Type(() => RedisConfiguration)
   REDIS_CONFIG = new RedisConfiguration();

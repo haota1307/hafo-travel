@@ -16,6 +16,7 @@ import {
   type RefundBookingSearch,
   type AdjustBookingPriceRequest,
   type OperationProgressRequest,
+  type RetryPaymentAdjustmentRequest,
   type SagaListRequest,
   type SagaListResponse,
   type SagaDetailRequest,
@@ -67,6 +68,14 @@ export class ReservationController {
     private readonly sagas: SagaOrchestrationService,
     private readonly interventions: SagaInterventionService,
   ) {}
+
+  @GrpcMethod(
+    BOOKING_SERVICE_NAME,
+    BOOKING_SERVICE_METHODS.RETRY_PAYMENT_ADJUSTMENT,
+  )
+  retryPaymentAdjustment(request: RetryPaymentAdjustmentRequest) {
+    return this.bookings.retryPaymentAdjustment(request);
+  }
 
   @GrpcMethod(
     BOOKING_SERVICE_NAME,
