@@ -6156,6 +6156,37 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     });
   }
 
+  it('blocks a cash void when the replacement receipt arrived after the refund', async () => {
+    now = issuedAt = new Date('2029-12-10T09:00:00+07:00');
+    const { id } = await makeOrder();
+    const order = `bookings/${id}`;
+    const first = await collectCashForRefund(id, 5_000_000, 'deposit');
+    await waitForKafka(
+      async () => (await read<Booking>(order)).paidVnd === 5_000_000,
+    );
+
+    now = issuedAt = new Date('2029-12-15T09:00:00+07:00');
+    await collectCashForRefund(id, 5_000_000, 'supplement');
+    await waitForKafka(
+      async () => (await read<Booking>(order)).paidVnd === 10_000_000,
+    );
+    expect((await cancelOrder(id, 10_000_000)).status).toBe(201);
+    expect(
+      (await recordCashRefund(id, 4_000_000, '2029-12-12T09:00:00+07:00'))
+        .status,
+    ).toBe(201);
+
+    const rejected = await voidCashForRefund(first.paymentId);
+
+    expect(rejected.status).toBe(409);
+    expect(await rejected.json()).toMatchObject({
+      message: 'CASH_VOID_REFUND_BALANCE',
+    });
+    expect(await read(`payments/${first.paymentId}`)).toMatchObject({
+      status: 'SUCCEEDED',
+    });
+  });
+
   it('blocks voiding a cash receipt when the remaining payments cannot cover the refund', async () => {
     const { id, departureId } = await makeOrder();
     const order = `bookings/${id}`;

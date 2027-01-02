@@ -7,7 +7,7 @@ import { IncomingTransferEntity } from '@common/entities/incoming-transfer.entit
 import { PaymentEntity } from '@common/entities/payment.entity';
 
 import {
-  bookingRefundTotal,
+  minimumRetainedSince,
   lockBookingRefunds,
 } from '@payment/refund/repositories/refund.repository';
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
@@ -37,28 +37,26 @@ export function voidCashReceipt(
       throw new ConflictException('Cash receipt cannot be voided');
     }
 
+    const receipt = await transaction.findOneByOrFail(IncomingTransferEntity, {
+      paymentId,
+      source: 'cash',
+    });
     const bookingId = payment.referenceId;
 
     if (payment.bookingCode != null && isUUID(bookingId)) {
       await lockBookingRefunds(transaction, bookingId);
 
-      const [{ canVoid }] = await transaction.query<{ canVoid: boolean }[]>(
-        `SELECT coalesce(sum(amount), 0) >= ${bookingRefundTotal} AS "canVoid"
-         FROM payments
-         WHERE reference_id = $1 AND booking_code IS NOT NULL AND status = 'SUCCEEDED'
-           AND id <> $2`,
-        [bookingId, paymentId],
+      const minimum = await minimumRetainedSince(
+        transaction,
+        bookingId,
+        receipt.occurredAt,
       );
 
-      if (!canVoid) {
+      if (minimum < payment.amount) {
         throw new ConflictException('CASH_VOID_REFUND_BALANCE');
       }
     }
 
-    const receipt = await transaction.findOneByOrFail(IncomingTransferEntity, {
-      paymentId,
-      source: 'cash',
-    });
     const event = mapNextPaymentStatus(payment);
     const status = 'CANCELLED' as const;
 

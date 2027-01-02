@@ -325,11 +325,12 @@ export class TransactionRepository {
     const bookingTerms = booking?.switchDepositPaymentId
       ? {
           ...booking,
+          adjustmentSequence: undefined,
           customerName: undefined,
           customerPhone: undefined,
           customerEmail: undefined,
         }
-      : booking;
+      : booking && { ...booking, adjustmentSequence: undefined };
 
     const fingerprint = fingerprintCreateInput(
       replacePaymentId
@@ -361,6 +362,10 @@ export class TransactionRepository {
 
       if (request.booking) {
         await transaction.query(
+          'SELECT pg_advisory_xact_lock(hashtextextended($1, 7))',
+          [payment.referenceId],
+        );
+        await transaction.query(
           'SELECT pg_advisory_xact_lock(hashtextextended($1, 4))',
           [payment.referenceId],
         );
@@ -383,6 +388,16 @@ export class TransactionRepository {
       }
 
       if (request.booking) {
+        const [{ sequence }] = await transaction.query<{ sequence: number }[]>(
+          `SELECT coalesce(max(sequence),0) AS sequence FROM payment_adjustments
+           WHERE booking_id=$1 AND result IS NOT NULL`,
+          [payment.referenceId],
+        );
+
+        if ((request.booking.adjustmentSequence ?? 0) !== sequence) {
+          throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+        }
+
         const closed = await transaction.query<{ reference_id: string }[]>(
           `SELECT reference_id FROM closed_bookings WHERE reference_id = $1
            UNION ALL SELECT reference_id FROM closed_booking_collections WHERE reference_id=$1 AND collection_id=$2`,

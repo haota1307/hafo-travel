@@ -334,44 +334,55 @@ export class BookingPaymentService implements OnModuleInit {
 
   async createRefund(refund: RefundInput, context: GrpcCallContext) {
     const bookingId = requireBookingId(refund.bookingId);
-    const { code, status, totalVnd } = await this.bookings.get(bookingId);
-    const request = {
-      refund: { ...refund, bookingId },
-      bookingCode: code,
-      bookingStatus: status,
-      totalVnd,
-    };
-    const call = { ...context, retryOwned: true };
 
-    try {
-      return await requestGrpcData(
-        this.payments.createRefund,
-        request,
-        call,
-        this.sagaConfiguration.grpcTimeoutMs,
-      );
-    } catch (error) {
-      if (
-        error instanceof HttpException &&
-        error.getStatus() < 500 &&
-        error.getStatus() !== 408
-      ) {
-        throw error;
-      }
+    return this.bookings.withRefundTerms(
+      bookingId,
+      async (
+        { code, status, totalVnd },
+        acceptedPaymentIds,
+        adjustmentSequence,
+      ) => {
+        const request = {
+          refund: { ...refund, bookingId },
+          bookingCode: code,
+          bookingStatus: status,
+          acceptedPaymentIds,
+          adjustmentSequence,
+          totalVnd,
+        };
+        const call = { ...context, retryOwned: true };
 
-      const saved = await requestGrpcReadData(
-        this.payments.findRefundByOperation,
-        request,
-        call,
-        this.sagaConfiguration.grpcTimeoutMs,
-      );
+        try {
+          return await requestGrpcData(
+            this.payments.createRefund,
+            request,
+            call,
+            this.sagaConfiguration.grpcTimeoutMs,
+          );
+        } catch (error) {
+          if (
+            error instanceof HttpException &&
+            error.getStatus() < 500 &&
+            error.getStatus() !== 408
+          ) {
+            throw error;
+          }
 
-      if (!saved.refund) {
-        throw error;
-      }
+          const saved = await requestGrpcReadData(
+            this.payments.findRefundByOperation,
+            request,
+            call,
+            this.sagaConfiguration.grpcTimeoutMs,
+          );
 
-      return saved;
-    }
+          if (!saved.refund) {
+            throw error;
+          }
+
+          return saved;
+        }
+      },
+    );
   }
 
   async create(input: CreateBookingPaymentRequest, context: GrpcCallContext) {
@@ -1037,6 +1048,7 @@ export class BookingPaymentService implements OnModuleInit {
       preparedOrder: Booking,
       collectionId: string,
       amount: number,
+      adjustmentSequence: number,
     ) => {
       const {
         paidVnd,
@@ -1144,6 +1156,7 @@ export class BookingPaymentService implements OnModuleInit {
           cash,
           expiresInMinutes: cash ? undefined : (expiresInMinutes ?? 15),
           booking: {
+            adjustmentSequence,
             reissuePaymentId,
             switchDepositPaymentId,
             bookingCode: order.code,
@@ -1180,8 +1193,8 @@ export class BookingPaymentService implements OnModuleInit {
             customerUserId,
             switchDepositPaymentId,
           )
-          .then(({ order, collectionId, amount }) =>
-            collect(order, collectionId, amount),
+          .then(({ order, collectionId, amount, adjustmentSequence }) =>
+            collect(order, collectionId, amount, adjustmentSequence),
           );
 
     if ('error' in outcome) {
