@@ -6,6 +6,7 @@ export const settingsActions = {
     target: 'settings',
     module: 'settings',
     fields: {
+      assistant: 'changed',
       name: 'changed',
       taglineVi: 'changed',
       taglineEn: 'changed',
@@ -24,6 +25,7 @@ export const settingsActions = {
       sharingImage: 'changed',
     },
     labels: {
+      assistant: { vi: 'Giới hạn trợ lý AI', en: 'AI assistant limits' },
       settings: { vi: 'Cài đặt website', en: 'Website settings' },
       name: { vi: 'Tên website', en: 'Website name' },
       taglineVi: { vi: 'Khẩu hiệu tiếng Việt', en: 'Vietnamese tagline' },

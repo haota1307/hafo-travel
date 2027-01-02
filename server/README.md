@@ -40,9 +40,13 @@ Hai endpoint POST `/public/assistant/messages` và `/account/assistant/messages`
 
 Booking trả lịch trình công khai và đánh giá tổng hợp qua `GetTourProfiles`. Khi tìm theo sở thích, trợ lý đối chiếu từ khóa hoạt động trên tối đa 12 kết quả đầu hoặc 3 báo giá đoàn. Khi so sánh các thẻ đã chọn, cùng RPC nhận cả mã chuyến và số khách để kiểm tra giá và chỗ một lần cho cả bảng. Không có thao tác ghi giỏ trong RPC này.
 
+Trong **Cài đặt website → Trợ lý AI**, chỉnh giới hạn tin nhắn cho khách và tài khoản. Redis lưu số lượt theo phiên, IP hoặc tài khoản. Ngưỡng ngày tính theo giờ Việt Nam (UTC+7).
+
+Cấu hình `TURNSTILE_SECRET_KEY` ở BFF và `NEXT_PUBLIC_TURNSTILE_SITE_KEY` trước khi build client, dùng cùng widget Cloudflare Turnstile cho tên miền website. Khách đạt ngưỡng ngày xác minh cho phiên và IP trong 15 phút. Khi chưa cấu hình khóa bí mật, sau ngưỡng chỉ cho gửi một tin mỗi phút theo phiên hoặc IP đã chạm ngưỡng. Hạn mức mỗi phút và giới hạn gửi đồng thời vẫn áp dụng.
+
 Để chạy `apps/bff/tests/assistant-http.spec.ts`, trỏ `AI_AGENT_TEST_DATABASE_URL` tới PostgreSQL thử có pgvector và quyền tạo schema. Suite mô phỏng OpenAI, Booking và Identity. Hai suite `public-booking-selection-http` và `customer-booking-create-http` dùng `BOOKING_TEST_DATABASE_URL` cùng Booking thật trên dữ liệu thử.
 
-Đặt `AI_AGENT_TEST_REDIS_PORT` tới Redis riêng trên localhost để kiểm tra tái sử dụng cache. Để trống để chạy khi cache không khả dụng. Đo năm tình huống cố định với `ASSISTANT_BENCHMARK=mock` hoặc `live` rồi chạy `node --experimental-vm-modules node_modules/jest/bin/jest.js --config apps/bff/jest.config.cts --runInBand assistant-http -t "benchmarks five"`. Chế độ `live` cần `OPENAI_API_KEY` và có tính phí. Truyền `AI_AGENT_MODEL` để chọn đúng model đang vận hành. Booking và Identity dùng dữ liệu giả trong cả hai chế độ. Xem [kết quả đo](../documents/specs/ai-agent.md#kết-quả-đo-trên-dữ-liệu-thử).
+Đặt `AI_AGENT_TEST_REDIS_PORT` tới Redis riêng trên localhost để kiểm tra tái sử dụng cache. Để trống để kiểm tra khi cache kiến thức không khả dụng, bộ đếm vẫn cần Redis local cổng 6379 với tiền tố riêng cho từng ca. Đo năm tình huống cố định với `ASSISTANT_BENCHMARK=mock` hoặc `live` rồi chạy `node --experimental-vm-modules node_modules/jest/bin/jest.js --config apps/bff/jest.config.cts --runInBand assistant-http -t "benchmarks five"`. Chế độ `live` cần `OPENAI_API_KEY` và có tính phí. Truyền `AI_AGENT_MODEL` để chọn đúng model đang vận hành. Booking và Identity dùng dữ liệu giả trong cả hai chế độ. Xem [kết quả đo](../documents/specs/ai-agent.md#kết-quả-đo-trên-dữ-liệu-thử).
 
 ### Kho tri thức
 

@@ -23,7 +23,11 @@ import {
   summarize,
   type TripState,
 } from '@ai-agent/agent/domain/trip-state';
-import { buildInput, instructions } from '@ai-agent/agent/context';
+import {
+  buildInput,
+  instructions,
+  isUnrelatedTask,
+} from '@ai-agent/agent/context';
 import {
   OpenAiService,
   TokenLimit,
@@ -73,6 +77,20 @@ export class AgentService {
     try {
       context.signal?.throwIfAborted();
       const request = await this.conversations.prepare(input);
+
+      if (isUnrelatedTask(request.message)) {
+        metrics.outcome = 'off-topic';
+        const text =
+          request.locale === 'vi'
+            ? 'Sen chỉ hỗ trợ tư vấn du lịch thôi nhé. Bạn đang muốn đi đâu để Sen gợi ý hành trình phù hợp?'
+            : 'I can help with travel plans and tours. Where would you like to go?';
+
+        return await this.conversations.save(request, {
+          summary: request.summary,
+          reply: { text, tours: [], quotes: [], sources: [] },
+        });
+      }
+
       const state = tripState(request.summary);
       const response = await this.respond(request, budget, state);
 

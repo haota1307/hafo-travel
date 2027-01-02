@@ -15,6 +15,7 @@ import { AssistantWelcome } from "./assistant-welcome";
 import { ChatHistory, ChatPanel } from "./chat-panel";
 import { usePathname } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
+import { ChatVerification } from "./chat-verification";
 import { ChatStatus } from "./chat-status";
 import { useGetSession } from "@/features/auth/auth.queries";
 import { PreferenceAction } from "./preferences";
@@ -153,17 +154,34 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
               <UserMessage message={send.variables.message} />
             )}
             {send.isPending && <StreamingReply stream={stream} />}
-            {send.isError && (
-              <ChatStatus
-                state="error"
-                status={
-                  send.error instanceof HttpError
-                    ? send.error.status
-                    : undefined
-                }
-                onNavigate={() => onOpenChange(false)}
-              />
-            )}
+            {send.isError &&
+              (send.error instanceof HttpError &&
+              send.error.status === 428 &&
+              process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY ? (
+                <ChatVerification
+                  key={send.failureCount + "-" + send.submittedAt}
+                  siteKey={process.env.NEXT_PUBLIC_TURNSTILE_SITE_KEY}
+                  onSuccess={(verification) =>
+                    send.mutate({ ...send.variables, verification })
+                  }
+                />
+              ) : (
+                <ChatStatus
+                  state="error"
+                  guest={!owner}
+                  retryAt={
+                    send.error instanceof HttpError
+                      ? send.error.retryAt
+                      : undefined
+                  }
+                  status={
+                    send.error instanceof HttpError
+                      ? send.error.status
+                      : undefined
+                  }
+                  onNavigate={() => onOpenChange(false)}
+                />
+              ))}
           </div>
         )}
       </div>

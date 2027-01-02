@@ -48,6 +48,19 @@ class SiteSettingsValues {
 
 @Schema({ collection: 'site_settings' })
 export class SiteSettingsDocument {
+  @Prop({
+    type: {
+      _id: false,
+      guestDailyLimit: { type: Number, required: true },
+      guestPerMinute: { type: Number, required: true },
+      guestIpDailyLimit: { type: Number, required: true },
+      userDailyLimit: { type: Number, required: true },
+      userPerMinute: { type: Number, required: true },
+    },
+    default: undefined,
+  })
+  assistant?: import('@common/interfaces/grpc/identity/v1/identity').AssistantLimits;
+
   @Prop({ type: String, required: true })
   _id: string;
 

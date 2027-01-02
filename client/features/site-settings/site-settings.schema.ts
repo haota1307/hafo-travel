@@ -45,7 +45,23 @@ const savedImage = MediaImageSchema.nullish().transform(
   (image) => image ?? null,
 );
 
+const count = z.int().min(1).max(1000000);
+export const assistantDefaults = {
+  guestDailyLimit: 10,
+  guestPerMinute: 4,
+  guestIpDailyLimit: 40,
+  userDailyLimit: 50,
+  userPerMinute: 10,
+};
+const assistantSchema = z.object({
+  guestDailyLimit: count,
+  guestPerMinute: count,
+  guestIpDailyLimit: count,
+  userDailyLimit: count,
+  userPerMinute: count,
+});
 export const SiteSettingsSchema = z.object({
+  assistant: assistantSchema.nullish(),
   version: z.int().positive(),
   values: SiteSettingsValuesSchema,
   logo: savedImage,
@@ -63,7 +79,9 @@ const imageFields = {
 
 export type SiteSettingsImageField = keyof typeof imageFields;
 
-export const SiteSettingsFormSchema =
-  SiteSettingsValuesSchema.extend(imageFields);
+export const SiteSettingsFormSchema = SiteSettingsValuesSchema.extend({
+  ...imageFields,
+  assistant: assistantSchema,
+});
 
 export type SiteSettingsFormValues = z.infer<typeof SiteSettingsFormSchema>;

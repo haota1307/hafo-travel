@@ -673,7 +673,16 @@ message SiteSettingsValues {
   string description_en = 13;
 }
 
+message AssistantLimits {
+  uint32 guest_daily_limit = 1;
+  uint32 guest_per_minute = 2;
+  uint32 guest_ip_daily_limit = 3;
+  uint32 user_daily_limit = 4;
+  uint32 user_per_minute = 5;
+}
+
 message SiteSettings {
+  AssistantLimits assistant = 6;
   uint32 version = 1;
   SiteSettingsValues values = 2;
   media.v1.MediaImage logo = 3;
@@ -682,6 +691,7 @@ message SiteSettings {
 }
 
 message UpdateSiteSettingsRequest {
+  AssistantLimits assistant = 7;
   uint32 version = 1;
   SiteSettingsValues values = 2;
   string logo_media_id = 3;

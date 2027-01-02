@@ -9,7 +9,7 @@ const siteSettingsQueryKey = ["site-settings"] as const;
 export function useGetSiteSettings() {
   return useQuery({
     queryKey: siteSettingsQueryKey,
-    queryFn: ({ signal }) => siteSettingsApiRequest.get({ signal }),
+    queryFn: ({ signal }) => siteSettingsApiRequest.admin(signal),
     gcTime: 0,
     refetchOnWindowFocus: false,
     refetchOnReconnect: false,

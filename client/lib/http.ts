@@ -35,6 +35,7 @@ export class HttpError extends Error {
   constructor(
     public readonly status: number,
     public readonly payload: unknown,
+    public readonly retryAt?: number,
   ) {
     super(
       isRecord(payload) && typeof payload.message === "string"
@@ -160,6 +161,16 @@ async function request<TPayload>(
   }
 
   if (!response.ok) {
+    const seconds = Number(response.headers.get("retry-after"));
+
+    if (response.status === 429 && Number.isFinite(seconds) && seconds > 0) {
+      throw new HttpError(
+        response.status,
+        payload,
+        Date.now() + seconds * 1000,
+      );
+    }
+
     const ErrorClass = response.status === 422 ? EntityError : HttpError;
     throw new ErrorClass(response.status, payload);
   }

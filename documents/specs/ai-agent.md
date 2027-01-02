@@ -309,3 +309,12 @@ Tham chiếu [thuật ngữ nghiệp vụ](../GLOSSARY.md), [hành trình và l�
 ## Câu hỏi nghiệp vụ còn mở
 
 Không còn câu hỏi nghiệp vụ cần chốt trong phạm vi này.
+
+## Kiểm soát sử dụng trợ lý
+
+Quản trị viên chỉnh trong Cài đặt website, theo quyền và phiên bản hiện có. Mặc định khách 4 tin/phút, ngưỡng xác minh 10 tin/ngày hoặc 40 tin/IP/ngày, tài khoản 10 tin/phút và 50 tin/ngày. Ngưỡng ngày tính theo giờ Việt Nam.
+
+- API công khai không trả cấu hình trợ lý. Sau khi lưu, lượt tiếp theo dùng cấu hình mới.
+- Chặn gửi dồn và lượt song song cùng phiên hoặc tài khoản. Khách đạt ngưỡng ngày xác minh Turnstile để tiếp tục, không yêu cầu đăng nhập, không hiển thị số lượt. Khi chưa cấu hình xác minh, tạm hạn chế theo thời gian.
+- Sen chỉ tư vấn du lịch và hỗ trợ sử dụng dịch vụ. Từ chối ngắn gọn yêu cầu ngoài phạm vi, kể cả khi lịch sử từng đồng ý. Chặn các yêu cầu lập trình rõ ràng trước khi gọi model, giữ ngữ cảnh chuyến đi.
+- Khi khách gửi quá nhanh, hiển thị thời gian chờ do máy chủ cung cấp, giữ nội dung để gửi lại và ẩn liên kết liên hệ trên lỗi 429. Chỉ khách chưa đăng nhập thấy gợi ý đăng nhập tùy chọn, vẫn có thể chờ rồi gửi lại.

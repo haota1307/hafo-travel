@@ -786,6 +786,24 @@ test("chat status renders pending, retry and rate limit messages in both languag
       );
     }
 
+    const retryAt = Date.UTC(2027, 0, 2, 5, 10, 0);
+    const retry = (now) =>
+      renderOverview(
+        ChatStatus,
+        { state: "error", status: 429, retryAt },
+        { locale, now: new Date(now) },
+      );
+    const guest = renderOverview(
+      ChatStatus,
+      { state: "error", status: 429, retryAt, guest: true },
+      { locale, now: new Date(retryAt - 12000) },
+    );
+    assert.match(guest, /12/);
+    assert.ok(guest.includes(`href="/${locale}/auth/login"`));
+    assert.doesNotMatch(retry(retryAt - 12000), /auth\/login/);
+    assert.match(retry(retryAt - 12000), /12/);
+    assert.ok(retry(retryAt).includes(Assistant.retryReady));
+
     for (const [key, status] of [
       ["waiting"],
       ["error", 502],
@@ -796,7 +814,7 @@ test("chat status renders pending, retry and rate limit messages in both languag
       const html = renderOverview(ChatStatus, { state, status }, { locale });
       assert.ok(html.includes(Assistant[key]));
 
-      if (key === "session") {
+      if (key === "session" || key === "limit") {
         assert.doesNotMatch(html, /contacts/);
       } else if (state !== "waiting") {
         assert.match(html, /contacts/);

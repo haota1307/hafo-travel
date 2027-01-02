@@ -1,10 +1,16 @@
 "use client";
 
+import { IntegerInput } from "@/components/shared/integer-input";
 import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
-import { Palette, Phone, Search, type LucideIcon } from "lucide-react";
+import { Bot, Palette, Phone, Search, type LucideIcon } from "lucide-react";
 import { useTranslations } from "next-intl";
 import { useEffect, useId, useState } from "react";
-import { useForm, useWatch, type UseFormRegisterReturn } from "react-hook-form";
+import {
+  Controller,
+  useForm,
+  useWatch,
+  type UseFormRegisterReturn,
+} from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { Button } from "@/components/ui/button";
 import {
@@ -26,6 +32,7 @@ import { useRouter } from "@/i18n/navigation";
 import { getApiErrorCode } from "@/lib/api-error";
 import { useUpdateSiteSettings } from "../site-settings.queries";
 import {
+  assistantDefaults,
   SiteSettingsFormSchema,
   SiteSettingsValuesSchema,
   type SiteSettings,
@@ -46,7 +53,7 @@ type SettingsField = {
 };
 
 const sections: {
-  key: "branding" | "contact" | "seo";
+  key: "branding" | "contact" | "seo" | "assistant";
   icon: LucideIcon;
   fields: SettingsField[];
 }[] = [
@@ -81,6 +88,7 @@ const sections: {
       { name: "descriptionEn", type: "textarea" },
     ],
   },
+  { key: "assistant", icon: Bot, fields: [] },
 ];
 
 function SiteSettingsField({
@@ -180,6 +188,7 @@ export function SiteSettingsForm({
     resolver: zodResolver(SiteSettingsFormSchema),
     defaultValues: {
       ...(settings?.values ?? defaultValues),
+      assistant: settings?.assistant ?? assistantDefaults,
       logo: settings?.logo ?? null,
       favicon: settings?.favicon ?? null,
       sharingImage: settings?.sharingImage ?? null,
@@ -208,7 +217,13 @@ export function SiteSettingsForm({
 
         if (draft.success) {
           reset(
-            { ...draft.data, logo: null, favicon: null, sharingImage: null },
+            {
+              ...draft.data,
+              assistant: assistantDefaults,
+              logo: null,
+              favicon: null,
+              sharingImage: null,
+            },
             { keepDefaultValues: true },
           );
         }
@@ -285,6 +300,9 @@ export function SiteSettingsForm({
         fields.some(({ name }) => fieldErrors[name]),
       );
 
+      if (fieldErrors.assistant && !section) {
+        onSectionChange("assistant");
+      }
       if (section) {
         onSectionChange(section.key);
       }
@@ -363,7 +381,59 @@ export function SiteSettingsForm({
                   </div>
                 )}
                 {key === "seo" && imageField("sharingImage")}
-                {canEdit && key !== "contact" && (
+                {key === "assistant" &&
+                  (["guest", "user"] as const).map((group) => (
+                    <fieldset key={group} className="grid gap-4 sm:grid-cols-2">
+                      <legend className="mb-3 text-sm font-medium">
+                        {t(`assistant.${group}`)}
+                      </legend>
+                      {(
+                        Object.keys(
+                          assistantDefaults,
+                        ) as (keyof typeof assistantDefaults)[]
+                      )
+                        .filter((name) => name.startsWith(group))
+                        .map((name) => {
+                          const id = "assistant-" + name;
+                          const invalid = !!errors.assistant?.[name];
+                          const inputProps = {
+                            id,
+                            "aria-invalid": invalid,
+                            readOnly: !canEdit || isSubmitting || hasConflict,
+                          };
+
+                          return (
+                            <Field
+                              key={name}
+                              data-invalid={invalid || undefined}
+                            >
+                              <FieldLabel htmlFor={id}>
+                                {t(`assistant.${name}`)}
+                              </FieldLabel>
+                              <Controller
+                                name={`assistant.${name}`}
+                                control={form.control}
+                                render={({ field: { onChange, ...field } }) => (
+                                  <IntegerInput
+                                    {...inputProps}
+                                    {...field}
+                                    onValueChange={(value) =>
+                                      onChange(value ?? Number.NaN)
+                                    }
+                                  />
+                                )}
+                              />
+                              {invalid && (
+                                <FieldError>
+                                  {t("assistant.invalidCount")}
+                                </FieldError>
+                              )}
+                            </Field>
+                          );
+                        })}
+                    </fieldset>
+                  ))}
+                {canEdit && (key === "branding" || key === "seo") && (
                   <p className="text-xs text-muted-foreground">
                     {t(
                       canUpload

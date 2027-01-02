@@ -617,7 +617,16 @@ export interface SiteSettingsValues {
   descriptionEn: string;
 }
 
+export interface AssistantLimits {
+  guestDailyLimit: number;
+  guestPerMinute: number;
+  guestIpDailyLimit: number;
+  userDailyLimit: number;
+  userPerMinute: number;
+}
+
 export interface SiteSettings {
+  assistant?: AssistantLimits | undefined;
   version: number;
   values?: SiteSettingsValues | undefined;
   logo?: MediaImage | undefined;
@@ -626,6 +635,7 @@ export interface SiteSettings {
 }
 
 export interface UpdateSiteSettingsRequest {
+  assistant?: AssistantLimits | undefined;
   version: number;
   values?: SiteSettingsValues | undefined;
   logoMediaId: string;
