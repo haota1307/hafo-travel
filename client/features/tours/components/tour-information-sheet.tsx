@@ -276,7 +276,7 @@ export function EditTourSheet({
   onDelete,
 }: EditTourSheetProps) {
   const t = useTranslations("tourManagement");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const [language, setLanguage] = useState(initialLanguage);
   const detail = useTour(reader, tour.id, language, true);
   const write = useWriteTour(reader, tour.id);

@@ -28,6 +28,19 @@ const loginFormSchema = LoginSchema.extend({
   email: EmailActionSchema.shape.email,
 });
 
+function loginErrorMessage(error: unknown) {
+  if (error instanceof HttpError) {
+    if (error.status === 429) {
+      return "limited";
+    }
+    if (error.status === 400 || error.status === 401) {
+      return "invalidCredentials";
+    }
+  }
+
+  return "unavailable";
+}
+
 export function LoginScreen() {
   const t = useTranslations("auth");
   const login = useLogin();
@@ -36,10 +49,16 @@ export function LoginScreen() {
     defaultValues: { email: "", password: "" },
   });
 
-  const error = login.error;
-  const loginError =
-    login.error instanceof HttpError && [400, 401].includes(login.error.status);
-  const limited = error instanceof HttpError && error.status === 429;
+  const { email, password } = form.formState.errors;
+  const passwordMissing = password?.type === "too_small";
+  const submit = form.handleSubmit(
+    (body) => login.mutate(body),
+    (errors) => {
+      if (errors.password?.type === "too_big") {
+        toast.add({ type: "error", title: t("invalidPassword") });
+      }
+    },
+  );
 
   return (
     <section aria-labelledby="account-title" className="space-y-8">
@@ -50,17 +69,7 @@ export function LoginScreen() {
         {t("signIn")}
       </h1>
       <div className="space-y-5">
-        <form
-          noValidate
-          onSubmit={form.handleSubmit(
-            (body) => login.mutate(body),
-            (errors) => {
-              if (errors.password?.type === "too_big") {
-                toast.add({ type: "error", title: t("invalidPassword") });
-              }
-            },
-          )}
-        >
+        <form noValidate onSubmit={submit}>
           <FieldGroup>
             <Field>
               <FieldLabel htmlFor="email">{t("email")}</FieldLabel>
@@ -69,15 +78,13 @@ export function LoginScreen() {
                 className="px-4 text-base"
                 type="email"
                 autoComplete="username"
-                aria-invalid={!!form.formState.errors.email}
-                aria-describedby={
-                  form.formState.errors.email ? "email-error" : undefined
-                }
+                aria-invalid={!!email}
+                aria-describedby={email ? "email-error" : undefined}
                 {...form.register("email", {
                   setValueAs: (value: string) => value.trim(),
                 })}
               />
-              {form.formState.errors.email && (
+              {email && (
                 <FieldError id="email-error">{t("invalidEmail")}</FieldError>
               )}
             </Field>
@@ -88,15 +95,13 @@ export function LoginScreen() {
                 className="px-4 text-base"
                 type="password"
                 autoComplete="current-password"
-                aria-invalid={!!form.formState.errors.password}
+                aria-invalid={!!password}
                 aria-describedby={
-                  form.formState.errors.password?.type === "too_small"
-                    ? "password-error"
-                    : undefined
+                  passwordMissing ? "password-error" : undefined
                 }
                 {...form.register("password")}
               />
-              {form.formState.errors.password?.type === "too_small" && (
+              {passwordMissing && (
                 <FieldError id="password-error">
                   {t("passwordRequired")}
                 </FieldError>
@@ -121,16 +126,10 @@ export function LoginScreen() {
           </Link>
         </div>
       </div>
-      {error && (
+      {login.error && (
         <AuthErrorToast
           key={login.submittedAt}
-          message={t(
-            limited
-              ? "limited"
-              : loginError
-                ? "invalidCredentials"
-                : "unavailable",
-          )}
+          message={t(loginErrorMessage(login.error))}
         />
       )}
     </section>

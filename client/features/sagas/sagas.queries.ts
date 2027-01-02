@@ -1,11 +1,7 @@
 "use client";
 
-import {
-  keepPreviousData,
-  useQuery,
-  useMutation,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { sagasApiRequest } from "./sagas.api";
@@ -53,8 +49,6 @@ const sagasQueryKeys = {
     id: string,
     canViewBooking: boolean,
   ) => ["sagas", readerId, readerRoleId, "detail", id, canViewBooking] as const,
-  list: (readerId: string, readerRoleId: string, params: SagaListParams) =>
-    ["sagas", readerId, readerRoleId, "list", params] as const,
 };
 
 export function useGetSaga(
@@ -77,9 +71,8 @@ export function useGetSagas(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: sagasQueryKeys.list(readerId, readerRoleId, params),
+    ...scopedQuery(["sagas", readerId, readerRoleId, "list"], params),
     queryFn: ({ signal }) => sagasApiRequest.list(params, signal),
-    placeholderData: keepPreviousData,
     enabled,
     staleTime: 0,
   });

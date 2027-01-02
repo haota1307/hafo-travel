@@ -40,7 +40,7 @@ export function useContentColumns({
 }): ColumnDef<ContentSummary>[] {
   const t = useTranslations("websiteContent");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
 
   return [
     createSelectionColumn<ContentSummary>(

@@ -44,26 +44,27 @@ export function RolesScreen({
   const [editingRoleId, setEditingRoleId] = useState<string>();
   const [deleting, setDeleting] = useState<Role>();
   const [statusChange, setStatusChange] = useState<RoleStatusChange>();
-  const access = usePagePermissions("roles", permissions);
-  const canList = access.canView;
-  const canCreate = access.canCreate;
-  const canView = access.canViewDetails;
-  const canChangeStatus = access.canEdit;
-  const canUpdate = canView && canChangeStatus;
-  const canDelete = access.canDelete;
+  const {
+    canView: canList,
+    canCreate,
+    canViewDetails,
+    canEdit: canChangeStatus,
+    canDelete,
+  } = usePagePermissions("roles", permissions);
+  const canUpdate = canViewDetails && canChangeStatus;
   const canViewAccounts = usePagePermissions("users", permissions).canView;
   const allowed = useMemo(
     () => ({
-      viewDetails: canView,
+      viewDetails: canViewDetails,
       update: canUpdate,
       changeStatus: canChangeStatus,
       delete: canDelete,
     }),
-    [canView, canUpdate, canChangeStatus, canDelete],
+    [canViewDetails, canUpdate, canChangeStatus, canDelete],
   );
   const records = params.getAll("record");
   const recordId =
-    canView && records.length === 1
+    canViewDetails && records.length === 1
       ? RoleIdSchema.safeParse(records[0]).data?.toLowerCase()
       : undefined;
 

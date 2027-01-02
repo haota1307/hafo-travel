@@ -1,6 +1,8 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { replaceSearchParams } from "@/features/dashboard/replace-search-params";
+
+import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type {
   ColumnFiltersState,
@@ -53,6 +55,10 @@ const sortFields = [
   "createdAt",
   "status",
 ] as const;
+
+function openRecord(id: string, mode: "view" | "edit" = "view") {
+  replaceSearchParams({ record: id, mode: mode === "edit" ? mode : undefined });
+}
 
 export function InquiriesScreen({
   reader,
@@ -107,7 +113,7 @@ function InquiriesWorkspace({
   retreats: InquiryRetreat[];
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const params = useSearchParams();
   const { container } = useDashboardLayout();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
@@ -166,22 +172,6 @@ function InquiriesWorkspace({
       label: name,
     })) ?? [];
 
-  const openRecord = useCallback(
-    (id: string, mode: "view" | "edit" = "view") => {
-      const url = new URL(window.location.href);
-      url.searchParams.set("record", id);
-
-      if (mode === "edit") {
-        url.searchParams.set("mode", "edit");
-      } else {
-        url.searchParams.delete("mode");
-      }
-
-      window.history.replaceState(null, "", url);
-    },
-    [],
-  );
-
   const columns = useInquiryColumns({
     container,
     openRecord,
@@ -235,16 +225,11 @@ function InquiriesWorkspace({
   });
 
   function closeDetail() {
-    const url = new URL(window.location.href);
-    url.searchParams.delete("record");
-    url.searchParams.delete("mode");
-    window.history.replaceState(null, "", url);
+    replaceSearchParams({ record: undefined, mode: undefined });
   }
 
   function removeQueue() {
-    const url = new URL(window.location.href);
-    url.searchParams.delete("queue");
-    window.history.replaceState(null, "", url);
+    replaceSearchParams({ queue: undefined });
     table.setPageIndex(0);
   }
 
@@ -365,6 +350,7 @@ function InquiriesWorkspace({
             disabled={loading}
           />
           <InquiryBulkActions
+            columnLabels={columnLabels}
             table={table}
             selected={selection.selected}
             canDelete={canDelete}

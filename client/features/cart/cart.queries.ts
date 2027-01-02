@@ -1,4 +1,5 @@
 import {
+  checkPrice,
   mergeGuestCart,
   readGuestCart,
   saveGuestItem,
@@ -27,6 +28,26 @@ export function useDepartureQuote(slug: string, selection?: BookingSelection) {
       : skipToken,
     staleTime: 0,
     retry: false,
+  });
+}
+
+export function useCartCheckout(
+  item: PublicDepartureQuote,
+  onReady: (quote: PublicDepartureQuote) => void,
+) {
+  const locale = useLocale();
+
+  return useMutation({
+    mutationFn: async () => {
+      const quote = await cartApi.quote(locale, item.slug, item);
+
+      return { quote, status: checkPrice(item, quote) };
+    },
+    onSuccess: ({ quote, status }) => {
+      if (status === "saved") {
+        onReady(quote);
+      }
+    },
   });
 }
 

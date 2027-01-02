@@ -6,11 +6,14 @@ import type {
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
@@ -37,7 +40,7 @@ import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
 import { useRouter } from "@/i18n/navigation";
 import { isCreateInProgress } from "@/lib/create-idempotency";
-import { downloadCsv } from "@/lib/download-csv";
+import { selectionExport } from "@/features/dashboard/selection-export";
 import { HttpError } from "@/lib/http";
 
 import {
@@ -74,7 +77,7 @@ export function WebsiteContentScreen({
 }) {
   const t = useTranslations("websiteContent");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const locale = ContentLocaleSchema.parse(useLocale());
   const router = useRouter();
   const { container } = useDashboardLayout();
@@ -191,28 +194,19 @@ export function WebsiteContentScreen({
   }
 
   function exportSelected() {
-    const fields = [
-      { id: "title", value: (page: ContentSummary) => page.title },
-      { id: "path", value: (page: ContentSummary) => page.path },
+    selectionExport(
+      table,
+      selected,
+      columnLabels,
       {
-        id: "ownerName",
-        value: (page: ContentSummary) => page.ownerName ?? "",
+        title: (page) => page.title,
+        path: (page) => page.path,
+        ownerName: (page) => page.ownerName ?? "",
+        vi: (page) => t(getContentVersionStatus(page, "vi")),
+        en: (page) => t(getContentVersionStatus(page, "en")),
       },
-      ...(["vi", "en"] as const).map((language) => ({
-        id: language,
-        value: (page: ContentSummary) =>
-          t(getContentVersionStatus(page, language)),
-      })),
-    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
-
-    downloadCsv("website-content", [
-      ["ID", ...fields.map(({ id }) => columnLabels[id])],
-      ...selected.map((page) => [
-        page.id,
-        ...fields.map(({ value }) => value(page)),
-      ]),
-    ]);
-    table.resetRowSelection();
+      (page) => page.id,
+    ).download("website-content");
   }
 
   if (!canRead) {
@@ -314,24 +308,13 @@ export function WebsiteContentScreen({
             container={container}
             disabled={loading}
           />
-          <DataTableBulkActions
-            container={container}
+          <DashboardBulkActions
+            table={table}
+            section="content"
             count={selected.length}
-            entity={dashboard("bulkEntity", {
-              section: "content",
-              count: selected.length,
-            })}
-            onClear={() => table.resetRowSelection()}
           >
-            <Button
-              variant="outline"
-              size="icon"
-              aria-label={dashboard("exportSelected")}
-              onClick={exportSelected}
-            >
-              <Download />
-            </Button>
-          </DataTableBulkActions>
+            <ExportSelectedButton onClick={exportSelected} />
+          </DashboardBulkActions>
         </div>
       )}
       {creating && (

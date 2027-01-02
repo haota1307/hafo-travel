@@ -54,7 +54,7 @@ export function useTourColumns({
   onAction: (action: TourRowAction, tour: TourSummary) => void;
 }): ColumnDef<TourSummary>[] {
   const t = useTranslations("tourManagement");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const formatDuration = useTourDuration();
   const dashboard = useTranslations("dashboard");
 

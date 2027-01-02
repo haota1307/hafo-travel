@@ -398,7 +398,11 @@ test("dashboard and guest pages follow the current role across locales", async (
     await open("/vi/dashboard/customers", signedIn)
   ).text();
   assert.match(managerHtml, /Thêm khách hàng<\/button>/);
-  assert.match(managerHtml, /Trạng thái<\/span>/);
+  const customerHeaders = Array.from(
+    managerHtml.matchAll(/<th\b[^>]*>(.*?)<\/th>/gs),
+    ([, content]) => content.replace(/<[^>]+>/g, "").trim(),
+  );
+  assert.ok(customerHeaders.includes("Trạng thái"));
   const englishCustomers = await (
     await open("/en/dashboard/customers", signedIn)
   ).text();

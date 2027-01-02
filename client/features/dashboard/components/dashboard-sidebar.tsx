@@ -169,7 +169,7 @@ export function DashboardSidebar({
   const { container, destinations, navigation } = useDashboardLayout();
   const { isMobile, setOpenMobile } = useSidebar();
   const locale = useLocale();
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const logout = useLogout();
   const name = getUserName(user);
   const identity = (

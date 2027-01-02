@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  keepPreviousData,
   queryOptions,
   useMutation,
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 
 import {
   createAccountQueryKeys,
@@ -73,9 +73,8 @@ function usersListOptions(actorId: string, sort?: UserListSort) {
   const listKey = usersQueryKeys.list(actorId);
 
   return queryOptions({
-    queryKey: sort ? [...listKey, sort] : listKey,
+    ...scopedQuery(listKey, ...(sort ? [sort] : [])),
     queryFn: ({ signal }) => usersApiRequest.list(signal, sort),
-    placeholderData: keepPreviousData,
     refetchOnWindowFocus: false,
     staleTime: 0,
   });

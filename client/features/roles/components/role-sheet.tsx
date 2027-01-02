@@ -23,7 +23,7 @@ import { getPermissionRows, getPermissionSelection } from "../role-permissions";
 import { useCreateRole, useGetRole, useUpdateRole } from "../roles.queries";
 import type { Role } from "../roles.schema";
 import { getRoleErrorKey, getRoleName, isSystemRole } from "../roles-ui";
-import { CreateRoleForm, RoleInfoForm } from "./role-form";
+import { RoleInfoForm } from "./role-form";
 import { RoleStatusBadge } from "./role-status-badge";
 
 function RoleSheet({
@@ -73,7 +73,12 @@ export function CreateRoleSheet({
       pending={mutation.isPending}
       onClose={onClose}
     >
-      <CreateRoleForm mutation={mutation} onClose={onClose} />
+      <RoleInfoForm
+        mode="create"
+        mutation={mutation}
+        onCancel={onClose}
+        onSaved={onClose}
+      />
     </RoleSheet>
   );
 }
@@ -154,6 +159,7 @@ export function RoleDetailSheet({
       {role &&
         (editingRole ? (
           <RoleInfoForm
+            mode="edit"
             role={role}
             mutation={mutation}
             footerStart={deleteButton}

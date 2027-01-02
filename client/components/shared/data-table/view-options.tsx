@@ -28,7 +28,7 @@ export function DataTableViewOptions<TData extends object>({
   label,
   table,
 }: DataTableViewOptionsProps<TData>) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
 
   return (
     <DropdownMenu modal={false}>

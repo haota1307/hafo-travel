@@ -5,6 +5,8 @@ import { renderOverview } from "./support/dashboard-overview-render.mjs";
 const { PaymentActions } =
   await import("../features/payments/components/payment-actions.tsx");
 
+const viewPayments = ["UI:dashboard/payments", "payment.read"];
+
 test("switching a pending booking QR to cash requires both cancellation and collection permissions", () => {
   const record = {
     method: "transfer",
@@ -15,7 +17,7 @@ test("switching a pending booking QR to cash requires both cancellation and coll
   const props = {
     record,
     reader: { actorId: "staff", roleId: "finance" },
-    permissions: ["payment.cancel", "payment.collect_cash"],
+    permissions: [...viewPayments, "payment.cancel", "payment.collect_cash"],
   };
 
   assert.match(renderOverview(PaymentActions, props), /Đổi sang tiền mặt/);
@@ -26,7 +28,10 @@ test("switching a pending booking QR to cash requires both cancellation and coll
 
   for (const grant of props.permissions) {
     assert.doesNotMatch(
-      renderOverview(PaymentActions, { ...props, permissions: [grant] }),
+      renderOverview(PaymentActions, {
+        ...props,
+        permissions: props.permissions.filter((code) => code !== grant),
+      }),
       /Đổi sang tiền mặt/,
     );
   }
@@ -52,7 +57,7 @@ test("only creators can reissue an eligible expired or shortened transfer QR", (
   const props = {
     record,
     reader: { actorId: "staff", roleId: "finance" },
-    permissions: ["payment.create"],
+    permissions: [...viewPayments, "payment.create"],
   };
 
   assert.match(renderOverview(PaymentActions, props), /Cấp lại QR/);
@@ -67,7 +72,7 @@ test("only creators can reissue an eligible expired or shortened transfer QR", (
   assert.doesNotMatch(
     renderOverview(PaymentActions, {
       ...props,
-      permissions: ["payment.cancel"],
+      permissions: [...viewPayments, "payment.cancel"],
     }),
     /Cấp lại QR/,
   );

@@ -1,5 +1,7 @@
 "use client";
 
+import { replaceSearchParams } from "@/features/dashboard/replace-search-params";
+
 import { useMemo, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type {
@@ -53,15 +55,7 @@ const statuses = {
 } as const;
 
 function showRecord(id?: string) {
-  const url = new URL(window.location.href);
-
-  if (id) {
-    url.searchParams.set("record", id);
-  } else {
-    url.searchParams.delete("record");
-  }
-
-  window.history.replaceState(null, "", url);
+  replaceSearchParams({ record: id });
 }
 
 export function SagasScreen({

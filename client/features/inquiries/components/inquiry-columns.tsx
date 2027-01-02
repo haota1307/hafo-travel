@@ -27,7 +27,7 @@ export function useInquiryColumns({
   retreatLabels: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
 
   return useMemo<ColumnDef<Inquiry>[]>(() => {
     const columns: ColumnDef<Inquiry>[] = [

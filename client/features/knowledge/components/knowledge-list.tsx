@@ -67,7 +67,7 @@ export function KnowledgeList({
   onBulkStatus: (change: BulkStatusChange, clearSelection: () => void) => void;
 }) {
   const t = useTranslations("Knowledge");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const dashboard = useTranslations("dashboard");
   const { container } = useDashboardLayout();
   const [selection, setSelection] = useState<RowSelectionState>({});

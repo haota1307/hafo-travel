@@ -80,7 +80,7 @@ export function DashboardShell({
     <div
       ref={setContainer}
       className={cn(
-        "template-scope min-h-svh bg-background text-foreground",
+        "dashboard-scope min-h-svh bg-background text-foreground",
         dark ? "dark scheme-dark" : "light scheme-light",
       )}
     >

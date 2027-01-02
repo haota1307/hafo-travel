@@ -1,12 +1,12 @@
 "use client";
 
 import {
-  keepPreviousData,
   useMutation,
   useQuery,
   useQueryClient,
   type QueryClient,
 } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 
 import { usersQueryKeys } from "@/features/users/users.queries";
 
@@ -36,9 +36,8 @@ export function useGetRoles(actorId: string, sort?: RoleListSort) {
   const listKey = rolesQueryKeys.list(actorId);
 
   return useQuery({
-    queryKey: sort ? [...listKey, sort] : listKey,
+    ...scopedQuery(listKey, ...(sort ? [sort] : [])),
     queryFn: ({ signal }) => rolesApiRequest.list(signal, sort),
-    placeholderData: keepPreviousData,
     staleTime: 0,
   });
 }

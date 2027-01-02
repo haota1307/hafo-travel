@@ -13,22 +13,19 @@ import {
   SheetDescription,
   SheetTrigger,
 } from "@/components/ui/sheet";
-import { useMutation } from "@tanstack/react-query";
-import { useLocale } from "next-intl";
 import { Link, useRouter } from "@/i18n/navigation";
 import { DepartureSelectionFields } from "@/features/public-site/components/departure-selection-fields";
 import { usePublicPortalContainer } from "@/features/public-site/components/public-experience";
 import {
   GuestCountsSchema,
+  guestCountFields,
   getGuestCounts,
   getDepartureTotal,
   type GuestCounts,
 } from "@/features/departures/departure-selection";
-import { useCart, useCartMerge } from "../cart.queries";
+import { useCart, useCartMerge, useCartCheckout } from "../cart.queries";
 import type { PublicDepartureQuote } from "../cart.schema";
 import { cartBookingTarget } from "../cart-checkout";
-import { checkPrice } from "../guest-cart";
-import { cartApi } from "../cart.api";
 import { CartAction } from "./cart-action";
 
 export function CartSheet() {
@@ -169,9 +166,7 @@ export function CartRow({
       {guests &&
         amount !== undefined &&
         (!pending &&
-        guests.adultCount === item.adultCount &&
-        guests.childCount === item.childCount &&
-        guests.infantCount === item.infantCount ? (
+        guestCountFields.every((field) => guests[field] === item[field]) ? (
           <BookItem item={item} close={close} />
         ) : (
           <CartAction
@@ -198,22 +193,15 @@ function BookItem({
   item: PublicDepartureQuote;
   close?: () => void;
 }) {
-  const locale = useLocale();
   const t = useTranslations("Cart");
   const booking = useTranslations("publicSite.booking");
   const router = useRouter();
   const { owner } = useCart();
-  const check = useMutation({
-    mutationFn: () => cartApi.quote(locale, item.slug, item),
-    onSuccess: (quote) => {
-      if (checkPrice(item, quote) === "saved") {
-        close?.();
-        router.push(cartBookingTarget(quote, !owner));
-      }
-    },
+  const check = useCartCheckout(item, (quote) => {
+    close?.();
+    router.push(cartBookingTarget(quote, !owner));
   });
-  const current = check.data;
-  const issue = current?.issue;
+  const issue = check.data?.quote.issue;
 
   return (
     <>
@@ -228,8 +216,8 @@ function BookItem({
           </Link>
         </p>
       )}
-      {current && checkPrice(item, current) === "changed" ? (
-        <CartAction quote={item} revised={current} />
+      {check.data?.status === "changed" ? (
+        <CartAction quote={item} revised={check.data.quote} />
       ) : (
         <Button
           type="button"

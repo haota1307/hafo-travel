@@ -103,6 +103,8 @@ test("Public messages have complete matching structures and valid ICU/rich text"
     organizer: "Hafo Travel",
     label: "Huế",
     days: 3,
+    nights: 2,
+    range: "2–11",
     price: "3.000.000 ₫",
     page: 1,
     pages: 2,

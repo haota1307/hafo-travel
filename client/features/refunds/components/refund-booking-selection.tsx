@@ -32,7 +32,7 @@ export function RefundBookingSelection({
 }) {
   const t = useTranslations("dashboard.refund");
   const payment = useTranslations("dashboard.payment");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const locale = useLocale();
   const format = useFormatter();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();

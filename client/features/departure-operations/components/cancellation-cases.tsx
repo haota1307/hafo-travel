@@ -5,7 +5,7 @@ import { useId, useMemo, useState } from "react";
 import { useFormatter, useTranslations } from "next-intl";
 import type { ColumnFiltersState } from "@tanstack/react-table";
 import { ChevronRight, UserRoundCheck } from "lucide-react";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import { DashboardBulkActions } from "@/features/dashboard/components/dashboard-bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
@@ -91,7 +91,7 @@ export function CancellationCases({
   openBooking?: (id: string, mode?: string) => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.cases");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const dashboard = useTranslations("dashboard");
   const booking = useTranslations("dashboard.booking");
   const format = useFormatter();
@@ -681,14 +681,10 @@ export function CancellationCases({
         disabled={list.isPending}
       />
       {canEdit && !current && (
-        <DataTableBulkActions
-          container={container}
+        <DashboardBulkActions
+          table={table}
+          section="bookings"
           count={selected.length}
-          entity={dashboard("bulkEntity", {
-            section: "bookings",
-            count: selected.length,
-          })}
-          onClear={() => table.resetRowSelection()}
         >
           <Popover>
             <LabeledTooltip label={t("assign")} portalContainer={container}>
@@ -747,7 +743,7 @@ export function CancellationCases({
               )}
             </PopoverContent>
           </Popover>
-        </DataTableBulkActions>
+        </DashboardBulkActions>
       )}
     </div>
   );

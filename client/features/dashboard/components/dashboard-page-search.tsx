@@ -33,7 +33,7 @@ export function DashboardPageSearch() {
   const knowledge = useTranslations("Knowledge");
   const { container, navigation } = useDashboardLayout();
   const [open, setOpen] = useState(false);
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const router = useRouter();
 
   useEffect(() => {

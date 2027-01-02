@@ -1,13 +1,18 @@
 "use client";
 
-import { useDiscardChanges } from "@/components/shared/use-discard-dialog";
-import { SheetDraftContext } from "@/features/dashboard/components/dashboard-sheet";
+import {
+  SheetDraftContext,
+  useSheetDrafts,
+} from "@/features/dashboard/components/dashboard-sheet";
 import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
-import { CircleArrowUp, Download, ShieldCheck, Trash2 } from "lucide-react";
+import { CircleArrowUp, ShieldCheck, Trash2 } from "lucide-react";
 
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
@@ -22,7 +27,7 @@ import { toast } from "@/components/ui/toast";
 import { BulkChoiceMenu } from "@/features/dashboard/components/bulk-choice-menu";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { getRoleName } from "@/features/roles/roles-ui";
-import { downloadCsv } from "@/lib/download-csv";
+import { selectionExport } from "@/features/dashboard/selection-export";
 
 import { useUpdateAccountStatuses } from "../account-queries";
 import { internalAccountQueries, useUpdateUsersRole } from "../users.queries";
@@ -44,8 +49,7 @@ export function UsersBulkActions({
 }) {
   const t = useTranslations("users");
   const roleLabels = useTranslations("roles");
-  const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const locale = useLocale();
   const { container } = useDashboardLayout();
   const changeRoles = useUpdateUsersRole(actorId);
@@ -53,9 +57,8 @@ export function UsersBulkActions({
     actorId,
     internalAccountQueries,
   );
-  const [dirtyForms, register] = useState(0);
-  const { leave, dialog } = useDiscardChanges(dirtyForms > 0);
   const [open, setOpen] = useState(false);
+  const drafts = useSheetDrafts(() => setOpen(false), changeRoles.isPending);
   const [deleting, setDeleting] = useState<string[]>([]);
   const [statusChange, setStatusChange] = useState<{
     locked: boolean;
@@ -89,34 +92,25 @@ export function UsersBulkActions({
   }
 
   function exportSelected() {
-    const fields = [
-      { id: "name", get: getUserName },
-      { id: "email", get: (user: InternalUser) => user.email },
+    const csv = selectionExport(
+      table,
+      selected,
       {
-        id: "role",
-        get: (user: InternalUser) => getRoleName(user.role, roleLabels, locale),
+        name: t("fields.fullName"),
+        email: t("fields.email"),
+        role: t("fields.role"),
+        status: t("fields.status"),
       },
       {
-        id: "status",
-        get: (user: InternalUser) => t(`statuses.${user.status}`),
+        name: getUserName,
+        email: (user) => user.email,
+        role: (user) => getRoleName(user.role, roleLabels, locale),
+        status: (user) => t(`statuses.${user.status}`),
       },
-    ] as const;
-    const visible = fields.filter(({ id }) =>
-      table.getColumn(id)?.getIsVisible(),
+      (user) => user.userId,
     );
-    downloadCsv("users", [
-      [
-        "ID",
-        ...visible.map(({ id }) =>
-          t(`fields.${id === "name" ? "fullName" : id}`),
-        ),
-      ],
-      ...selected.map((user) => [
-        user.userId,
-        ...visible.map(({ get }) => get(user)),
-      ]),
-    ]);
-    table.resetRowSelection();
+
+    csv.download("users");
   }
 
   function changeRole(roleId: string) {
@@ -172,14 +166,10 @@ export function UsersBulkActions({
 
   return (
     <>
-      <DataTableBulkActions
+      <DashboardBulkActions
+        table={table}
+        section="users"
         count={selected.length}
-        container={container}
-        entity={dashboard("bulkEntity", {
-          section: "users",
-          count: selected.length,
-        })}
-        onClear={() => table.resetRowSelection()}
       >
         {access.assign && eligible.length > 0 && (
           <LabeledTooltip
@@ -243,30 +233,10 @@ export function UsersBulkActions({
             </Button>
           </LabeledTooltip>
         )}
-        <LabeledTooltip
-          label={dashboard("exportSelected")}
-          portalContainer={container}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label={dashboard("exportSelected")}
-            onClick={exportSelected}
-          >
-            <Download />
-          </Button>
-        </LabeledTooltip>
-      </DataTableBulkActions>
+        <ExportSelectedButton onClick={exportSelected} />
+      </DashboardBulkActions>
       {container && access.assign && open && (
-        <Dialog
-          open={open}
-          onOpenChange={(nextOpen) => {
-            if (!nextOpen && !changeRoles.isPending) {
-              leave(() => setOpen(false));
-            }
-          }}
-        >
+        <Dialog open={open} onOpenChange={drafts.onOpenChange}>
           <DialogContent portalContainer={container} showCloseButton={false}>
             <DialogHeader>
               <DialogTitle>{t("bulkRole")}</DialogTitle>
@@ -274,8 +244,8 @@ export function UsersBulkActions({
                 {t("bulkRoleDescription", { count: eligible.length })}
               </DialogDescription>
             </DialogHeader>
-            <SheetDraftContext.Provider value={{ register, leave }}>
-              {dialog}
+            <SheetDraftContext.Provider value={drafts.context}>
+              {drafts.dialog}
               <UserRoleForm
                 actorId={actorId}
                 pending={changeRoles.isPending}

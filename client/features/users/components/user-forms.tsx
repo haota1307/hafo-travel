@@ -8,7 +8,12 @@ import {
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useLocale, useTranslations } from "next-intl";
 import type { ComponentType } from "react";
-import { Controller, useForm } from "react-hook-form";
+import {
+  Controller,
+  useForm,
+  type UseFormRegister,
+  type FieldErrors,
+} from "react-hook-form";
 
 import { parseISO } from "date-fns";
 import { Field, FieldLabel, FieldError } from "@/components/ui/field";
@@ -23,6 +28,7 @@ import type { useInviteUser } from "../users.queries";
 import {
   todayForBirthDate,
   InviteUserFormSchema,
+  type InviteUserForm as InviteUserFormValues,
   UserProfileFormSchema,
   type UserProfileUpdate,
   UserRoleFormSchema,
@@ -52,6 +58,49 @@ export function showInvitationResult(
   }
 }
 
+export function invitationCallbacks(t: UserLabels, onDone: () => void) {
+  return {
+    onSuccess(result: UserInvitationResult) {
+      showInvitationResult(result, t);
+      onDone();
+    },
+
+    onError(error: unknown) {
+      const key =
+        error instanceof HttpError && error.status === 409
+          ? "errors.emailUsed"
+          : getUserErrorKey(error);
+
+      toast.add({ type: "error", title: t(key) });
+    },
+  };
+}
+
+type InvitationFieldsValues = Pick<InviteUserFormValues, "fullName" | "email">;
+
+export function InvitationFields({
+  register,
+  errors,
+  disabled,
+}: {
+  register: UseFormRegister<InvitationFieldsValues>;
+  errors: FieldErrors<InvitationFieldsValues>;
+  disabled: boolean;
+}) {
+  return (
+    <>
+      {(["fullName", "email"] as const).map((name) => (
+        <UserTextField
+          key={name}
+          name={name}
+          field={{ registration: register(name), invalid: !!errors[name] }}
+          disabled={disabled}
+        />
+      ))}
+    </>
+  );
+}
+
 export function InviteUserForm({
   actorId,
   mutation,
@@ -73,25 +122,7 @@ export function InviteUserForm({
   const { errors } = form.formState;
 
   const submit = form.handleSubmit((values) => {
-    mutation.mutate(
-      { form: values, locale },
-      {
-        onSuccess: (result) => {
-          showInvitationResult(result, t);
-          onDone();
-        },
-        onError: (error) => {
-          toast.add({
-            type: "error",
-            title: t(
-              error instanceof HttpError && error.status === 409
-                ? "errors.emailUsed"
-                : getUserErrorKey(error),
-            ),
-          });
-        },
-      },
-    );
+    mutation.mutate({ form: values, locale }, invitationCallbacks(t, onDone));
   });
 
   return (
@@ -101,20 +132,9 @@ export function InviteUserForm({
       onSubmit={submit}
     >
       <SheetDraft dirty={form.formState.isDirty} />
-      <UserTextField
-        name="fullName"
-        field={{
-          registration: form.register("fullName"),
-          invalid: !!errors.fullName,
-        }}
-        disabled={mutation.isPending}
-      />
-      <UserTextField
-        name="email"
-        field={{
-          registration: form.register("email"),
-          invalid: !!errors.email,
-        }}
+      <InvitationFields
+        register={form.register}
+        errors={errors}
         disabled={mutation.isPending}
       />
       <Controller

@@ -1,6 +1,6 @@
 # Hafo Travel Client
 
-Ứng dụng Next.js gồm cụm trang public, dashboard và template. [Quy ước phát triển frontend](../documents/frontend.md) · [Tài liệu cụm public](documents/public-site/README.md)
+Ứng dụng Next.js gồm cụm trang public và dashboard. [Quy ước phát triển frontend](../documents/frontend.md) · [Tài liệu cụm public](documents/public-site/README.md)
 
 ## Chạy local
 
@@ -14,7 +14,7 @@ npm run dev
 
 Đặt `API_URL=http://localhost:3300/api` trong `.env.local` theo cấu hình backend mẫu. Backend chạy theo [README server](../server/README.md). `NEXT_PUBLIC_API_URL` là fallback tương thích; không đặt secret trong biến public.
 
-Trang chủ ở `/vi` hoặc `/en`, dashboard ở `/vi/dashboard`, trang đăng nhập ở `/vi/auth/login` và demo ở `/vi/template`. Các route đều hỗ trợ hai locale.
+Trang chủ ở `/vi` hoặc `/en`, dashboard ở `/vi/dashboard`, trang đăng nhập ở `/vi/auth/login`. Các route đều hỗ trợ hai locale.
 
 Trang `/vi/contacts` tiếp nhận yêu cầu tư vấn. Trang `/vi/dashboard/inquiries` quản lý yêu cầu đã lưu, người phụ trách và ngày hẹn. Chuẩn bị Booking và quyền quản trị theo [hướng dẫn backend](../server/README.md#yêu-cầu-tư-vấn).
 

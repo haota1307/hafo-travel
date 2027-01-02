@@ -96,7 +96,7 @@ export function FormDatePicker({
   max?: Date;
 }) {
   const locale = useLocale();
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const container = usePortalContainer();
   const [calendarOpen, setCalendarOpen] = useState(false);
   const selected = value ? parseISO(value) : undefined;

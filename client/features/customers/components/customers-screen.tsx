@@ -3,7 +3,6 @@
 import { useTranslations } from "next-intl";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { AccountScreen } from "@/features/users/components/account-screen";
-import { getUserAccess } from "@/features/users/users-ui";
 import { customerAccountQueries } from "../customers.queries";
 import { CustomerInviteSheet } from "./customer-invite-sheet";
 import { CustomerSupportStaffField } from "./customer-support-staff-field";
@@ -19,20 +18,24 @@ export function CustomersScreen({
   permissions: string[];
 }) {
   const t = useTranslations("customers");
-  const access = usePagePermissions("customers", permissions);
-  const canRead = access.canView;
-  const canInvite = access.canCreate;
-  const canViewSupportStaff = getUserAccess(permissions).detail;
+  const { canView, canCreate, canEdit } = usePagePermissions(
+    "customers",
+    permissions,
+  );
+  const canViewSupportStaff = usePagePermissions(
+    "users",
+    permissions,
+  ).canViewDetails;
 
   return (
     <AccountScreen
       actorId={actorId}
       access={{
-        list: canRead,
-        detail: canRead,
-        invite: canInvite,
-        resend: canInvite,
-        edit: access.canEdit,
+        list: canView,
+        detail: canView,
+        invite: canCreate,
+        resend: canCreate,
+        edit: canEdit,
         assign: false,
         delete: false,
       }}

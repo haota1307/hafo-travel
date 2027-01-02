@@ -3,6 +3,7 @@
 import { useFormatter, useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Link } from "@/i18n/navigation";
+import { guestCountFields } from "@/features/departures/departure-selection";
 import { MAX_ONLINE_GUESTS } from "@/features/customer-bookings/booking-selection";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { vndFormatOptions } from "@/lib/utils";
@@ -52,25 +53,23 @@ function ConfirmItem({ quote, revised }: CartActionProps) {
             <strong>
               {changed.departureCode} · {formatDateOnly(changed.departureDate)}
             </strong>
-            {(["adultCount", "childCount", "infantCount"] as const).map(
-              (name, i) => {
-                const price = [
-                  changed.priceVnd,
-                  changed.childPriceVnd,
-                  changed.infantPriceVnd,
-                ][i];
+            {guestCountFields.map((name, i) => {
+              const price = [
+                changed.priceVnd,
+                changed.childPriceVnd,
+                changed.infantPriceVnd,
+              ][i];
 
-                return (
-                  changed[name] > 0 &&
-                  price !== undefined && (
-                    <span key={name}>
-                      {group(name)} · {changed[name]} ×{" "}
-                      {format.number(price, vndFormatOptions)}
-                    </span>
-                  )
-                );
-              },
-            )}
+              return (
+                changed[name] > 0 &&
+                price !== undefined && (
+                  <span key={name}>
+                    {group(name)} · {changed[name]} ×{" "}
+                    {format.number(price, vndFormatOptions)}
+                  </span>
+                )
+              );
+            })}
             <strong>
               {group("estimate")} ·{" "}
               {format.number(changed.totalVnd!, vndFormatOptions)}

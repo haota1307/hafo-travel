@@ -5,18 +5,20 @@ import {
   Eye,
   Pencil,
   Trash2,
-  Download,
   UserRoundCheck,
 } from "lucide-react";
 import { useTranslations } from "next-intl";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { BulkChoiceMenu } from "@/features/dashboard/components/bulk-choice-menu";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { downloadCsv } from "@/lib/download-csv";
+import { selectionExport } from "@/features/dashboard/selection-export";
 import { formatDateTime } from "@/lib/format-date-time";
 import { useUpdateInquiries, type InquiryReader } from "../inquiries.queries";
 import {
@@ -30,6 +32,7 @@ const maxBulkIds = 100;
 export function InquiryBulkActions({
   table,
   selected,
+  columnLabels,
   reader,
   canEdit,
   canDelete,
@@ -40,6 +43,7 @@ export function InquiryBulkActions({
 }: {
   table: Table<Inquiry>;
   selected: Inquiry[];
+  columnLabels: Record<string, string>;
   reader: InquiryReader;
   canEdit: boolean;
   canDelete: boolean;
@@ -49,7 +53,7 @@ export function InquiryBulkActions({
   retreatLabels: ReadonlyMap<string, string>;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const { container } = useDashboardLayout();
   const update = useUpdateInquiries(reader);
   const ids = selected.map((row) => row.id);
@@ -71,61 +75,29 @@ export function InquiryBulkActions({
   }
 
   function exportSelected() {
-    const fields = [
+    selectionExport(
+      table,
+      selected,
+      columnLabels,
       {
-        id: "name",
-        label: t("primary.inquiries"),
-        value: (row: Inquiry) => row.name,
-      },
-      {
-        id: "email",
-        label: t("fields.email"),
-        value: (row: Inquiry) => row.email ?? "",
-      },
-      {
-        id: "phoneNumber",
-        label: t("fields.phoneNumber"),
-        value: (row: Inquiry) => row.phoneNumber ?? "",
-      },
-      {
-        id: "retreatSlug",
-        label: t("fields.tour"),
-        value: (row: Inquiry) =>
+        name: (row) => row.name,
+        email: (row) => row.email ?? "",
+        phoneNumber: (row) => row.phoneNumber ?? "",
+        retreatSlug: (row) =>
           retreatLabels.get(row.retreatSlug ?? "") ?? row.retreatSlug ?? "",
+        ownerName: (row) => row.ownerName ?? "",
+        createdAt: (row) => formatDateTime(row.createdAt),
+        status: (row) => t(`statuses.${row.status}`),
       },
-      {
-        id: "ownerName",
-        label: t("fields.owner"),
-        value: (row: Inquiry) => row.ownerName ?? "",
-      },
-      {
-        id: "createdAt",
-        label: t("fields.date"),
-        value: (row: Inquiry) => formatDateTime(row.createdAt),
-      },
-      {
-        id: "status",
-        label: t("status"),
-        value: (row: Inquiry) => t(`statuses.${row.status}`),
-      },
-    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
-
-    downloadCsv("inquiries", [
-      ["ID", ...fields.map(({ label }) => label)],
-      ...selected.map((row) => [
-        row.id,
-        ...fields.map(({ value }) => value(row)),
-      ]),
-    ]);
-    table.resetRowSelection();
+      (row) => row.id,
+    ).download("inquiries");
   }
 
   return (
-    <DataTableBulkActions
-      container={container}
+    <DashboardBulkActions
+      table={table}
+      section="inquiries"
       count={selected.length}
-      entity={t("bulkEntity", { section: "inquiries", count: selected.length })}
-      onClear={() => table.resetRowSelection()}
     >
       {selected.length === 1 && (
         <LabeledTooltip label={t("inquiry.view")} portalContainer={container}>
@@ -196,18 +168,10 @@ export function InquiryBulkActions({
           )}
         </>
       )}
-      <LabeledTooltip label={t("exportSelected")} portalContainer={container}>
-        <Button
-          variant="outline"
-          size="icon"
-          className="size-8"
-          disabled={update.isPending}
-          aria-label={t("exportSelected")}
-          onClick={exportSelected}
-        >
-          <Download />
-        </Button>
-      </LabeledTooltip>
-    </DataTableBulkActions>
+      <ExportSelectedButton
+        disabled={update.isPending}
+        onClick={exportSelected}
+      />
+    </DashboardBulkActions>
   );
 }

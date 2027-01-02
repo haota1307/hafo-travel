@@ -4,7 +4,7 @@ import { useDiscardDialog } from "@/components/shared/use-discard-dialog";
 import { useUnsavedNavigation } from "@/hooks/use-unsaved-navigation";
 import { TooltipButton } from "@/components/shared/tooltip-button";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
-import { useEffect, useState, useSyncExternalStore } from "react";
+import { useState } from "react";
 import { createPortal } from "react-dom";
 import {
   ArrowLeft,
@@ -31,16 +31,16 @@ import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { RetreatPage } from "@/features/public-site/pages/retreat-page";
 import { Link, useRouter } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
-import { DraftSession } from "@/features/dashboard/draft-session";
 import {
   usePublicTours,
   useTour,
   useUpdateGuestAgeRules,
-  useWriteTour,
   type TourReader,
 } from "../tours.queries";
 import {
   blankTourPage,
+  CreateTourSchema,
+  type TourLayout,
   getTourLayout,
   newTourBlock,
   syncTourTitle,
@@ -52,6 +52,33 @@ import { TourVersionBadge } from "./tour-columns";
 import { TourCanvas } from "./tour-canvas";
 import { TourAgePolicyStatus, useTourAgeDraft } from "./tour-guest-age-rules";
 import { TourLanguageSwitch } from "./tour-language-switch";
+import { useTourDraft, draftStatus } from "../use-tour-draft";
+
+const durationSchema = CreateTourSchema.pick({
+  durationDays: true,
+  durationNights: true,
+}).partial();
+
+function publicationIssue(page: TourPage, layout: TourLayout) {
+  const help = "workspace.publishHelp" as const;
+
+  if (!page.title.trim()) {
+    return { field: "intro", message: help };
+  }
+  if (!page.locationLabel.trim() || !(page.coverImage || page.images.length)) {
+    return { field: "summary", message: help };
+  }
+
+  const about = layout.blocks.find((block) => block.kind === "about");
+
+  if (!about || about.hidden || !page.about.some((line) => line.trim())) {
+    return { field: "about", message: help };
+  }
+
+  if (!durationSchema.safeParse(page).success) {
+    return { field: "summary", message: "fieldInvalid" as const };
+  }
+}
 
 export function TourBuilder({
   id,
@@ -69,7 +96,7 @@ export function TourBuilder({
   previewMessages?: Record<TourLocale, AbstractIntlMessages>;
 }) {
   const t = useTranslations("tourManagement");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const uiLocale = useLocale() as TourLocale;
   const router = useRouter();
   const { request, dialog } = useDiscardDialog();
@@ -93,24 +120,10 @@ export function TourBuilder({
     { rules: detail.data?.guestAgeRules, source: detail.data?.agePolicySource },
   );
   const publicTours = usePublicTours(locale, canRead);
-  const { mutateAsync } = useWriteTour(reader, id);
   const updateGuestAgeRules = useUpdateGuestAgeRules(reader, id);
-  const [session] = useState(
-    () =>
-      new DraftSession(mutateAsync, (error) =>
-        error instanceof HttpError ? error.status : undefined,
-      ),
-  );
-  useSyncExternalStore(session.subscribe, session.snapshot, session.snapshot);
-  const entry = session.read(locale);
+  const { session, entry } = useTourDraft(reader, id, locale);
   const busy = uploading || Boolean(entry?.publishing);
   const pending = session.hasUnsaved || uploading;
-
-  useEffect(() => {
-    session.setActive(true);
-
-    return () => session.setActive(false);
-  }, [session]);
 
   useUnsavedNavigation(pending || ages.dirty, request);
 
@@ -192,36 +205,15 @@ export function TourBuilder({
     }
 
     const layout = getTourLayout(page);
-    const about = layout.blocks.find((block) => block.kind === "about");
-    const missing = !page.title.trim()
-      ? "intro"
-      : !page.locationLabel.trim() || !(page.coverImage || page.images.length)
-        ? "summary"
-        : !about || about.hidden || !page.about.some((line) => line.trim())
-          ? "about"
-          : undefined;
+    const issue = publicationIssue(page, layout);
 
-    if (missing) {
-      showField(missing);
-      toast.add({ type: "error", title: t("workspace.publishHelp") });
+    if (issue) {
+      showField(issue.field);
+      toast.add({ type: "error", title: t(issue.message) });
 
       return;
     }
-    if (
-      (page.durationDays !== undefined &&
-        (!Number.isInteger(page.durationDays) ||
-          page.durationDays < 1 ||
-          page.durationDays > 365)) ||
-      (page.durationNights !== undefined &&
-        (!Number.isInteger(page.durationNights) ||
-          page.durationNights < 0 ||
-          page.durationNights > 365))
-    ) {
-      showField("summary");
-      toast.add({ type: "error", title: t("fieldInvalid") });
 
-      return;
-    }
     if (await session.publish(locale, { ...page, layout }, version)) {
       toast.add({ type: "success", title: t("published") });
       router.refresh();
@@ -358,15 +350,7 @@ export function TourBuilder({
   const about = layout.blocks.find((block) => block.kind === "about");
   const restoreAbout =
     inspecting && selected === "about" && (!about || about.hidden);
-  const status = entry?.error
-    ? t(entry.error)
-    : entry?.request
-      ? t("workspace.saving")
-      : entry?.dirty
-        ? t("unsaved")
-        : version === 0
-          ? t("workspace.draftEmpty")
-          : t("workspace.saved");
+  const status = t(draftStatus(entry, version));
 
   return createPortal(
     <section

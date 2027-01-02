@@ -54,7 +54,7 @@ export function DashboardSettingsSheet({
   onChange: (changes: Partial<DashboardPreferences>) => void;
   onClose: () => void;
 }) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const locale = useLocale();
   const router = useRouter();
   const pathname = usePathname();

@@ -23,7 +23,7 @@ export function useUsersColumns({
 }: UserActionProps & { container: HTMLElement | null }) {
   const t = useTranslations("users");
   const roles = useTranslations("roles");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const locale = useLocale();
 
   return useMemo<ColumnDef<InternalUser>[]>(() => {

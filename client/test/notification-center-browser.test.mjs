@@ -205,7 +205,7 @@ test(
       );
 
       if (staff) {
-        await page.locator(".template-scope.dark h1").waitFor();
+        await page.locator(".dashboard-scope.dark h1").waitFor();
         const table = page.getByRole("table");
         const content = table.getByRole("columnheader", { name: "Content" });
 

@@ -4,32 +4,22 @@ import { useState } from "react";
 import { useLocale, useTranslations } from "next-intl";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
-import { DataTableGrid } from "@/components/shared/data-table/grid";
-import { DataTablePagination } from "@/components/shared/data-table/pagination";
-import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
-import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
 import type { ColumnDef } from "@/components/shared/data-table/table-features";
-import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
-import { useDataTable } from "@/components/shared/data-table/use-data-table";
-import { PageError } from "@/components/shared/page-error";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
-import { normalizeSearch } from "@/features/dashboard/sections";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { getApiErrorCode } from "@/lib/api-error";
-import { HttpError } from "@/lib/http";
 import type { CatalogReader } from "../destinations.queries";
 import { useAgePolicies, useAgePolicyUsage } from "../age-policies.queries";
-import { CatalogBulkActions } from "./catalog-bulk-actions";
+import { useCatalogSheet } from "../use-catalog-sheet";
+import { CatalogTable } from "./catalog-table";
 import { CatalogHeading } from "./catalog-heading";
 import { CatalogUsageSheet } from "./catalog-usage-sheet";
 import type { ManagedAgePolicy as AgePolicy } from "../age-policies.schema";
 import { AgePolicySheet, AgePolicyStatus } from "./age-policy-sheet";
 
 const emptyRows: AgePolicy[] = [];
-
-type Action = "view" | "edit" | "delete";
 
 export function AgePoliciesScreen({
   reader,
@@ -42,7 +32,6 @@ export function AgePoliciesScreen({
   const locale = useLocale();
   const catalogs = useTranslations("catalogs");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
   const { container } = useDashboardLayout();
   const access = usePagePermissions("catalogs", permissions, "agePolicies");
   const { query, save, setDefault, remove, bulk, getDuplicateAges } =
@@ -52,10 +41,22 @@ export function AgePoliciesScreen({
   const [usageId, setUsageId] = useState("");
   const usage = useAgePolicyUsage(reader, usageId, locale, canViewTours);
   const used = rows.find((item) => item.id === usageId);
-  const [sheet, setSheet] = useState<{ id?: string; editing: boolean }>();
   const [candidate, setCandidate] = useState<AgePolicy>();
-  const [deleting, setDeleting] = useState<AgePolicy>();
-  const selected = rows.find((item) => item.id === sheet?.id);
+  const {
+    sheet,
+    selected,
+    deleting,
+    act,
+    create,
+    setEditing,
+    close,
+    cancelDelete,
+  } = useCatalogSheet(rows);
+
+  function canDelete(item: AgePolicy) {
+    return access.canDelete && !item.isDefault;
+  }
+
   const labels: Record<string, string> = {
     name: t("name"),
     childMinAge: t("childMinAge"),
@@ -65,21 +66,7 @@ export function AgePoliciesScreen({
     status: dashboard("status"),
   };
 
-  function act(action: Action, item: AgePolicy) {
-    if (action === "delete") {
-      setDeleting(item);
-
-      return;
-    }
-
-    setSheet({ id: item.id, editing: action === "edit" });
-  }
-
-  const columns: ColumnDef<AgePolicy>[] = [
-    createSelectionColumn<AgePolicy>(
-      common("selectAll"),
-      (item) => common("selectRow") + " · " + item.name,
-    ),
+  const fields: ColumnDef<AgePolicy>[] = [
     {
       accessorKey: "name",
       enableSorting: true,
@@ -137,71 +124,7 @@ export function AgePoliciesScreen({
         />
       ),
     },
-    {
-      accessorKey: "usageCount",
-      header: labels.usageCount,
-      meta: { className: "text-center" },
-      cell: ({ row }) => (
-        <button
-          type="button"
-          className="min-h-9 min-w-9 font-medium tabular-nums hover:text-table-action focus-visible:text-table-action"
-          aria-label={catalogs("usageLabel", {
-            name: row.original.name,
-            count: row.original.usageCount,
-          })}
-          onClick={() => setUsageId(row.original.id)}
-        >
-          {row.original.usageCount}
-        </button>
-      ),
-    },
-    {
-      id: "status",
-      accessorFn: (item) => (item.active ? "active" : "inactive"),
-      header: labels.status,
-      filterFn: (row, id, values: string[]) =>
-        values.includes(row.getValue(id)),
-      cell: ({ row }) => <AgePolicyStatus active={row.original.active} />,
-    },
-    {
-      id: "actions",
-      enableHiding: false,
-      enableSorting: false,
-      meta: { className: "w-10 text-end" },
-      header: () => <span className="sr-only">{dashboard("detail")}</span>,
-      cell: ({ row }) => (
-        <DataTableRowActionsMenu<Action>
-          container={container}
-          label={t("actions", { name: row.original.name })}
-          actions={[
-            { id: "view", label: dashboard("viewDetails") },
-            ...(access.canEdit
-              ? [{ id: "edit" as const, label: t("edit") }]
-              : []),
-            ...(access.canDelete && !row.original.isDefault
-              ? [
-                  {
-                    id: "delete" as const,
-                    label: t("delete"),
-                    destructive: true,
-                  },
-                ]
-              : []),
-          ]}
-          onAction={(action) => act(action, row.original)}
-        />
-      ),
-    },
   ];
-  const table = useDataTable({
-    columns,
-    data: rows,
-    getRowId: (item) => item.id,
-    globalFilterFn: (row, _id, value) =>
-      normalizeSearch(row.original.name).includes(
-        normalizeSearch(String(value)),
-      ),
-  });
 
   return (
     <div
@@ -211,60 +134,24 @@ export function AgePoliciesScreen({
       <CatalogHeading
         catalog="agePolicies"
         addLabel={t("add")}
-        onCreate={
-          access.canCreate ? () => setSheet({ editing: true }) : undefined
-        }
+        onCreate={access.canCreate ? create : undefined}
       />
-      {query.isError && !query.data ? (
-        <PageError
-          status={
-            query.error instanceof HttpError ? query.error.status : undefined
-          }
-          description={t("loadFailed")}
-          onRetry={() => query.refetch()}
-          retrying={query.isFetching}
-        />
-      ) : (
-        <>
-          <DataTableToolbar
-            table={table}
-            container={container}
-            label={(id) => labels[id]}
-            searchPlaceholder={t("search")}
-            filters={[
-              {
-                columnId: "status",
-                title: labels.status,
-                options: [
-                  { value: "active", label: t("active") },
-                  { value: "inactive", label: t("inactive") },
-                ],
-              },
-            ]}
-          />
-          <DataTableGrid
-            table={table}
-            empty={
-              query.isLoading ? (
-                <p role="status">{t("loading")}</p>
-              ) : rows.length ? (
-                dashboard("noResults")
-              ) : (
-                t("empty")
-              )
-            }
-          />
-          <DataTablePagination table={table} container={container} />
-          <CatalogBulkActions
-            table={table}
-            labels={labels}
-            catalog="agePolicies"
-            access={access}
-            bulk={bulk}
-            getDuplicateAges={getDuplicateAges}
-          />
-        </>
-      )}
+      <CatalogTable
+        catalog="agePolicies"
+        query={query}
+        rows={rows}
+        labels={labels}
+        fields={fields}
+        access={access}
+        bulk={bulk}
+        getDuplicateAges={getDuplicateAges}
+        getName={(item) => item.name}
+        getSearchText={(item) => item.name}
+        Status={AgePolicyStatus}
+        act={act}
+        onUsage={setUsageId}
+        canDelete={canDelete}
+      />
       {used && (
         <CatalogUsageSheet
           name={used.name}
@@ -284,15 +171,11 @@ export function AgePoliciesScreen({
           policy={selected}
           editing={sheet.editing && (!selected || access.canEdit)}
           pending={save.isPending}
-          onClose={() => setSheet(undefined)}
-          onEdit={
-            access.canEdit
-              ? (editing) => setSheet({ ...sheet, editing })
-              : undefined
-          }
+          onClose={close}
+          onEdit={access.canEdit ? setEditing : undefined}
           onDelete={
-            access.canDelete && selected && !selected.isDefault
-              ? () => setDeleting(selected)
+            selected && canDelete(selected)
+              ? () => act("delete", selected)
               : undefined
           }
           onSave={async (values, confirmDuplicateAges) => {
@@ -302,7 +185,7 @@ export function AgePoliciesScreen({
               confirmDuplicateAges,
             });
 
-            setSheet(undefined);
+            close();
             toast.add({ type: "success", title: t("saved") });
           }}
         />
@@ -345,18 +228,18 @@ export function AgePoliciesScreen({
           confirmLabel={t("delete")}
           confirmVariant="destructive"
           pending={remove.isPending}
-          onCancel={() => setDeleting(undefined)}
+          onCancel={cancelDelete}
           onConfirm={() =>
             remove.mutate(deleting.id, {
               onSuccess: () => {
-                setDeleting(undefined);
-                setSheet(undefined);
+                cancelDelete();
+                close();
                 toast.add({ type: "success", title: t("deleted") });
               },
               onError: (error) => {
                 const code = getApiErrorCode(error);
 
-                setDeleting(undefined);
+                cancelDelete();
                 toast.add({
                   type: "error",
                   title: t(

@@ -1,14 +1,10 @@
 "use client";
 
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { useQuery } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 
 import { auditLogsApiRequest } from "./audit-logs.api";
 import type { AuditListParams } from "./audit-logs.schema";
-
-const auditLogsQueryKeys = {
-  list: (readerId: string, readerRoleId: string, params: AuditListParams) =>
-    ["audit-logs", readerId, readerRoleId, "list", params] as const,
-};
 
 export function useGetAuditLogs(
   readerId: string,
@@ -17,9 +13,8 @@ export function useGetAuditLogs(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: auditLogsQueryKeys.list(readerId, readerRoleId, params),
+    ...scopedQuery(["audit-logs", readerId, readerRoleId, "list"], params),
     queryFn: ({ signal }) => auditLogsApiRequest.list(params, signal),
-    placeholderData: keepPreviousData,
     enabled,
     staleTime: 0,
   });

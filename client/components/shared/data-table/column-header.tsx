@@ -34,7 +34,7 @@ export function DataTableColumnHeader<TData extends object, TValue>({
   title,
   className,
 }: DataTableColumnHeaderProps<TData, TValue>) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
 
   if (!column.getCanSort()) {
     return <div className={cn(className)}>{title}</div>;

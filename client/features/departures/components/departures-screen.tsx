@@ -1,22 +1,21 @@
 "use client";
 
-import { useCallback, useMemo, useState } from "react";
+import { useCallback, useState } from "react";
 import { useSearchParams } from "next/navigation";
 import type {
   ColumnFiltersState,
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
-import { Download, Plus, Power, PowerOff, Trash2 } from "lucide-react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Plus, Power, PowerOff, Trash2 } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
-import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
-import { DataTableRowActionsMenu } from "@/components/shared/data-table/row-actions-menu";
-import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
-import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
@@ -25,17 +24,12 @@ import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
-import { DepartureOperationStatusBadge } from "@/features/departure-operations/components/departure-operation-status-badge";
-import { PassengerProgress } from "@/features/departure-operations/components/passenger-status";
-import { departureOperationPath } from "@/features/departure-operations/departure-operations.paths";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
-import { Link } from "@/i18n/navigation";
 import { downloadCsv } from "@/lib/download-csv";
 import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
-import { vndFormatOptions } from "@/lib/utils";
 import {
   useDeleteDepartures,
   useDepartures,
@@ -50,12 +44,11 @@ import {
   type Departure,
   type UpdateDepartureStatus,
 } from "../departures.schema";
-import { DepartureSheet, DepartureStatusBadge } from "./departure-sheet";
+import { DepartureSheet } from "./departure-sheet";
+import { canChangeSalesStatus } from "../departure-status";
+import { useDepartureColumns } from "./departure-columns";
 
 const emptyRows: Departure[] = [];
-
-type DepartureRowAction =
-  "view" | "edit" | "delete" | "operate" | Departure["status"];
 
 const statusActions = [
   { status: "open", icon: Power },
@@ -111,8 +104,7 @@ function DepartureList({
   canDelete: boolean;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
-  const format = useFormatter();
+  const common = useTranslations("dashboardCommon");
   const locale = useLocale();
   const params = useSearchParams();
   const { container } = useDashboardLayout();
@@ -210,223 +202,15 @@ function DepartureList({
     [t],
   );
 
-  const { columns, columnLabels } = useMemo(() => {
-    const columnLabels: Record<string, string> = {
-      tourTitle: t("primary.departures"),
-      departureDate: t("departure.date"),
-      capacity: t("departure.remainingSeats"),
-      priceVnd: t("departure.price"),
-      childPriceVnd: t("departure.childPrice"),
-      infantPriceVnd: t("departure.infantPrice"),
-      status: t("departure.salesStatus"),
-      operationStatus: t("departureOperations.status"),
-    };
-    const header: ColumnDef<Departure>["header"] = ({ column }) => {
-      const title = t(`departure.columns.${column.id}`);
-
-      return (
-        <LabeledTooltip
-          label={columnLabels[column.id]}
-          portalContainer={container}
-        >
-          {column.getCanSort() ? (
-            <div>
-              <DataTableColumnHeader
-                className="max-2xl:[&_button]:gap-1 max-2xl:[&_button]:pe-0 max-2xl:[&_svg]:ms-0"
-                container={container}
-                column={column}
-                title={title}
-              />
-            </div>
-          ) : (
-            <span tabIndex={0}>{title}</span>
-          )}
-        </LabeledTooltip>
-      );
-    };
-    const columns: ColumnDef<Departure>[] = [
-      createSelectionColumn<Departure>(
-        common("selectAll"),
-        (row) => common("selectRow") + " · " + row.code,
-      ),
-      {
-        accessorKey: "tourTitle",
-        header: columnLabels.tourTitle,
-        enableHiding: false,
-        meta: { className: "w-1/4 min-w-44 max-w-0" },
-        cell: ({ row: { original } }) => (
-          <button
-            type="button"
-            className="inline-flex max-w-full items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
-            onClick={() => openRecord(original.id)}
-          >
-            <span className="shrink-0 font-medium">{original.code}</span>
-            <LabeledTooltip
-              label={original.tourTitle}
-              portalContainer={container}
-            >
-              <span className="truncate text-muted-foreground">
-                {original.tourTitle}
-              </span>
-            </LabeledTooltip>
-          </button>
-        ),
-      },
-      {
-        accessorKey: "departureDate",
-        enableSorting: true,
-        header,
-        cell: ({ row: { original } }) => (
-          <time dateTime={original.departureDate}>
-            {formatDateOnly(original.departureDate)}
-          </time>
-        ),
-      },
-      {
-        accessorKey: "capacity",
-        enableSorting: true,
-        header,
-        cell: ({ row: { original } }) => {
-          const label = t("departure.seatBreakdown", {
-            capacity: original.capacity,
-            held: original.heldSeats,
-            confirmed: original.confirmedSeats,
-            remaining: original.remainingSeats,
-          });
-
-          return (
-            <LabeledTooltip label={label} portalContainer={container}>
-              <span tabIndex={0} aria-label={label}>
-                <PassengerProgress
-                  complete={original.remainingSeats}
-                  total={original.capacity}
-                />
-              </span>
-            </LabeledTooltip>
-          );
-        },
-      },
-      {
-        accessorKey: "priceVnd",
-        enableSorting: true,
-        header,
-        cell: ({ row }) =>
-          format.number(row.original.priceVnd, vndFormatOptions),
-      },
-      ...(["childPriceVnd", "infantPriceVnd"] as const).map(
-        (accessorKey): ColumnDef<Departure> => ({
-          accessorKey,
-          header,
-          enableSorting: false,
-          cell: ({ row: { original } }) => {
-            const value = original[accessorKey];
-
-            if (value === undefined) {
-              return null;
-            }
-            if (value === 0) {
-              return t("departure.priceFree");
-            }
-
-            return format.number(value, vndFormatOptions);
-          },
-        }),
-      ),
-      {
-        accessorKey: "status",
-        header,
-        cell: ({ row }) => (
-          <DepartureStatusBadge status={row.original.status} />
-        ),
-      },
-      {
-        accessorKey: "operationStatus",
-        header,
-        enableSorting: false,
-        cell: ({ row: { original } }) =>
-          original.operationStatus && (
-            <DepartureOperationStatusBadge status={original.operationStatus} />
-          ),
-      },
-      {
-        id: "actions",
-        enableHiding: false,
-        enableSorting: false,
-        meta: { className: "w-10 text-end" },
-        header: () => <span className="sr-only">{t("detail")}</span>,
-        cell: ({ row: { original } }) => {
-          const nextStatus = original.status === "open" ? "closed" : "open";
-
-          return (
-            <DataTableRowActionsMenu<DepartureRowAction>
-              container={container}
-              label={t("viewRecord", { name: original.tourTitle })}
-              actions={[
-                { id: "view", label: t("detail") },
-                ...(canEdit
-                  ? [{ id: "edit" as const, label: t("departure.edit") }]
-                  : []),
-                ...(canOperate
-                  ? [
-                      {
-                        id: "operate" as const,
-                        label: t("departureOperations.open"),
-                        render: (
-                          <Link href={departureOperationPath(original.id)} />
-                        ),
-                      },
-                    ]
-                  : []),
-                ...(canEdit &&
-                !original.tourDeleted &&
-                original.operationStatus !== "completed" &&
-                original.operationStatus !== "departed" &&
-                original.operationStatus !== "cancelled"
-                  ? [
-                      {
-                        id: nextStatus,
-                        label: t(`departure.actions.${nextStatus}`),
-                      } as const,
-                    ]
-                  : []),
-                ...(canDelete
-                  ? [
-                      {
-                        id: "delete" as const,
-                        label: t("departure.delete"),
-                        destructive: true,
-                      },
-                    ]
-                  : []),
-              ]}
-              onAction={(action) => {
-                if (action === "delete") {
-                  requestDelete([original]);
-                } else if (action === "view" || action === "edit") {
-                  openRecord(original.id, action);
-                } else if (action === "open" || action === "closed") {
-                  requestStatusChange({ ids: [original.id], status: action });
-                }
-              }}
-            />
-          );
-        },
-      },
-    ];
-
-    return { columns, columnLabels };
-  }, [
-    canOperate,
-    canDelete,
+  const { columns, columnLabels } = useDepartureColumns({
     canEdit,
-    common,
-    container,
-    format,
+    canDelete,
+    canOperate,
     openRecord,
     requestDelete,
     requestStatusChange,
-    t,
-  ]);
+  });
+
   const columnFilters: ColumnFiltersState = status
     ? [{ id: "status", value: [status] }]
     : [];
@@ -637,24 +421,15 @@ function DepartureList({
             container={container}
             disabled={loading}
           />
-          <DataTableBulkActions
-            container={container}
+          <DashboardBulkActions
+            table={table}
+            section="departures"
             count={selected.length}
-            entity={t("bulkEntity", {
-              section: "departures",
-              count: selected.length,
-            })}
-            onClear={() => table.resetRowSelection()}
           >
             {canEdit &&
               statusActions.map(({ status, icon: Icon }) => {
                 const targets = selected.filter(
-                  (row) =>
-                    !row.tourDeleted &&
-                    row.operationStatus !== "completed" &&
-                    row.operationStatus !== "departed" &&
-                    row.operationStatus !== "cancelled" &&
-                    row.status !== status,
+                  (row) => canChangeSalesStatus(row) && row.status !== status,
                 );
 
                 if (!targets.length) {
@@ -686,20 +461,7 @@ function DepartureList({
                   </LabeledTooltip>
                 );
               })}
-            <LabeledTooltip
-              label={t("exportSelected")}
-              portalContainer={container}
-            >
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label={t("exportSelected")}
-                onClick={exportSelected}
-              >
-                <Download />
-              </Button>
-            </LabeledTooltip>
+            <ExportSelectedButton onClick={exportSelected} />
             {canDelete && (
               <LabeledTooltip
                 label={t("departure.delete")}
@@ -716,7 +478,7 @@ function DepartureList({
                 </Button>
               </LabeledTooltip>
             )}
-          </DataTableBulkActions>
+          </DashboardBulkActions>
         </div>
       )}
       {canEdit && statusChange && (

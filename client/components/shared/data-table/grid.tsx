@@ -38,6 +38,7 @@ export function DataTableGrid<TData extends object>({
               {group.headers.map((header) => (
                 <TableHead
                   key={header.id}
+                  scope="col"
                   className={cn(
                     header.column.columnDef.meta?.className,
                     header.column.id === "actions" && actionColumn,

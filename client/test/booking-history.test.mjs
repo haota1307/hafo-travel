@@ -5,19 +5,13 @@ import { renderOverview } from "./support/dashboard-overview-render.mjs";
 
 const { BookingHistory } =
   await import("../features/bookings/components/booking-history.tsx");
+const { usersQueryKeys } = await import("../features/users/users.queries.ts");
 const reader = { actorId: "staff", roleId: "sales" };
 
 test("history shows readable old and new contact values, staff and system actors in both locales", () => {
-  for (const [locale, title, staff, system, before, after] of [
-    [
-      "vi",
-      "Cập nhật liên hệ",
-      "Nhân viên",
-      "Hệ thống",
-      "Giá trị cũ",
-      "Giá trị mới",
-    ],
-    ["en", "Contact updated", "Staff", "System", "Previous value", "New value"],
+  for (const [locale, title, system, before, after] of [
+    ["vi", "Cập nhật liên hệ", "Hệ thống", "Giá trị cũ", "Giá trị mới"],
+    ["en", "Contact updated", "System", "Previous value", "New value"],
   ]) {
     const queryClient = new QueryClient();
     queryClient.setQueryData(
@@ -44,21 +38,42 @@ test("history shows readable old and new contact values, staff and system actors
         },
       ],
     );
+    queryClient.setQueryData(
+      usersQueryKeys.detail(reader.actorId, "staff-123"),
+      {
+        fullName: "Mai Anh",
+      },
+    );
+    const props = { id: "booking", reader, locale };
+    const restricted = renderOverview(BookingHistory, props, {
+      locale,
+      queryClient,
+    });
+    assert.doesNotMatch(restricted, /Mai Anh|staff-123/);
+    assert.ok(restricted.includes(system));
+
     const html = renderOverview(
       BookingHistory,
-      { id: "booking", reader, locale },
+      {
+        ...props,
+        creatorAccess: {
+          actorId: reader.actorId,
+          canRead: true,
+          canOpen: true,
+        },
+      },
       { locale, queryClient },
     );
 
     for (const value of [
       title,
-      staff,
+      "Mai Anh",
       system,
       before,
       after,
       "Old contact",
       "New contact",
-      "staff-123",
+      "/dashboard/users?record=staff-123",
       "10:00 01/12/2029",
     ]) {
       assert.ok(html.includes(value), value);

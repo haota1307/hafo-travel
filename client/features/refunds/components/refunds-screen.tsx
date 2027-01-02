@@ -1,5 +1,4 @@
 "use client";
-
 import {
   DashboardSheet,
   DashboardSheetHeader,
@@ -7,25 +6,24 @@ import {
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
 import type { ColumnFiltersState, SortingState } from "@tanstack/react-table";
-import { Download, Plus } from "lucide-react";
-import { useFormatter, useLocale, useTranslations } from "next-intl";
+import { Plus } from "lucide-react";
+import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 import { useState } from "react";
 import { z } from "zod";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
-import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import {
   DataTableDateRangeFilter,
   type DateRangeFilterValue,
 } from "@/components/shared/data-table/date-range-filter";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
-import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
-import type { ColumnDef } from "@/components/shared/data-table/table-features";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
-import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { PageError } from "@/components/shared/page-error";
 import { PageHeading } from "@/components/shared/page-heading";
 import { Button } from "@/components/ui/button";
@@ -35,13 +33,8 @@ import { useOperationProgress } from "@/features/sagas/sagas.queries";
 import { OperationProgress } from "@/features/sagas/components/operation-progress";
 import { usePagePermissions } from "@/features/dashboard/use-page-permissions";
 import { useDebounceSearch } from "@/hooks/use-debounce-search";
-
-import { downloadCsv } from "@/lib/download-csv";
 import { HttpError } from "@/lib/http";
-import { formatDateTime } from "@/lib/format-date-time";
-import { vndFormatOptions } from "@/lib/utils";
 import { useAccountNames } from "@/features/users/use-account-names";
-
 import { useRefundDetail, useRefunds } from "../refunds.queries";
 import {
   refundBankReferenceMaxLength,
@@ -54,17 +47,12 @@ import {
 import { RefundBookingSelection } from "./refund-booking-selection";
 import { RefundActions } from "./refund-actions";
 import { RefundDetails, RefundStatusBadge } from "./refund-details";
+import { replaceSearchParams } from "@/features/dashboard/replace-search-params";
+import { selectionExport } from "@/features/dashboard/selection-export";
+import { useRefundColumns } from "./refund-columns";
 
 function updateLocation(id?: string) {
-  const url = new URL(window.location.href);
-
-  if (id) {
-    url.searchParams.set("record", id);
-  } else {
-    url.searchParams.delete("record");
-  }
-
-  window.history.replaceState(null, "", url);
+  replaceSearchParams({ record: id });
 }
 
 export function RefundsScreen({
@@ -78,11 +66,9 @@ export function RefundsScreen({
 }) {
   const t = useTranslations("dashboard.refund");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
   const locale = useLocale();
   const params = useSearchParams();
   const selected = z.uuid().safeParse(params.get("record")).data;
-  const format = useFormatter();
   const { container } = useDashboardLayout();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
   const [creating, setCreating] = useState(false);
@@ -144,121 +130,15 @@ export function RefundsScreen({
     ...rows.map((row) => row.createdBy),
     ...selectedRows.map((row) => row.createdBy),
   ]);
-  const labels: Record<string, string> = {
-    code: [t("code"), t("booking")].join(" / "),
-    customerName: t("customerName"),
-    tourTitle: t("tourTitle"),
-    amount: t("amount"),
-    method: t("method"),
-    reason: t("reason"),
-    status: t("status"),
-    occurredAt: t("occurredAt"),
-    createdBy: t("createdBy"),
-    bankReference: t("bankReference"),
-    createdAt: t("createdAt"),
-  };
-  const header: ColumnDef<Refund>["header"] = ({ column }) => (
-    <DataTableColumnHeader
-      className="[&_svg]:ms-0"
-      column={column}
-      container={container}
-      title={labels[column.id]}
-    />
-  );
-  const columns: ColumnDef<Refund>[] = [
-    createSelectionColumn<Refund>(
-      common("selectAll"),
-      ({ code }) => `${common("selectRow")} · ${code}`,
-    ),
-    {
-      accessorKey: "code",
-      enableHiding: false,
-      header,
-      cell: ({ row: { original } }) => (
-        <button
-          type="button"
-          className="inline-flex max-w-80 items-baseline gap-2 text-start hover:text-table-action focus-visible:text-table-action"
-          onClick={() => updateLocation(original.refundId)}
-        >
-          <span className="shrink-0 font-medium">{original.code}</span>{" "}
-          <span className="truncate text-muted-foreground">
-            {original.bookingCode}
-          </span>
-        </button>
-      ),
-    },
 
-    {
-      accessorKey: "customerName",
-      header,
-      meta: { className: "min-w-32 whitespace-normal wrap-anywhere" },
-      enableSorting: false,
-    },
-    {
-      accessorKey: "tourTitle",
-      header,
-      enableSorting: false,
-    },
-    {
-      accessorKey: "amount",
-      enableSorting: true,
-      header,
-      meta: { className: "tabular-nums" },
-      cell: ({ row }) => format.number(row.original.amount, vndFormatOptions),
-    },
-    {
-      accessorKey: "method",
-      header,
-      cell: ({ row }) => t(row.original.method),
-    },
-    {
-      accessorKey: "reason",
-      header,
-      cell: ({ row }) => t(row.original.reason),
-    },
-    {
-      id: "status",
-      accessorFn: (refund) => (refund.voidedAt ? "voided" : "active"),
-      header,
-      cell: ({ row }) => <RefundStatusBadge refund={row.original} />,
-    },
-    {
-      accessorKey: "occurredAt",
-      enableSorting: true,
-      header,
-      cell: ({ row }) => formatDateTime(row.original.occurredAt),
-    },
-    {
-      accessorKey: "createdBy",
-      header,
-      meta: { className: "min-w-36 whitespace-normal wrap-anywhere" },
-      cell: ({ row }) => staff.render(row.original.createdBy, ""),
-    },
-    {
-      accessorKey: "bankReference",
-      header,
-    },
-    {
-      accessorKey: "createdAt",
-      header,
-      cell: ({ row }) => formatDateTime(row.original.createdAt),
-    },
-    {
-      id: "actions",
-      enableHiding: false,
-      enableSorting: false,
-      cell: ({ row: { original } }) => (
-        <RefundActions
-          actorName={actorName}
-          refund={original}
-          permissions={permissions}
-          reader={reader}
-          onView={() => updateLocation(original.refundId)}
-          onVoided={(refund) => updateSelected(refund.refundId, refund)}
-        />
-      ),
-    },
-  ];
+  const { columns, labels, exportFields } = useRefundColumns({
+    reader,
+    actorName,
+    permissions,
+    staff,
+    updateLocation,
+    updateSelected,
+  });
 
   const table = useDataTable({
     columns,
@@ -286,32 +166,8 @@ export function RefundsScreen({
     },
     pagination: { state: pagination, onChange: setPagination },
   });
-  const exportFields: Record<string, (refund: Refund) => string> = {
-    code: (refund) => [refund.code, refund.bookingCode].join(" · "),
-    customerName: (refund) => refund.customerName ?? "",
-    tourTitle: (refund) => refund.tourTitle ?? "",
-    amount: (refund) => String(refund.amount),
-    method: (refund) => t(refund.method),
-    reason: (refund) => t(refund.reason),
-    status: (refund) => t(refund.voidedAt ? "voided" : "active"),
-    occurredAt: (refund) => formatDateTime(refund.occurredAt),
-    createdBy: (refund) => staff.names.get(refund.createdBy) ?? "—",
-    bankReference: (refund) => refund.bankReference ?? "",
-    createdAt: (refund) => formatDateTime(refund.createdAt),
-  };
-  const exportColumns = table
-    .getVisibleLeafColumns()
-    .filter(({ id }) => Object.hasOwn(exportFields, id));
 
-  function exportSelected() {
-    downloadCsv("refund-receipts", [
-      exportColumns.map(({ id }) => labels[id]),
-      ...selectedRows.map((refund) =>
-        exportColumns.map(({ id }) => exportFields[id](refund)),
-      ),
-    ]);
-    table.resetRowSelection();
-  }
+  const csv = selectionExport(table, selectedRows, labels, exportFields);
 
   return (
     <>
@@ -407,33 +263,16 @@ export function RefundsScreen({
               />
             )}
           </div>
-          <DataTableBulkActions
+          <DashboardBulkActions
+            table={table}
+            section="refunds"
             count={selectedRows.length}
-            entity={dashboard("bulkEntity", {
-              section: "refunds",
-              count: selectedRows.length,
-            })}
-            container={container}
-            onClear={() => table.resetRowSelection()}
           >
-            <LabeledTooltip
-              label={dashboard("exportSelected")}
-              portalContainer={container}
-            >
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label={dashboard("exportSelected")}
-                disabled={
-                  loading || staff.loading || exportColumns.length === 0
-                }
-                onClick={exportSelected}
-              >
-                <Download />
-              </Button>
-            </LabeledTooltip>
-          </DataTableBulkActions>
+            <ExportSelectedButton
+              disabled={loading || staff.loading || !csv.hasColumns}
+              onClick={() => csv.download("refund-receipts")}
+            />
+          </DashboardBulkActions>
         </>
       )}
       {creating && canCreate && (

@@ -57,7 +57,7 @@ export function TaskOverview({
   onView: (id: string) => void;
 }) {
   const t = useTranslations("dashboard.departureOperations.tasks");
-  const dashboard = useTranslations("template");
+  const dashboard = useTranslations("dashboardCommon");
   const { container } = useDashboardLayout();
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const table = useDataTable({

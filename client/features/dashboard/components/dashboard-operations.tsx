@@ -81,7 +81,7 @@ export function DashboardOperations({
   const format = useFormatter();
   const locale = useLocale();
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const inquiries = useGetInquiryOverview(inquiryReader);
   const departures = useDepartures(departureReader, {
     locale,

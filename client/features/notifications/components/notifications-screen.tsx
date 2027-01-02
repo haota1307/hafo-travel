@@ -86,7 +86,7 @@ export function NotificationsScreen({
 }) {
   const t = useTranslations("notifications");
   const locale = useLocale();
-  const template = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const container = usePortalContainer();
   const [filters, setFilters] = useState<ColumnFiltersState>([]);
   const [range, setRange] = useState<DateRangeFilterValue>();
@@ -239,7 +239,7 @@ export function NotificationsScreen({
                 updateRange();
               }}
             >
-              {template("reset")}
+              {common("reset")}
             </Button>
           )}
           {dashboard && (
