@@ -53,6 +53,21 @@ async function proxyRequest(request: NextRequest, context: Context) {
 
   const url = `${baseUrl}${path.length ? `/${path.map(encodeURIComponent).join("/")}` : ""}${request.nextUrl.search}`;
   const headers = new Headers(clientAddressHeaders());
+  const guestChat =
+    request.method === "POST" && path.join("/") === "public/assistant/messages";
+  const guestId = guestChat
+    ? request.cookies.get("assistant_guest")?.value || crypto.randomUUID()
+    : undefined;
+
+  if (guestId) {
+    headers.set("x-guest-id", guestId);
+    const verification = request.headers.get("x-turnstile-token");
+
+    if (verification) {
+      headers.set("x-turnstile-token", verification);
+    }
+  }
+
   const token = request.cookies.get(accessCookie)?.value;
 
   if (token && jwtPattern.test(token)) {
@@ -131,12 +146,24 @@ async function proxyRequest(request: NextRequest, context: Context) {
       responseHeaders.set("X-Accel-Buffering", "no");
     }
 
-    return new NextResponse(
+    const result = new NextResponse(
       request.method === "HEAD" || [204, 205, 304].includes(response.status)
         ? null
         : response.body,
       { status: response.status, headers: responseHeaders },
     );
+
+    if (guestId) {
+      result.cookies.set("assistant_guest", guestId, {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: request.nextUrl.protocol === "https:",
+        path: "/api/backend/public/assistant",
+        maxAge: 86400 * 30,
+      });
+    }
+
+    return result;
   } catch {
     return NextResponse.json(
       { success: false, message: "BACKEND_UNAVAILABLE" },

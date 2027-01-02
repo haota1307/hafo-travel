@@ -51,6 +51,7 @@ export function messageRequest(
 }
 
 type StreamOptions = {
+  verification?: string;
   signal: AbortSignal;
   onProgress: (event: ChatProgress) => void;
 };
@@ -120,7 +121,15 @@ export async function sendMessage(
       ? http.post(
           path,
           body,
-          { headers: { Accept: "text/event-stream" }, signal: stream.signal },
+          {
+            headers: {
+              Accept: "text/event-stream",
+              ...(stream.verification
+                ? { "x-turnstile-token": stream.verification }
+                : {}),
+            },
+            signal: stream.signal,
+          },
           (response) => readReply(response, stream),
         )
       : http.post(path, body);

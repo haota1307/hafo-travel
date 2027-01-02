@@ -182,7 +182,11 @@
     "prompt": "Ask Sen about tours, dates, prices…",
     "error": "No response yet. Please try again.",
     "session": "Your session expired or your account changed. Check your account before sending again.",
-    "limit": "Chat limit reached. Try again in a minute.",
+    "verify": "Please complete this quick check to continue chatting.",
+    "limit": "Please wait a moment, then send your message again.",
+    "retryIn": "You can resend your message in {seconds, plural, one {# second} other {# seconds}}.",
+    "signInHint": "You can also <login>sign in</login> to chat more and save your favorite trips.",
+    "retryReady": "You can send your message again now.",
     "contact": "Contact us"
   },
   "notifications": {
@@ -2104,7 +2108,21 @@
   "siteSettings": {
     "description": "Manage your website branding, contact details and SEO defaults.",
     "sectionsLabel": "Website settings sections",
+    "assistant": {
+      "guestDailyLimit": "Messages per day before verification",
+      "guestPerMinute": "Messages per minute",
+      "guestIpDailyLimit": "Messages per IP per day before verification",
+      "userDailyLimit": "Messages per day",
+      "userPerMinute": "Messages per minute",
+      "guest": "Guests",
+      "user": "Signed-in customers",
+      "invalidCount": "Enter an integer between 1 and 1,000,000."
+    },
     "sections": {
+      "assistant": {
+        "title": "AI assistant",
+        "description": "Guests can verify to continue chatting after reaching a daily threshold. All times follow Vietnam time."
+      },
       "branding": {
         "title": "Branding",
         "description": "The logo appears next to the site name on the public site and dashboard. The favicon appears in browser tabs."

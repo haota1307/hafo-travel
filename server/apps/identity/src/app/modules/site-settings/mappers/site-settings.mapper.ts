@@ -11,6 +11,13 @@ export function changedSettingsFields(
 
   return names
     .filter((name) => {
+      if (name === 'assistant') {
+        return Object.entries(updated.assistant ?? {}).some(
+          ([key, value]) =>
+            Reflect.get(current?.assistant ?? {}, key) !== value,
+        );
+      }
+
       if (name === 'logo' || name === 'favicon' || name === 'sharingImage') {
         return current?.[name]?.mediaId !== updated[name]?.mediaId;
       }
@@ -21,6 +28,7 @@ export function changedSettingsFields(
 }
 
 export function siteSettingsProfileMapper({
+  assistant,
   version,
   values,
   logo,
@@ -28,6 +36,7 @@ export function siteSettingsProfileMapper({
   sharingImage,
 }: SiteSettingsDocument): SiteSettings {
   return {
+    assistant,
     version,
     values,
     logo: logo ?? undefined,

@@ -25,7 +25,7 @@ export class SiteSettingsRepository {
     version: number,
     settings: Pick<
       SiteSettingsDocument,
-      'values' | 'logo' | 'favicon' | 'sharingImage'
+      'assistant' | 'values' | 'logo' | 'favicon' | 'sharingImage'
     >,
     session: ClientSession,
   ) {

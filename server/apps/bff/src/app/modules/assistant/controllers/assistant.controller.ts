@@ -1,5 +1,7 @@
 import { PassThrough } from 'node:stream';
 import {
+  Req,
+  Res,
   Headers,
   StreamableFile,
   Body,
@@ -18,7 +20,8 @@ import {
 } from '@nestjs/common';
 import type { ClientGrpc } from '@nestjs/microservices';
 import { ApiTags } from '@nestjs/swagger';
-import { Throttle } from '@nestjs/throttler';
+import type { Request, Response } from 'express';
+import { ChatAccess } from '@bff/assistant/services/chat-access.service';
 
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import { Authorization } from '@common/decorators/authorization.decorator';
@@ -42,15 +45,6 @@ import {
   type GrpcReadContext,
 } from '@common/utils/rpc.util';
 
-import { CONFIGURATION } from '@bff/config';
-
-const chatLimit = {
-  default: {
-    limit: CONFIGURATION.AI_AGENT_CHAT_PER_MINUTE,
-    ttl: 60000,
-  },
-};
-
 @ApiTags('Assistant')
 @Authorization({ secured: true })
 @UsePipes(new ValidationPipe({ whitelist: true, forbidNonWhitelisted: true }))
@@ -60,6 +54,7 @@ export class AssistantController implements OnModuleInit {
   private service!: AssistantServiceClient;
 
   constructor(
+    private readonly access: ChatAccess,
     @Inject(GRPC_SERVICES.AI_AGENT_SERVICE) private readonly client: ClientGrpc,
   ) {}
 
@@ -105,14 +100,17 @@ export class AssistantController implements OnModuleInit {
 
   @Post('public/assistant/messages')
   @Authorization({ secured: false })
-  @Throttle(chatLimit)
   @Header('Cache-Control', 'no-store, no-transform')
   @Header('X-Accel-Buffering', 'no')
-  guest(
+  async guest(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
     @Body() body: GuestMessageDto,
     @ReadGrpcContext() context: GrpcReadContext,
     @Headers('accept') accept?: string,
   ) {
+    await this.access.enter(request, response, context);
+
     return this.message(
       {
         locale: body.locale,
@@ -127,15 +125,18 @@ export class AssistantController implements OnModuleInit {
   }
 
   @Post('account/assistant/messages')
-  @Throttle(chatLimit)
   @Header('Cache-Control', 'no-store, no-transform')
   @Header('X-Accel-Buffering', 'no')
-  send(
+  async send(
+    @Req() request: Request,
+    @Res({ passthrough: true }) response: Response,
     @Body() body: AccountMessageDto,
     @UserData() actor: AuthenticatedActor,
     @ReadGrpcContext() context: GrpcReadContext,
     @Headers('accept') accept?: string,
   ) {
+    await this.access.enter(request, response, context, actor.userId);
+
     return this.message(
       {
         locale: body.locale,

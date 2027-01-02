@@ -129,6 +129,13 @@ describeAudit('Website settings audit through BFF', () => {
       descriptionVi: '',
       descriptionEn: '',
     };
+    const assistant = {
+      guestDailyLimit: 10,
+      guestPerMinute: 4,
+      guestIpDailyLimit: 40,
+      userDailyLimit: 50,
+      userPerMinute: 10,
+    };
     const save = (version: number, processId: string, denied = false) =>
       fetch(url, {
         method: 'PUT',
@@ -138,6 +145,7 @@ describeAudit('Website settings audit through BFF', () => {
           ...(denied && { 'x-denied': 'true' }),
         },
         body: JSON.stringify({
+          ...(version ? { assistant } : {}),
           version,
           values,
           logoMediaId: '',
@@ -153,6 +161,9 @@ describeAudit('Website settings audit through BFF', () => {
     expect((await save(0, first)).status).toBe(200);
     values.email = 'private-contact@example.test';
     values.titleVi = 'private-title';
+    assistant.guestDailyLimit = 0;
+    expect((await save(1, randomUUID())).status).toBe(400);
+    assistant.guestDailyLimit = 10;
     expect((await save(1, second)).status).toBe(200);
     expect((await save(2, randomUUID())).status).toBe(200);
     expect(await (await fetch(url)).json()).toMatchObject({
@@ -160,6 +171,13 @@ describeAudit('Website settings audit through BFF', () => {
       values,
     });
 
+    expect(await (await fetch(url)).json()).not.toHaveProperty('assistant');
+    expect(await (await fetch(url + '/admin')).json()).toMatchObject({
+      assistant,
+    });
+    expect(
+      (await fetch(url + '/admin', { headers: { 'x-denied': '1' } })).status,
+    ).toBe(403);
     const database = connection.getClient().db(connection.name);
     const rejected = randomUUID();
     await database.command({
@@ -201,6 +219,6 @@ describeAudit('Website settings audit through BFF', () => {
     expect(
       events.find((event) => event.processId === second)?.changes?.details
         ?.fields,
-    ).toEqual([{ name: 'email' }, { name: 'titleVi' }]);
+    ).toEqual([{ name: 'assistant' }, { name: 'email' }, { name: 'titleVi' }]);
   }, 30000);
 });

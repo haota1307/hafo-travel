@@ -52,6 +52,24 @@ export class SiteSettingsController implements OnModuleInit {
   @ApiOperation({ summary: 'Read the public website settings' })
   get(@ReadGrpcContext() grpcContext: GrpcReadContext) {
     return requestGrpcRead(this.identity.getSiteSettings, {}, grpcContext).pipe(
+      map(({ settings }) => {
+        if (!settings) {
+          return null;
+        }
+
+        const { version, values, logo, favicon, sharingImage } = settings;
+
+        return { version, values, logo, favicon, sharingImage };
+      }),
+    );
+  }
+
+  @Get('admin')
+  @Authorization({ secured: true })
+  @Permissions([PERMISSION.UI_DASHBOARD_SITE_SETTINGS])
+  @Header('Cache-Control', 'no-store')
+  admin(@ReadGrpcContext() context: GrpcReadContext) {
+    return requestGrpcRead(this.identity.getSiteSettings, {}, context).pipe(
       map(({ settings }) => settings ?? null),
     );
   }
@@ -63,7 +81,7 @@ export class SiteSettingsController implements OnModuleInit {
     PERMISSION.SITE_SETTINGS_UPDATE,
   ])
   @Header('Cache-Control', 'no-store')
-  @ApiOperation({ summary: 'Update the public website settings' })
+  @ApiOperation({ summary: 'Update website settings' })
   update(
     @Body() request: UpdateSiteSettingsRequestDto,
     @UserData() actor: AuthenticatedActor,
@@ -85,6 +103,7 @@ export class SiteSettingsController implements OnModuleInit {
         logoMediaId,
         faviconMediaId,
         sharingImageMediaId,
+        assistant: request.assistant,
         actorUserId: actor.userId,
       },
       { processId },

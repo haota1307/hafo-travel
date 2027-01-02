@@ -182,7 +182,11 @@
     "prompt": "Hỏi Sen về tour, lịch khởi hành, giá…",
     "error": "Chưa nhận được trả lời. Hãy thử lại.",
     "session": "Phiên đăng nhập đã hết hạn hoặc tài khoản đã thay đổi. Hãy kiểm tra tài khoản trước khi gửi lại.",
-    "limit": "Bạn đã đạt giới hạn lượt chat. Hãy thử lại sau một phút.",
+    "verify": "Bạn xác minh một chút để Sen tiếp tục tư vấn nhé.",
+    "limit": "Bạn chờ một chút rồi gửi lại tin nhắn cho Sen nhé.",
+    "retryIn": "Bạn đợi thêm {seconds} giây để tiếp tục trò chuyện cùng Sen nhé.",
+    "signInHint": "Bạn cũng có thể <login>đăng nhập</login> để trò chuyện thoải mái hơn và lưu lại những hành trình yêu thích.",
+    "retryReady": "Bạn gửi lại tin nhắn được rồi nhé.",
     "contact": "Liên hệ"
   },
   "notifications": {
@@ -2104,7 +2108,21 @@
   "siteSettings": {
     "description": "Quản lý nhận diện, thông tin liên hệ và SEO mặc định của website.",
     "sectionsLabel": "Các mục cài đặt website",
+    "assistant": {
+      "guestDailyLimit": "Số tin nhắn trước khi xác minh/ngày",
+      "guestPerMinute": "Tin nhắn mỗi phút",
+      "guestIpDailyLimit": "Số tin nhắn trước khi xác minh/IP/ngày",
+      "userDailyLimit": "Tin nhắn mỗi ngày",
+      "userPerMinute": "Tin nhắn mỗi phút",
+      "guest": "Khách chưa đăng nhập",
+      "user": "Khách đã đăng nhập",
+      "invalidCount": "Nhập số nguyên từ 1 đến 1.000.000."
+    },
     "sections": {
+      "assistant": {
+        "title": "Trợ lý AI",
+        "description": "Khách có thể xác minh để tiếp tục trò chuyện khi đạt ngưỡng ngày. Các mốc thời gian tính theo giờ Việt Nam."
+      },
       "branding": {
         "title": "Nhận diện",
         "description": "Logo hiển thị cạnh tên website trên trang công khai và trang quản trị. Favicon là biểu tượng trên tab trình duyệt."

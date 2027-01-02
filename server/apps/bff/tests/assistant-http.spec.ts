@@ -64,6 +64,10 @@ jest.mock('@common/kafka', () =>
     .workflowTopics(),
 );
 
+import { defaultAssistantLimits } from '@common/constants/assistant-limits';
+import { RedisProvider } from '@common/configuration/redis.config';
+import { ChatAccess } from '@bff/assistant/services/chat-access.service';
+import { Redis } from 'ioredis';
 import { KnowledgeService } from '@ai-agent/tools/services/knowledge.service';
 import { AgentModule } from '@ai-agent/agent/agent.module';
 import { registerKnowledgeBodyParser } from '@bff/assistant/middlewares/knowledge-body-parser.middleware';
@@ -83,12 +87,10 @@ function loadAssistantConfiguration(values: NodeJS.ProcessEnv) {
   });
 
   try {
-    const bff = jest.requireActual<typeof import('@bff/config')>('@bff/config');
     const agent =
       jest.requireActual<typeof import('@ai-agent/config')>('@ai-agent/config');
 
     return {
-      chatLimit: bff.CONFIGURATION.AI_AGENT_CHAT_PER_MINUTE,
       agentConfig: { ...agent.CONFIGURATION.AGENT_CONFIG },
     };
   } finally {
@@ -121,7 +123,6 @@ describe('Assistant configuration at startup', () => {
     ['AI_AGENT_MAX_TOOL_CALLS', '11'],
     ['AI_AGENT_MAX_TOKENS', '0'],
     ['AI_AGENT_MAX_OUTPUT_TOKENS', '15'],
-    ['AI_AGENT_CHAT_PER_MINUTE', '0'],
   ])('rejects %s=%s before accepting requests', (name, value) => {
     jest.isolateModules(() => {
       expect(() => loadAssistantConfiguration({ [name]: value })).toThrow(
@@ -141,10 +142,9 @@ suite('Assistant via HTTP and gRPC', () => {
     schema,
     migrations: require('@ai-agent/migrations/index.cjs'),
   });
-  const { agentConfig, chatLimit } = loadAssistantConfiguration({
+  const { agentConfig } = loadAssistantConfiguration({
     OPENAI_API_KEY: 'test',
     AI_AGENT_SYNC_SECONDS: '0',
-    AI_AGENT_CHAT_PER_MINUTE: '10',
   });
   const { AssistantController } = jest.requireActual<
     typeof import('@bff/assistant/controllers/assistant.controller')
@@ -168,6 +168,8 @@ suite('Assistant via HTTP and gRPC', () => {
     exports: [DataSource, ConfigService],
   })
   class TestInfrastructureModule {}
+  const chatConfig = new ConfigService({ TURNSTILE_SECRET_KEY: 'test' });
+  const limits = { ...defaultAssistantLimits };
   const website = {
     listPublicWebsiteLinks: jest.fn(() => of({ paths: {} })),
     getPublicWebsitePage: jest.fn(),
@@ -179,19 +181,25 @@ suite('Assistant via HTTP and gRPC', () => {
     quotePublicDeparture: jest.fn(),
     compareGroupTours: jest.fn(),
   };
+  let redis: Redis;
   let knowledge: KnowledgeService;
   let app: INestApplication;
   let rpc: INestMicroservice;
   let address: string;
   let tracker = randomUUID();
-  const send = (input: object) =>
+  const send = (input: object, headers: Record<string, string> = {}) =>
     fetch(address + '/public/assistant/messages', {
       method: 'POST',
-      headers: { 'content-type': 'application/json' },
+      headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(input),
     });
 
   beforeAll(async () => {
+    redis = new Redis({
+      host: '127.0.0.1',
+      port: Number(process.env['AI_AGENT_TEST_REDIS_PORT'] || 6379),
+      keyPrefix: schema + ':',
+    });
     await root.initialize();
     await root.query('CREATE EXTENSION IF NOT EXISTS vector');
     await root.query('CREATE SCHEMA ' + schema);
@@ -222,6 +230,20 @@ suite('Assistant via HTTP and gRPC', () => {
       ],
       controllers: [AssistantController, KnowledgeController],
       providers: [
+        {
+          provide: ConfigService,
+          useValue: chatConfig,
+        },
+        ChatAccess,
+        {
+          provide: GRPC_SERVICES.IDENTITY_SERVICE,
+          useValue: {
+            getService: () => ({
+              getSiteSettings: () => of({ settings: { assistant: limits } }),
+            }),
+          },
+        },
+        { provide: RedisProvider, useValue: { createClient: () => redis } },
         { provide: APP_GUARD, useClass: ThrottlerGuard },
         { provide: APP_GUARD, useClass: PermissionGuard },
         { provide: GRPC_SERVICES.AI_AGENT_SERVICE, useValue: client },
@@ -253,6 +275,7 @@ suite('Assistant via HTTP and gRPC', () => {
   });
 
   afterAll(async () => {
+    redis?.disconnect();
     await app?.close();
     await rpc?.close();
 
@@ -286,9 +309,17 @@ suite('Assistant via HTTP and gRPC', () => {
   let onEmbedding: (() => Promise<Response | undefined>) | undefined;
 
   beforeEach(() => {
+    chatConfig.set('TURNSTILE_SECRET_KEY', 'test');
     onEmbedding = undefined;
     providerStarted = undefined;
     waitForCancellation = undefined;
+    redis.options.keyPrefix = schema + ':' + randomUUID() + ':';
+    Object.assign(limits, defaultAssistantLimits, {
+      guestPerMinute: 100,
+      userPerMinute: 100,
+      guestDailyLimit: 100,
+      guestIpDailyLimit: 1000,
+    });
     tracker = randomUUID();
     jest.clearAllMocks();
     outbound.length = 0;
@@ -298,6 +329,13 @@ suite('Assistant via HTTP and gRPC', () => {
       .mockImplementation(async (endpoint, options) => {
         if (String(endpoint).startsWith(address)) {
           return real(endpoint, options);
+        }
+
+        if (String(endpoint).endsWith('/siteverify')) {
+          return Response.json({
+            success: String(options?.body).includes('response=valid'),
+            action: 'chat',
+          });
         }
 
         outbound.push(JSON.parse(String(options?.body)));
@@ -1858,6 +1896,12 @@ suite('Assistant via HTTP and gRPC', () => {
       signal: controller.signal,
     }).catch(() => undefined);
     await started;
+    const duplicate = await fetch(address + '/account/assistant/messages', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-test-user': user },
+      body: JSON.stringify({ locale: 'en', message: 'Find a tour' }),
+    });
+    expect(duplicate.status).toBe(429);
     controller.abort();
     await Promise.all([request, cancelled]);
     const list = (await (
@@ -2164,16 +2208,80 @@ suite('Assistant via HTTP and gRPC', () => {
     }
   });
 
-  it('limits a chat before contacting the provider again', async () => {
-    expect(chatLimit).toBe(10);
+  it('paces guests instead of locking them out for the day without verification keys', async () => {
+    chatConfig.set('TURNSTILE_SECRET_KEY', '');
+    limits.guestDailyLimit = 1;
+    outputs.push(answer, answer);
+    expect((await send(input)).ok).toBe(true);
+    expect((await send(input)).ok).toBe(true);
+    expect((await send(input)).status).toBe(429);
+    expect(outbound).toHaveLength(2);
+  });
 
-    for (let count = 0; count < chatLimit; count++) {
+  it('checks a new guest on the same IP and resumes only after verification', async () => {
+    limits.guestIpDailyLimit = 1;
+    outputs.push(answer, answer, answer);
+    const guest = { 'x-guest-id': randomUUID() };
+    expect((await send(input)).ok).toBe(true);
+    expect((await send(input, guest)).status).toBe(428);
+    expect(
+      (await send(input, { ...guest, 'x-turnstile-token': 'invalid' })).status,
+    ).toBe(428);
+    expect(outbound).toHaveLength(1);
+    expect(
+      (await send(input, { ...guest, 'x-turnstile-token': 'valid' })).ok,
+    ).toBe(true);
+    expect((await send(input, guest)).ok).toBe(true);
+    expect(outbound).toHaveLength(3);
+  });
+
+  it.each([
+    'Ní viết HTML được không?',
+    'html giới thiệu ngắn gọn thôi',
+    'Write a Python script for me',
+    'Viết code cho website du lịch',
+  ])(
+    'redirects unrelated development requests before calling the model: %s',
+    async (message) => {
+      const response = await send({
+        ...input,
+        message,
+        history: [
+          { role: 'user', text: 'Viết HTML' },
+          { role: 'assistant', text: 'Bạn muốn làm trang web kiểu gì?' },
+        ],
+      });
+      const result = (await response.json()) as ChatResponse;
+      expect(result.reply.text).toContain('du lịch');
+      expect(outbound).toHaveLength(0);
+    },
+  );
+
+  it.each([
+    'Làm sao để đặt tour trên website?',
+    'Tour Manila có giá 10000 PHP không?',
+    'Tour https://example.org/hanoi.html còn chỗ không?',
+    'Có code giảm giá cho tour Huế không?',
+  ])('keeps travel questions in scope: %s', async (message) => {
+    outputs.push(answer);
+    const result = await send({ ...input, message });
+
+    expect(result.ok).toBe(true);
+    expect(outbound).toHaveLength(1);
+  });
+
+  it('limits a chat before contacting the provider again', async () => {
+    limits.guestPerMinute = 2;
+
+    for (let count = 0; count < 2; count++) {
       outputs.push(answer);
       expect((await send(input)).ok).toBe(true);
     }
 
-    expect((await send(input)).status).toBe(429);
-    expect(outbound).toHaveLength(chatLimit);
+    const blocked = await send(input);
+    expect(blocked.status).toBe(429);
+    expect(Number(blocked.headers.get('retry-after'))).toBeGreaterThan(0);
+    expect(outbound).toHaveLength(2);
   });
 
   it('does not send contact info from page data or tool arguments back to the provider', async () => {

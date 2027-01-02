@@ -52,6 +52,7 @@ export class SiteSettingsService implements OnModuleInit {
 
   async update(
     {
+      assistant,
       actorUserId,
       values,
       version,
@@ -93,6 +94,7 @@ export class SiteSettingsService implements OnModuleInit {
           .update(
             version,
             {
+              ...(assistant ? { assistant } : {}),
               values,
               logo,
               favicon,

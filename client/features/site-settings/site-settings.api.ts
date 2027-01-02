@@ -15,12 +15,25 @@ export const siteSettingsApiRequest = {
     return SiteSettingsSchema.nullable().parse(payload);
   },
 
+  async admin(signal: AbortSignal) {
+    const { payload } = await http.get(siteSettingsPath + "/admin", { signal });
+
+    return SiteSettingsSchema.nullable().parse(payload);
+  },
+
   async update(
     version: number,
-    { logo, favicon, sharingImage, ...values }: SiteSettingsFormValues,
+    {
+      logo,
+      favicon,
+      sharingImage,
+      assistant,
+      ...values
+    }: SiteSettingsFormValues,
   ) {
     const { payload } = await http.put(siteSettingsPath, {
       version,
+      assistant,
       values,
       logoMediaId: logo?.mediaId ?? "",
       faviconMediaId: favicon?.mediaId ?? "",

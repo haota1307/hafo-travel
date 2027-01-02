@@ -14,6 +14,7 @@ type HistoryRequest =
   | { id: string; action: "delete" };
 
 type ChatInput = {
+  verification?: string;
   message: string;
   selection?: TourSelection;
 };
@@ -92,7 +93,11 @@ export function useAssistantConversation(owner?: string) {
     },
   });
   const send = useMutation({
-    mutationFn: async ({ message, selection: selectedTour }: ChatInput) => {
+    mutationFn: async ({
+      message,
+      verification,
+      selection: selectedTour,
+    }: ChatInput) => {
       const controller = new AbortController();
       active.current = controller;
       stream.reset();
@@ -105,6 +110,7 @@ export function useAssistantConversation(owner?: string) {
         owner ? { userId: owner, conversationId } : undefined,
         {
           signal: controller.signal,
+          verification,
           onProgress: stream.push,
         },
       );

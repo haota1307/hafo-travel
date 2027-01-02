@@ -103,7 +103,46 @@ class SiteSettingsValuesDto {
   descriptionEn: string;
 }
 
+export class AssistantLimitsDto {
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  guestDailyLimit: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  guestPerMinute: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  guestIpDailyLimit: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  userDailyLimit: number;
+
+  @ApiProperty()
+  @IsInt()
+  @Min(1)
+  @Max(1000000)
+  userPerMinute: number;
+}
+
 export class UpdateSiteSettingsRequestDto {
+  @ApiProperty({ required: false, type: AssistantLimitsDto })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsObject()
+  @ValidateNested()
+  @Type(() => AssistantLimitsDto)
+  assistant?: AssistantLimitsDto;
+
   @ApiProperty({ minimum: 0, maximum: 4_294_967_294 })
   @IsInt()
   @Min(0)
