@@ -1,11 +1,14 @@
 "use client";
 
 import { useState } from "react";
-import { Download, LockKeyhole, LockKeyholeOpen } from "lucide-react";
+import { LockKeyhole, LockKeyholeOpen } from "lucide-react";
 import { useTranslations } from "next-intl";
 
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
@@ -14,7 +17,7 @@ import { useDashboardLayout } from "@/features/dashboard/components/dashboard-la
 import { useUpdateAccountStatuses } from "@/features/users/account-queries";
 import { accountBatchLimit } from "@/features/users/users.schema";
 import { getUserErrorKey, getUserName } from "@/features/users/users-ui";
-import { downloadCsv } from "@/lib/download-csv";
+import { selectionExport } from "@/features/dashboard/selection-export";
 
 import type { CustomerAccount } from "../customers.schema";
 import { formatDateTime } from "@/lib/format-date-time";
@@ -33,7 +36,6 @@ export function CustomerBulkActions({
 }) {
   const t = useTranslations("customers");
   const users = useTranslations("users");
-  const dashboard = useTranslations("dashboard");
   const { container } = useDashboardLayout();
   const mutation = useUpdateAccountStatuses(actorId, customerAccountQueries);
   const [confirmation, setConfirmation] = useState<{
@@ -45,37 +47,25 @@ export function CustomerBulkActions({
   const unlockable = eligible.filter((row) => row.status === "locked");
 
   function exportSelected() {
-    const fields = [
+    const csv = selectionExport(
+      table,
+      selected,
       {
-        id: "name",
-        label: users("fields.fullName"),
-        value: getUserName,
+        name: users("fields.fullName"),
+        email: users("fields.email"),
+        status: users("fields.status"),
+        createdAt: t("registeredAt"),
       },
       {
-        id: "email",
-        label: users("fields.email"),
-        value: (row: CustomerAccount) => row.email,
+        name: getUserName,
+        email: (row) => row.email,
+        status: (row) => users(`statuses.${row.status}`),
+        createdAt: (row) => formatDateTime(row.createdAt),
       },
-      {
-        id: "status",
-        label: users("fields.status"),
-        value: (row: CustomerAccount) => users(`statuses.${row.status}`),
-      },
-      {
-        id: "createdAt",
-        label: t("registeredAt"),
-        value: (row: CustomerAccount) => formatDateTime(row.createdAt),
-      },
-    ].filter((field) => table.getColumn(field.id)?.getIsVisible());
+      (row) => row.userId,
+    );
 
-    downloadCsv("customer-accounts", [
-      ["ID", ...fields.map((field) => field.label)],
-      ...selected.map((row) => [
-        row.userId,
-        ...fields.map((field) => field.value(row)),
-      ]),
-    ]);
-    table.resetRowSelection();
+    csv.download("customer-accounts");
   }
 
   function confirm() {
@@ -114,14 +104,10 @@ export function CustomerBulkActions({
 
   return (
     <>
-      <DataTableBulkActions
+      <DashboardBulkActions
+        table={table}
+        section="users"
         count={selected.length}
-        container={container}
-        entity={dashboard("bulkEntity", {
-          section: "users",
-          count: selected.length,
-        })}
-        onClear={() => table.resetRowSelection()}
       >
         {canEdit &&
           [
@@ -163,21 +149,8 @@ export function CustomerBulkActions({
               </Button>
             </LabeledTooltip>
           ))}
-        <LabeledTooltip
-          label={dashboard("exportSelected")}
-          portalContainer={container}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label={dashboard("exportSelected")}
-            onClick={exportSelected}
-          >
-            <Download />
-          </Button>
-        </LabeledTooltip>
-      </DataTableBulkActions>
+        <ExportSelectedButton onClick={exportSelected} />
+      </DashboardBulkActions>
       {confirmation && canEdit && (
         <ConfirmDialog
           portalContainer={container}

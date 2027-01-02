@@ -45,7 +45,7 @@ export function DataTableFacetedFilter<TData extends object, TValue>({
   maxSelections,
   options,
 }: DataTableFacetedFilterProps<TData, TValue>) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const facets = counts ?? column?.getFacetedUniqueValues();
   const selectedValues = new Set(column?.getFilterValue() as string[]);
 

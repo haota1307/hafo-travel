@@ -1,11 +1,7 @@
 "use client";
 
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 import type { DepartureReader } from "@/features/departures/departures.queries";
 
 import { departureNotificationsApi } from "./departure-notifications.api";
@@ -30,16 +26,12 @@ export function usePreviewDepartureNotifications(
   input: PreviewDepartureNotifications,
 ) {
   return useQuery({
-    queryKey: [
-      "departure-operations",
-      reader,
-      "notification-preview",
-      id,
+    ...scopedQuery(
+      ["departure-operations", reader, "notification-preview", id],
       input,
-    ],
+    ),
     queryFn: ({ signal }) =>
       departureNotificationsApi.preview(id, input, signal),
-    placeholderData: keepPreviousData,
     gcTime: 0,
     refetchOnReconnect: false,
     refetchOnWindowFocus: false,
@@ -47,24 +39,30 @@ export function usePreviewDepartureNotifications(
   });
 }
 
+function useRefreshNotifications(reader: DepartureReader, id: string) {
+  const client = useQueryClient();
+
+  return () =>
+    Promise.all([
+      client.invalidateQueries({
+        queryKey: departureOperationQueryKeys.notifications(reader, id),
+      }),
+      client.invalidateQueries({
+        queryKey: departureOperationQueryKeys.history(reader, id),
+      }),
+    ]);
+}
+
 export function useQueueDepartureNotifications(
   reader: DepartureReader,
   id: string,
 ) {
-  const client = useQueryClient();
+  const refresh = useRefreshNotifications(reader, id);
 
   return useMutation({
     mutationFn: (input: QueueDepartureNotifications) =>
       departureNotificationsApi.queue(id, input),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({
-          queryKey: departureOperationQueryKeys.notifications(reader, id),
-        }),
-        client.invalidateQueries({
-          queryKey: departureOperationQueryKeys.history(reader, id),
-        }),
-      ]),
+    onSuccess: refresh,
   });
 }
 
@@ -72,7 +70,7 @@ export function useRetryDepartureNotification(
   reader: DepartureReader,
   id: string,
 ) {
-  const client = useQueryClient();
+  const refresh = useRefreshNotifications(reader, id);
 
   return useMutation({
     mutationFn: ({
@@ -82,14 +80,6 @@ export function useRetryDepartureNotification(
       notificationId?: string;
       requestId: string;
     }) => departureNotificationsApi.retry(id, notificationId, requestId),
-    onSuccess: () =>
-      Promise.all([
-        client.invalidateQueries({
-          queryKey: departureOperationQueryKeys.notifications(reader, id),
-        }),
-        client.invalidateQueries({
-          queryKey: departureOperationQueryKeys.history(reader, id),
-        }),
-      ]),
+    onSuccess: refresh,
   });
 }

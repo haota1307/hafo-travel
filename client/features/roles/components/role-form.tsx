@@ -95,105 +95,58 @@ function RoleInfoFields({
   );
 }
 
-export function CreateRoleForm({
-  mutation,
-  onClose,
-}: {
-  mutation: ReturnType<typeof useCreateRole>;
-  onClose: () => void;
-}) {
-  const t = useTranslations("roles");
-  const form = useForm({
-    resolver: zodResolver(RoleInfoFormSchema),
-    defaultValues: {
-      displayNameVi: "",
-      displayNameEn: "",
-      name: "",
-      description: "",
-    },
-  });
-  const pending = mutation.isPending;
-
-  const submit = form.handleSubmit((values) => {
-    if (pending) {
-      return;
-    }
-
-    mutation.mutate(
-      { ...values, permissions: [] },
-      {
-        onSuccess: () => {
-          toast.add({ type: "success", title: t("created") });
-          onClose();
-        },
-        onError: (error) => {
-          toast.add({ type: "error", title: t(getRoleErrorKey(error)) });
-        },
-      },
-    );
-  });
-
-  return (
-    <form
-      noValidate
-      className="flex grow shrink-0 flex-col gap-4"
-      onSubmit={submit}
-    >
-      <SheetDraft dirty={form.formState.isDirty} />
-      <RoleInfoFields
-        register={form.register}
-        errors={form.formState.errors}
-        disabled={pending}
-      />
-      <DashboardSheetFooter onClose={onClose} pending={pending}>
-        <Button type="submit" disabled={pending}>
-          {t("save")}
-        </Button>
-      </DashboardSheetFooter>
-    </form>
-  );
-}
-
-export function RoleInfoForm({
-  role,
-  mutation,
-  onCancel,
-  onSaved,
-  footerStart,
-}: {
-  footerStart?: React.ReactNode;
-  role: Role;
-  mutation: ReturnType<typeof useUpdateRole>;
+type RoleInfoFormProps = {
   onCancel: () => void;
   onSaved: () => void;
-}) {
+} & (
+  | { mode: "create"; mutation: ReturnType<typeof useCreateRole> }
+  | {
+      mode: "edit";
+      role: Role;
+      mutation: ReturnType<typeof useUpdateRole>;
+      footerStart?: React.ReactNode;
+    }
+);
+
+export function RoleInfoForm(props: RoleInfoFormProps) {
   const t = useTranslations("roles");
+  const role = props.mode === "edit" ? props.role : undefined;
   const form = useForm({
     resolver: zodResolver(RoleInfoFormSchema),
     defaultValues: {
-      displayNameVi: getRoleName(role, t, "vi"),
-      displayNameEn: getRoleName(role, t, "en"),
-      name: role.name,
-      description: role.description,
+      displayNameVi: role ? getRoleName(role, t, "vi") : "",
+      displayNameEn: role ? getRoleName(role, t, "en") : "",
+      name: role?.name ?? "",
+      description: role?.description ?? "",
     },
   });
   const { errors, isDirty } = form.formState;
-  const pending = mutation.isPending;
+  const pending = props.mutation.isPending;
+  const unchanged = props.mode === "edit" && !isDirty;
 
   const submit = form.handleSubmit((values) => {
-    if (pending || !isDirty) {
+    if (pending || unchanged) {
       return;
     }
 
-    mutation.mutate(values, {
+    const callbacks = {
       onSuccess: () => {
-        toast.add({ type: "success", title: t("updated") });
-        onSaved();
+        toast.add({
+          type: "success",
+          title: t(props.mode === "create" ? "created" : "updated"),
+        });
+        props.onSaved();
       },
-      onError: (error) => {
+      onError: (error: unknown) => {
         toast.add({ type: "error", title: t(getRoleErrorKey(error)) });
       },
-    });
+    };
+
+    if (props.mode === "create") {
+      props.mutation.mutate({ ...values, permissions: [] }, callbacks);
+    } else {
+      props.mutation.mutate(values, callbacks);
+    }
   });
 
   return (
@@ -202,18 +155,26 @@ export function RoleInfoForm({
       className="flex grow shrink-0 flex-col gap-4"
       onSubmit={submit}
     >
-      <SheetDraft dirty={form.formState.isDirty} />
+      <SheetDraft dirty={isDirty} />
       <RoleInfoFields
         register={form.register}
         errors={errors}
         disabled={pending}
       />
-      <DashboardEditFooter
-        start={footerStart}
-        onCancel={onCancel}
-        pending={pending}
-        disabled={!isDirty}
-      />
+      {props.mode === "edit" ? (
+        <DashboardEditFooter
+          start={props.footerStart}
+          onCancel={props.onCancel}
+          pending={pending}
+          disabled={unchanged}
+        />
+      ) : (
+        <DashboardSheetFooter onClose={props.onCancel} pending={pending}>
+          <Button type="submit" disabled={pending}>
+            {t("save")}
+          </Button>
+        </DashboardSheetFooter>
+      )}
     </form>
   );
 }

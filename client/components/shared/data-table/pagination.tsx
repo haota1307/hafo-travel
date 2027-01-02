@@ -33,7 +33,7 @@ export function DataTablePagination<TData extends object>({
   className,
   disabled = false,
 }: DataTablePaginationProps<TData>) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const currentPage = table.state.pagination.pageIndex + 1;
   const totalPages = Math.max(1, table.getPageCount());
   const pageNumbers = getPageNumbers(currentPage, totalPages);

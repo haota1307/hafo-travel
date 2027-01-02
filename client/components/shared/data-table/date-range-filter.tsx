@@ -27,7 +27,7 @@ export function DateRangeCalendar({
   value: DateRangeFilterValue;
   onChange: (value: DateRangeFilterValue) => void;
 }) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const locale = useLocale();
   const isMobile = useIsMobile();
   const from = value.from ? parseISO(value.from) : undefined;
@@ -70,7 +70,7 @@ export function DataTableDateRangeFilter({
   container: HTMLElement | null;
   trigger?: ReactElement;
 }) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const formatter = useFormatter();
   const locale = useLocale();
   const [open, setOpen] = useState(false);

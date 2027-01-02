@@ -137,7 +137,7 @@ export function InquiryDetailSheet({
   onDelete: (name: string) => void;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const detail = useGetInquiry(reader, id);
   const owners = useGetInquiryOwners(reader);
   const update = useUpdateInquiry(reader, id);

@@ -38,6 +38,19 @@ export function SheetDraft({ dirty }: { dirty: boolean }) {
   return null;
 }
 
+export function useSheetDrafts(onClose: () => void, pending: boolean) {
+  const [dirtyForms, register] = useState(0);
+  const { leave, dialog } = useDiscardChanges(dirtyForms > 0);
+
+  function onOpenChange(open: boolean) {
+    if (!open && !pending) {
+      leave(onClose);
+    }
+  }
+
+  return { context: { register, leave }, dialog, onOpenChange };
+}
+
 export function DashboardSheet({
   children,
   onClose,
@@ -50,23 +63,14 @@ export function DashboardSheet({
   pending?: boolean;
 }) {
   const { container } = useDashboardLayout();
-
-  const [dirtyForms, register] = useState(0);
-  const { leave, dialog } = useDiscardChanges(dirtyForms > 0);
+  const drafts = useSheetDrafts(onClose, pending);
 
   if (!container) {
     return null;
   }
 
   return (
-    <Sheet
-      open
-      onOpenChange={(open) => {
-        if (!open && !pending) {
-          leave(onClose);
-        }
-      }}
-    >
+    <Sheet open onOpenChange={drafts.onOpenChange}>
       <SheetContent
         portalContainer={container}
         className={
@@ -75,9 +79,9 @@ export function DashboardSheet({
             : "scroll-pb-24 overflow-y-auto data-[side=right]:w-full data-[side=right]:sm:max-w-2xl"
         }
       >
-        <SheetDraftContext.Provider value={{ register, leave }}>
+        <SheetDraftContext.Provider value={drafts.context}>
           {children}
-          {dialog}
+          {drafts.dialog}
         </SheetDraftContext.Provider>
       </SheetContent>
     </Sheet>

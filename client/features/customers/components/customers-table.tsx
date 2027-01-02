@@ -52,7 +52,7 @@ export function CustomersTable({
   const users = useTranslations("users");
   const dashboard = useTranslations("dashboard");
   const locale = useLocale();
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const { container } = useDashboardLayout();
   const { search, setSearch, debouncedSearch } = useDebounceSearch();
   const [pagination, setPagination] = useState<PaginationState>({

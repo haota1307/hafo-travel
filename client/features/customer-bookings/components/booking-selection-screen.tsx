@@ -18,10 +18,9 @@ import { formatDateOnly } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 import { vndFormatOptions } from "@/lib/utils";
 import {
-  getBookingQuote,
+  getCheckoutSelection,
   isBookingCapacityIssue,
   MAX_ONLINE_GUESTS,
-  todayInVietnam,
   type BookingSelection,
 } from "../booking-selection";
 import {
@@ -84,25 +83,12 @@ export function BookingSelectionScreen({
     resolver: zodResolver(BookingContactSchema),
   });
   const { errors, isDirty } = form.formState;
-  const original = tour.departures.find(
-    ({ id }) => id === selection?.departureId,
+  const { departure, issue, total } = getCheckoutSelection(
+    tour.departures,
+    selection,
+    result,
+    isDepartureUnavailable(creation.error),
   );
-  const change = result && "quote" in result ? result.quote : undefined;
-  const departure =
-    original && change
-      ? { ...original, ...change, priceVnd: change.adultPriceVnd }
-      : original;
-  const quote =
-    selection && departure
-      ? getBookingQuote(departure, selection, todayInVietnam())
-      : undefined;
-  const departureUnavailable = isDepartureUnavailable(creation.error);
-  const issue = !selection
-    ? "invalidSelection"
-    : (quote?.issue ??
-      (!departure || departureUnavailable
-        ? "unavailableDeparture"
-        : undefined));
   const capacityIssue = isBookingCapacityIssue(issue);
   const customerBookings = useCustomerBookings(booker.userId, capacityIssue);
   const existingHold = capacityIssue
@@ -121,7 +107,6 @@ export function BookingSelectionScreen({
 
   const previous =
     result?.outcome === "already_confirmed" ? result.booking : undefined;
-  const total = quote?.total;
   const displayTotal = finished ? result.booking.totalVnd : total;
   const canSubmit = !issue && total !== undefined;
   const primaryAction = creation.isPending

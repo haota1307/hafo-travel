@@ -1,10 +1,13 @@
 "use client";
 
 import { useState } from "react";
-import { CircleArrowUp, Download, Trash2 } from "lucide-react";
+import { CircleArrowUp, Trash2 } from "lucide-react";
 import { useTranslations } from "next-intl";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import type { Table } from "@/components/shared/data-table/table-features";
 import { LabeledTooltip } from "@/components/shared/labeled-tooltip";
 import { Button } from "@/components/ui/button";
@@ -39,7 +42,7 @@ export function CatalogBulkActions<T extends CatalogItem>({
   const t = useTranslations("catalogs.bulk");
   const catalogs = useTranslations("catalogs");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const { container } = useDashboardLayout();
   const selected = table.getFilteredSelectedRowModel().rows;
   const targets = {
@@ -132,14 +135,10 @@ export function CatalogBulkActions<T extends CatalogItem>({
 
   return (
     <>
-      <DataTableBulkActions
+      <DashboardBulkActions
+        table={table}
+        section={catalog}
         count={selected.length}
-        entity={dashboard("bulkEntity", {
-          section: catalog,
-          count: selected.length,
-        })}
-        container={container}
-        onClear={() => table.resetRowSelection()}
       >
         {access.canEdit && choices.length > 0 && (
           <BulkChoiceMenu
@@ -167,22 +166,8 @@ export function CatalogBulkActions<T extends CatalogItem>({
             </Button>
           </LabeledTooltip>
         )}
-        <LabeledTooltip
-          label={dashboard("exportSelected")}
-          portalContainer={container}
-        >
-          <Button
-            type="button"
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label={dashboard("exportSelected")}
-            onClick={exportSelected}
-          >
-            <Download />
-          </Button>
-        </LabeledTooltip>
-      </DataTableBulkActions>
+        <ExportSelectedButton onClick={exportSelected} />
+      </DashboardBulkActions>
       {selection && (
         <ConfirmDialog
           portalContainer={container}

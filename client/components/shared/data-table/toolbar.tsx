@@ -71,7 +71,7 @@ export function DataTableToolbar<TData extends object>({
   showViewOptions = true,
   filters = [],
 }: DataTableToolbarProps<TData>) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const isFiltered =
     table.state.columnFilters.length > 0 || table.state.globalFilter;
 

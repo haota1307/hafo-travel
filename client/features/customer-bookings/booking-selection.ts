@@ -1,4 +1,5 @@
 import { z } from "zod";
+import type { CustomerBookingCreation } from "./customer-bookings.schema";
 import {
   getDepartureTotal,
   GuestCountsSchema,
@@ -88,4 +89,31 @@ export function getBookingQuote(
   }
 
   return { total } as const;
+}
+
+export function getCheckoutSelection(
+  departures: TourDeparture[],
+  selection: BookingSelection | undefined,
+  result: CustomerBookingCreation | undefined,
+  unavailable: boolean,
+) {
+  if (!selection) {
+    return { issue: "invalidSelection" } as const;
+  }
+
+  const original = departures.find(({ id }) => id === selection.departureId);
+
+  if (!original) {
+    return { issue: "unavailableDeparture" } as const;
+  }
+
+  const change = result && "quote" in result ? result.quote : undefined;
+  const departure = change
+    ? { ...original, ...change, priceVnd: change.adultPriceVnd }
+    : original;
+  const quote = getBookingQuote(departure, selection, todayInVietnam());
+  const issue =
+    quote.issue ?? (unavailable ? "unavailableDeparture" : undefined);
+
+  return { departure, issue, total: quote.total } as const;
 }

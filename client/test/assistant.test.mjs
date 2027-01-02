@@ -405,6 +405,35 @@ test("the account sends only its conversation id, never tab history", async () =
   assert.doesNotMatch(JSON.stringify(request.body), /userId|member/);
 });
 
+test("cancelling an account conversation read discards a late response", async (t) => {
+  const { conversationApi } =
+    await import("../features/assistant/assistant.api.ts");
+  const controller = new AbortController();
+  const previous = globalThis.window;
+  globalThis.window = {};
+  t.after(() => {
+    if (previous === undefined) {
+      delete globalThis.window;
+    } else {
+      globalThis.window = previous;
+    }
+  });
+
+  let requestSignal;
+  t.mock.method(globalThis, "fetch", async (url, { signal }) => {
+    assert.equal(url, "/api/backend/account/assistant/conversations/abc");
+    requestSignal = signal;
+    controller.abort();
+
+    return Response.json({ turns: [], summary: "Late reply" });
+  });
+
+  await assert.rejects(conversationApi.read("abc", controller.signal), {
+    name: "AbortError",
+  });
+  assert.equal(requestSignal.aborted, true);
+});
+
 test("chat only replays a refused account message once for the same session owner", async (t) => {
   const { sendMessage } =
     await import("../features/assistant/assistant.api.ts");

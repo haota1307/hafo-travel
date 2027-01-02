@@ -23,7 +23,7 @@ export function DataTableBulkActions({
   onClear,
   children,
 }: Props) {
-  const t = useTranslations("template");
+  const t = useTranslations("dashboardCommon");
   const description = useId();
 
   function handleKeyDown(event: React.KeyboardEvent<HTMLDivElement>) {

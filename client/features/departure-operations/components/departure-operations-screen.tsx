@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { Download, ListChecks } from "lucide-react";
+import { ListChecks } from "lucide-react";
 import type {
   ColumnFiltersState,
   PaginationState,
@@ -10,7 +10,10 @@ import type {
 import { useFormatter, useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
 
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { createSelectionColumn } from "@/components/shared/data-table/selection-column";
 import { usePagedRowSelection } from "@/components/shared/data-table/use-paged-row-selection";
 import { DataTableColumnHeader } from "@/components/shared/data-table/column-header";
@@ -236,7 +239,7 @@ function DepartureOperationList({
   initialFilters?: DepartureOperationLinkFilters;
 }) {
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const t = useTranslations("dashboard.departureOperations");
   const formatter = useFormatter();
   const locale = useLocale();
@@ -664,30 +667,13 @@ function DepartureOperationList({
         container={container}
         disabled={loading}
       />
-      <DataTableBulkActions
-        container={container}
+      <DashboardBulkActions
+        table={table}
+        section="departures"
         count={selected.length}
-        entity={dashboard("bulkEntity", {
-          section: "departures",
-          count: selected.length,
-        })}
-        onClear={() => table.resetRowSelection()}
       >
-        <LabeledTooltip
-          label={dashboard("exportSelected")}
-          portalContainer={container}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label={dashboard("exportSelected")}
-            onClick={exportSelected}
-          >
-            <Download />
-          </Button>
-        </LabeledTooltip>
-      </DataTableBulkActions>
+        <ExportSelectedButton onClick={exportSelected} />
+      </DashboardBulkActions>
     </div>
   );
 }

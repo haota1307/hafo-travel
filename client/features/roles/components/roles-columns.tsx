@@ -30,7 +30,7 @@ export function useRolesColumns({
 }: RoleActionProps & { container: HTMLElement | null }) {
   const t = useTranslations("roles");
   const dashboard = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const locale = useLocale();
   const format = useFormatter();
 

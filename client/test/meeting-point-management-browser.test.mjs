@@ -58,6 +58,19 @@ test(
         };
       } else if (request.method === "DELETE") {
         const id = pathname.split("/").at(-1);
+
+        if (id === point.id) {
+          response.writeHead(409, { "Content-Type": "application/json" });
+          response.end(
+            JSON.stringify({
+              statusCode: 409,
+              message: "MEETING_POINT_IN_USE",
+            }),
+          );
+
+          return;
+        }
+
         removed.push(id);
         data = { id };
       } else if (pathname === "/meeting-points/" + point.id + "/usage") {
@@ -199,7 +212,27 @@ test(
     await page.setViewportSize({ width: 390, height: 844 });
     await page.reload();
     await open.click();
-    await button("Xóa điểm tập trung").waitFor();
+    const deletePoint = button("Xóa điểm tập trung");
+    const confirmation = page.getByRole("dialog", {
+      name: "Xóa điểm tập trung",
+      exact: true,
+    });
+
+    await deletePoint.click();
+    await confirmation.getByRole("button", { name: "Hủy" }).click();
+    await sheet.getByText(point.directionsEn).waitFor();
+    assert.deepEqual(removed, []);
+
+    await deletePoint.click();
+    await confirmation
+      .getByRole("button", { name: "Xóa điểm tập trung" })
+      .click();
+    await page
+      .getByText(
+        "Điểm tập trung đang được sử dụng trong chuyến đi nên không thể xóa.",
+      )
+      .waitFor();
+    await sheet.getByText(point.directionsEn).waitFor();
     assert.equal(await button("Chỉnh sửa").count(), 0);
     await page.keyboard.press("Escape");
     await add.click();

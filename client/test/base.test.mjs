@@ -1121,77 +1121,6 @@ test("The permission matrix maps website content and settings to page actions", 
   );
 });
 
-test("Template preferences remain readable across locale-prefixed routes and reset", async (t) => {
-  const originalDocument = globalThis.document;
-  t.after(() => {
-    if (originalDocument === undefined) {
-      delete globalThis.document;
-    } else {
-      globalThis.document = originalDocument;
-    }
-  });
-  let pathname = "/vi/template";
-  const cookies = new Map();
-  globalThis.document = {
-    get cookie() {
-      return [...cookies.values()]
-        .filter(
-          ({ path }) =>
-            pathname === path ||
-            pathname.startsWith(path.endsWith("/") ? path : `${path}/`),
-        )
-        .map(({ name, value }) => `${name}=${value}`)
-        .join("; ");
-    },
-    set cookie(serialized) {
-      const [pair, ...attributes] = serialized.split("; ");
-      const [name, value] = pair.split("=");
-      const options = Object.fromEntries(
-        attributes.map((attribute) => attribute.split("=")),
-      );
-      const path = options.path;
-      const key = `${name}:${path}`;
-
-      if (options["max-age"] === "0") {
-        cookies.delete(key);
-      } else {
-        cookies.set(key, { name, value, path });
-      }
-    },
-  };
-  const source = readFileSync(
-    new URL("../template/lib/cookies.ts", import.meta.url),
-    "utf8",
-  );
-  const { outputText } = ts.transpileModule(source, {
-    compilerOptions: {
-      target: ts.ScriptTarget.ES2022,
-      module: ts.ModuleKind.ESNext,
-    },
-  });
-  const { getCookie, setCookie, removeCookie } = await import(
-    `data:text/javascript;base64,${Buffer.from(outputText).toString("base64")}`
-  );
-
-  for (const name of [
-    "template-theme",
-    "template-font",
-    "template-dir",
-    "template-sidebar",
-  ]) {
-    setCookie(name, "saved");
-    assert.equal(getCookie(name), "saved");
-    pathname = "/en/template/settings/appearance";
-    assert.equal(getCookie(name), "saved");
-    document.cookie = `${name}=legacy; path=/template`;
-    removeCookie(name);
-    assert.equal(getCookie(name), undefined);
-    pathname = "/template";
-    assert.equal(getCookie(name), undefined);
-    pathname = "/vi/template";
-  }
-});
-
 test("HTTP transport and BFF envelope contract", async (t) => {
   const originalFetch = globalThis.fetch;
   const originalWindow = globalThis.window;
@@ -1537,12 +1466,11 @@ test("An expired authenticated read cannot rotate the session after a late probe
   assert.deepEqual(requests, ["/api/backend/role", "/api/backend/user/me"]);
 });
 
-test("Both locales have matching keys and every demo ICU message formats", () => {
+test("Both locales have matching keys", () => {
   const load = (file) =>
     JSON.parse(readFileSync(new URL(file, import.meta.url), "utf8"));
   const en = load("../messages/en.json");
   const vi = load("../messages/vi.json");
-  const mapping = load("../template/i18n/source-message-keys.json");
   assert.equal(vi.home.description, "Nền tảng ứng dụng");
   assert.equal(vi.errors.UNKNOWN_ERROR, "Đã xảy ra lỗi. Vui lòng thử lại.");
 
@@ -1552,43 +1480,68 @@ test("Both locales have matching keys and every demo ICU message formats", () =>
       Object.keys(vi[namespace]).sort(),
     );
   }
+});
 
-  const values = {
-    count: 2,
-    page: 1,
-    total: 5,
-    email: "test@example.com",
-    word: "DELETE",
-    status: "active",
-    priority: "high",
-    label: "Test",
-  };
+test("pending lists retain rows only within the same account and role", async () => {
+  const { QueryClient, QueryObserver } = await import("@tanstack/react-query");
+  const { scopedQuery } = await import(moduleUrl("scoped-query"));
+  const client = new QueryClient();
+  const options = (actorId, roleId, page) => ({
+    ...scopedQuery(["refunds", { actorId, roleId }, "vi"], page),
+    enabled: false,
+  });
+  const first = options("alice", "admin", 1);
 
-  for (const [locale, messages] of Object.entries({ en, vi })) {
-    const translate = createTranslator({
-      locale,
-      messages,
-      namespace: "template",
-      onError: (error) => {
-        throw error;
-      },
-    });
+  client.setQueryData(first.queryKey, ["private"]);
+  const observer = new QueryObserver(client, first);
 
-    for (const key of Object.values(mapping)) {
-      assert.equal(typeof translate(key, values), "string");
-    }
+  observer.setOptions(options("alice", "admin", 2));
+  assert.deepEqual(observer.getCurrentResult().data, ["private"]);
+  observer.setOptions(options("bob", "admin", 2));
+  assert.equal(observer.getCurrentResult().data, undefined);
+  observer.setOptions(options("alice", "staff", 2));
+  assert.equal(observer.getCurrentResult().data, undefined);
+  client.clear();
+});
 
-    if (locale === "en") {
-      assert.equal(
-        translate(mapping["Deleted {count} task(s)"], { count: 1 }),
-        "Deleted 1 task",
-      );
-      assert.equal(
-        translate(mapping["Deleted {count} task(s)"], { count: 2 }),
-        "Deleted 2 tasks",
-      );
-    } else {
-      assert.equal(translate(mapping["Change language"]), "Đổi ngôn ngữ");
-    }
-  }
+test("internal accounts distinguish profile edits, resends and invitations", async () => {
+  const { getUserAccess } = await import(moduleUrl("features/users/users-ui"));
+  const grants = [
+    "user.get_all",
+    "user.update",
+    "user.create",
+    "user.assign_roles",
+  ];
+
+  assert.deepEqual(getUserAccess(grants), {
+    list: false,
+    detail: false,
+    edit: false,
+    delete: false,
+    invite: false,
+    resend: false,
+    assign: false,
+  });
+
+  grants.push("UI:dashboard/users");
+  assert.deepEqual(getUserAccess(grants), {
+    list: true,
+    detail: false,
+    edit: true,
+    delete: false,
+    invite: false,
+    resend: true,
+    assign: false,
+  });
+
+  grants.push("role.get_all", "user.get_by_id", "user.delete");
+  assert.deepEqual(getUserAccess(grants), {
+    list: true,
+    detail: true,
+    edit: true,
+    delete: true,
+    invite: true,
+    resend: true,
+    assign: true,
+  });
 });

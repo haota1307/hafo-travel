@@ -43,7 +43,7 @@ export function OverviewPeriodFilter({
   onChange: (selection: OverviewSelection) => void;
 }) {
   const t = useTranslations("dashboard.overview");
-  const table = useTranslations("template");
+  const table = useTranslations("dashboardCommon");
   const formatter = useFormatter();
   const locale = useLocale();
   const { container } = useDashboardLayout();

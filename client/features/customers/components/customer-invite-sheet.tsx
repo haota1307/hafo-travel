@@ -12,11 +12,10 @@ import { useLocale, useTranslations } from "next-intl";
 import { useForm } from "react-hook-form";
 
 import { Button } from "@/components/ui/button";
-import { toast } from "@/components/ui/toast";
-import { UserTextField } from "@/features/users/components/user-fields";
-import { showInvitationResult } from "@/features/users/components/user-forms";
-import { getUserErrorKey } from "@/features/users/users-ui";
-import { HttpError } from "@/lib/http";
+import {
+  invitationCallbacks,
+  InvitationFields,
+} from "@/features/users/components/user-forms";
 
 import { useInviteCustomer } from "../customers.queries";
 import { InviteCustomerSchema } from "../customers.schema";
@@ -39,25 +38,7 @@ export function CustomerInviteSheet({
   const { errors } = form.formState;
 
   const submit = form.handleSubmit((values) => {
-    mutation.mutate(
-      { form: values, locale },
-      {
-        onSuccess: (result) => {
-          showInvitationResult(result, t);
-          onClose();
-        },
-        onError: (error) => {
-          toast.add({
-            type: "error",
-            title: t(
-              error instanceof HttpError && error.status === 409
-                ? "errors.emailUsed"
-                : getUserErrorKey(error),
-            ),
-          });
-        },
-      },
-    );
+    mutation.mutate({ form: values, locale }, invitationCallbacks(t, onClose));
   });
 
   return (
@@ -73,20 +54,9 @@ export function CustomerInviteSheet({
           onSubmit={submit}
         >
           <SheetDraft dirty={form.formState.isDirty} />
-          <UserTextField
-            name="fullName"
-            field={{
-              registration: form.register("fullName"),
-              invalid: !!errors.fullName,
-            }}
-            disabled={mutation.isPending}
-          />
-          <UserTextField
-            name="email"
-            field={{
-              registration: form.register("email"),
-              invalid: !!errors.email,
-            }}
+          <InvitationFields
+            register={form.register}
+            errors={errors}
             disabled={mutation.isPending}
           />
           <DashboardSheetFooter onClose={onClose} pending={mutation.isPending}>

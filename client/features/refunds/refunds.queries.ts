@@ -1,11 +1,7 @@
 "use client";
 
-import {
-  keepPreviousData,
-  useMutation,
-  useQuery,
-  useQueryClient,
-} from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { scopedQuery } from "@/lib/scoped-query";
 import type { BookingReader } from "@/features/bookings/bookings.queries";
 import type { PaymentReason } from "@/features/payments/payments.schema";
 import { HttpError } from "@/lib/http";
@@ -25,11 +21,10 @@ export function useRefunds(
   enabled: boolean,
 ) {
   return useQuery({
-    queryKey: ["refunds", reader, locale, page, limit, filters],
+    ...scopedQuery(["refunds", reader, locale], page, limit, filters),
     queryFn: ({ signal }) =>
       refundsApi.list(page, limit, locale, filters, signal),
     enabled,
-    placeholderData: keepPreviousData,
   });
 }
 

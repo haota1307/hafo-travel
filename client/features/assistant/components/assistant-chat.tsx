@@ -3,36 +3,26 @@
 import {
   lazy,
   Suspense,
-  useEffect,
   useLayoutEffect,
-  useRef,
   useState,
   useSyncExternalStore,
 } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
 import { ArrowUp, Square } from "lucide-react";
-import { useLocale, useTranslations } from "next-intl";
+import { useTranslations } from "next-intl";
 import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { AssistantWelcome } from "./assistant-welcome";
 import { ChatHistory, ChatPanel } from "./chat-panel";
 import { usePathname } from "@/i18n/navigation";
 import { HttpError } from "@/lib/http";
-import { useSelection, type TourSelection } from "../selection";
 import { ChatStatus } from "./chat-status";
 import { useGetSession } from "@/features/auth/auth.queries";
 import { PreferenceAction } from "./preferences";
-import { preferencesApi, conversationApi, sendMessage } from "../assistant.api";
 import { AssistantAvatar } from "./assistant-mascot";
 import { followChat } from "../chat-scroll";
-import { createReplyStream } from "../reply-stream";
-import type { Conversation } from "../assistant.schema";
-import { guestChat, showAssistant } from "../guest-chat";
-
-type ChatInput = {
-  message: string;
-  selection?: TourSelection;
-};
+import type { createReplyStream } from "../reply-stream";
+import { showAssistant } from "../guest-chat";
+import { useAssistantConversation } from "../use-assistant-conversation";
 
 const AssistantMessage = lazy(async () => {
   const { AssistantMessage } = await import("./assistant-message");
@@ -59,176 +49,53 @@ export function AssistantChat() {
 }
 
 function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
-  const selection = useSelection();
-  const client = useQueryClient();
-  const [conversationId, setConversationId] = useState<string>();
   const t = useTranslations("Assistant");
-  const [open, setOpen] = useState(false);
-  const [conversation, setConversation] = useState<Conversation>({
-    turns: [],
-    summary: "",
-  });
-  const [draft, setDraft] = useState("");
-  const active = useRef<AbortController | null>(null);
-  const [stream] = useState(createReplyStream);
-  const locale = useLocale();
   const [log, setLog] = useState<HTMLDivElement | null>(null);
-  const preferencesKey = ["assistant", owner, "preferences"];
-  const preferences = useQuery({
-    queryKey: preferencesKey,
-    gcTime: 0,
-    enabled: open && !!owner,
-    queryFn: ({ signal }) => preferencesApi.list(signal),
-  });
-  const memory = useMutation({
-    mutationFn: preferencesApi.change,
-    onSuccess: () => client.invalidateQueries({ queryKey: preferencesKey }),
-  });
-  const queryKey = ["assistant", owner, "conversations"];
-  const history = useQuery({
-    queryKey,
-    gcTime: 0,
-    enabled: open && !!owner,
-    queryFn: ({ signal }) => conversationApi.list(signal),
-  });
-  const change = useMutation({
-    mutationFn: async ({ id, remove }: { id: string; remove: boolean }) => {
-      if (remove) {
-        await conversationApi.remove(id);
-
-        return undefined;
-      }
-
-      return conversationApi.read(id);
-    },
-    onSuccess: (data, { id }) => {
-      if (data) {
-        setConversationId(id);
-        setConversation(data);
-        setDraft("");
-        send.reset();
-      } else {
-        if (id === conversationId) {
-          reset();
-        }
-
-        void client.invalidateQueries({ queryKey });
-      }
-    },
-  });
-  const send = useMutation({
-    mutationFn: async ({ message, selection: selectedTour }: ChatInput) => {
-      const controller = new AbortController();
-      active.current = controller;
-      stream.reset();
-
-      const result = await sendMessage(
-        locale,
-        message,
-        conversation,
-        selectedTour ?? selection?.current,
-        owner ? { userId: owner, conversationId } : undefined,
-        {
-          signal: controller.signal,
-          onProgress: stream.push,
-        },
-      );
-      controller.signal.throwIfAborted();
-      active.current = null;
-      await stream.finish(result.reply.text);
-
-      return result;
-    },
-    onSettled: () => {
-      const cancelled = active.current?.signal.aborted;
-      active.current = null;
-      stream.stop();
-
-      if (cancelled) {
-        send.reset();
-      }
-    },
-    onSuccess: (response, { message }) => {
-      const next = {
-        turns: [...conversation.turns, { message, reply: response.reply }],
-        summary: response.summary ?? "",
-      };
-      setConversation(next);
-
-      if (owner) {
-        setConversationId(response.conversationId);
-        void client.invalidateQueries({ queryKey });
-      } else {
-        guestChat.save(sessionStorage, next);
-      }
-
-      if (message === draft.trim()) {
-        setDraft("");
-      }
-    },
-  });
-
-  const welcome =
-    !conversation.turns.length && !send.isPending && !send.isError;
-
-  useEffect(
-    () => () => {
-      stream.stop();
-      active.current?.abort();
-    },
-    [stream],
-  );
+  const {
+    open,
+    onOpenChange,
+    newChat,
+    stop,
+    busy,
+    welcome,
+    conversationId,
+    turns,
+    draft,
+    setDraft,
+    send,
+    stream,
+    loadedConversation,
+    changeHistory,
+    history,
+    preferences,
+    memory,
+    hasError,
+  } = useAssistantConversation(owner);
 
   useLayoutEffect(() => {
     if (open && log && !welcome) {
       return followChat(log);
     }
-  }, [log, open, welcome, send.submittedAt, change.data]);
-
-  const busy = send.isPending || change.isPending;
-
-  function reset() {
-    const next = { turns: [], summary: "" };
-    setConversationId(undefined);
-    setConversation(next);
-    setDraft("");
-    send.reset();
-
-    if (!owner) {
-      guestChat.save(sessionStorage, next);
-    }
-  }
+  }, [log, open, welcome, send.submittedAt, loadedConversation]);
 
   return (
     <ChatPanel
       open={open}
-      onOpenChange={(value) => {
-        if (value && !owner) {
-          setConversation(guestChat.read(sessionStorage));
-        }
-
-        setOpen(value);
-      }}
+      onOpenChange={onOpenChange}
       busy={busy}
-      onNewChat={() => {
-        change.reset();
-        reset();
-      }}
+      onNewChat={newChat}
       history={
         owner && (
           <ChatHistory
-            items={history.data}
+            items={history}
             active={conversationId}
             busy={busy}
-            onChange={change.mutate}
+            onChange={changeHistory}
           />
         )
       }
     >
-      {(change.isError ||
-        history.isError ||
-        preferences.isError ||
-        memory.isError) && (
+      {hasError && (
         <p className="px-4 py-2 text-center text-destructive" role="alert">
           {t("error")}
         </p>
@@ -242,7 +109,7 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
             name={name}
             disabled={busy}
             onAsk={(message) => send.mutate({ message })}
-            onNavigate={() => setOpen(false)}
+            onNavigate={() => onOpenChange(false)}
           />
         ) : (
           <div
@@ -250,14 +117,14 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
             aria-live="polite"
             className="mx-auto max-w-2xl space-y-6 px-4 py-5 leading-relaxed wrap-anywhere"
           >
-            {conversation.turns.map(({ message, reply }, index) => (
+            {turns.map(({ message, reply }, index) => (
               <div key={index} className="space-y-3">
                 <UserMessage message={message} />
                 <Suspense fallback={<ReplyPreview text={reply.text} />}>
                   <AssistantMessage
                     reply={reply}
                     onFollowUp={
-                      !busy && index === conversation.turns.length - 1
+                      !busy && index === turns.length - 1
                         ? (message) => send.mutate({ message })
                         : undefined
                     }
@@ -267,12 +134,12 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
                         : (message, selection) =>
                             send.mutate({ message, selection })
                     }
-                    onNavigate={() => setOpen(false)}
+                    onNavigate={() => onOpenChange(false)}
                   >
-                    {owner && reply.preference && preferences.data && (
+                    {owner && reply.preference && preferences && (
                       <PreferenceAction
                         preference={reply.preference}
-                        saved={preferences.data}
+                        saved={preferences}
                         disabled={memory.isPending}
                         confirm={(id) => memory.mutate({ id, forget: false })}
                       />
@@ -294,7 +161,7 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
                     ? send.error.status
                     : undefined
                 }
-                onNavigate={() => setOpen(false)}
+                onNavigate={() => onOpenChange(false)}
               />
             )}
           </div>
@@ -337,10 +204,7 @@ function ChatWindow({ owner, name }: { owner?: string; name?: string }) {
               size="icon"
               className="absolute right-1.25 bottom-1.25 size-8 rounded-full"
               aria-label={t("stop")}
-              onClick={() => {
-                stream.stop();
-                active.current?.abort();
-              }}
+              onClick={stop}
             >
               <Square className="size-3 fill-current" />
             </Button>

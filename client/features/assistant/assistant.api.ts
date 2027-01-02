@@ -151,8 +151,10 @@ export const conversationApi = {
     return HistorySchema.parse(payload).items;
   },
 
-  async read(id: string) {
-    const { payload } = await http.getAuthenticated(path + "/" + id);
+  async read(id: string, signal: AbortSignal) {
+    const { payload } = await http.getAuthenticated(path + "/" + id, {
+      signal,
+    });
 
     return ConversationSchema.parse(payload);
   },

@@ -30,7 +30,7 @@ export function DepartureReadiness({
 }) {
   const t = useTranslations("dashboard.departureOperations.readiness");
   const bookings = usePagePermissions("bookings", permissions);
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const { container } = useDashboardLayout();
   const readiness = useDepartureReadiness(reader, id);
   const confirmation = useConfirmDeparture(reader, id);

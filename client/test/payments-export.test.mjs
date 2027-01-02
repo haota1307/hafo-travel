@@ -43,7 +43,7 @@ function list(url) {
           collectionId: code(index),
           paymentType: "deposit",
           createdAt: timestamp,
-          createdBy: "Thu Hà",
+          createdBy: "payment-creator",
           expiresAt: "2026-01-01T21:15:00Z",
           status: "PENDING",
           description: "private",
@@ -150,13 +150,35 @@ test(
           };
         }
 
+        if (
+          url.pathname === "/user/internal" &&
+          url.searchParams.getAll("userIds").includes("payment-creator")
+        ) {
+          return [
+            {
+              userId: "payment-creator",
+              fullName: "Thu Hà",
+              email: "creator@example.test",
+              role: { id: "68a3f2f1b3e811435a8ad006", name: "operator" },
+              status: "active",
+              accessProtected: false,
+              createdAt: timestamp,
+              updatedAt: timestamp,
+            },
+          ];
+        }
+
         if (["/payments", "/payments/transactions"].includes(url.pathname)) {
           return list(url);
         }
 
         return null;
       },
-      () => (editor ? ["payment.cancel"] : []),
+      () => [
+        "UI:dashboard/users",
+        "user.get_all",
+        ...(editor ? ["payment.cancel"] : []),
+      ],
     );
     await page.goto(origin + "/vi/dashboard/payments", {
       waitUntil: "domcontentloaded",
@@ -217,6 +239,13 @@ test(
         .click();
       await page.keyboard.press("Escape");
 
+      if (!receipts) {
+        await page
+          .getByRole("cell", { name: "Thu Hà", exact: true })
+          .first()
+          .waitFor();
+      }
+
       const download = page.waitForEvent("download");
       await button("Xuất các dòng đã chọn ra CSV").click();
       const file = await download;
@@ -271,6 +300,7 @@ test(
     await reason.fill("   ");
     assert.equal(await confirm.isDisabled(), true);
     await page.keyboard.press("Escape");
+    await button("Bỏ thay đổi").click();
     await dialog.waitFor({ state: "hidden" });
     assert.deepEqual(cancellations, []);
 
@@ -506,7 +536,7 @@ test(
     await sheet.waitFor({ state: "hidden", timeout: 3000 });
     assert.match(await row.innerText(), /Thành công/);
 
-    const waitForList = (path) =>
+    const waitForList = (path, timeout = 5000) =>
       page.waitForResponse(
         (response) => {
           const url = new URL(response.url());
@@ -516,20 +546,24 @@ test(
             url.searchParams.get("limit") === "10"
           );
         },
-        { timeout: 5000 },
+        { timeout },
       );
 
     requests.length = 0;
     await Promise.all([waitForList("/payments"), page.clock.runFor(30_000)]);
     assert.deepEqual(requests, ["GET /payments"]);
-    await Promise.all([
-      waitForList("/payments/transactions"),
+    const [transactions] = await Promise.all([
+      waitForList("/payments/transactions", 30_000),
       page
         .getByRole("link", { name: "Giao dịch nhận tiền", exact: true })
         .click(),
     ]);
+    await transactions.finished();
+    await page.clock.runFor(40);
+    await page.getByRole("button", { name: code(0), exact: true }).waitFor();
+
     requests.length = 0;
-    await page.clock.runFor(29_999);
+    await page.clock.runFor(29_959);
     assert.deepEqual(requests, []);
     await Promise.all([
       waitForList("/payments/transactions"),

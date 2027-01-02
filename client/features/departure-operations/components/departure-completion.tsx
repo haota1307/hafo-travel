@@ -8,17 +8,15 @@ import {
   DashboardSheetBody,
   DashboardSheetFooter,
 } from "@/features/dashboard/components/dashboard-sheet";
-
 import { useState } from "react";
 import { useTranslations } from "next-intl";
 import { formatDateTime } from "@/lib/format-date-time";
-
 import { DepartureReopen } from "./departure-reopen";
-import { TaskFields, ObligationSummary } from "./departure-tasks";
+import { TaskFields } from "./task-fields";
+import { ObligationSummary } from "./obligation-summary";
 import { Controller, useFieldArray, useForm, useWatch } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { z } from "zod";
-
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";

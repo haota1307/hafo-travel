@@ -1,4 +1,4 @@
-.template-scope:has(> .tour-workspace) > [data-slot="sidebar-wrapper"] {
+.dashboard-scope:has(> .tour-workspace) > [data-slot="sidebar-wrapper"] {
   display: none;
 }
 

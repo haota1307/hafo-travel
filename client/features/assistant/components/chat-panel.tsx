@@ -1,3 +1,4 @@
+import type { HistoryAction } from "../use-assistant-conversation";
 import { useState, type ReactNode } from "react";
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import {
@@ -183,7 +184,7 @@ export function ChatHistory({
   active?: string;
   busy: boolean;
   onChange: (
-    action: { id: string; remove: boolean },
+    action: HistoryAction,
     options?: { onSettled: () => void },
   ) => void;
 }) {
@@ -254,7 +255,7 @@ export function ChatHistory({
                         disabled={busy}
                         onClick={() => {
                           setOpen(false);
-                          onChange({ id, remove: false });
+                          onChange({ id, action: "open" });
                         }}
                       >
                         <Icon
@@ -300,7 +301,7 @@ export function ChatHistory({
           onCancel={() => setRemoveTarget(null)}
           onConfirm={() =>
             onChange(
-              { id: removeTarget.id, remove: true },
+              { id: removeTarget.id, action: "delete" },
               { onSettled: () => setRemoveTarget(null) },
             )
           }

@@ -155,84 +155,19 @@ export function TourSearchBar({ search }: SearchProps) {
   );
 }
 
+const dates = ["departureFrom", "departureTo"] as const;
+const prices = ["minPrice", "maxPrice"] as const;
+
 export function TourFilters({ search }: SearchProps) {
   const t = useTranslations("publicSite.tourList");
-  const format = useFormatter();
   const router = useRouter();
   const portal = usePublicPortalContainer();
   const { data, isError, refetch } = usePublicTourSearchOptions(useLocale());
   const [draft, setDraft] = useState(search);
   const [open, setOpen] = useState("");
-  const { q, destinationIds, durationDays, minRating } = search;
-  const dates = ["departureFrom", "departureTo"] as const;
-  const prices = ["minPrice", "maxPrice"] as const;
   const invalidPrices =
     (draft.minPrice ?? 0) > (draft.maxPrice ?? 0xffffffff) ||
     (draft.maxPrice ?? 0) > 0xffffffff;
-  const chips = [
-    ...(q ? [{ key: "q", label: q, changes: { q: "" } }] : []),
-    ...destinationIds.map((id, index) => ({
-      key: id,
-      label:
-        data?.destinations.find((option) => option.id === id)?.name ??
-        `${t("destinations")} ${index + 1}`,
-      changes: {
-        destinationIds: destinationIds.filter((value) => value !== id),
-      },
-    })),
-    ...(durationDays
-      ? [
-          {
-            key: "durationDays",
-            label: t("duration", { days: durationDays }),
-            changes: { durationDays: undefined },
-          },
-        ]
-      : []),
-    ...dates.flatMap((key) =>
-      search[key]
-        ? [
-            {
-              key,
-              label: `${t(key)} ${formatDateOnly(search[key])}`,
-              changes: { [key]: undefined },
-            },
-          ]
-        : [],
-    ),
-    ...prices.flatMap((key) =>
-      search[key] !== undefined
-        ? [
-            {
-              key,
-              label: `${t(key)} ${format.number(search[key], vndFormatOptions)}`,
-              changes: { [key]: undefined },
-            },
-          ]
-        : [],
-    ),
-    ...(search.availableOnly
-      ? [
-          {
-            key: "availableOnly",
-            label: t("availableOnly"),
-            changes: { availableOnly: undefined },
-          },
-        ]
-      : []),
-    ...(minRating
-      ? [
-          {
-            key: "minRating",
-            label: t("minRating", { count: minRating }),
-            changes: { minRating: undefined },
-          },
-        ]
-      : []),
-    ...(search.sort
-      ? [{ key: "sort", label: t(search.sort), changes: { sort: undefined } }]
-      : []),
-  ];
 
   function toggle(name: string, visible: boolean) {
     setDraft(search);
@@ -605,29 +540,120 @@ export function TourFilters({ search }: SearchProps) {
           </Button>
         </div>
       )}
-      {chips.length > 0 && (
-        <div className="flex flex-wrap items-center gap-2 text-sm">
-          {chips.map(({ key, label, changes }) => (
-            <Link
-              key={key}
-              href={tourListHref(search, changes)}
-              scroll={false}
-              aria-label={t("remove", { label })}
-              className="inline-flex max-w-full items-center gap-2 rounded-full bg-muted px-4 py-2 wrap-anywhere hover:bg-accent"
-            >
-              {label}
-              <X className="size-4 shrink-0" aria-hidden />
-            </Link>
-          ))}
-          <Link
-            href="/retreats"
-            scroll={false}
-            className="px-3 underline underline-offset-4"
-          >
-            {t("clear")}
-          </Link>
-        </div>
-      )}
+      <ActiveTourFilters search={search} destinations={data?.destinations} />
+    </div>
+  );
+}
+
+function ActiveTourFilters({
+  search,
+  destinations,
+}: SearchProps & { destinations?: { id: string; name: string }[] }) {
+  const t = useTranslations("publicSite.tourList");
+  const format = useFormatter();
+  const { q, destinationIds, durationDays, minRating } = search;
+  const chips: {
+    key: string;
+    label: string;
+    changes: Partial<PublicTourSearch>;
+  }[] = [];
+
+  if (q) {
+    chips.push({ key: "q", label: q, changes: { q: "" } });
+  }
+
+  destinationIds.forEach((id, index) => {
+    const label =
+      destinations?.find((option) => option.id === id)?.name ??
+      `${t("destinations")} ${index + 1}`;
+    chips.push({
+      key: id,
+      label,
+      changes: {
+        destinationIds: destinationIds.filter((value) => value !== id),
+      },
+    });
+  });
+
+  if (durationDays) {
+    chips.push({
+      key: "durationDays",
+      label: t("duration", { days: durationDays }),
+      changes: { durationDays: undefined },
+    });
+  }
+
+  for (const key of dates) {
+    const date = search[key];
+
+    if (date) {
+      chips.push({
+        key,
+        label: `${t(key)} ${formatDateOnly(date)}`,
+        changes: { [key]: undefined },
+      });
+    }
+  }
+
+  for (const key of prices) {
+    const price = search[key];
+
+    if (price !== undefined) {
+      chips.push({
+        key,
+        label: `${t(key)} ${format.number(price, vndFormatOptions)}`,
+        changes: { [key]: undefined },
+      });
+    }
+  }
+
+  if (search.availableOnly) {
+    chips.push({
+      key: "availableOnly",
+      label: t("availableOnly"),
+      changes: { availableOnly: undefined },
+    });
+  }
+  if (minRating) {
+    chips.push({
+      key: "minRating",
+      label: t("minRating", { count: minRating }),
+      changes: { minRating: undefined },
+    });
+  }
+  if (search.sort) {
+    chips.push({
+      key: "sort",
+      label: t(search.sort),
+      changes: { sort: undefined },
+    });
+  }
+
+  if (!chips.length) {
+    return null;
+  }
+
+  return (
+    <div className="flex flex-wrap items-center gap-2 text-sm">
+      {chips.map(({ key, label, changes }) => (
+        <Link
+          key={key}
+          href={tourListHref(search, changes)}
+          scroll={false}
+          aria-label={t("remove", { label })}
+          className="inline-flex max-w-full items-center gap-2 rounded-full bg-muted px-4 py-2 wrap-anywhere hover:bg-accent"
+        >
+          {label}
+          <X className="size-4 shrink-0" aria-hidden />
+        </Link>
+      ))}
+      <Link
+        href="/retreats"
+        scroll={false}
+        className="px-3 underline underline-offset-4"
+      >
+        {t("clear")}
+      </Link>
     </div>
   );
 }

@@ -7,11 +7,14 @@ import type {
   PaginationState,
   SortingState,
 } from "@tanstack/react-table";
-import { Download, Plus, Trash2 } from "lucide-react";
+import { Plus, Trash2 } from "lucide-react";
 import { useLocale, useTranslations } from "next-intl";
 import { useSearchParams } from "next/navigation";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { ConfirmDialog } from "@/components/shared/confirm-dialog";
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { DataTableToolbar } from "@/components/shared/data-table/toolbar";
@@ -54,7 +57,7 @@ export function ToursScreen({
 }) {
   const t = useTranslations("dashboard");
   const labels = useTranslations("tourManagement");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const formatDuration = useTourDuration();
   const locale = useLocale() as TourLocale;
   const params = useSearchParams();
@@ -330,29 +333,12 @@ export function ToursScreen({
             container={container}
             disabled={loading}
           />
-          <DataTableBulkActions
-            container={container}
+          <DashboardBulkActions
+            table={table}
+            section="tours"
             count={selected.length}
-            entity={t("bulkEntity", {
-              section: "tours",
-              count: selected.length,
-            })}
-            onClear={() => table.resetRowSelection()}
           >
-            <LabeledTooltip
-              label={t("exportSelected")}
-              portalContainer={container}
-            >
-              <Button
-                variant="outline"
-                size="icon"
-                className="size-8"
-                aria-label={t("exportSelected")}
-                onClick={exportSelected}
-              >
-                <Download />
-              </Button>
-            </LabeledTooltip>
+            <ExportSelectedButton onClick={exportSelected} />
             {canDelete && (
               <LabeledTooltip
                 label={labels("delete")}
@@ -369,7 +355,7 @@ export function ToursScreen({
                 </Button>
               </LabeledTooltip>
             )}
-          </DataTableBulkActions>
+          </DashboardBulkActions>
         </div>
       )}
       {create && (

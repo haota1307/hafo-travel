@@ -3,9 +3,12 @@
 import { useState } from "react";
 import type { SortingState } from "@tanstack/react-table";
 import { useLocale, useTranslations } from "next-intl";
-import { Download, Power, PowerOff } from "lucide-react";
+import { Power, PowerOff } from "lucide-react";
 
-import { DataTableBulkActions } from "@/components/shared/data-table/bulk-actions";
+import {
+  DashboardBulkActions,
+  ExportSelectedButton,
+} from "@/features/dashboard/components/dashboard-bulk-actions";
 import { DataTableGrid } from "@/components/shared/data-table/grid";
 import { DataTablePagination } from "@/components/shared/data-table/pagination";
 import { useDataTable } from "@/components/shared/data-table/use-data-table";
@@ -16,7 +19,7 @@ import { Button } from "@/components/ui/button";
 import { toast } from "@/components/ui/toast";
 import { useDashboardLayout } from "@/features/dashboard/components/dashboard-layout-context";
 import { normalizeSearch } from "@/features/dashboard/sections";
-import { downloadCsv } from "@/lib/download-csv";
+import { selectionExport } from "@/features/dashboard/selection-export";
 import { HttpError } from "@/lib/http";
 
 import { useGetRoles } from "../roles.queries";
@@ -85,19 +88,13 @@ export function RolesTable({
       ).includes(normalizeSearch(String(value))),
   });
 
-  function columnLabel(id: string) {
-    if (id === "code") {
-      return t("fields.name");
-    }
-    if (id === "scope" || id === "members") {
-      return dashboard(`fields.${id}`);
-    }
-    if (id === "status") {
-      return dashboard("status");
-    }
-
-    return t("fields.displayName");
-  }
+  const labels: Record<string, string> = {
+    name: t("fields.displayName"),
+    code: t("fields.name"),
+    scope: dashboard("fields.scope"),
+    members: dashboard("fields.members"),
+    status: dashboard("status"),
+  };
 
   const selected = table
     .getFilteredSelectedRowModel()
@@ -128,29 +125,21 @@ export function RolesTable({
   }
 
   function exportSelected() {
-    const optionalFields = [
-      { id: "code", get: (role: Role) => role.name },
-      { id: "scope", get: (role: Role) => getRoleScope(role.permissions, t) },
+    const csv = selectionExport(
+      table,
+      selected,
+      labels,
       {
-        id: "members",
-        get: (role: Role) => role.memberCount?.toString() ?? "",
+        name: (role) => getRoleName(role, t, locale),
+        code: (role) => role.name,
+        scope: (role) => getRoleScope(role.permissions, t),
+        members: (role) => role.memberCount?.toString() ?? "",
+        status: (role) => t(`statuses.${role.status}`),
       },
-      { id: "status", get: (role: Role) => t(`statuses.${role.status}`) },
-    ].filter(({ id }) => table.getColumn(id)?.getIsVisible());
+      (role) => role.id,
+    );
 
-    downloadCsv("roles", [
-      [
-        "ID",
-        t("fields.displayName"),
-        ...optionalFields.map(({ id }) => columnLabel(id)),
-      ],
-      ...selected.map((role) => [
-        role.id,
-        getRoleName(role, t, locale),
-        ...optionalFields.map(({ get }) => get(role)),
-      ]),
-    ]);
-    table.resetRowSelection();
+    csv.download("roles");
   }
 
   if (query.isError) {
@@ -181,19 +170,15 @@ export function RolesTable({
       <DataTableToolbar
         table={table}
         container={container}
-        label={columnLabel}
+        label={(id) => labels[id] ?? labels.name}
         searchPlaceholder={dashboard("filterSearch")}
       />
       <DataTableGrid table={table} empty={empty} />
       <DataTablePagination table={table} container={container} />
-      <DataTableBulkActions
-        container={container}
+      <DashboardBulkActions
+        table={table}
+        section="roles"
         count={selected.length}
-        entity={dashboard("bulkEntity", {
-          section: "roles",
-          count: selected.length,
-        })}
-        onClear={() => table.resetRowSelection()}
       >
         {allowed.changeStatus &&
           statusActions.map(({ status, label, icon: Icon }) => {
@@ -221,21 +206,8 @@ export function RolesTable({
               </LabeledTooltip>
             );
           })}
-        <LabeledTooltip
-          label={dashboard("exportSelected")}
-          portalContainer={container}
-        >
-          <Button
-            variant="outline"
-            size="icon"
-            className="size-8"
-            aria-label={dashboard("exportSelected")}
-            onClick={exportSelected}
-          >
-            <Download />
-          </Button>
-        </LabeledTooltip>
-      </DataTableBulkActions>
+        <ExportSelectedButton onClick={exportSelected} />
+      </DashboardBulkActions>
     </div>
   );
 }

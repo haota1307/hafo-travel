@@ -9,12 +9,13 @@ import {
   PublicDepartureQuoteSchema,
 } from "./cart.schema";
 
+function cartChoice(locale: string, quote: PublicDepartureQuote) {
+  return { locale, ...CartChoiceSchema.parse(quote) };
+}
+
 export const cartApi = {
   async merge(locale: string, quotes: PublicDepartureQuote[]) {
-    const items = quotes.map((quote) => ({
-      locale,
-      ...CartChoiceSchema.parse(quote),
-    }));
+    const items = quotes.map((quote) => cartChoice(locale, quote));
     const { payload } = await http.put("/account/cart/merge", { items });
 
     return CartMergeSchema.parse(payload).results;
@@ -29,10 +30,10 @@ export const cartApi = {
   },
 
   async save(locale: string, quote: PublicDepartureQuote) {
-    const { payload } = await http.put("/account/cart", {
-      locale,
-      ...CartChoiceSchema.parse(quote),
-    });
+    const { payload } = await http.put(
+      "/account/cart",
+      cartChoice(locale, quote),
+    );
 
     return CartConfirmationSchema.parse(payload);
   },

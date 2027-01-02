@@ -331,7 +331,7 @@ export function DepartureSheet({
   onClose: () => void;
 }) {
   const t = useTranslations("dashboard");
-  const common = useTranslations("template");
+  const common = useTranslations("dashboardCommon");
   const format = useFormatter();
   const editing = !id || (canEdit && Boolean(startEditing));
   const detail = useDeparture(reader, locale, id);
