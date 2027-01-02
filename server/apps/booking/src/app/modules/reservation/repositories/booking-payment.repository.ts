@@ -238,6 +238,39 @@ export class BookingPaymentRepository {
     return { items };
   }
 
+  async withRefundTerms<T>(
+    id: string,
+    record: (
+      booking: Booking,
+      acceptedPaymentIds: string[],
+      adjustmentSequence: number,
+    ) => Promise<T>,
+  ) {
+    return this.database.transaction(async (manager) => {
+      await manager.query(
+        "SELECT pg_advisory_xact_lock_shared(hashtextextended('booking-price:' || $1::uuid::text, 0))",
+        [id],
+      );
+      const booking = await getBooking(manager, id, 'vi');
+      const [{ sequence }] = await manager.query<{ sequence: number }[]>(
+        'SELECT coalesce(max(sequence),0) AS sequence FROM payment_adjustment_outbox WHERE booking_id=$1',
+        [id],
+      );
+      const receipts = await manager.query<{ payment_id: string }[]>(
+        `SELECT receipt.payment_id FROM booking_collections collection
+         JOIN booking_receipts receipt ON receipt.collection_id=collection.id
+         WHERE collection.booking_id=$1 AND NOT receipt.voided`,
+        [id],
+      );
+
+      return record(
+        booking,
+        receipts.map(({ payment_id }) => payment_id),
+        sequence,
+      );
+    });
+  }
+
   async get(id: string) {
     const { item, updatingFare } = await getBookingWithDepartureOperation(
       this.database.manager,
@@ -361,7 +394,12 @@ export class BookingPaymentRepository {
     return this.locked(
       request,
       existingId,
-      (order, collectionId, amount) => ({ order, collectionId, amount }),
+      (order, collectionId, amount, adjustmentSequence) => ({
+        order,
+        collectionId,
+        amount,
+        adjustmentSequence,
+      }),
       customerUserId,
       switchDepositPaymentId,
     );
@@ -374,6 +412,7 @@ export class BookingPaymentRepository {
       booking: Booking,
       collectionId: string,
       amount: number,
+      adjustmentSequence: number,
     ) => T | Promise<T>,
     customerUserId?: string,
     switchDepositPaymentId?: string,
@@ -393,12 +432,15 @@ export class BookingPaymentRepository {
         throw new NotFoundException('Booking not found');
       }
 
-      const [revision] = await manager.query<{ id: string }[]>(
-        "SELECT id FROM payment_adjustment_outbox WHERE booking_id = $1 AND status <> 'synced' LIMIT 1",
+      const [revision] = await manager.query<
+        { sequence: number; pending: boolean }[]
+      >(
+        `SELECT coalesce(max(sequence),0) AS sequence, bool_or(status <> 'synced') AS pending
+          FROM payment_adjustment_outbox WHERE booking_id=$1`,
         [id],
       );
 
-      if (revision || owned.departureChangeRunId) {
+      if (revision.pending || owned.departureChangeRunId) {
         throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
       }
 
@@ -437,7 +479,7 @@ export class BookingPaymentRepository {
           switchDepositPaymentId,
         ));
 
-      return collect(booking, collectionId, amount);
+      return collect(booking, collectionId, amount, revision.sequence);
     });
   }
 }

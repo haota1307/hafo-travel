@@ -1,5 +1,5 @@
 import { enqueueNotification } from '@common/notification-delivery/postgres';
-import { Injectable } from '@nestjs/common';
+import { ConflictException, Injectable } from '@nestjs/common';
 import { DataSource, type EntityManager, In } from 'typeorm';
 
 import type { ReconciliationReason } from '@common/interfaces/kafka/payment-events.dto';
@@ -9,6 +9,10 @@ import { PaymentEntity } from '@common/entities/payment.entity';
 import { getProcessId } from '@common/utils/string.util';
 
 import { PaymentClock } from '@payment/common/payment-clock';
+import {
+  lockBookingRefunds,
+  minimumRetainedSince,
+} from '@payment/refund/repositories/refund.repository';
 import { mapNextPaymentStatus } from '@payment/transaction/mappers/payment.mapper';
 import { PaymentEvents } from '@payment/transaction/payment-events';
 import {
@@ -335,6 +339,17 @@ export class IncomingTransferRepository {
         payment.status !== 'SUCCEEDED'
       ) {
         return {};
+      }
+
+      await lockBookingRefunds(transaction, referenceId);
+      const minimum = await minimumRetainedSince(
+        transaction,
+        referenceId,
+        transfer.occurredAt,
+      );
+
+      if (minimum < payment.amount) {
+        throw new ConflictException('TRANSFER_REFUND_BALANCE');
       }
 
       await transaction.update(PaymentEntity, paymentId, {

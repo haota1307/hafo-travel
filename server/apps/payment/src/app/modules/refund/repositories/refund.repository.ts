@@ -202,6 +202,41 @@ function refundFingerprint(input: RefundRequest['refund']) {
   });
 }
 
+export async function minimumRetainedSince(
+  transaction: EntityManager,
+  bookingId: string,
+  since: Date,
+  acceptedPaymentIds?: string[],
+) {
+  const [{ minimum }] = await transaction.query<{ minimum: string }[]>(
+    `WITH movements AS (
+         SELECT receipt.occurred_at, receipt.amount
+         FROM incoming_transfers receipt
+         JOIN payments payment ON payment.id = receipt.payment_id
+         WHERE payment.reference_id = $1::text
+           AND payment.booking_code IS NOT NULL
+           AND payment.status = 'SUCCEEDED'
+           AND ($3::uuid[] IS NULL OR payment.method='cash' OR payment.id=ANY($3::uuid[]))
+         UNION ALL
+         SELECT occurred_at, -amount
+         FROM payment_refunds
+         WHERE booking_id = $1::text::uuid AND voided_at IS NULL
+         UNION ALL
+         SELECT $2::timestamptz, 0
+       ), balances AS (
+         SELECT occurred_at, SUM(SUM(amount)) OVER (ORDER BY occurred_at) AS retained
+         FROM movements
+         GROUP BY occurred_at
+       )
+       SELECT MIN(retained) AS minimum
+       FROM balances
+       WHERE occurred_at >= $2`,
+    [bookingId, since, acceptedPaymentIds],
+  );
+
+  return Number(minimum);
+}
+
 @Injectable()
 export class RefundRepository {
   constructor(
@@ -210,7 +245,12 @@ export class RefundRepository {
   ) {}
 
   async findByOperation(
-    { refund: input, bookingStatus, totalVnd }: RefundRequest,
+    {
+      refund: input,
+      bookingStatus,
+      totalVnd,
+      acceptedPaymentIds = [],
+    }: RefundRequest,
     transaction = this.database.manager,
   ) {
     const { actorUserId, bookingId } = input;
@@ -238,8 +278,9 @@ export class RefundRepository {
          WHERE reference_id = $1
            AND booking_code IS NOT NULL
            AND status = 'SUCCEEDED'
+           AND (method='cash' OR id=ANY($2::uuid[]))
        ) - ${bookingRefundTotal} AS retained`,
-      [bookingId],
+      [bookingId, acceptedPaymentIds],
     );
     const refundableVnd = refundLimitVnd(
       bookingStatus,
@@ -267,7 +308,7 @@ export class RefundRepository {
     processId: string,
     attachments: RefundAttachment[],
   ) {
-    const { refund: input, bookingCode } = request;
+    const { refund: input, bookingCode, acceptedPaymentIds = [] } = request;
     const {
       bookingId,
       amount,
@@ -288,6 +329,10 @@ export class RefundRepository {
         'SELECT pg_advisory_xact_lock(hashtextextended($1, 3))',
         [JSON.stringify([actorUserId, input.idempotencyKey])],
       );
+      await transaction.query(
+        'SELECT pg_advisory_xact_lock_shared(hashtextextended($1, 7))',
+        [bookingId],
+      );
       await lockBookingRefunds(transaction, bookingId);
 
       const result = await this.findByOperation(request, transaction);
@@ -297,15 +342,26 @@ export class RefundRepository {
         return result;
       }
 
+      const newer = await transaction.query<{ sequence: number }[]>(
+        `SELECT sequence FROM payment_adjustments
+         WHERE booking_id=$1 AND sequence>$2 AND result IS NOT NULL LIMIT 1`,
+        [bookingId, request.adjustmentSequence ?? 0],
+      );
+
+      if (newer.length) {
+        throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+      }
+
       if (amount > refundableVnd) {
         return { refundableVnd };
       }
 
       const refundTime = occurredAt ?? now;
-      const minimumRetainedVnd = await this.minimumRetainedSince(
+      const minimumRetainedVnd = await minimumRetainedSince(
         transaction,
         bookingId,
         refundTime,
+        acceptedPaymentIds,
       );
 
       requireHistoricalRefundLimit(amount, minimumRetainedVnd);
@@ -378,39 +434,6 @@ export class RefundRepository {
         refundableVnd: refundableVnd - amount,
       };
     });
-  }
-
-  private async minimumRetainedSince(
-    transaction: EntityManager,
-    bookingId: string,
-    refundTime: Date,
-  ) {
-    const [{ minimum }] = await transaction.query<{ minimum: string }[]>(
-      `WITH movements AS (
-         SELECT receipt.occurred_at, receipt.amount
-         FROM incoming_transfers receipt
-         JOIN payments payment ON payment.id = receipt.payment_id
-         WHERE payment.reference_id = $1::text
-           AND payment.booking_code IS NOT NULL
-           AND payment.status = 'SUCCEEDED'
-         UNION ALL
-         SELECT occurred_at, -amount
-         FROM payment_refunds
-         WHERE booking_id = $1::text::uuid AND voided_at IS NULL
-         UNION ALL
-         SELECT $2::timestamptz, 0
-       ), balances AS (
-         SELECT occurred_at, SUM(SUM(amount)) OVER (ORDER BY occurred_at) AS retained
-         FROM movements
-         GROUP BY occurred_at
-       )
-       SELECT MIN(retained) AS minimum
-       FROM balances
-       WHERE occurred_at >= $2`,
-      [bookingId, refundTime],
-    );
-
-    return Number(minimum);
   }
 
   async list(bookingId: string) {

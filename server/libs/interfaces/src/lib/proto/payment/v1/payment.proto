@@ -50,6 +50,8 @@ message CreateRefundRequest {
   string booking_code = 2;
   string booking_status = 3;
   int64 total_vnd = 4;
+  repeated string accepted_payment_ids = 5;
+  optional int32 adjustment_sequence = 6;
 }
 
 message CreateRefundResponse {
@@ -207,6 +209,7 @@ message BookingPaymentContext {
   optional string hold_expires_at = 8;
   optional string reissue_payment_id = 13;
   optional string switch_deposit_payment_id = 14;
+  optional int32 adjustment_sequence = 15;
 }
 
 message ReviseBookingCollectionsRequest {

@@ -385,6 +385,11 @@ export class ReservationRepository {
     const totalChanged = updated.totalVnd !== current.totalVnd;
 
     if (totalChanged) {
+      await manager.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended('booking-price:' || $1::uuid::text, 0))",
+        [current.id],
+      );
+
       await syncRefundWork(
         manager,
         updated,

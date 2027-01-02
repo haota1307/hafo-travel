@@ -24,6 +24,8 @@ export interface CreateRefundRequest {
   bookingCode: string;
   bookingStatus: string;
   totalVnd: number;
+  acceptedPaymentIds: string[];
+  adjustmentSequence?: number | undefined;
 }
 
 export interface CreateRefundResponse {
@@ -181,6 +183,7 @@ export interface BookingPaymentContext {
   holdExpiresAt?: string | undefined;
   reissuePaymentId?: string | undefined;
   switchDepositPaymentId?: string | undefined;
+  adjustmentSequence?: number | undefined;
 }
 
 export interface ReviseBookingCollectionsRequest {
