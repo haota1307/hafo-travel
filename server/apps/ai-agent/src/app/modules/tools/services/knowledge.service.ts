@@ -54,6 +54,11 @@ import {
 } from '@ai-agent/tools/repositories/tools.repository';
 import type { Turn } from '@ai-agent/tools/services/tools.service';
 
+type VerifiedDocument = Document & {
+  facts?: string;
+  excluded?: string[];
+};
+
 @Injectable()
 export class KnowledgeService
   implements OnApplicationBootstrap, OnModuleInit, OnModuleDestroy
@@ -368,7 +373,7 @@ export class KnowledgeService
     source: SourceKey,
     context: GrpcCallContext,
     path?: string,
-  ): Promise<Document | undefined> {
+  ): Promise<VerifiedDocument | undefined> {
     if (source.kind === 'manual') {
       const row = await this.documents.active(source);
 
@@ -433,8 +438,34 @@ export class KnowledgeService
       return undefined;
     }
 
+    const {
+      cardTitle = [],
+      cardProperties = [],
+      durationDays,
+      durationNights,
+    } = detail.page;
+    const vi = source.locale === 'vi';
+    const duration = [
+      durationDays != null && `${durationDays} ${vi ? 'ngày' : 'days'}`,
+      durationNights != null && `${durationNights} ${vi ? 'đêm' : 'nights'}`,
+    ]
+      .filter(Boolean)
+      .join(' ');
+    const facts = [
+      cardTitle.join(' '),
+      duration,
+      ...(detail.page.meeting?.address ?? []),
+      ...cardProperties.map(({ label, detail }) =>
+        [label, detail].filter(Boolean).join(' '),
+      ),
+    ]
+      .filter(Boolean)
+      .join(' | ');
+
     return {
       ...source,
+      facts: redact(facts).slice(0, 550),
+      excluded: chunks(detail.page.excluded.flatMap((column) => column.items)),
       title: detail.page.title,
       path: detail.publicPath,
       chunks: tourChunks(detail.page),
@@ -476,8 +507,9 @@ export class KnowledgeService
 
     turn.excerpts += matches.length;
 
-    return matches.map(({ title, excerpt, kind }) => ({
+    return matches.map(({ title, excerpt, kind, facts }) => ({
       title: kind === 'manual' ? 'Travel information' : redact(title),
+      facts,
       excerpt,
     }));
   }
@@ -523,8 +555,8 @@ export class KnowledgeService
         )
       : await load();
 
-    const checked = new Map<string, Document | undefined>();
-    const results: KnowledgeMatch[] = [];
+    const checked = new Map<string, VerifiedDocument | undefined>();
+    const results: (KnowledgeMatch & { facts?: string })[] = [];
 
     for (const item of matches) {
       const key = item.kind + ':' + item.key;
@@ -539,11 +571,17 @@ export class KnowledgeService
         continue;
       }
 
+      const excluded = doc.excluded?.includes(item.content);
+      const prefix = locale === 'vi' ? 'Không bao gồm: ' : 'Excluded: ';
+
       results.push({
         kind: doc.kind,
+        facts: results.some((result) => result.path === doc.path)
+          ? undefined
+          : doc.facts,
         title: doc.title,
         path: doc.path,
-        excerpt: item.content,
+        excerpt: excluded ? prefix + item.content : item.content,
         similarity: item.similarity,
       });
 

@@ -149,6 +149,45 @@ export class ToolsService implements OnModuleInit {
       args.departureId = args.date ? undefined : choice.departureId;
     }
 
+    if (
+      (name === 'quote_departure' || name === 'retrieve_knowledge') &&
+      args.q != null &&
+      !position &&
+      !args.useSelection
+    ) {
+      const date = optionalDate(args.date);
+      const filters = this.filters({
+        q: args.q,
+        departureFrom: date,
+        departureTo: date,
+      });
+
+      if (!filters.q?.trim()) {
+        throw new InvalidArguments('Missing destination');
+      }
+
+      const { items, total } = await requestGrpcReadData(
+        this.catalog.listPublicTours,
+        {
+          locale: turn.request.locale,
+          page: 1,
+          filters: { ...filters, availableOnly: false },
+        },
+        turn.budget.context,
+      );
+
+      if (total !== 1 || items.length !== 1 || !items[0].publicPath) {
+        return {
+          ask: total
+            ? 'Choose a specific tour'
+            : 'No matching tour for these filters',
+          titles: items.slice(0, 3).map((item) => item.title.join(' ')),
+        };
+      }
+
+      args.slug = items[0].slug;
+    }
+
     switch (name) {
       case 'retrieve_knowledge':
         return this.knowledge.retrieve(args, turn);
@@ -177,7 +216,7 @@ export class ToolsService implements OnModuleInit {
           'childCount',
           'infantCount',
         ] as const) {
-          if (args.useSelection !== true) {
+          if (args.useSelection !== true && args.ages == null) {
             args[key] ??= turn.state.needs[key];
           }
         }
@@ -196,13 +235,18 @@ export class ToolsService implements OnModuleInit {
       args.useSelection === true ? request.selection : undefined;
     const slug = selection?.slug ?? args.slug;
     const date = optionalDate(args.date);
-    const departureId = selection?.departureId ?? args.departureId;
+    const departureId =
+      args.departureId ?? (date ? undefined : selection?.departureId);
+    const code =
+      typeof departureId === 'string' && /^KH-\d{1,12}$/i.test(departureId)
+        ? departureId.toUpperCase()
+        : undefined;
 
     if (
       typeof slug !== 'string' ||
       slug.length > TOUR_PAGE_LIMITS.slug ||
       !TOUR_SLUG_PATTERN.test(slug) ||
-      (departureId != null && !isUUID(departureId, '4'))
+      (departureId != null && !code && !isUUID(departureId, '4'))
     ) {
       throw new InvalidArguments('Invalid departure');
     }
@@ -212,6 +256,7 @@ export class ToolsService implements OnModuleInit {
 
     if (
       typeof departureId === 'string' &&
+      !code &&
       !date &&
       args.ages == null &&
       counts?.adultCount
@@ -232,7 +277,7 @@ export class ToolsService implements OnModuleInit {
     );
     const matches = departures.filter(
       (trip) =>
-        (!departureId || departureId === trip.id) &&
+        (code ? code === trip.code : !departureId || departureId === trip.id) &&
         (!date || date === trip.departureDate),
     );
 
@@ -240,7 +285,9 @@ export class ToolsService implements OnModuleInit {
       reply.contact = !matches.length;
 
       return {
-        ask: 'Choose a specific departure',
+        ask: matches.length
+          ? 'Choose a specific departure'
+          : 'No matching departure',
         departures: matches
           .slice(0, 3)
           .map(({ id, code, departureDate }) => ({ id, code, departureDate })),
@@ -262,7 +309,11 @@ export class ToolsService implements OnModuleInit {
       }
 
       const { childMinAge, adultMinAge } = guestAgeRules;
-      counts = { adultCount: 0, childCount: 0, infantCount: 0 };
+      counts = {
+        adultCount: optionalInteger(args.adultCount, 0, 2147483647) ?? 0,
+        childCount: 0,
+        infantCount: 0,
+      };
 
       for (const age of args.ages) {
         counts[
@@ -302,12 +353,39 @@ export class ToolsService implements OnModuleInit {
       budget.context,
     );
 
-    if (result.issue) {
+    if (result.issue || result.totalVnd == null) {
       reply.quotes = reply.quotes.filter(
         (item) => item.departureId !== query.departureId,
       );
       reply.contact = true;
-    } else if (result.totalVnd != null) {
+      const vi = query.locale === 'vi';
+      const seats = result.remainingSeats;
+      const insufficient =
+        seats != null &&
+        seats < query.adultCount + query.childCount + query.infantCount;
+      const availability =
+        seats == null
+          ? ''
+          : vi
+            ? `Chuyến này còn ${seats} chỗ${insufficient ? ', không đủ cho đoàn' : ''}. `
+            : `Seats remaining: ${seats}${insufficient ? ', not enough for your group' : ''}. `;
+      const large = result.issue === 'largeGroup';
+      const reason = large
+        ? vi
+          ? `Đoàn trên ${MAX_ONLINE_BOOKING_GUESTS} khách cần báo giá riêng.`
+          : `Groups over ${MAX_ONLINE_BOOKING_GUESTS} need a separate quote.`
+        : vi
+          ? 'Chưa thể xác nhận tổng giá chuyến này.'
+          : 'The total for this departure is unavailable.';
+      reply.text =
+        availability +
+        reason +
+        (vi
+          ? ' Vui lòng liên hệ nhân viên để được hỗ trợ.'
+          : ' Please contact us for assistance.');
+
+      return { issue: result.issue ?? 'missingTotal' };
+    } else {
       reply.tours = [];
       reply.quotes = [
         result,
@@ -601,6 +679,12 @@ export class ToolsService implements OnModuleInit {
 
     if (!reply.tours.length) {
       reply.contact = true;
+
+      return {
+        issue: 'noAvailableDeparture',
+        message:
+          'No available departure matches these filters. No current starting price. The tour may still be published.',
+      };
     }
 
     return reply.tours.map(

@@ -1211,6 +1211,9 @@ suite('Assistant via HTTP and gRPC', () => {
       team: [],
       title: 'Hạ Long',
       about: ['Tắm biển', 'Nghỉ ngơi'],
+      cardProperties: [{ label: 'Đón tại Tuần Châu', detail: '' }],
+      durationDays: 2,
+      durationNights: 1,
       layout: { blocks: [{ hidden: true, title: 'SECRET' }] },
     };
     catalog.listPublicTours.mockImplementation(({ locale }) =>
@@ -1231,6 +1234,24 @@ suite('Assistant via HTTP and gRPC', () => {
       reply: { sources: [{ path: tours[0].publicPath }] },
     });
     expect(JSON.stringify(outbound.at(-1))).toContain('Tắm biển');
+    expect(JSON.stringify(outbound.at(-1))).toContain('Đón tại Tuần Châu');
+    expect(JSON.stringify(outbound.at(-1))).toContain('2 ngày 1 đêm');
+    const excluded = { items: ['Đưa đón tại nhà riêng'] };
+    Object.assign(page, { excluded: [excluded] });
+    await knowledge.sync();
+    outputs.push(
+      tool('retrieve_knowledge', {
+        query: 'Đưa đón tại nhà riêng',
+        slug: 'trip-1',
+      }),
+      answer,
+    );
+    await send(input);
+    expect(JSON.stringify(outbound.at(-1)?.input.at(-1))).toContain(
+      'Không bao gồm: Đưa đón tại nhà riêng',
+    );
+    Object.assign(page, { excluded: [] });
+
     page.about = [
       'Tắm biển',
       'Ăn tối',
@@ -1335,6 +1356,194 @@ suite('Assistant via HTTP and gRPC', () => {
     infantPriceVnd: 0,
     totalVnd: 3000000,
   };
+  it('directs large groups to staff without turning the adult fare into a total', async () => {
+    catalog.quotePublicDeparture.mockReturnValueOnce(
+      of({
+        ...quote,
+        adultCount: 19,
+        totalVnd: undefined,
+        issue: 'largeGroup',
+      }),
+    );
+    outputs.push(tool('quote_departure', { useSelection: true }), answer);
+
+    const { reply } = (await (
+      await send({
+        locale: 'vi',
+        message: 'Báo giá cho đoàn 19 người lớn',
+        selection: { ...selection, adultCount: 19, infantCount: 0 },
+      })
+    ).json()) as ChatResponse;
+
+    expect(reply).toMatchObject({ contact: true, quotes: [] });
+    expect(reply.text).toContain('3 chỗ');
+    expect(reply.text).toContain('liên hệ');
+    expect(outbound).toHaveLength(1);
+  });
+
+  it('does not stream unverified text while checking the quote', async () => {
+    catalog.quotePublicDeparture.mockReturnValueOnce(of(quote));
+    outputs.push(tool('quote_departure', { useSelection: true }), answer);
+
+    const response = await send(
+      { ...input, selection },
+      { accept: 'text/event-stream' },
+    );
+    const events = (await response.text())
+      .trim()
+      .split('\n\n')
+      .map((line) => JSON.parse(line.slice(6)));
+
+    expect(events.map((event) => event.delta).join('')).toBe('');
+    expect(events.at(-1).result.reply.text).toContain('3.000.000');
+  });
+
+  it('asks which tour to quote when several tours match a destination and date', async () => {
+    catalog.listPublicTours.mockReturnValueOnce(
+      of({ items: tours, total: tours.length }),
+    );
+    outputs.push(
+      tool('quote_departure', {
+        q: 'Hạ Long',
+        date: '2099-06-12',
+        adultCount: 2,
+        childCount: 0,
+        infantCount: 0,
+      }),
+      answer,
+    );
+
+    await send({
+      locale: 'vi',
+      message: 'Hạ Long 12/06/2099 hai người lớn giá bao nhiêu?',
+    });
+
+    const result = outbound.at(-1)?.input.at(-1) as { output: string };
+    expect(JSON.parse(result.output)).toMatchObject({
+      titles: ['Hạ Long 1', 'Hạ Long 2', 'Hạ Long 3'],
+    });
+    expect(catalog.quotePublicDeparture).not.toHaveBeenCalled();
+  });
+
+  it('quotes a unique destination and date without a selected card', async () => {
+    catalog.listPublicTours.mockReturnValueOnce(
+      of({ items: [tours[0]], total: 1 }),
+    );
+    catalog.getPublicTour.mockReturnValueOnce(
+      of({ ...tours[0], departures: [departures[1]] }),
+    );
+    catalog.quotePublicDeparture.mockReturnValueOnce(of(quote));
+    outputs.push(
+      tool('quote_departure', {
+        q: 'Hạ Long',
+        date: '2099-06-12',
+        adultCount: 2,
+        childCount: 0,
+        infantCount: 1,
+      }),
+      answer,
+    );
+
+    const response = await send({
+      locale: 'vi',
+      message: 'Giá Hạ Long ngày 12/06/2099 cho 2 người lớn và 1 em bé?',
+    });
+
+    expect(await response.json()).toMatchObject({ reply: { quotes: [quote] } });
+    expect(catalog.quotePublicDeparture).toHaveBeenCalledWith(
+      expect.objectContaining(selection),
+      expect.anything(),
+      expect.anything(),
+    );
+  });
+
+  it('looks up seats by published departure code without guessing passenger counts', async () => {
+    catalog.getPublicTour.mockReturnValueOnce(
+      of({
+        departures: departures.map((item, index) => ({
+          ...item,
+          remainingSeats: index + 2,
+        })),
+      }),
+    );
+    outputs.push(
+      tool('quote_departure', {
+        slug: selection.slug,
+        departureId: 'KH-2',
+        date: '2099-06-12',
+      }),
+      answer,
+    );
+
+    await send({ locale: 'vi', message: 'Chuyến KH-2 còn bao nhiêu chỗ?' });
+
+    const result = outbound.at(-1)?.input.at(-1) as { output: string };
+    expect(JSON.parse(result.output)).toMatchObject({ remainingSeats: 3 });
+    expect(catalog.quotePublicDeparture).not.toHaveBeenCalled();
+  });
+
+  it('keeps the adults when only children have explicit ages', async () => {
+    catalog.getPublicTour.mockReturnValueOnce(
+      of({
+        departures: [departures[1]],
+        guestAgeRules: { adultMinAge: 12, childMinAge: 2 },
+      }),
+    );
+    catalog.quotePublicDeparture.mockReturnValueOnce(of(quote));
+    outputs.push(
+      tool('quote_departure', {
+        slug: selection.slug,
+        date: '2099-06-12',
+        adultCount: 2,
+        ages: [1],
+      }),
+      answer,
+    );
+
+    await send({
+      locale: 'vi',
+      message: '2 người lớn và bé 1 tuổi hết bao nhiêu?',
+    });
+
+    expect(catalog.quotePublicDeparture.mock.calls[0]?.[0]).toMatchObject(
+      selection,
+    );
+  });
+
+  it('explains the confirmation step when a cart request needs a corrected quote', async () => {
+    catalog.quotePublicDeparture.mockReturnValueOnce(of(quote));
+    outputs.push(tool('quote_departure', { useSelection: true }), answer);
+
+    const { reply } = (await (
+      await send({
+        locale: 'vi',
+        message: 'Thêm chuyến này vào giỏ',
+        selection,
+      })
+    ).json()) as ChatResponse;
+
+    expect(reply.text).toContain('Thêm vào giỏ');
+    expect(reply.text).toContain('chưa giữ chỗ');
+  });
+
+  it('corrects invented totals and seat counts before replying', async () => {
+    catalog.quotePublicDeparture.mockReturnValueOnce(of(quote));
+    outputs.push(tool('quote_departure', { useSelection: true }), {
+      type: 'message',
+      content: [
+        { type: 'output_text', text: 'Tổng giá 1.500.000 đồng, còn 40 chỗ.' },
+      ],
+    });
+
+    const { reply } = (await (
+      await send({ ...input, selection })
+    ).json()) as ChatResponse;
+
+    expect(reply.text).toContain('3.000.000');
+    expect(reply.text).toContain('3 chỗ');
+    expect(reply.text).not.toContain('1.500.000');
+  });
+
   it('lets the model phrase each verified quote while keeping the Booking card in both languages', async () => {
     for (const locale of ['vi', 'en']) {
       const remainingSeats = locale === 'vi' ? 3 : 5;

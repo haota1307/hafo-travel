@@ -34,6 +34,56 @@ import {
 } from '@ai-agent/agent/services/open-ai.service';
 import { safeJson } from '@ai-agent/agent/domain/contact-redaction';
 
+function verifiedText(text: string, { reply, request }: Turn) {
+  const [quote] = reply.quotes;
+
+  if (reply.quotes.length !== 1 || quote.totalVnd == null) {
+    return text;
+  }
+
+  const vi = request.locale === 'vi';
+  const total = quote.totalVnd.toLocaleString(vi ? 'vi-VN' : 'en-US');
+  const seats = quote.remainingSeats;
+  const plain = text.replaceAll('*', '');
+  const amounts = [
+    ...plain.matchAll(
+      /(?:VND\s*([\d.,]+)|(\d[\d.,]*)\s*(?:đồng|đ|₫|VND|VNĐ))/giu,
+    ),
+  ];
+  const counts = [...plain.matchAll(/(\d+)\s*(?:chỗ|seats?)/giu)];
+
+  const cart = /giỏ|giữ chỗ|\bcart\b|\bhold\b/iu.test(request.message);
+
+  if (
+    !cart &&
+    amounts.length === 1 &&
+    amounts[0].slice(1).join('').replace(/[.,]$/u, '') === total &&
+    (seats == null
+      ? !counts.length
+      : counts.length === 1 && Number(counts[0][1]) === seats)
+  ) {
+    return text;
+  }
+
+  const price = vi
+    ? `Tổng giá dự kiến là ${total} đồng.`
+    : `Estimated total: VND ${total}.`;
+
+  const availability =
+    seats == null
+      ? ''
+      : vi
+        ? ` Còn ${seats} chỗ.`
+        : ` Seats remaining: ${seats}.`;
+  const confirmation = !cart
+    ? ''
+    : vi
+      ? ' Bạn cần bấm “Thêm vào giỏ” để lưu lựa chọn. Thêm vào giỏ chưa giữ chỗ.'
+      : ' Click “Add to cart” to save your choice. This does not reserve seats.';
+
+  return price + availability + confirmation;
+}
+
 @Injectable()
 export class AgentService {
   private readonly logger = new Logger(AgentService.name);
@@ -170,7 +220,7 @@ export class AgentService {
           return {
             reply: {
               ...turn.reply,
-              text,
+              text: verifiedText(text, turn),
               contact: turn.reply.contact || count === 0,
             },
           };
@@ -213,6 +263,14 @@ export class AgentService {
             }
 
             value = await this.lookup.run(call.name, { ...args }, turn);
+
+            if (turn.reply.text) {
+              return { reply: turn.reply };
+            }
+
+            if (turn.reply.quotes.length) {
+              budget.emit = undefined;
+            }
 
             if (cacheable) {
               results.set(key(), value);
