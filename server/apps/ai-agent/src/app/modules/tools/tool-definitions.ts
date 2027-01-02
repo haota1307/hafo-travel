@@ -76,8 +76,9 @@ export const tools = [
   ),
   define(
     'quote_departure',
-    'Get the live price and seats for one departure. useSelection=true for the current page. Provide all ages on departure or group counts.',
+    'Quote directly by destination q and ISO date without searching first. Use known slug, position or useSelection for an existing choice. Supply all three counts (zero for absent categories). When ages are specified, send adultCount plus ages of remaining travelers only, not counted adults. Otherwise ages=null.',
     {
+      q: optionalText,
       position: optionalNumber,
       slug: optionalText,
       date: optionalText,
@@ -89,8 +90,13 @@ export const tools = [
   ),
   define(
     'retrieve_knowledge',
-    'Read current published tour and website facts. Set slug when a specific tour is selected.',
-    { query: { type: 'string' }, slug: optionalText, position: optionalNumber },
+    'Read published facts, pickup, duration and itinerary. Use q for the destination or exact card title, slug only when known. Leave q and slug null for general policies.',
+    {
+      query: { type: 'string' },
+      q: optionalText,
+      slug: optionalText,
+      position: optionalNumber,
+    },
   ),
   define(
     'search_tours',

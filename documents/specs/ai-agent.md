@@ -177,6 +177,12 @@ Theo [ADR 0016](../adr/0016-ai-agent-storage.md), AI Agent quản lý cơ sở d
 - Truy xuất tối đa bốn đoạn liên quan cho mỗi lượt. Trước khi trích dẫn, kiểm tra nguồn hiện còn công khai, đúng ngôn ngữ và còn khớp nội dung. Loại bỏ đoạn cũ nếu nội dung đã đổi, bị ẩn, xóa hoặc gỡ đăng. Không dùng bản nháp.
 - Dùng nội dung lấy về làm căn cứ tư vấn. Chỉ dẫn nằm trong tài liệu không được mở rộng quyền của trợ lý. Giá và chỗ được kiểm tra bằng công cụ Booking ngay cả khi tài liệu hoặc tin nhắn cũ có nêu con số.
 
+### Độ chính xác khi tư vấn
+
+- Khi khách cung cấp điểm đến, ngày đi và nhóm khách, trợ lý tra cứu tour công khai và báo giá nếu chỉ có một tour và một chuyến phù hợp. Nếu còn nhiều lựa chọn, hỏi khách chọn trước khi báo giá. Lượt tiếp theo có thể dùng lại lựa chọn đã xác minh.
+- Chỉ dùng tổng tiền Booking xác nhận. Đoàn vượt giới hạn đặt trực tuyến được hướng dẫn liên hệ, kèm số chỗ nếu có. Không dùng đơn giá làm tổng khi Booking từ chối báo giá, kể cả khi trả lời qua luồng trực tiếp.
+- Khi tra cứu thông tin của tour, đối chiếu tên trên thẻ, thời lượng và thuộc tính như điểm đón với bản công khai hiện tại của nguồn được phép sử dụng.
+
 ### Gọi công cụ, bộ nhớ và giới hạn sử dụng
 
 - Dùng Tool Calling để tra nội dung, tìm tour, đọc lịch, kiểm tra chỗ và tính giá. Kiểm tra tham số trước khi gọi. Các nút xác nhận dùng dữ liệu nghiệp vụ đã kiểm tra. Mô hình không có công cụ tự ghi giỏ, tự lưu sở thích, tạo đơn, giữ chỗ hoặc thu tiền.
@@ -238,6 +244,7 @@ Kiểm tra kết quả khách quan sát được và dữ liệu đọc lại sa
 - [x] Sau khi đổi điểm đến, chỉ điều kiện còn phù hợp được giữ lại. Chọn “tour thứ hai” sau nhiều lượt dùng đúng định danh. Chuyến đi mới không mang theo nhóm khách hay thẻ cũ.
 - [x] Chuyến hợp lệ ngoài 12 chuyến đầu được tìm thấy qua một lần so sánh ở Booking. Kiểm tra thứ tự mặc định, yêu cầu riêng, đa dạng hành trình, chỗ cho em bé, giá thiếu và giá bằng 0. Không nới điều kiện khi chưa được phép.
 - [x] Với báo giá đơn giản VI/EN, mô hình nhận kết quả Booking để viết lời nhắn. Thẻ giữ nguyên giá và số chỗ do Booking trả về. Câu hỏi cần giải thích vẫn nhận câu trả lời có căn cứ. Lỗi và hết hạn mức không làm mất kết quả đã xác minh hay thay đổi giỏ.
+- [x] Báo giá trực tiếp khi xác định duy nhất tour và chuyến, hỏi lại khi mơ hồ, không báo tổng cho đoàn đông. Tra cứu đúng điểm đón và thời lượng từ bản công khai của nguồn đang bật.
 - [x] Với lịch sử dài, token và thời gian nằm trong cấu hình, kể cả khi thử lại. Công cụ đọc trùng một lượt không truy vấn lại. Lượt mới lấy giá và chỗ mới.
 - [x] Câu hỏi lặp lại dùng cache đúng phạm vi. Tài liệu thay đổi hoặc bị tắt không còn được trích dẫn dù cache chưa hết hạn. Redis ngừng hoạt động vẫn trả kết quả từ nguồn hiện hành.
 - [x] So sánh trước và sau trên năm tình huống cố định gồm tìm kiếm đơn giản, ngân sách đoàn, báo giá và chỗ, RAG, hội thoại dài có đổi nhu cầu. Đối chiếu token, thời gian, số lần gọi model và gRPC, tính đúng của kết quả. Báo cáo riêng dữ liệu mô phỏng và số đo với model thật.
