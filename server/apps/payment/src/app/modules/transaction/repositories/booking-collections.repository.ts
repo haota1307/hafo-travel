@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { In, IsNull, Not, type DataSource } from 'typeorm';
+import { In, IsNull, Not, type DataSource, type EntityManager } from 'typeorm';
 
 import type { ReviseBookingCollectionsRequest } from '@common/interfaces/grpc/payment/v1/payment';
 import { PaymentEntity } from '@common/entities/payment.entity';
@@ -15,7 +15,7 @@ import {
 } from '@payment/transaction/repositories/transaction.repository';
 
 export function reviseBookingCollections(
-  database: DataSource,
+  database: DataSource | EntityManager,
   events: PaymentEvents,
   {
     referenceId,

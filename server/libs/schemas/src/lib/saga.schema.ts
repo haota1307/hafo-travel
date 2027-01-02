@@ -34,7 +34,9 @@ export interface SagaStepTransition {
 }
 
 export interface SagaCompensationProgress extends CommandProgress {
-  status: Exclude<`${SAGA_STEP_STATUS}`, 'skipped' | 'waiting'>;
+  status: Exclude<`${SAGA_STEP_STATUS}`, 'skipped'>;
+  signalTokenFingerprint?: string;
+  signalId?: string;
 }
 
 export interface SagaStepData extends CommandProgress {

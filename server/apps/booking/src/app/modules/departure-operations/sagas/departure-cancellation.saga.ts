@@ -1,6 +1,9 @@
 import type { DataSource } from 'typeorm';
 
-import type { SagaDefinition } from '@common/saga-orchestration';
+import {
+  WAIT_FOR_SIGNAL,
+  type SagaDefinition,
+} from '@common/saga-orchestration';
 
 import type { BookingSagaConfiguration } from '@booking/config/saga.configuration';
 import type { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
@@ -64,11 +67,16 @@ export class DepartureCancellationBookingSaga implements SagaDefinition<Cancella
         onUnknown: 'resend',
         when: ({ results }) =>
           (results['queueCancellationNotices'] as string[]).length > 0,
-        execute: async ({ input, results }) => {
-          await payments.closeDepartureCollections(
+        execute: async ({ input, results, commandKey, signalToken }) => {
+          const synced = await payments.closeDepartureCollections(
             input,
             results['queueCancellationNotices'] as string[],
+            { commandKey, signalToken },
           );
+
+          if (!synced) {
+            return WAIT_FOR_SIGNAL;
+          }
         },
       },
     ];

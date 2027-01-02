@@ -8,7 +8,6 @@ service NotificationService {
   rpc ListNotifications(ListNotificationsRequest) returns (ListNotificationsResponse);
   rpc SetNotificationRead(SetNotificationReadRequest) returns (NotificationCount);
   rpc UpdateNotificationHistory(UpdateNotificationHistoryRequest) returns (NotificationCount);
-  rpc SendEmail(SendEmailRequest) returns (SendEmailResponse);
 }
 
 message GetNotificationPreferencesRequest {
@@ -85,4 +84,15 @@ message SendEmailRequest {
 
 message SendEmailResponse {
   string email_id = 1;
+}
+
+message EmailLookup {
+  string request_id = 1;
+  string lease_token = 2;
+  string kind = 3;
+}
+
+message PreparedEmail {
+  string status = 1;
+  SendEmailRequest request = 2;
 }

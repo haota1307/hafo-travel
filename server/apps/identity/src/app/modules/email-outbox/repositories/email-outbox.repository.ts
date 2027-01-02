@@ -115,6 +115,31 @@ export class EmailOutboxRepository implements OnModuleInit {
     return entry ? { ...entry, ...lease, id: entry.requestId } : null;
   }
 
+  async current(
+    requestId: string,
+    leaseToken: string,
+  ): Promise<ClaimedEmail | null> {
+    const entry = await this.emails
+      .findOne({
+        requestId,
+        leaseToken,
+        current: true,
+        status: 'pending',
+        leaseExpiresAt: { $gt: new Date(Date.now()) },
+      })
+      .lean()
+      .exec();
+
+    return entry?.leaseExpiresAt
+      ? {
+          ...entry,
+          id: requestId,
+          leaseToken,
+          leaseExpiresAt: entry.leaseExpiresAt,
+        }
+      : null;
+  }
+
   findUserByEmail(email: string) {
     return this.users
       .findOne({ email })

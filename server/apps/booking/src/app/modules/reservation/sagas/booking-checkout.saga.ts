@@ -90,10 +90,18 @@ export class BookingCheckoutSaga implements SagaDefinition<CheckoutInput> {
           maxAttempts: configuration.syncAttempts,
         },
         onUnknown: 'resend',
-        execute: async ({ input, results }) => {
+        execute: async ({ input, results, commandKey, signalToken }) => {
           const decision = results['awaitConfirmation'] as CheckoutResult;
 
-          await payments.closeCheckout(input.bookingId, decision.processId);
+          const synced = await payments.closeCheckout(
+            input.bookingId,
+            { commandKey, signalToken, result: decision },
+            decision.processId,
+          );
+
+          if (!synced) {
+            return WAIT_FOR_SIGNAL;
+          }
 
           return decision;
         },

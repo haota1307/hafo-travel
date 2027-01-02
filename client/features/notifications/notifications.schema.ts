@@ -254,6 +254,11 @@ const cancellationCaseSchema = NotificationBaseSchema.extend({
 
 export const NotificationSchema = z.discriminatedUnion("type", [
   sagaAlertSchema,
+  NotificationBaseSchema.extend({
+    type: z.literal("PAYMENT_ADJUSTMENT_REQUIRED"),
+    target: z.object({ kind: z.literal("BOOKING_ADJUSTMENT"), id: z.uuidv4() }),
+    data: z.object({ bookingCode: z.string().min(1) }),
+  }),
   reconciliationSchema,
   refundWorkSchema,
   refundReceiptSchema,

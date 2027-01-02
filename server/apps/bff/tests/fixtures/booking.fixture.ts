@@ -45,7 +45,7 @@ import { bookingCreateMigrations } from '@booking/test/booking-migrations';
 const databaseUrl = process.env['BOOKING_TEST_DATABASE_URL'];
 export const describePostgres = databaseUrl ? describe : describe.skip;
 
-type TestModule = Pick<ModuleMetadata, 'controllers' | 'providers'>;
+type TestModule = Pick<ModuleMetadata, 'controllers' | 'providers' | 'imports'>;
 
 type BookingSetup = {
   now: () => Date;
@@ -116,6 +116,7 @@ export function bookingFixture(
       port: await freePort(),
     });
     const rpcModule = await Test.createTestingModule({
+      imports: rpc.imports,
       controllers: [ReservationController, ...(rpc.controllers ?? [])],
       providers: [
         { provide: BookingClock, useValue: { now: () => new Date(now()) } },

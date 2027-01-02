@@ -53,6 +53,7 @@ import { describePayment, PaymentFixture } from '@payment/test/payment-fixture';
 import {
   kafka,
   startBookingConsumer,
+  startAdjustmentConsumer,
   transfer,
   replayPayment,
   waitForReceipts,
@@ -115,6 +116,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     },
     kafka,
   );
+  let adjustments: Awaited<ReturnType<typeof startAdjustmentConsumer>>;
   let base: string;
   let now = new Date();
   let issuedAt: Date | undefined;
@@ -144,6 +146,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         'refundChanged',
       ]);
       await payment.start();
+      adjustments = await startAdjustmentConsumer(payment);
       await bank.start(payment);
       await booking.initialize();
       const notifications = await inbox?.initialize();
@@ -400,6 +403,14 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     return response.json() as Promise<Booking>;
   }
 
+  async function waitForAdjustment(id: string) {
+    await waitForKafka(
+      async () =>
+        !(await read<{ updatingFare?: boolean }>('payments/bookings/' + id))
+          .updatingFare,
+    );
+  }
+
   function create(bookingId: string, data = {}, headers = {}) {
     return fetch(`${base}/payments`, {
       method: 'POST',
@@ -465,6 +476,149 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     });
   });
 
+  it('blocks only the revised booking until Payment acknowledges the reduced total', async () => {
+    await kafka.closeApp(adjustments);
+    const order = await makeOrder();
+    const other = await makeOrder();
+    const adjust = (discountVnd: number) =>
+      fetch(base + '/bookings/' + order.id + '/adjust-price', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ discountVnd, discountReason: 'Reduced cost' }),
+      });
+    expect((await adjust(16700000)).status).toBe(201);
+    const qr = (await (
+      await create(order.id, { amount: 5000000 })
+    ).json()) as Payment;
+    expect(qr.status).toBe('PENDING');
+    expect((await adjust(17700000)).status).toBe(201);
+    const balance = () =>
+      read<{ updatingFare?: boolean }>('payments/bookings/' + order.id);
+    expect(await balance()).toMatchObject({
+      updatingFare: true,
+      totalVnd: 4000000,
+    });
+    expect((await create(order.id, { amount: 4000000 })).status).toBe(409);
+    expect((await create(other.id)).status).toBe(201);
+    const progress = () =>
+      read<{
+        items: { operation: string; status: string; adjustmentId?: string }[];
+      }>('sagas/status/bookings/' + order.id);
+    expect((await progress()).items).toContainEqual({
+      operation: 'adjustment',
+      status: 'pending',
+    });
+    await booking.postgres.query(
+      'UPDATE payment_adjustment_outbox SET attempts=9,next_attempt_at=now() WHERE booking_id=$1',
+      [order.id],
+    );
+    await waitForKafka(async () => {
+      const [entry] = await booking.postgres.query<{ attempts: number }[]>(
+        'SELECT attempts FROM payment_adjustment_outbox WHERE booking_id=$1',
+        [order.id],
+      );
+
+      return entry.attempts === 10;
+    });
+    expect((await progress()).items).toContainEqual({
+      operation: 'adjustment',
+      status: 'pending',
+    });
+    await booking.postgres.query(
+      'UPDATE payment_adjustment_outbox SET attempts=10,next_attempt_at=now() WHERE booking_id=$1',
+      [order.id],
+    );
+    await waitForKafka(async () =>
+      (await progress()).items.some(
+        (item) => item.status === 'requires_intervention',
+      ),
+    );
+    const item = (await progress()).items.find(
+      (item) => item.operation === 'adjustment',
+    );
+    const retry = (headers = {}) =>
+      fetch(
+        base + '/sagas/adjustments/' + item?.adjustmentId + '/collection/retry',
+        { method: 'POST', headers },
+      );
+    expect((await retry({ 'x-test-deny': 'payment.sync' })).status).toBe(403);
+    expect((await retry()).status).toBe(201);
+    expect((await retry()).status).toBe(409);
+    adjustments = await startAdjustmentConsumer(payment);
+    await waitForKafka(async () => !(await balance()).updatingFare);
+    expect(
+      (await progress()).items.some((item) => item.operation === 'adjustment'),
+    ).toBe(false);
+    expect((await payment.get(qr.paymentId)).status).toBe('CANCELLED');
+    expect((await create(order.id, { amount: 4000000 })).status).toBe(201);
+  });
+  it.each([true, false])(
+    'reconciles one old QR receipt without confirmation or refund, transfer before adjustment %s',
+    async (early) => {
+      const order = await makeOrder();
+      const adjust = (discountVnd: number) =>
+        fetch(base + '/bookings/' + order.id + '/adjust-price', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ discountVnd, discountReason: 'Reduced cost' }),
+        });
+      expect((await adjust(16700000)).status).toBe(201);
+      const qr = (await (
+        await create(order.id, { amount: 5000000 })
+      ).json()) as Payment;
+
+      if (early) {
+        await kafka.closeApp(adjustments);
+      }
+
+      expect((await adjust(17700000)).status).toBe(201);
+
+      if (!early) {
+        await waitForKafka(
+          async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+        );
+      }
+
+      const date = new Date().toISOString();
+      const send = () =>
+        transfer(
+          bank.base,
+          secret,
+          early ? 81231 : 81232,
+          qr.paymentCode,
+          5000000,
+          date,
+        );
+      await send();
+      await send();
+
+      if (early) {
+        await waitForKafka(() =>
+          kafka.messages.some(
+            ({ topic, key }) =>
+              topic === kafka.topics.succeeded && key === qr.paymentId,
+          ),
+        );
+        await waitForReceipts();
+        adjustments = await startAdjustmentConsumer(payment);
+      }
+
+      const activity = () =>
+        read<PaymentActivity>('payments/' + qr.paymentId + '/activity');
+      await waitForKafka(async () =>
+        (await activity()).transactions.some(
+          (t) => t.status === 'RECONCILIATION_REQUIRED',
+        ),
+      );
+      expect((await activity()).transactions).toHaveLength(1);
+      expect(await read('bookings/' + order.id)).toMatchObject({
+        status: 'pending',
+        totalVnd: 4000000,
+        paidVnd: 0,
+        refundedVnd: 0,
+      });
+    },
+  );
   it('opens only requests for the selected booking and enforces both read grants', async () => {
     const order = await makeOrder();
     const qr = (await (await create(order.id)).json()) as Payment;
@@ -767,6 +921,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         (item) => item.departureId === departureId && item.kind === 'debt',
       ),
     ).toMatchObject([{ operatorId: '123456781234567812345678' }]);
+    await waitForAdjustment(saved.id);
     const supplement = await collectCashForRefund(saved.id, 300_000, 'full');
     await waitForKafka(async () => (await tasks()).cashReceipts.length === 2);
     const extra = (await tasks()).cashReceipts.find(
@@ -897,6 +1052,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         })
       ).status,
     ).toBe(201);
+    await waitForAdjustment(id);
     const pending = (await (
       await create(id, { amount: 3_000_000 })
     ).json()) as Payment;
@@ -1309,7 +1465,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     }
 
     await booking.stopSagaWorker();
-    await payment.rejectAuditWrites(true);
+    await kafka.closeApp(adjustments);
     let rejecting = true;
 
     try {
@@ -1346,11 +1502,10 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       expect(
         children.find((child) => child.childKey === affected.id),
       ).toMatchObject({
-        status: 'reconciling',
-        dueAt: null,
+        status: 'waiting',
         steps: [
           { status: 'succeeded', attempts: 1 },
-          { status: 'reconciling', attempts: 10 },
+          { status: 'waiting', attempts: 1 },
         ],
       });
       expect(await cancellation.parent()).toMatchObject({
@@ -1361,13 +1516,13 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         status: 'PENDING',
       });
       expect((await booking.create(input)).status).toBe(400);
-      await payment.rejectAuditWrites(false);
+      adjustments = await startAdjustmentConsumer(payment);
       rejecting = false;
-      await retrySync(
-        children.find((child) => child.childKey === affected.id),
-        'closeDepartureCollections',
-      );
-      await booking.runAnotherSagaWorker();
+      await waitForKafka(async () => {
+        await booking.runAnotherSagaWorker();
+
+        return (await cancellation.parent())?.status === 'succeeded';
+      });
       expect(await cancellation.parent()).toMatchObject({
         status: 'succeeded',
         pendingChildren: 0,
@@ -1382,12 +1537,12 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       ).toMatchObject({
         steps: [
           { status: 'succeeded', attempts: 1 },
-          { status: 'succeeded', attempts: 11 },
+          { status: 'succeeded', attempts: 1 },
         ],
       });
     } finally {
       if (rejecting) {
-        await payment.rejectAuditWrites(false);
+        adjustments = await startAdjustmentConsumer(payment);
       }
 
       base = await booking.restart();
@@ -1481,7 +1636,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         base = await booking.restart();
       }
     },
-    20_000,
+    60_000,
   );
 
   it('resumes only the original collection when a replacement departure is also cancelled', async () => {
@@ -1511,22 +1666,21 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       const first = await booking.activeCancellation(departureId);
 
       await booking.runAnotherSagaWorker();
-      await payment.rejectAuditWrites(true);
-
-      try {
-        await booking.runAnotherSagaWorker();
-      } finally {
-        await payment.rejectAuditWrites(false);
-      }
+      await booking.runAnotherSagaWorker();
 
       expect(await first.children()).toMatchObject([
         {
           childKey: id,
-          steps: [{ status: 'succeeded' }, { status: 'pending', attempts: 1 }],
+          steps: [{ status: 'succeeded' }, { status: 'waiting', attempts: 1 }],
         },
       ]);
 
       const target = await moveToReplacement(id, departureId);
+      await waitForKafka(
+        async () =>
+          !(await read<{ updatingFare?: boolean }>('payments/bookings/' + id))
+            .updatingFare,
+      );
       const replacementQr = await supplement();
 
       await cancelDeparture(target);
@@ -1545,7 +1699,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           groupKey: departureId,
           childKey: id,
           status: 'succeeded',
-          steps: [{ attempts: 1 }, { attempts: 2 }],
+          steps: [{ attempts: 1 }, { attempts: 1 }],
         },
       ]);
       expect(await second.parent()).toMatchObject({
@@ -1556,6 +1710,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       await booking.runAnotherSagaWorker();
       await booking.runAnotherSagaWorker();
 
+      await waitForKafka(async () => {
+        await booking.runAnotherSagaWorker();
+
+        return (await second.parent())?.status === 'succeeded';
+      });
       expect(await read('payments/' + replacementQr.paymentId)).toMatchObject({
         status: 'CANCELLED',
       });
@@ -2846,6 +3005,16 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     expect(notice.text).toContain('Tổng tiền đã hoàn');
     expect(notice.text).toContain(link);
     expect(notice.text).not.toMatch(/Internal refund|an@example.com/);
+
+    await waitForKafka(async () => {
+      const [delivery] = await booking.postgres.query<{ outcome: string }[]>(
+        `SELECT outcome FROM booking_email_outbox
+         WHERE booking_id = $1 AND event_key = $2`,
+        [id, `refund-recorded:${refund.refundId}`],
+      );
+
+      return delivery?.outcome === 'sent';
+    }, 10_000);
 
     expect((await voidRefundForEmail(refund.refundId)).status).toBe(200);
     expect((await voidRefundForEmail(refund.refundId)).status).toBe(409);
@@ -4504,6 +4673,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     const seatsBefore = await seats(departureId);
 
     expect((await adjust(13_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(order)).toMatchObject({
       paymentStatus: 'overpaid',
       refundableVnd: 2_000_000,
@@ -4511,9 +4681,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     await expectLimit(2_000_001, 2_000_000);
 
     expect((await adjust(12_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     await expectLimit(2_000_000, 1_000_000);
 
     expect((await adjust(13_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect((await record(1_000_000)).status).toBe(201);
     expect(await read(order)).toMatchObject({
       paymentStatus: 'overpaid',
@@ -4534,6 +4706,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     expect(await seats(departureId)).toEqual(seatsBefore);
 
     expect((await adjust(12_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(order)).toMatchObject({
       totalVnd: 9_000_000,
       paymentStatus: 'partial',
@@ -4550,6 +4723,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     const qr = (await request.json()) as Payment;
 
     expect((await adjust(12_200_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(`payments/${qr.paymentId}/activity`)).toMatchObject({
       history: [
         { action: 'CREATED' },
@@ -4565,6 +4739,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     const supplementQr = (await supplement.json()) as Payment;
 
     expect((await adjust(12_600_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(balance)).toMatchObject({
       pendingVnd: 1_000_000,
       remainingVnd: 1_100_000,
@@ -4574,10 +4749,12 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     });
 
     expect((await adjust(13_200_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(`payments/${supplementQr.paymentId}`)).toMatchObject({
       status: 'CANCELLED',
     });
     expect((await adjust(12_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect((await cash(id, { amount: 1_000_000 })).status).toBe(201);
     await waitForKafka(
       async () => (await read<Booking>(order)).paidVnd === 11_000_000,
@@ -4632,6 +4809,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     const last = await issue(2_000_000);
 
     expect((await adjust(13_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(`payments/bookings/${id}`)).toMatchObject({
       pendingVnd: 4_000_000,
       remainingVnd: 5_000_000,
@@ -4654,6 +4832,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
     const extra = await issue(1_000_000);
     expect((await adjust(19_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
 
     if (audit) {
       const processId = await checkCancellation(first, 'BOOKING_TOTAL_REDUCED');
@@ -4688,6 +4867,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       status: 'SUCCEEDED',
     });
     expect((await adjust(11_700_000)).status).toBe(201);
+    await waitForAdjustment(id);
     expect(await read(`bookings/${id}`)).toMatchObject({
       paymentStatus: 'partial',
       remainingVnd: 7_000_000,
@@ -4729,6 +4909,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         const change = await booking.activeDepartureChange(id);
 
         await booking.runAnotherSagaWorker();
+        await waitForAdjustment(id);
         expect(await change()).toMatchObject({ status: 'succeeded' });
         expect(await read('bookings/' + id)).toMatchObject({
           code,
@@ -4756,7 +4937,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
   );
 
   it.each([1, 10])(
-    'keeps the new seats and blocks collection after %i failed attempts to sync the departure change',
+    'keeps the new seats and blocks collection across %i worker polls while the departure change is waiting',
     async (attempts) => {
       const original = now;
       const order = await makeOrder();
@@ -4767,25 +4948,19 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
       await booking.stopSagaWorker();
 
       try {
-        await payment.rejectAuditWrites(true);
+        await kafka.closeApp(adjustments);
+        const move = await fetch(`${base}/bookings/${id}/change-departure`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ departureId }),
+        });
 
-        try {
-          const move = await fetch(`${base}/bookings/${id}/change-departure`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ departureId }),
-          });
-
-          expect(move.status).toBe(201);
-          await booking.runAnotherSagaWorker();
-        } finally {
-          await payment.rejectAuditWrites(false);
-        }
-
+        expect(move.status).toBe(201);
+        await booking.runAnotherSagaWorker();
         const change = await booking.activeDepartureChange(id);
 
         expect(await change()).toMatchObject({
-          steps: [{ attempts: 1, status: 'pending' }],
+          steps: [{ attempts: 1, status: 'waiting' }],
         });
         expect(await read('bookings/' + id)).toMatchObject({
           code,
@@ -4800,51 +4975,22 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         expect(await seats(departureId)).toMatchObject({ heldSeats: 4 });
         expect((await create(id, { amount: 17_800_000 })).status).toBe(409);
 
-        if (attempts === 10) {
-          await payment.rejectAuditWrites(true);
-
-          try {
-            for (let attempt = 1; attempt < attempts; attempt++) {
-              now = new Date(now.getTime() + 60_000);
-              await booking.runAnotherSagaWorker();
-            }
-          } finally {
-            await payment.rejectAuditWrites(false);
-          }
-
-          expect(await change()).toMatchObject({
-            status: 'reconciling',
-            dueAt: null,
-            steps: [{ status: 'reconciling', attempts: 10 }],
-          });
-          expect(await read('bookings/' + id)).toMatchObject({
-            code,
-            departureId,
-            totalVnd: 17_800_000,
-          });
-          expect(await seats(departureId)).toMatchObject({ heldSeats: 4 });
-          expect((await create(id, { amount: 17_800_000 })).status).toBe(409);
-
-          await retrySync(await change(), 'syncBookingLimits');
-          expect(await change()).toMatchObject({
-            status: 'succeeded',
-            steps: [{ attempts: 11 }],
-          });
-          expect(await read('payments/' + qr.paymentId)).toMatchObject({
-            status: 'CANCELLED',
-          });
-          expect(await seats(departureId)).toMatchObject({ heldSeats: 4 });
-
-          return;
+        for (let index = 0; index < attempts; index++) {
+          now = new Date(now.getTime() + 60000);
+          await booking.runAnotherSagaWorker();
         }
 
-        now = new Date(now.getTime() + 1_000);
-        await booking.runAnotherSagaWorker();
-        await booking.runAnotherSagaWorker();
-
+        expect(await change()).toMatchObject({
+          status: 'waiting',
+          steps: [{ attempts: 1 }],
+        });
+        adjustments = await startAdjustmentConsumer(payment);
+        await waitForKafka(
+          async () => (await change())?.status === 'succeeded',
+        );
         expect(await change()).toMatchObject({
           status: 'succeeded',
-          steps: [{ attempts: 2 }],
+          steps: [{ attempts: 1 }],
         });
         expect(await read('payments/' + qr.paymentId)).toMatchObject({
           status: 'CANCELLED',
@@ -4873,6 +5019,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     });
 
     expect(move.status).toBe(201);
+    await waitForKafka(
+      async () =>
+        !(await read<{ updatingFare?: boolean }>('payments/bookings/' + id))
+          .updatingFare,
+    );
     await transfer(
       bank.base,
       secret,
@@ -4898,6 +5049,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
     });
 
     expect(counts.status).toBe(200);
+    await waitForKafka(
+      async () =>
+        !(await read<{ updatingFare?: boolean }>('payments/bookings/' + id))
+          .updatingFare,
+    );
     expect(await read(`payments/bookings/${id}`)).toMatchObject({
       remainingVnd: 9_900_000,
       paidVnd: 0,
@@ -5299,6 +5455,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
           await create(order.id, { amount, paymentType })
         ).json()) as Payment;
         const departureId = await booking.departure(10, date, childPrice);
+        await kafka.closeApp(adjustments);
         const move = await fetch(
           `${base}/bookings/${order.id}/change-departure`,
           {
@@ -5310,6 +5467,11 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
         expect(move.status).toBe(201);
 
+        const balance = () =>
+          read<{ updatingFare?: boolean }>('payments/bookings/' + order.id);
+        expect((await balance()).updatingFare).toBe(true);
+        adjustments = await startAdjustmentConsumer(payment);
+        await waitForKafka(async () => !(await balance()).updatingFare);
         const request = await read<Payment>(`payments/${old.paymentId}`);
 
         expect(request.status).toBe('CANCELLED');
@@ -5367,6 +5529,14 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
       expect((await post('change-departure', { departureId })).status).toBe(
         201,
+      );
+      await waitForKafka(
+        async () =>
+          !(
+            await read<{ updatingFare?: boolean }>(
+              'payments/bookings/' + order.id,
+            )
+          ).updatingFare,
       );
       expect(await read(`payments/${old.paymentId}`)).toMatchObject({
         status: 'CANCELLED',
@@ -6186,6 +6356,9 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
     expect((await cancelOrder(order.id, deposit.amount)).status).toBe(201);
     expect((await cancelOrder(order.id)).status).toBe(409);
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+    );
 
     if (audit) {
       const processId = await checkCancellation(qr, 'BOOKING_CANCELLED');
@@ -6612,6 +6785,7 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         cancellationReason: 'hold_expired',
       });
       expect((await reissue(qr)).status).toBe(409);
+      await waitForAdjustment(held.id);
       await transfer(
         bank.base,
         secret,
@@ -6692,6 +6866,9 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         status: 'cancelled',
         cancellationReason: 'hold_expired',
       });
+      await waitForKafka(
+        async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+      );
       expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
         status: 'CANCELLED',
       });
@@ -6747,18 +6924,6 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
 
     expect(response.status).toBe(201);
     expect((await cancelOrder(unmatched.id)).status).toBe(201);
-    await waitForKafka(
-      async () =>
-        (await read<Payment>(`payments/${late.paymentId}`)).status ===
-        'CANCELLED',
-    );
-    await transfer(bank.base, secret, 4004, late.paymentCode);
-    expect(await read(`payments/${late.paymentId}/activity`)).toMatchObject({
-      transactions: [
-        { status: 'RECONCILIATION_REQUIRED', reason: 'CANCELLED' },
-      ],
-    });
-
     const original = now;
     now = new Date(expired.holdExpiresAt);
 
@@ -6769,6 +6934,13 @@ describeBookingPayment('Collect booking payments over BFF HTTP', () => {
         payment.client,
       );
       await waitForReceipts();
+      await waitForAdjustment(unmatched.id);
+      await transfer(bank.base, secret, 4004, late.paymentCode);
+      expect(await read(`payments/${late.paymentId}/activity`)).toMatchObject({
+        transactions: [
+          { status: 'RECONCILIATION_REQUIRED', reason: 'CANCELLED' },
+        ],
+      });
 
       expect(await read(`bookings/${active.id}`)).toMatchObject({
         status: 'confirmed',

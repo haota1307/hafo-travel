@@ -1,3 +1,4 @@
+import type { EntityManager } from 'typeorm';
 import { randomInt, randomUUID } from 'node:crypto';
 
 import {
@@ -78,7 +79,11 @@ export class TransactionService {
     };
   }
 
-  revise(request: ReviseBookingCollectionsRequest, processId: string) {
+  revise(
+    request: ReviseBookingCollectionsRequest,
+    processId: string,
+    manager?: EntityManager,
+  ) {
     if (request.rejectedTransfer) {
       const { paymentId, transactionId } = request.rejectedTransfer;
 
@@ -94,11 +99,12 @@ export class TransactionService {
         request.referenceId,
         request.rejectedTransfer,
         processId,
+        manager,
       );
     }
 
     return reviseBookingCollections(
-      this.database,
+      manager ?? this.database,
       this.events,
       request,
       processId,

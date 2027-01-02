@@ -258,4 +258,8 @@ migratePostgres('Booking', [
   DepartureMeetingPoint1796256000082,
   TourAgePolicies1796256000083,
   CustomerCart1796256000084,
+  require('../apps/booking/migrations/1796256000086-payment-adjustments.cjs')
+    .PaymentAdjustments1796256000086,
+  require('../apps/booking/migrations/1796256000087-tour-knowledge.cjs')
+    .TourKnowledge1796256000087,
 ]);

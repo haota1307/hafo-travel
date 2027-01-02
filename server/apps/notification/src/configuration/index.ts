@@ -26,7 +26,7 @@ class Configuration extends BaseConfiguration {
   KAFKA_CONFIG = new KafkaConfiguration({
     clientId: 'notification',
     groupId: 'notification',
-    mode: 'CONSUMER',
+    mode: 'BOTH',
     required: false,
   });
 

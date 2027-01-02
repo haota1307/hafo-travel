@@ -1,6 +1,7 @@
 import type { Metadata } from '@grpc/grpc-js';
 import { Observable } from 'rxjs';
 
+import { EmailLookup, PreparedEmail } from '../../notification/v1/notification';
 import {
   CashReceipt,
   CreateRefundResponse,
@@ -1264,6 +1265,12 @@ export interface TourReviewListResponse {
   tours: DepartureTourOption[];
 }
 
+export interface RetryPaymentAdjustmentRequest {
+  id: string;
+  step: string;
+  actorUserId: string;
+}
+
 export interface OperationProgressRequest {
   scope: string;
   id: string;
@@ -1275,6 +1282,8 @@ export interface OperationProgress {
   status: string;
   runId?: string | undefined;
   reference?: string | undefined;
+  adjustmentId?: string | undefined;
+  step?: string | undefined;
 }
 
 export interface OperationProgressResponse {
@@ -2274,6 +2283,22 @@ export interface DepartureReadiness {
 
 export const BOOKING_V1_PACKAGE_NAME = 'booking.v1';
 
+export interface EmailSourceServiceClient {
+  prepareEmail(
+    request: EmailLookup,
+    metadata?: Metadata,
+  ): Observable<PreparedEmail>;
+}
+
+export interface EmailSourceServiceController {
+  prepareEmail(
+    request: EmailLookup,
+    metadata?: Metadata,
+  ): Promise<PreparedEmail> | Observable<PreparedEmail> | PreparedEmail;
+}
+
+export const EMAIL_SOURCE_SERVICE_NAME = 'EmailSourceService';
+
 export interface CartServiceClient {
   mergeCart(
     request: MergeCartRequest,
@@ -3127,6 +3152,10 @@ export interface BookingServiceClient {
     request: ModerateTourReviewRequest,
     metadata?: Metadata,
   ): Observable<TourReviewModeration>;
+  retryPaymentAdjustment(
+    request: RetryPaymentAdjustmentRequest,
+    metadata?: Metadata,
+  ): Observable<OperationProgress>;
   getOperationProgress(
     request: OperationProgressRequest,
     metadata?: Metadata,
@@ -3353,6 +3382,13 @@ export interface BookingServiceController {
     | Promise<TourReviewModeration>
     | Observable<TourReviewModeration>
     | TourReviewModeration;
+  retryPaymentAdjustment(
+    request: RetryPaymentAdjustmentRequest,
+    metadata?: Metadata,
+  ):
+    | Promise<OperationProgress>
+    | Observable<OperationProgress>
+    | OperationProgress;
   getOperationProgress(
     request: OperationProgressRequest,
     metadata?: Metadata,
@@ -3638,6 +3674,10 @@ export interface BookingOverviewServiceController {
 
 export const BOOKING_OVERVIEW_SERVICE_NAME = 'BookingOverviewService';
 
+export const EMAIL_SOURCE_SERVICE_METHODS = {
+  PREPARE_EMAIL: 'PrepareEmail',
+} as const;
+
 export const CART_SERVICE_METHODS = {
   MERGE_CART: 'MergeCart',
   GET_CART: 'GetCart',
@@ -3754,6 +3794,7 @@ export const BOOKING_SERVICE_METHODS = {
   LIST_TOUR_REVIEWS: 'ListTourReviews',
   REPLY_TO_TOUR_REVIEW: 'ReplyToTourReview',
   MODERATE_TOUR_REVIEW: 'ModerateTourReview',
+  RETRY_PAYMENT_ADJUSTMENT: 'RetryPaymentAdjustment',
   GET_OPERATION_PROGRESS: 'GetOperationProgress',
   LIST_SAGAS: 'ListSagas',
   GET_SAGA: 'GetSaga',

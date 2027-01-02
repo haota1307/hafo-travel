@@ -12,7 +12,7 @@ BFF sở hữu HTTP, validation và quyền endpoint. Service gRPC sở hữu ng
 | Identity     | Hồ sơ, phiên, vai trò, cài đặt website và outbox cho thay đổi quản trị                                                                                         |
 | Audit        | Nhận sự kiện từ outbox và cung cấp lịch sử quản trị. Identity ghi thay đổi và mục chờ trong cùng giao dịch, rồi gửi lại cùng event ID nếu cần                  |
 | Media        | Chữ ký upload, xác nhận ảnh tại Cloudinary và hồ sơ media                                                                                                      |
-| Notification | Gửi email qua Resend theo yêu cầu gRPC                                                                                                                         |
+| Notification | Nhận lệnh email qua Kafka, kiểm tra hiệu lực qua gRPC, gửi qua Resend và phát kết quả qua Kafka                                                                |
 | Booking      | Lưu yêu cầu tư vấn, hành trình, bản nháp và bản đã đăng theo ngôn ngữ, lịch khởi hành, đơn đặt tour và lịch sử thay đổi trong PostgreSQL. Quản lý giữ chỗ.     |
 | Payment      | Tạo yêu cầu thanh toán, nhận webhook, đồng bộ lịch sử chuyển khoản, đối soát và phát sự kiện qua outbox. [Hướng dẫn Payment](../server/apps/payment/README.md) |
 | AI Agent     | Hội thoại, công cụ tra cứu, RAG và sở thích trên PostgreSQL với pgvector. Xem [luồng trợ lý](README.md#ai-agent-và-giỏ-hàng)                                   |
@@ -30,7 +30,7 @@ Chỉ tạo thư mục khi module có phần việc tương ứng. Dùng `contro
 
 - Đọc biến môi trường, đặt giá trị mặc định và kiểm tra giới hạn trong `apps/<app>/src/configuration/`. Đăng ký nhóm cấu hình trong `index.ts` bằng `@ValidateNested()` và `@Type()` để `createConfiguration()` kiểm tra khi khởi động. Xem [cấu hình AI Agent](../server/apps/ai-agent/src/configuration/index.ts).
 - Service nhận cấu hình qua dependency injection. Tránh đọc lại `process.env` khi xử lý từng yêu cầu. Giữ cấu hình liên app trong `libs/configuration` khi cùng ý nghĩa và quy tắc.
-- Phân biệt giá trị rỗng với số `0` hợp lệ. Ví dụ, `AI_AGENT_SYNC_SECONDS=0` tắt đồng bộ tự động, còn giá trị rỗng dùng mặc định 300 giây. Khi kiểm tra số nguyên, giữ giới hạn trên và thứ tự ưu tiên của giá trị truyền vào constructor.
+- Phân biệt giá trị rỗng với số `0` hợp lệ. Ví dụ, `AI_AGENT_SYNC_SECONDS=0` tắt đối chiếu định kỳ, còn giá trị rỗng dùng mặc định 86400 giây. Sự kiện Kafka và thao tác đồng bộ thủ công vẫn hoạt động. Khi kiểm tra số nguyên, giữ giới hạn trên và thứ tự ưu tiên của giá trị truyền vào constructor.
 
 ## Kiểm tra đầu vào
 

@@ -1,3 +1,15 @@
+import { DepartureNotificationsPublisher } from '@booking/departure-operations/services/departure-notifications.publisher';
+import { ModuleRef } from '@nestjs/core';
+import type { ClientGrpc } from '@nestjs/microservices';
+import { DataSource } from 'typeorm';
+import type {
+  EmailCommand,
+  EmailResult,
+} from '@common/interfaces/kafka/email.dto';
+import type { EmailLookup } from '@common/interfaces/grpc/notification/v1/notification';
+import { KafkaService, type KafkaMessageContext } from '@common/kafka';
+import { EmailConsumer } from '@notification/consumers/email.consumer';
+import type { InboxDatabase } from '@notification/repositories/inbox-database';
 import { ConfigService } from '@nestjs/config';
 import { from, of } from 'rxjs';
 
@@ -5,10 +17,12 @@ import { BookingEmailOutboxRepository } from '@booking/reservation/repositories/
 import { BookingEmailPublisher } from '@booking/reservation/services/booking-email.publisher';
 import { GRPC_SERVICES } from '@common/configuration/grpc.config';
 import type { SendEmailRequest } from '@common/interfaces/grpc/notification/v1/notification';
-import { grpcCallContext } from '@common/utils/rpc.util';
+
 import { NotificationService } from '@notification/services/notification.service';
 
 export function bookingEmailFixture(loseFirstResponse = false) {
+  const commands: EmailCommand[] = [];
+  const returned = new Set<string>();
   const emails = new Map<string, SendEmailRequest>();
   const attempts: SendEmailRequest[] = [];
   const origin = 'https://travel.example.test';
@@ -76,6 +90,69 @@ export function bookingEmailFixture(loseFirstResponse = false) {
   const providers = [
     BookingEmailOutboxRepository,
     BookingEmailPublisher,
+    {
+      provide: KafkaService,
+      inject: [ModuleRef, DataSource],
+      useFactory: (ref: ModuleRef, db: DataSource) => {
+        let ready: Promise<unknown> | undefined;
+        const booking = {
+          getService: () => ({
+            prepareEmail: (request: EmailLookup) =>
+              from(
+                (request.kind === 'departure'
+                  ? ref.get(DepartureNotificationsPublisher)
+                  : ref.get(BookingEmailPublisher)
+                ).prepare(request),
+              ),
+          }),
+        } as unknown as ClientGrpc;
+        const bus = {
+          async sendCommand(
+            topic: string,
+            command: EmailCommand,
+            metadata: KafkaMessageContext['metadata'],
+          ) {
+            commands.push(command);
+            ready ??= db.query(
+              'CREATE TABLE IF NOT EXISTS email_delivery(kind text, request_id text, lease_token uuid, fingerprint text, started_at timestamptz, attempts integer DEFAULT 0, status text, updated_at timestamptz, PRIMARY KEY(kind,request_id))',
+            );
+            await ready;
+            const consumer = new EmailConsumer(
+              { connect: async () => db } as InboxDatabase,
+              notification,
+              bus as unknown as KafkaService,
+              booking,
+              booking,
+            );
+            const context = {
+              metadata: { ...metadata, source: 'booking' },
+            } as KafkaMessageContext;
+            await consumer.receive(command, context);
+            const restarted = new EmailConsumer(
+              { connect: async () => db } as InboxDatabase,
+              notification,
+              bus as unknown as KafkaService,
+              booking,
+              booking,
+            );
+            await restarted.receive(command, context);
+          },
+          publish: (
+            topic: string,
+            result: EmailResult,
+            { causationId }: { causationId: string },
+          ) =>
+            result.status === 'sent' && !returned.has(result.requestId)
+              ? returned.add(result.requestId)
+              : (result.kind === 'departure'
+                  ? ref.get(DepartureNotificationsPublisher)
+                  : ref.get(BookingEmailPublisher)
+                ).accept(result, causationId),
+        };
+
+        return bus;
+      },
+    },
     { provide: ConfigService, useValue: configuration },
     {
       provide: GRPC_SERVICES.IDENTITY_SERVICE,
@@ -115,20 +192,10 @@ export function bookingEmailFixture(loseFirstResponse = false) {
         }),
       },
     },
-    {
-      provide: GRPC_SERVICES.NOTIFICATION_SERVICE,
-      useValue: {
-        getService: () => ({
-          sendEmail: (
-            request: SendEmailRequest,
-            metadata: Parameters<typeof grpcCallContext>[0],
-          ) => from(notification.sendEmail(request, grpcCallContext(metadata))),
-        }),
-      },
-    },
   ];
 
   return {
+    commands,
     emails,
     attempts,
     providers,

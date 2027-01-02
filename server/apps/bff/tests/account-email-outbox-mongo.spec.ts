@@ -29,7 +29,7 @@ import { UserGuard } from '@common/guards/user.guard';
 import { PermissionGuard } from '@common/guards/permissions.guard';
 import { ACCESS_TOKEN_USE } from '@common/constants/access-token.constants';
 import { UserController } from '@bff/user/controllers/user.controller';
-import { KafkaModule } from '@common/kafka';
+import { KafkaModule, KafkaService } from '@common/kafka';
 import type { ListNotificationsResponse } from '@common/interfaces/grpc/notification/v1/notification';
 import {
   describeNotifications,
@@ -51,7 +51,7 @@ import {
   NotificationOutboxPublisher,
 } from '@identity/notification-outbox/notification-outbox.module';
 import { EmailOutboxPublisher } from '@identity/email-outbox/services/email-outbox.publisher';
-import { NotificationModule } from '@notification/notification.module';
+import { connectAccountEmail } from '@bff/test/fixtures/account-email.fixture';
 
 import { dropOutboxTestDatabases } from '@bff/test/outbox-mongo-fixture';
 
@@ -84,8 +84,7 @@ describeWithMongo(
     let connection: Connection;
     let identity: INestMicroservice;
     let identityOptions: GrpcOptions;
-    let notification: INestMicroservice;
-    let notificationOptions: GrpcOptions;
+
     let identityClient: ClientGrpcProxy;
     let bff: INestApplication;
     const history = new AuditHistoryFixture(mongoUri);
@@ -110,32 +109,6 @@ describeWithMongo(
       await connection
         .model(RoleDestination.name, RoleDestination.schema)
         .create({ name: ROLE.CLIENT });
-
-      const endpoint = { host: '127.0.0.1', port: await freePort() };
-      notificationOptions = grpcOptions(
-        GRPC_SERVICES.NOTIFICATION_SERVICE,
-        endpoint,
-      );
-      const notificationModule = await Test.createTestingModule({
-        imports: [
-          ConfigModule.forRoot({
-            isGlobal: true,
-            ignoreEnvFile: true,
-            load: [
-              () => ({
-                EMAIL_CONFIG: { API_KEY: 'test', FROM: 'test@example.test' },
-              }),
-            ],
-          }),
-          NotificationModule,
-        ],
-      }).compile();
-      notification = notificationModule.createNestMicroservice({
-        ...notificationOptions,
-        logger: false,
-      });
-      notification.useGlobalInterceptors(new GrpcLoggingInterceptor());
-      await notification.listen();
 
       const identityEndpoint = { host: '127.0.0.1', port: await freePort() };
       identityOptions = grpcOptions(
@@ -174,7 +147,6 @@ describeWithMongo(
               () => ({
                 AUTH_CONFIG: { ...keys, PUBLIC_ORIGIN: origin },
                 GRPC_SERV: {
-                  [GRPC_SERVICES.NOTIFICATION_SERVICE]: notificationOptions,
                   [GRPC_SERVICES.MEDIA_SERVICE]: grpcOptions(
                     GRPC_SERVICES.MEDIA_SERVICE,
                   ),
@@ -212,6 +184,8 @@ describeWithMongo(
         auditScheduler.mockRestore();
       }
 
+      connectAccountEmail(service, options);
+
       return service;
     }
 
@@ -234,7 +208,7 @@ describeWithMongo(
       await bff?.close();
       identityClient?.close();
       await identity?.close();
-      await notification?.close();
+
       await history.close();
 
       await connection?.close();
@@ -1337,6 +1311,7 @@ describeWithMongo(
       provider.mockImplementation(
         async () => new Response(null, { status: 503 }),
       );
+      const commands = jest.spyOn(identity.get(KafkaService), 'sendCommand');
       const old = { email: 'unstarted@example.test' };
       const fresh = { email: 'link-window@example.test' };
       const expiring = { email: 'expired-link@example.test' };
@@ -1349,6 +1324,11 @@ describeWithMongo(
       await deliverDue();
 
       expect(provider).toHaveBeenCalledTimes(2);
+      expect(commands).toHaveBeenCalledWith(
+        'email.command.send.v1',
+        { kind: 'account', source: 'identity', requestId: expect.any(String) },
+        expect.anything(),
+      );
       const received = new Map(
         provider.mock.calls.map(([request]) => [
           JSON.parse(String(request.body)).to,

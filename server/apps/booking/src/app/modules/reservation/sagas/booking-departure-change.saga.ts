@@ -1,6 +1,9 @@
 import { Injectable } from '@nestjs/common';
 
-import type { SagaDefinition } from '@common/saga-orchestration';
+import {
+  WAIT_FOR_SIGNAL,
+  type SagaDefinition,
+} from '@common/saga-orchestration';
 
 import { BookingSagaConfiguration } from '@booking/config/saga.configuration';
 import { BookingPaymentService } from '@booking/reservation/services/booking-payment.service';
@@ -34,13 +37,18 @@ export class BookingDepartureChangeSaga implements SagaDefinition<DepartureChang
         },
         onUnknown: 'resend',
         when: ({ input }) => input.collectionIds.length > 0,
-        execute: async ({ input, runId }) => {
-          await payments.syncDepartureChange(
+        execute: async ({ input, runId, commandKey, signalToken }) => {
+          const applied = await payments.syncDepartureChange(
             runId,
+            { commandKey, signalToken },
             input.bookingId,
             input.collectionIds,
             input.processId,
           );
+
+          if (!applied) {
+            return WAIT_FOR_SIGNAL;
+          }
         },
       },
     ];

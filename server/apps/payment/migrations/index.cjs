@@ -96,4 +96,6 @@ module.exports = [
   require('./1797292800060-notification-outbox.cjs')
     .NotificationOutbox1797292800060,
   require('./1797292800061-closed-bookings.cjs').ClosedBookings1797292800061,
+  require('./1797292800062-payment-adjustments.cjs')
+    .PaymentAdjustments1797292800062,
 ];

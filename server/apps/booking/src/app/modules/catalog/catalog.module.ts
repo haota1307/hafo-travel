@@ -1,3 +1,4 @@
+import { TourKnowledgePublisher } from '@booking/catalog/services/tour-knowledge.publisher';
 import { Module } from '@nestjs/common';
 import { ClientsModule } from '@nestjs/microservices';
 import { TypeOrmModule } from '@nestjs/typeorm';
@@ -37,6 +38,7 @@ import { BookingClock } from '@booking/common/booking-clock';
     MeetingPointController,
   ],
   providers: [
+    TourKnowledgePublisher,
     AgePolicyRepository,
     DestinationRepository,
     MeetingPointRepository,

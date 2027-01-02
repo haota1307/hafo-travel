@@ -106,6 +106,10 @@ Quy tắc phân loại **Hành khách** thành em bé, trẻ em hoặc người 
 
 ## Tư vấn và chọn tour
 
+**Nguồn kiến thức**
+
+Nội dung giới thiệu tour hoặc trang nội dung website mà trợ lý có thể dùng khi tư vấn. Việc công khai nội dung trên website và việc cho phép trợ lý sử dụng nội dung đó là hai quyết định riêng.
+
 **Cuộc trò chuyện tư vấn**
 
 Chuỗi trao đổi giữa khách và trợ lý về nhu cầu đi tour. Khách có thể tiếp tục trao đổi về các lựa chọn trước đó hoặc bắt đầu cuộc trò chuyện khác.
@@ -311,6 +315,10 @@ Việc đưa chuyến **Đã hoàn thành** về **Đã khởi hành** để đi
 **Khoản cần thu**
 
 Số tiền cố định cần thu một lần cho một mục đích cụ thể. Tiền cọc và phần còn lại của cùng một đơn đặt tour là hai khoản cần thu riêng.
+
+**Điều chỉnh khoản thu**
+
+Thay đổi số tiền hoặc thời hạn được phép thu theo **Đơn đặt tour**, hoặc chấm dứt hiệu lực của yêu cầu thanh toán. Việc điều chỉnh không xóa giao dịch đã nhận tiền.
 
 **Hạn thanh toán phần còn lại**
 

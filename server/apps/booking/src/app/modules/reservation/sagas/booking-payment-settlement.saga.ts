@@ -3,6 +3,7 @@ import {
   type SagaDefinition,
   type SagaOrchestrationService,
   SagaRejectedError,
+  WAIT_FOR_SIGNAL,
 } from '@common/saga-orchestration';
 
 import type { BookingSagaConfiguration } from '@booking/config/saga.configuration';
@@ -54,7 +55,12 @@ export class BookingPaymentSettlementSaga implements SagaDefinition<
             return { status: 'conflict' };
           }
 
-          const result = await this.receipts.record(event, input, this.sagas);
+          const result = await this.receipts.record(
+            event,
+            input,
+            this.sagas,
+            state === 'confirmed',
+          );
 
           if (result?.status === 'duplicate' || result?.status === 'rejected') {
             const runId = await this.receipts.checkout(event.referenceId);
@@ -105,16 +111,22 @@ export class BookingPaymentSettlementSaga implements SagaDefinition<
               return { status: 'succeeded', result: undefined };
             },
           },
-          execute: async ({ input, result }) => {
+          execute: async ({ input, result, commandKey, signalToken }) => {
             if (result.status !== 'rejected') {
               throw new SagaRejectedError();
             }
 
-            await this.payments.rejectTransfer(
+            const synced = await this.payments.rejectTransfer(
               input.event,
               input.processId,
               !!result.duringCustomerRequest,
+              { commandKey, signalToken },
             );
+
+            if (!synced) {
+              return WAIT_FOR_SIGNAL;
+            }
+
             await this.receipts.review(input.event);
             await this.updates.publish(input.event.referenceId);
           },

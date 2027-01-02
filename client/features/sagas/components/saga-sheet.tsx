@@ -24,7 +24,12 @@ import {
 import { formatDateTime } from "@/lib/format-date-time";
 import { HttpError } from "@/lib/http";
 
-import { useGetSaga, useInterveneSaga } from "../sagas.queries";
+import { OperationProgress } from "./operation-progress";
+import {
+  useGetSaga,
+  useInterveneSaga,
+  useOperationProgress,
+} from "../sagas.queries";
 import {
   SagaDecisionSchema,
   type SagaDecision,
@@ -249,6 +254,12 @@ export function SagaSheet({
 }) {
   const t = useTranslations("sagas");
   const dashboard = useTranslations("dashboard");
+  const progress = useOperationProgress(
+    "sagas",
+    id,
+    { actorId: readerId, roleId: readerRoleId },
+    permissions,
+  );
   const query = useGetSaga(readerId, readerRoleId, id, canViewBooking);
   const run = query.isSuccess ? query.data : undefined;
   const children = run?.children ?? [];
@@ -285,6 +296,7 @@ export function SagaSheet({
         )}
         {run && (
           <>
+            <OperationProgress items={progress.data} />
             <DetailList
               items={[
                 {

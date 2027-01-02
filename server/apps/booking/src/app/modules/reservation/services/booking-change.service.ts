@@ -110,7 +110,6 @@ export class BookingChangeService {
         context,
         () => this.checkCancellation(bookingId, 0, context),
       ),
-      context,
     );
 
     return {};
@@ -126,14 +125,10 @@ export class BookingChangeService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    await this.sync.revisions(
-      requestBookingCancellation(
-        this.bookings,
-        { id, locale, customerUserId, reason: request.reason },
-        context,
-      ),
+    await requestBookingCancellation(
+      this.bookings,
+      { id, locale, customerUserId, reason: request.reason },
       context,
-      id,
     );
 
     return this.queries.getCustomerBooking(id, locale, customerUserId, context);
@@ -166,20 +161,16 @@ export class BookingChangeService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    await this.sync.revisions(
-      requestBookingDepartureChange(
-        this.bookings,
-        {
-          ...request,
-          id,
-          locale,
-          customerUserId,
-          departureId: requireBookingId(request.departureId),
-        },
-        context,
-      ),
+    await requestBookingDepartureChange(
+      this.bookings,
+      {
+        ...request,
+        id,
+        locale,
+        customerUserId,
+        departureId: requireBookingId(request.departureId),
+      },
       context,
-      id,
     );
 
     return this.queries.getCustomerBooking(id, locale, customerUserId, context);
@@ -211,7 +202,6 @@ export class BookingChangeService {
 
     return this.sync.booking(
       resolveBookingCancellationRequest(this.bookings, resolution, context),
-      context,
     );
   }
 
@@ -223,7 +213,6 @@ export class BookingChangeService {
 
     return this.sync.booking(
       resolveBookingDepartureRequest(this.bookings, resolution, context),
-      context,
     );
   }
 
@@ -257,7 +246,6 @@ export class BookingChangeService {
         context,
         () => this.checkCancellation(id, request.expectedPaidVnd, context),
       ),
-      context,
     );
   }
 
@@ -281,12 +269,9 @@ export class BookingChangeService {
     { id, locale }: BookingIdRequest,
     context: GrpcCallContext,
   ) {
-    return this.sync.revisions(
-      this.queries.changeDepartureOptions(
-        requireBookingId(id),
-        requireTourLocale(locale),
-        context,
-      ),
+    return this.queries.changeDepartureOptions(
+      requireBookingId(id),
+      requireTourLocale(locale),
       context,
     );
   }
@@ -314,7 +299,6 @@ export class BookingChangeService {
         },
         context,
       ),
-      context,
     );
   }
 }

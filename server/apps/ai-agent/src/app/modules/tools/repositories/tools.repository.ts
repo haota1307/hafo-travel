@@ -14,6 +14,22 @@ export type Document = SourceKey & {
 export class ToolsRepository {
   constructor(private readonly db: DataSource) {}
 
+  async revisionFor({ kind, key, locale }: SourceKey) {
+    const rows = await this.db.query<
+      {
+        revision: number;
+        hidden: boolean;
+        pending: boolean;
+        scheduled: boolean;
+      }[]
+    >(
+      'SELECT source_revision::float8 AS revision,hidden,pending,due_at IS NOT NULL AS scheduled FROM knowledge_documents WHERE source_type=$1 AND source_key=$2 AND locale=$3',
+      [kind, key, locale],
+    );
+
+    return rows.at(0);
+  }
+
   async missing(doc: Document, model: string) {
     const rows: { content: string }[] = await this.db.query(
       `SELECT c.content
@@ -33,6 +49,7 @@ export class ToolsRepository {
     changed: string[],
     vectors: string[],
     revision?: string,
+    sourceRevision = 0,
   ) {
     const version = createHash('sha256')
       .update(JSON.stringify([doc.title, doc.chunks]))
@@ -61,10 +78,23 @@ export class ToolsRepository {
            VALUES ($1, $2, $3, $4, $5, $6)
            ON CONFLICT(source_type, source_key, locale) DO UPDATE
            SET path = excluded.path, title = excluded.title, version = excluded.version,
-               failed = false, updated_at = now()
+               failed = false,hidden=false,pending=false,due_at=NULL, updated_at = now() WHERE knowledge_documents.source_revision=$7
            RETURNING id`,
-          [doc.kind, doc.key, doc.locale, doc.path, doc.title, version],
+          [
+            doc.kind,
+            doc.key,
+            doc.locale,
+            doc.path,
+            doc.title,
+            version,
+            sourceRevision,
+          ],
         );
+
+        if (!row) {
+          return;
+        }
+
         id = row.id;
       }
 
@@ -89,8 +119,8 @@ export class ToolsRepository {
 
   async prune(kind: string, locale: string, keys: string[]) {
     await this.db.query(
-      `DELETE FROM knowledge_documents
-       WHERE source_type = $1 AND locale = $2 AND NOT(source_key = ANY($3::text[]))`,
+      `UPDATE knowledge_documents SET hidden=true,updated_at=now()
+       WHERE source_type = $1 AND locale = $2 AND NOT(source_key = ANY($3::text[])) AND NOT pending AND NOT hidden`,
       [kind, locale, keys],
     );
   }
@@ -98,7 +128,7 @@ export class ToolsRepository {
   async revision(locale: string) {
     const [row] = await this.db.query<{ revision: string }[]>(
       `SELECT concat(current_database(),':',current_schema(),':',count(*),':',max(updated_at)::text) AS revision
-       FROM knowledge_documents WHERE locale=$1 AND enabled AND NOT failed`,
+       FROM knowledge_documents WHERE locale=$1 AND enabled AND NOT failed AND NOT hidden AND NOT pending`,
       [locale],
     );
 
@@ -119,7 +149,7 @@ export class ToolsRepository {
                 1 - (c.embedding <=> $5::vector) AS semantic
          FROM knowledge_documents d
          JOIN document_chunks c ON d.id = c.document_id
-         WHERE d.enabled AND NOT d.failed AND d.locale = $1
+         WHERE d.enabled AND NOT d.failed AND NOT d.hidden AND NOT d.pending AND d.locale = $1
            AND ($2::text IS NULL OR (d.source_type = 'tour' AND d.source_key = $2))
            AND c.model = $4
        )

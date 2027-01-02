@@ -49,6 +49,21 @@ import {
   describePostgres,
 } from '@bff/test/fixtures/booking.fixture';
 import { GrpcLoggingInterceptor } from '@common/interceptors/grpc-logging.interceptor';
+import { KnowledgeConsumer } from '@ai-agent/tools/knowledge.consumer';
+import {
+  KafkaService,
+  indexKnowledge,
+  knowledgeChanged,
+  knowledgeIndexGroup,
+} from '@common/kafka';
+import { KafkaFixture, waitForKafka } from '@common/kafka-test/kafka-fixture';
+
+jest.mock('@common/kafka', () =>
+  jest
+    .requireActual('@bff/test/fixtures/workflow-topics.fixture')
+    .workflowTopics(),
+);
+
 import { KnowledgeService } from '@ai-agent/tools/services/knowledge.service';
 import { AgentModule } from '@ai-agent/agent/agent.module';
 import { registerKnowledgeBodyParser } from '@bff/assistant/middlewares/knowledge-body-parser.middleware';
@@ -84,7 +99,8 @@ function loadAssistantConfiguration(values: NodeJS.ProcessEnv) {
 describe('Assistant configuration at startup', () => {
   it.each([
     ['0', 0],
-    ['', 300],
+    ['', 86_400],
+    ['900', 900],
   ] as const)(
     'reads AI_AGENT_SYNC_SECONDS="%s" as %i seconds',
     (value, expected) => {
@@ -894,6 +910,201 @@ suite('Assistant via HTTP and gRPC', () => {
     query: 'bãi cát',
     slug: 'trip-1',
   });
+  it('indexes only the current tour event and removes a withdrawn source immediately', async () => {
+    const event = {
+      kind: 'tour',
+      key: 'event-tour',
+      locale: 'vi',
+      version: 1,
+      removed: false,
+    } as const;
+    const page = {
+      title: 'Public tour',
+      about: ['Current details'],
+      special: [],
+      included: [],
+      excluded: [],
+      itinerary: [],
+      schedule: [],
+      scheduleDescription: [],
+      team: [],
+    };
+    catalog.getPublicTour.mockImplementation(() =>
+      of({ ...tours[0], slug: event.key, page }),
+    );
+    const consumer = new KnowledgeConsumer(db, knowledge, {
+      sendCommand: async (topic: string, payload: typeof event) =>
+        consumer.index(payload),
+    } as unknown as KafkaService);
+    await consumer.receive(event);
+    await consumer.flush(new Date(Date.now() + 31000));
+    expect((await listKnowledge()).items).toContainEqual(
+      expect.objectContaining({ title: 'Public tour', status: 'ready' }),
+    );
+    await consumer.receive({ ...event, version: 2, removed: true });
+    await consumer.receive(event);
+    await consumer.index(event);
+    expect(
+      (await listKnowledge()).items.some(
+        (item) => item.title === 'Public tour',
+      ),
+    ).toBe(false);
+  });
+  it('coalesces five revisions and fences late embeddings after removal', async () => {
+    const now = Date.now();
+    const clock = jest.spyOn(Date, 'now').mockReturnValue(now);
+    const event = {
+      kind: 'tour',
+      key: 'delayed-tour',
+      locale: 'vi',
+      version: 1,
+      removed: false,
+    } as const;
+    const page = {
+      title: 'Delayed tour',
+      about: ['Current details'],
+      special: [],
+      included: [],
+      excluded: [],
+      itinerary: [],
+      schedule: [],
+      scheduleDescription: [],
+      team: [],
+    };
+    catalog.getPublicTour.mockImplementation(() =>
+      of({ ...tours[0], slug: event.key, page }),
+    );
+    const dispatch = jest.fn(
+      async (
+        topic: string,
+        payload: Parameters<KnowledgeConsumer['index']>[0],
+      ) => consumer.index(payload),
+    );
+    const consumer: KnowledgeConsumer = new KnowledgeConsumer(db, knowledge, {
+      sendCommand: dispatch,
+    } as unknown as KafkaService);
+
+    for (let version = 1; version <= 5; version++) {
+      clock.mockReturnValue(now + version * 1000);
+      await consumer.receive({ ...event, version });
+    }
+
+    await consumer.flush(new Date(now + 34999));
+    expect(dispatch).not.toHaveBeenCalled();
+    onEmbedding = async () => {
+      await consumer.receive({ ...event, version: 6, removed: true });
+
+      return undefined;
+    };
+    let resume!: () => void;
+    let started!: () => void;
+    const gate = new Promise<void>((resolve) => {
+      resume = resolve;
+    });
+    const sent = new Promise<void>((resolve) => {
+      started = resolve;
+    });
+    dispatch.mockImplementationOnce(async (topic, payload) => {
+      started();
+      await gate;
+      await consumer.index(payload);
+    });
+    const first = consumer.flush(new Date(now + 35000));
+    await sent;
+    await consumer.flush(new Date(now + 35000));
+    resume();
+    await first;
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(dispatch.mock.calls[0][1].version).toBe(5);
+    expect(
+      (await listKnowledge()).items.some((item) => item.title === page.title),
+    ).toBe(false);
+    clock.mockRestore();
+  });
+  it('retries indexing through Kafka, dead-letters an outage and recovers through the authorized API', async () => {
+    const broker = new KafkaFixture();
+    const dlt = indexKnowledge + '.' + knowledgeIndexGroup + '.dlt';
+    const topics = [
+      indexKnowledge,
+      knowledgeChanged,
+      dlt,
+      knowledgeChanged + '.' + broker.groupId() + '.dlt',
+    ];
+
+    try {
+      await broker.admin.connect();
+      await broker.admin.createTopics({
+        topics: topics.map((topic) => ({
+          topic,
+          numPartitions: 1,
+          replicationFactor: 1,
+        })),
+      });
+      const agent = await broker.startApp(
+        [
+          {
+            provide: KnowledgeConsumer,
+            inject: [KafkaService],
+            useFactory: (kafka: KafkaService) =>
+              new KnowledgeConsumer(db, knowledge, kafka),
+          },
+        ],
+        {
+          clientId: 'ai-agent',
+          groupId: broker.groupId(),
+          startPosition: 'EARLIEST',
+        },
+      );
+      const producer = await broker.startApp([], {
+        clientId: 'booking',
+        mode: 'PRODUCER',
+      });
+      const key = 'recovery-tour';
+      const page = {
+        title: 'Recovered tour',
+        about: ['Public text'],
+        special: [],
+        included: [],
+        excluded: [],
+        itinerary: [],
+        schedule: [],
+        scheduleDescription: [],
+        team: [],
+      };
+      catalog.getPublicTour.mockImplementation(() =>
+        of({ ...tours[0], slug: key, page }),
+      );
+      onEmbedding = async () => Response.error();
+      await producer
+        .get(KafkaService)
+        .publish(
+          knowledgeChanged,
+          { kind: 'tour', key, locale: 'vi', version: 1, removed: false },
+          { key },
+        );
+      await waitForKafka(async () =>
+        (await listKnowledge()).items.some((item) => item.title === key),
+      );
+      await agent.get(KnowledgeConsumer).flush(new Date(Date.now() + 31000));
+      await waitForKafka(
+        async () =>
+          Number((await broker.admin.fetchTopicOffsets(dlt))[0].high) > 0,
+        25000,
+      );
+      const source = await findKnowledge((item) => item.title === key);
+      expect(source.status).toBe('failed');
+      expect(outbound).toHaveLength(4);
+      onEmbedding = undefined;
+      const path = '/' + source.id + '/sync';
+      expect((await manage(path, 'POST', undefined, reader)).status).toBe(403);
+      expect((await manage(path, 'POST')).ok).toBe(true);
+      expect((await readKnowledge(source.id)).status).toBe('ready');
+    } finally {
+      await broker.admin.deleteTopics({ topics });
+      await broker.close();
+    }
+  }, 60000);
+
   it('lets an editor retry a failed published source without changing the original or embedding unchanged text', async () => {
     const page = {
       title: 'Biển',
@@ -1027,7 +1238,24 @@ suite('Assistant via HTTP and gRPC', () => {
       }),
     );
     catalog.listPublicTours.mockReturnValue(of({ items: [] }));
-    await knowledge.sync();
+    const consumer = new KnowledgeConsumer(db, knowledge, {
+      sendCommand: async (
+        topic: string,
+        payload: Parameters<KnowledgeConsumer['index']>[0],
+      ) => consumer.index(payload),
+    } as unknown as KafkaService);
+
+    for (const locale of ['vi', 'en'] as const) {
+      await consumer.receive({
+        kind: 'page',
+        key: 'trip-1',
+        locale,
+        version: 1,
+        removed: false,
+      });
+    }
+
+    await consumer.flush(new Date(Date.now() + 31000));
     expect(outbound).toHaveLength(2);
     path = '/pages/new';
     await knowledge.sync();

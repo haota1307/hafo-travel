@@ -1,22 +1,16 @@
 import {
-  Inject,
   Injectable,
   Logger,
   type OnApplicationBootstrap,
   type OnModuleDestroy,
-  type OnModuleInit,
 } from '@nestjs/common';
-import type { ClientGrpc } from '@nestjs/microservices';
-
-import { GRPC_SERVICES } from '@common/configuration/grpc.config';
-import {
-  NOTIFICATION_SERVICE_NAME,
-  type NotificationServiceClient,
+import type {
+  EmailLookup,
+  PreparedEmail,
 } from '@common/interfaces/grpc/notification/v1/notification';
-import { normalizeError } from '@common/utils/error.util';
-import { OutboxWorker } from '@common/utils/outbox-worker.util';
-import { requestGrpcData } from '@common/utils/rpc.util';
-
+import type { EmailResult } from '@common/interfaces/kafka/email.dto';
+import { KafkaService, sendEmail } from '@common/kafka';
+import { OutboxWorker, retryDelay } from '@common/utils/outbox-worker.util';
 import { departureNoticeUsesMeeting } from '@booking/departure-operations/domain/departure-notification';
 import {
   DepartureNotificationsRepository,
@@ -26,46 +20,38 @@ import { DepartureNotificationPolicy } from '@booking/departure-operations/servi
 
 @Injectable()
 export class DepartureNotificationsPublisher
-  implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy
+  implements OnApplicationBootstrap, OnModuleDestroy
 {
-  private notification: NotificationServiceClient;
-  private readonly worker: OutboxWorker<
-    DepartureNotificationEntry,
-    boolean | undefined
-  >;
+  private readonly worker: OutboxWorker<DepartureNotificationEntry, void>;
 
   constructor(
     private readonly repository: DepartureNotificationsRepository,
     private readonly policy: DepartureNotificationPolicy,
-    @Inject(GRPC_SERVICES.NOTIFICATION_SERVICE)
-    private readonly notificationClient: ClientGrpc,
+    private readonly kafka: KafkaService,
   ) {
     this.worker = new OutboxWorker({
       name: 'departure notification',
       logger: new Logger(DepartureNotificationsPublisher.name),
       claim: (now, lease) => this.repository.claim(now, lease),
-      deliver: (entry) => this.deliver(entry),
+      deliver: (entry) =>
+        this.kafka.sendCommand(
+          sendEmail,
+          { requestId: entry.id, source: 'booking', kind: 'departure' },
+          {
+            key: entry.id,
+            messageId: entry.leaseToken,
+            processId: entry.processId,
+          },
+        ),
       complete: () => Promise.resolve(),
-      fail: (entry, failure) =>
-        this.repository.fail(entry, failure.attempt, failure.retryAt),
-      classifyError: (error) => {
-        const { statusCode } = normalizeError(error);
-
-        return {
-          code: statusCode,
-          permanent:
-            statusCode < 500 && ![408, 425, 429, 499].includes(statusCode),
-        };
-      },
-      maxAttempts: 5,
+      fail: (entry) =>
+        this.repository.fail(
+          entry,
+          entry.attempts,
+          new Date(Date.now() + 5000),
+        ),
+      classifyError: () => ({ code: 'broker' }),
     });
-  }
-
-  onModuleInit() {
-    this.notification =
-      this.notificationClient.getService<NotificationServiceClient>(
-        NOTIFICATION_SERVICE_NAME,
-      );
   }
 
   onApplicationBootstrap() {
@@ -76,8 +62,45 @@ export class DepartureNotificationsPublisher
     return this.worker.stop();
   }
 
-  private deliver(entry: DepartureNotificationEntry) {
-    return this.repository.deliver(entry, async (manager) => {
+  async accept(result: EmailResult, leaseToken: string) {
+    const entry = await this.repository.current(result.requestId, leaseToken);
+
+    if (!entry) {
+      return;
+    }
+    if (result.status === 'retry') {
+      const attempt = entry.attempts + 1;
+      await this.repository.fail(
+        entry,
+        attempt,
+        attempt < 5 ? new Date(Date.now() + retryDelay(attempt)) : null,
+      );
+
+      return;
+    }
+
+    await this.repository.finish(
+      entry,
+      result.status === 'sent'
+        ? 'sent'
+        : result.status === 'skipped'
+          ? 'cancelled'
+          : 'failed',
+    );
+  }
+
+  async prepare({
+    requestId,
+    leaseToken,
+  }: EmailLookup): Promise<PreparedEmail> {
+    const entry = await this.repository.current(requestId, leaseToken);
+
+    if (!entry) {
+      return { status: 'lost' };
+    }
+
+    let request: PreparedEmail['request'];
+    await this.repository.deliver(entry, async (manager) => {
       const automatic = entry.kind === 'automatic_reminder';
       const expired = () =>
         entry.deliveryExpiresAt &&
@@ -173,24 +196,18 @@ export class DepartureNotificationsPublisher
         entry.recipient = prepared.recipient;
       }
 
-      const { emailId } = await requestGrpcData(
-        this.notification.sendEmail,
-        {
-          to: prepared.recipient,
-          subject:
-            resolveAtDelivery || automatic ? prepared.subject : entry.subject,
-          text: resolveAtDelivery || automatic ? prepared.text : entry.text,
-          html: 'html' in prepared ? prepared.html : undefined,
-          idempotencyKey: 'departure-notification/' + entry.id,
-        },
-        context,
-      );
+      request = {
+        to: prepared.recipient,
+        subject:
+          resolveAtDelivery || automatic ? prepared.subject : entry.subject,
+        text: resolveAtDelivery || automatic ? prepared.text : entry.text,
+        html: 'html' in prepared ? prepared.html : undefined,
+        idempotencyKey: 'departure-notification/' + entry.id,
+      };
 
-      if (!emailId) {
-        throw new Error('Departure notification was not acknowledged');
-      }
-
-      return 'sent';
+      return 'ready';
     });
+
+    return request ? { status: 'ready', request } : { status: 'lost' };
   }
 }

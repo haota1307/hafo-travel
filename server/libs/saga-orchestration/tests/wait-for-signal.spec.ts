@@ -56,6 +56,45 @@ function booking(commands: string[]): Booking {
 }
 
 describeSaga('waiting for a signal', (fixture) => {
+  it('matches a compensation signal only to its own step and direction after restart', async () => {
+    const definition = booking([]);
+    definition.steps[0].compensate = {
+      timeoutMs: 5000,
+      execute: async () => WAIT_FOR_SIGNAL,
+    };
+    const options = { definitions: [definition], now: () => 100 };
+    const { saga, worker } = await fixture.open(options);
+    const runId = await saga.start(definition, { seat: 'A1' });
+    await worker.runDue();
+    await worker.runDue();
+    await saga.signal({
+      runId,
+      step: 'charge',
+      signalId: 'rejected',
+      status: 'rejected',
+    });
+    await worker.runDue();
+    await fixture.close();
+    const reopened = await fixture.open(options);
+    const result = {
+      runId,
+      step: 'hold',
+      signalId: 'released',
+      status: 'succeeded',
+      result: undefined,
+    } as const;
+    expect(await reopened.saga.signal(result)).toBe(false);
+    const signal = { ...result, direction: 'compensate' } as const;
+    expect(await reopened.saga.signal({ ...signal, step: 'charge' })).toBe(
+      false,
+    );
+    expect(await reopened.saga.signal(signal)).toBe(true);
+    expect(await reopened.saga.signal(signal)).toBe(false);
+    expect(await reopened.saga.inspect(runId)).toMatchObject({
+      status: 'compensated',
+    });
+  });
+
   it('releases the worker to process another run before the deadline', async () => {
     let now = 100;
     const commands: string[] = [];

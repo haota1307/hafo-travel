@@ -15,7 +15,7 @@ import type { SourceKey } from '@ai-agent/tools/repositories/tools.repository';
 const summary = `d.id::text AS id, d.source_type AS kind, d.locale, d.title, d.path,
   d.updated_at AS "updatedAt", count(c.document_id)::int AS chunks,
   CASE WHEN d.failed THEN 'failed' WHEN NOT d.enabled THEN 'disabled'
-       WHEN count(c.document_id)=0 THEN 'empty' ELSE 'ready' END AS status`;
+       WHEN d.pending OR count(c.document_id)=0 THEN 'empty' ELSE 'ready' END AS status`;
 const documents = `FROM knowledge_documents d LEFT JOIN document_chunks c ON d.id=c.document_id`;
 
 type Row = Omit<KnowledgeItem, 'updatedAt'> & { updatedAt: Date };
@@ -47,7 +47,7 @@ export class KnowledgeRepository {
 
   async list() {
     const rows: Row[] = await this.db.query(
-      `SELECT ${summary} ${documents} GROUP BY d.id ORDER BY d.updated_at DESC,d.id DESC`,
+      `SELECT ${summary} ${documents} WHERE NOT d.hidden GROUP BY d.id ORDER BY d.updated_at DESC,d.id DESC`,
     );
 
     return rows.map(toItem);
@@ -58,7 +58,7 @@ export class KnowledgeRepository {
       `SELECT ${summary},
               coalesce(d.content, string_agg(c.content, chr(10) ORDER BY c.content), '') AS content
        ${documents}
-       WHERE d.id = $1
+       WHERE d.id = $1 AND NOT d.hidden
        GROUP BY d.id`,
       [id],
     );
@@ -89,7 +89,7 @@ export class KnowledgeRepository {
     })[] = await this.db.query(
       `SELECT source_type AS kind, source_key AS key, title, locale, content, version
        FROM knowledge_documents
-       WHERE id = $1`,
+       WHERE id = $1 AND NOT hidden`,
       [id],
     );
     const source = rows.at(0);
@@ -195,12 +195,13 @@ export class KnowledgeRepository {
     { kind, key, locale }: SourceKey,
     title: string,
     path: string,
+    sourceRevision: number,
   ) {
     await this.db.query(
       `INSERT INTO knowledge_documents(source_type,source_key,locale,path,title,version,failed)
       VALUES($1,$2,$3,$4,$5,'',true)
-      ON CONFLICT(source_type,source_key,locale) DO UPDATE SET failed=true,updated_at=now()`,
-      [kind, key, locale, path, title],
+      ON CONFLICT(source_type,source_key,locale) DO UPDATE SET failed=true,updated_at=now() WHERE knowledge_documents.source_revision=$6 AND NOT knowledge_documents.hidden`,
+      [kind, key, locale, path, title, sourceRevision],
     );
   }
 

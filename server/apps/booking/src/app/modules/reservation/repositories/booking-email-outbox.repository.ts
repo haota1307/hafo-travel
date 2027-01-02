@@ -80,7 +80,7 @@ export async function enqueueBookingEmail(
         reminder_at, reminder_departure_id)
      VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
      ON CONFLICT (booking_id, event_key) DO UPDATE
-       SET customer_user_id = excluded.customer_user_id, locale = excluded.locale,
+       SET id=excluded.id, customer_user_id = excluded.customer_user_id, locale = excluded.locale,
            subject = excluded.subject, body = excluded.body, process_id = excluded.process_id,
            reminder_at = excluded.reminder_at, reminder_departure_id = excluded.reminder_departure_id,
            available_at = excluded.available_at, outcome = NULL, attempts = 0
@@ -276,6 +276,29 @@ export class BookingEmailOutboxRepository {
     return entry ?? null;
   }
 
+  async current(id: string, leaseToken: string) {
+    const rows = await this.database.query<BookingEmailEntry[]>(
+      `WITH claimed AS (
+SELECT entry.*, notice.outcome = 'sent' AS refund_notice_sent FROM booking_email_outbox entry
+LEFT JOIN booking_email_outbox notice ON notice.booking_id = entry.booking_id AND starts_with(entry.event_key, '${REFUND_VOIDED_EMAIL}')
+AND notice.event_key = '${REFUND_RECORDED_EMAIL}' || substr(entry.event_key, ${REFUND_VOIDED_EMAIL.length + 1})
+WHERE entry.id=$1 AND entry.lease_token=$2 AND entry.outcome IS NULL)
+SELECT id, booking_id AS "bookingId", customer_user_id AS "customerUserId",
+              event_key AS "eventKey", reminder_departure_id AS "reminderDepartureId",
+              locale, subject, body, process_id AS "processId", request, attempts,
+              lease_token AS "leaseToken", lease_expires_at AS "leaseExpiresAt",
+              delivery_expires_at AS "deliveryExpiresAt", reminder_at AS "reminderAt",
+              refund_notice_sent AS "refundNoticeSent",
+              (reminder_at IS NOT NULL AND EXISTS (
+                SELECT 1 FROM booking_collections collection WHERE collection.booking_id = claimed.booking_id
+              )) AS "requiresPaymentCheck"
+       FROM claimed`,
+      [id, leaseToken],
+    );
+
+    return rows.at(0);
+  }
+
   beginSend(
     entry: BookingEmailEntry,
     request: SendEmailRequest,
@@ -284,7 +307,7 @@ export class BookingEmailOutboxRepository {
       | { paidVnd: number; retainedVnd?: number; depositPaid: boolean }
       | undefined,
   ) {
-    if (!entry.request && entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
+    if (entry.eventKey.startsWith(REFUND_RECORDED_EMAIL)) {
       return this.database.transaction(async (manager) => {
         await manager.query(
           'SELECT id FROM bookings WHERE id = $1 FOR NO KEY UPDATE',

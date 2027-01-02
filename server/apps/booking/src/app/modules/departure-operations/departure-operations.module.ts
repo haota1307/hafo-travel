@@ -1,3 +1,4 @@
+import { EmailSourceController } from '@booking/departure-operations/controllers/email-source.controller';
 import { DepartureTaskRemindersService } from '@booking/departure-operations/services/departure-task-reminders.service';
 import { ReservationModule } from '@booking/reservation/reservation.module';
 import { Module } from '@nestjs/common';
@@ -21,12 +22,10 @@ import { DepartureOperationsService } from '@booking/departure-operations/servic
 @Module({
   imports: [
     ReservationModule,
-    ClientsModule.registerAsync([
-      GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE),
-      GrpcProvider(GRPC_SERVICES.NOTIFICATION_SERVICE),
-    ]),
+    ClientsModule.registerAsync([GrpcProvider(GRPC_SERVICES.IDENTITY_SERVICE)]),
   ],
   controllers: [
+    EmailSourceController,
     DepartureOperationsRpcController,
     DepartureNotificationsRpcController,
     DepartureReadinessRpcController,

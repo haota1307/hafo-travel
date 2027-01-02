@@ -1,7 +1,17 @@
 import { randomUUID } from 'node:crypto';
 
-import { status as GrpcStatus } from '@grpc/grpc-js';
-import { concatMap, throwError } from 'rxjs';
+import { waitForKafka } from '@common/kafka-test/kafka-fixture';
+import { ProducerNetwork } from '@common/kafka-test/kafka-producer-network';
+import {
+  kafka,
+  startAdjustmentConsumer,
+  startBookingConsumer,
+} from '@payment/test/booking-payment.fixture';
+jest.mock(
+  '@booking/reservation/payment-topics',
+  () =>
+    jest.requireActual('@payment/test/booking-payment.fixture').kafka.topics,
+);
 
 import { CustomerBookingsController } from '@bff/booking/controllers/customer-bookings.controller';
 import { CustomerBookingPaymentsController } from '@bff/booking/controllers/customer-booking-payments.controller';
@@ -29,7 +39,9 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
   const initialTime = new Date('2029-12-01T03:00:00.000Z');
   let now = initialTime;
   let base: string;
-  let failRevision: 'before-payment' | 'after-payment' | undefined;
+  const bookingNetwork = new ProducerNetwork();
+  const network = new ProducerNetwork();
+  let adjustments: Awaited<ReturnType<typeof startAdjustmentConsumer>>;
 
   beforeAll(async () => {
     payment.clock = { now: () => now };
@@ -40,37 +52,19 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
       provide: GRPC_SERVICES.PAYMENT_SERVICE,
       useValue: payment.client,
     };
-    const failedRevision = () =>
-      throwError(() => ({
-        code: GrpcStatus.UNAVAILABLE,
-        details: 'Payment revision response unavailable',
-      }));
-    const bookingPayments = {
-      ...payments,
-      useValue: {
-        getService: () => ({
-          ...payment.rpc,
-          reviseBookingCollections: (
-            ...args: Parameters<typeof payment.rpc.reviseBookingCollections>
-          ) => {
-            const failure = failRevision;
-            failRevision = undefined;
-
-            if (failure === 'before-payment') {
-              return failedRevision();
-            }
-
-            const result = payment.rpc.reviseBookingCollections(...args);
-
-            if (failure === 'after-payment') {
-              return result.pipe(concatMap(failedRevision));
-            }
-
-            return result;
-          },
-        }),
-      },
-    };
+    await kafka.observe([
+      'succeeded',
+      'cancelledV2',
+      'reconciliationRequired',
+      'reconciled',
+    ]);
+    adjustments = await startAdjustmentConsumer(payment, network.options);
+    await startBookingConsumer(
+      booking.postgres,
+      () => now,
+      payment.client,
+      bookingNetwork.options,
+    );
     base = await booking.start({
       now: () => now,
       permissions: (request) =>
@@ -89,11 +83,7 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
             ],
       rpc: {
         controllers: [BookingPaymentController],
-        providers: [
-          bookingPayments,
-          BookingPaymentRepository,
-          BookingPaymentService,
-        ],
+        providers: [payments, BookingPaymentRepository, BookingPaymentService],
       },
       http: {
         controllers: [
@@ -109,13 +99,16 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
 
   beforeEach(() => {
     now = initialTime;
-    failRevision = undefined;
   });
 
   afterAll(async () => {
-    await booking.close();
-    await payment.close();
-  }, 20_000);
+    try {
+      await kafka.close();
+    } finally {
+      await booking.close();
+      await payment.close();
+    }
+  }, 60000);
 
   async function makeOrder(input: Record<string, unknown> = {}, date?: string) {
     const departureId = await booking.departure(4, date);
@@ -211,9 +204,9 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
       204, 409,
     ]);
     expect((await cancel(order.id)).status).toBe(409);
-    expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-      status: 'CANCELLED',
-    });
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+    );
     expect(await read(detail, 'owner')).toMatchObject({
       status: 'cancelled',
       history: [{ action: 'created' }, { action: 'cancelled' }],
@@ -254,24 +247,28 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
     const qr = await issue(order);
     const path = `account/bookings/${order.id}`;
 
-    failRevision = 'after-payment';
+    network.dropAcknowledgementFor = order.id;
     expect((await cancel(order.id)).status).toBe(204);
     expect(await read(`${path}?locale=en`, 'owner')).toMatchObject({
       status: 'cancelled',
       history: [{ action: 'created' }, { action: 'cancelled' }],
     });
-    expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-      status: 'CANCELLED',
-    });
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+    );
     expect(await read(`${path}/payments/current`, 'owner')).toMatchObject({
       canCreate: false,
     });
 
+    await waitForKafka(() => !network.online);
+    await kafka.closeApp(adjustments);
+    network.online = true;
+    adjustments = await startAdjustmentConsumer(payment, network.options);
     await read(`bookings/${order.id}`);
 
-    expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-      status: 'CANCELLED',
-    });
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+    );
     expect(await read(`${path}?locale=en`, 'owner')).toMatchObject({
       status: 'cancelled',
       history: [{ action: 'created' }, { action: 'cancelled' }],
@@ -288,7 +285,7 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
     });
     expect(confirmed.status).toBe(201);
 
-    failRevision = 'before-payment';
+    await kafka.closeApp(adjustments);
     const path = `account/bookings/${order.id}`;
     const response = await fetch(`${base}/${path}/cancellation-request`, {
       method: 'POST',
@@ -310,11 +307,12 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
       status: 'PENDING',
     });
 
+    adjustments = await startAdjustmentConsumer(payment, network.options);
     await read(`bookings/${order.id}`);
 
-    expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-      status: 'CANCELLED',
-    });
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+    );
   });
 
   it.each(['cancellation', 'departure-change'])(
@@ -357,9 +355,9 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
         customerRequest: { id: string };
       };
 
-      expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-        status: 'CANCELLED',
-      });
+      await waitForKafka(
+        async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+      );
       expect(await read(`${path}/payments/current`, 'owner')).toMatchObject({
         canCreate: false,
       });
@@ -368,9 +366,15 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
       expect(
         (await acting(`requests/${customerRequest.id}/withdraw`, {})).status,
       ).toBe(201);
-      expect(await read(`${path}/payments/current`, 'owner')).toMatchObject({
-        canCreate: true,
-      });
+      await waitForKafka(
+        async () =>
+          (
+            await read<{ canCreate: boolean }>(
+              `${path}/payments/current`,
+              'owner',
+            )
+          ).canCreate,
+      );
       const replacement = await acting(
         'payments',
         { choice: 'full' },
@@ -427,9 +431,9 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
         body: JSON.stringify({ reason: 'departure_cancelled' }),
       });
       expect(cancelled.status).toBe(201);
-      expect(await read(`payments/${qr.paymentId}`)).toMatchObject({
-        status: 'CANCELLED',
-      });
+      await waitForKafka(
+        async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+      );
       expect(await read(`${path}?locale=en`, 'owner')).toMatchObject({
         status: 'cancelled',
         customerRequest: { status: expectedStatus },
@@ -496,6 +500,30 @@ describeBookingPayment('customer cancellation over BFF HTTP', () => {
     }
   });
 
+  it('retains an accepted cancellation through a Kafka outage before publish', async () => {
+    const order = await makeOrder();
+    const qr = await issue(order);
+    bookingNetwork.interrupt();
+
+    try {
+      expect((await cancel(order.id)).status).toBe(204);
+      await waitForKafka(() => bookingNetwork.refused);
+      expect((await payment.get(qr.paymentId)).status).toBe('PENDING');
+      expect(
+        await read(
+          'account/bookings/' + order.id + '/payments/current',
+          'owner',
+        ),
+      ).toMatchObject({ canCreate: false, paymentNotice: 'updatingFare' });
+    } finally {
+      bookingNetwork.online = true;
+    }
+
+    await waitForKafka(
+      async () => (await payment.get(qr.paymentId)).status === 'CANCELLED',
+      30000,
+    );
+  }, 45000);
   it('rejects direct cancellation when a hold expires or the local departure day begins', async () => {
     const expired = await makeOrder();
     const departing = await makeOrder({}, '2029-12-02');

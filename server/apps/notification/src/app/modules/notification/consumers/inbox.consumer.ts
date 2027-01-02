@@ -299,6 +299,17 @@ function validatedCommand(
 
     if (
       !recipientUserId &&
+      !command.assigneeUserId &&
+      !work &&
+      kind === 'BOOKING_ADJUSTMENT' &&
+      type === 'PAYMENT_ADJUSTMENT_REQUIRED' &&
+      priority === 'ATTENTION' &&
+      isUUID(occurrenceId, 4)
+    ) {
+      return { ...command, data: { bookingCode } };
+    }
+    if (
+      !recipientUserId &&
       kind === 'BOOKING_REFUND' &&
       priority === 'ATTENTION' &&
       isUUID(occurrenceId, 4) &&

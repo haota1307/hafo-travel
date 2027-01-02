@@ -1,3 +1,4 @@
+import { KafkaService, knowledgeChanged } from '@common/kafka';
 import { randomUUID } from 'node:crypto';
 import { createServer, type AddressInfo } from 'node:net';
 
@@ -98,6 +99,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
   let database: mongodb.Db;
   let claims: mongodb.Collection<CreateClaimFixture>;
   let base: string;
+  const published: object[] = [];
 
   beforeAll(async () => {
     if (withAudit) {
@@ -141,6 +143,17 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
       .useModule(StaffAccountsModule)
       .compile();
 
+    const kafka = rpcModule.get(KafkaService);
+    const publish = kafka.publish.bind(kafka);
+    kafka.publish = async (topic, payload, options) => {
+      if (topic === knowledgeChanged) {
+        published.push(payload);
+
+        return;
+      }
+
+      await publish(topic, payload, options);
+    };
     mongo = rpcModule.get<Connection>(getConnectionToken());
 
     if (!mongo.db) {
@@ -386,6 +399,7 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
   (withAudit ? it : it.skip)(
     'audits each page change once across languages without disclosing drafts',
     async () => {
+      published.length = 0;
       const from = new Date().toISOString();
       const key = randomUUID();
       const title = 'Private draft';
@@ -428,6 +442,19 @@ describeMongo('website page creation over HTTP and Identity gRPC', () => {
       await write('publish/en', { version: 1, page }, 201);
       await write('archive', { archived: true });
       await write('archive', { archived: false });
+      await waitForKafka(
+        () =>
+          published.filter((event) => 'key' in event && event.key === id)
+            .length === 6,
+      );
+
+      expect(published).toEqual(
+        expect.arrayContaining([
+          { kind: 'page', key: id, locale: 'vi', removed: false, version: 4 },
+          { kind: 'page', key: id, locale: 'en', removed: true, version: 6 },
+          { kind: 'page', key: id, locale: 'vi', removed: true, version: 8 },
+        ]),
+      );
 
       const history = async (excludeDrafts = false, locale = 'vi') => {
         const filters = new URLSearchParams({

@@ -1,3 +1,4 @@
+import type { KnowledgeChange } from '@common/interfaces/kafka/knowledge.dto';
 import {
   BadRequestException,
   Inject,
@@ -177,18 +178,37 @@ export class KnowledgeService
     return { ok: true };
   }
 
+  async indexChange(change: KnowledgeChange, context: GrpcCallContext) {
+    const state = await this.repository.revisionFor(change);
+
+    if (!state?.pending || state.hidden || state.revision !== change.version) {
+      return;
+    }
+    if (!(await this.index(change, context, undefined, change.version))) {
+      throw new ServiceUnavailableException('Knowledge indexing failed');
+    }
+  }
+
   private async index(
     source: SourceKey,
     context: GrpcCallContext,
     path?: string,
+    expected?: number,
   ) {
+    const state = await this.repository.revisionFor(source);
+
+    if (expected === undefined && state?.scheduled) {
+      return true;
+    }
+
+    const sourceRevision = expected ?? state?.revision ?? 0;
     let doc: Document | undefined;
 
     try {
       doc = await this.read(source, context, path);
 
       if (doc) {
-        await this.embedDocument(doc, context);
+        await this.embedDocument(doc, context, undefined, sourceRevision);
 
         return true;
       }
@@ -201,6 +221,7 @@ export class KnowledgeService
         source,
         doc?.title ?? source.key,
         doc?.path ?? path ?? '',
+        sourceRevision,
       );
     }
 
@@ -211,12 +232,20 @@ export class KnowledgeService
     doc: Document,
     context: GrpcCallContext,
     revision?: string,
+    sourceRevision = 0,
   ) {
     const model = this.provider.embeddingModel;
     const changed = await this.repository.missing(doc, model);
     const vectors = await this.embedChunks(changed, context);
 
-    await this.repository.replace(doc, model, changed, vectors, revision);
+    await this.repository.replace(
+      doc,
+      model,
+      changed,
+      vectors,
+      revision,
+      sourceRevision,
+    );
   }
 
   private async embedChunks(changed: string[], context: GrpcCallContext) {

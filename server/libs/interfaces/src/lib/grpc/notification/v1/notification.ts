@@ -88,6 +88,17 @@ export interface SendEmailResponse {
   emailId: string;
 }
 
+export interface EmailLookup {
+  requestId: string;
+  leaseToken: string;
+  kind: string;
+}
+
+export interface PreparedEmail {
+  status: string;
+  request?: SendEmailRequest | undefined;
+}
+
 export const NOTIFICATION_V1_PACKAGE_NAME = 'notification.v1';
 
 export interface NotificationServiceClient {
@@ -111,10 +122,6 @@ export interface NotificationServiceClient {
     request: UpdateNotificationHistoryRequest,
     metadata?: Metadata,
   ): Observable<NotificationCount>;
-  sendEmail(
-    request: SendEmailRequest,
-    metadata?: Metadata,
-  ): Observable<SendEmailResponse>;
 }
 
 export interface NotificationServiceController {
@@ -153,13 +160,6 @@ export interface NotificationServiceController {
     | Promise<NotificationCount>
     | Observable<NotificationCount>
     | NotificationCount;
-  sendEmail(
-    request: SendEmailRequest,
-    metadata?: Metadata,
-  ):
-    | Promise<SendEmailResponse>
-    | Observable<SendEmailResponse>
-    | SendEmailResponse;
 }
 
 export const NOTIFICATION_SERVICE_NAME = 'NotificationService';
@@ -170,5 +170,4 @@ export const NOTIFICATION_SERVICE_METHODS = {
   LIST_NOTIFICATIONS: 'ListNotifications',
   SET_NOTIFICATION_READ: 'SetNotificationRead',
   UPDATE_NOTIFICATION_HISTORY: 'UpdateNotificationHistory',
-  SEND_EMAIL: 'SendEmail',
 } as const;

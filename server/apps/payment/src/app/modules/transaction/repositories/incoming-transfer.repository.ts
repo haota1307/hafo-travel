@@ -315,8 +315,9 @@ export class IncomingTransferRepository {
       duringCustomerRequest,
     }: RejectedBookingTransfer,
     processId: string,
+    database: DataSource | EntityManager = this.database,
   ) {
-    return this.database.transaction(async (transaction) => {
+    return database.transaction(async (transaction) => {
       const transfer = await transaction.findOne(IncomingTransferEntity, {
         where: { id: transactionId, paymentId },
         lock: { mode: 'pessimistic_write' },

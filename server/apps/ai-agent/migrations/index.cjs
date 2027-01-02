@@ -16,4 +16,5 @@ module.exports = [
   Conversations1798675400000,
   Preferences1798675500000,
   KnowledgeManagement1798675600000,
+  require('./1798675700000-knowledge-events.cjs').KnowledgeEvents1798675700000,
 ];

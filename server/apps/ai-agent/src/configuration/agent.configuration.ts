@@ -45,5 +45,7 @@ export class AgentConfiguration {
   @IsInt()
   @Min(0)
   @Max(86_400)
-  readonly SYNC_SECONDS = Number(process.env['AI_AGENT_SYNC_SECONDS'] || 300);
+  readonly SYNC_SECONDS = Number(
+    process.env['AI_AGENT_SYNC_SECONDS'] || 86_400,
+  );
 }

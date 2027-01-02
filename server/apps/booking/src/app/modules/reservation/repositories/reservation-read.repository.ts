@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -114,11 +115,25 @@ export class ReservationReadRepository {
     private readonly expiry: BookingExpiryRepository,
   ) {}
 
-  async getOperationProgress({
-    scope,
-    id,
-    includeLink,
-  }: OperationProgressRequest) {
+  async retryAdjustment(id: string, step: string, actor: string) {
+    const [, count] = await this.dataSource.query<[unknown[], number]>(
+      `UPDATE payment_adjustment_outbox SET attempts=0,next_attempt_at=now(),
+        status='pending',lease_token=NULL,retry_actor=$3,retry_at=now()
+       WHERE id=$1 AND coalesce(split_part(command_key,':',2),'collection')=$2 AND status='requires_intervention'`,
+      [id, step, actor],
+    );
+
+    if (!count) {
+      throw new ConflictException('ADJUSTMENT_NOT_RETRYABLE');
+    }
+
+    return { operation: 'adjustment', status: 'pending' };
+  }
+
+  async getOperationProgress(
+    { scope, id, includeLink }: OperationProgressRequest,
+    paymentBookingId?: string,
+  ) {
     const items = await this.dataSource.query<OperationProgress[]>(
       `WITH related AS (
         SELECT id, state->>'name' AS name, state->>'status' AS phase,
@@ -154,6 +169,31 @@ export class ReservationReadRepository {
       ORDER BY (name='DepartureCancellationSaga') DESC, status, reference, id`,
       [scope, id, includeLink],
     );
+
+    if (scope === 'bookings' || scope === 'sagas' || paymentBookingId) {
+      const adjustments = await this.dataSource.query<OperationProgress[]>(
+        `SELECT 'adjustment' AS operation,status,
+          CASE WHEN $3 AND $1<>'sagas' THEN split_part(command_key,':',1) END AS "runId",
+          CASE WHEN status='requires_intervention' THEN id END AS "adjustmentId",
+          CASE WHEN status='requires_intervention' THEN coalesce(split_part(command_key,':',2),'collection') END AS step
+          FROM payment_adjustment_outbox
+          WHERE status<>'synced' AND CASE WHEN $1='sagas' THEN split_part(command_key,':',1)=$2::text ELSE booking_id=$2::text::uuid END
+          ORDER BY sequence`,
+        [scope, paymentBookingId ?? id, includeLink],
+      );
+
+      for (const adjustment of adjustments) {
+        const index = items.findIndex(
+          (item) => adjustment.runId && item.runId === adjustment.runId,
+        );
+
+        if (index >= 0) {
+          items.splice(index, 1);
+        }
+
+        items.push(adjustment);
+      }
+    }
 
     return { items };
   }

@@ -11,6 +11,7 @@ import { REFUND_BANK_REFERENCE_MAX_LENGTH } from '@common/constants/refund.const
 import type {
   BookingDuplicateRequest,
   OperationProgressRequest,
+  RetryPaymentAdjustmentRequest,
   BookingReminderCheck,
   UpdateBookingContactRequest,
   BookingIdRequest,
@@ -69,8 +70,21 @@ export class ReservationService {
     );
   }
 
-  getOperationProgress(request: OperationProgressRequest) {
-    return this.queries.getOperationProgress(request);
+  retryPaymentAdjustment(request: RetryPaymentAdjustmentRequest) {
+    return this.queries.retryAdjustment(
+      requireBookingId(request.id),
+      request.step,
+      requireBookingUserId(request.actorUserId),
+    );
+  }
+
+  async getOperationProgress(request: OperationProgressRequest) {
+    const bookingId =
+      request.scope === 'payments'
+        ? await this.payments?.paymentBookingId(request.id)
+        : undefined;
+
+    return this.queries.getOperationProgress(request, bookingId);
   }
 
   async getCustomerBooking(
@@ -189,25 +203,20 @@ export class ReservationService {
       query.departureTo,
     );
 
-    return this.sync.revisions(
-      this.queries.list(
-        {
-          ...query,
-          ...sort,
-          locale: requireTourLocale(locale),
-          page,
-          limit,
-          search: search.trim(),
-          inquiryId:
-            inquiryId === undefined ? undefined : requireBookingId(inquiryId),
-          tourId: tourId === undefined ? undefined : requireBookingId(tourId),
-          departureId:
-            departureId === undefined
-              ? undefined
-              : requireBookingId(departureId),
-        },
-        context,
-      ),
+    return this.queries.list(
+      {
+        ...query,
+        ...sort,
+        locale: requireTourLocale(locale),
+        page,
+        limit,
+        search: search.trim(),
+        inquiryId:
+          inquiryId === undefined ? undefined : requireBookingId(inquiryId),
+        tourId: tourId === undefined ? undefined : requireBookingId(tourId),
+        departureId:
+          departureId === undefined ? undefined : requireBookingId(departureId),
+      },
       context,
     );
   }
@@ -231,7 +240,6 @@ export class ReservationService {
         requireTourLocale(locale),
         context,
       ),
-      context,
     );
   }
 
@@ -266,14 +274,10 @@ export class ReservationService {
   }
 
   history({ id, locale }: BookingIdRequest, context: GrpcCallContext) {
-    return this.sync.revisions(
-      this.queries.history(
-        requireBookingId(id),
-        requireTourLocale(locale),
-        context,
-      ),
+    return this.queries.history(
+      requireBookingId(id),
+      requireTourLocale(locale),
       context,
-      id,
     );
   }
 
@@ -281,9 +285,10 @@ export class ReservationService {
     { locale, canConfirm }: BookingLocaleRequest,
     context: GrpcCallContext,
   ) {
-    return this.sync.revisions(
-      this.queries.departures(requireTourLocale(locale), context, canConfirm),
+    return this.queries.departures(
+      requireTourLocale(locale),
       context,
+      canConfirm,
     );
   }
 
@@ -318,30 +323,22 @@ export class ReservationService {
   adjustPrice(request: AdjustBookingPriceRequest, context: GrpcCallContext) {
     requireBookingUserId(request.actorUserId);
 
-    return this.sync.revisions(
-      this.bookings.adjustPrice(
-        {
-          ...request,
-          ...requirePriceAdjustments(request),
-          id: requireBookingId(request.id),
-          locale: requireTourLocale(request.locale),
-        },
-        context,
-      ),
+    return this.bookings.adjustPrice(
+      {
+        ...request,
+        ...requirePriceAdjustments(request),
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
       context,
-      request.id,
     );
   }
 
   countOptions(request: BookingIdRequest, context: GrpcCallContext) {
-    return this.sync.revisions(
-      this.queries.countOptions(
-        requireBookingId(request.id),
-        requireTourLocale(request.locale),
-        context,
-      ),
+    return this.queries.countOptions(
+      requireBookingId(request.id),
+      requireTourLocale(request.locale),
       context,
-      request.id,
     );
   }
 
@@ -354,18 +351,14 @@ export class ReservationService {
       throw new BadRequestException('BOOKING_INVALID_INPUT');
     }
 
-    return this.sync.revisions(
-      this.bookings.updateCounts(
-        {
-          ...request,
-          reason,
-          id: requireBookingId(request.id),
-          locale: requireTourLocale(request.locale),
-        },
-        context,
-      ),
+    return this.bookings.updateCounts(
+      {
+        ...request,
+        reason,
+        id: requireBookingId(request.id),
+        locale: requireTourLocale(request.locale),
+      },
       context,
-      request.id,
     );
   }
 

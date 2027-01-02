@@ -2,7 +2,6 @@ import {
   BadRequestException,
   ConflictException,
   HttpException,
-  Logger,
   Inject,
   Injectable,
   NotFoundException,
@@ -53,6 +52,7 @@ import { isBookingExpired } from '@booking/reservation/domain/booking-policy';
 import {
   BookingPaymentRepository,
   type BookingPaymentIssue,
+  type AdjustmentStep,
 } from '@booking/reservation/repositories/booking-payment.repository';
 
 type BookingPaymentIssueOptions = {
@@ -69,7 +69,6 @@ function customerDepositAmount(totalVnd: number) {
 
 @Injectable()
 export class BookingPaymentService implements OnModuleInit {
-  private readonly logger = new Logger(BookingPaymentService.name);
   private payments: PaymentServiceClient;
 
   constructor(
@@ -154,6 +153,7 @@ export class BookingPaymentService implements OnModuleInit {
     event: PaymentSucceededDto,
     processId: string,
     duringCustomerRequest: boolean,
+    step: AdjustmentStep,
   ) {
     const { paymentId, transactionId, referenceId } = event;
     const state = await this.verifyTransfer(event, processId).catch(() => {
@@ -161,38 +161,20 @@ export class BookingPaymentService implements OnModuleInit {
     });
 
     if (state === 'rejected') {
-      return;
+      return true;
     }
     if (state !== 'matched') {
       throw new ConflictException('BOOKING_TRANSFER_CHANGED');
     }
 
-    try {
-      await requestGrpcData(
-        this.payments.reviseBookingCollections,
-        {
-          referenceId,
-          rejectedTransfer: { paymentId, transactionId, duringCustomerRequest },
-        },
-        { processId, retryOwned: true },
-        this.sagaConfiguration.grpcTimeoutMs,
-      );
-    } catch (error) {
-      const outcome = await this.verifyTransfer(event, processId);
-
-      if (outcome === 'rejected') {
-        return;
-      }
-      if (outcome === 'matched') {
-        throw new SagaTransientError();
-      }
-
-      throw error;
-    }
-
-    if ((await this.verifyTransfer(event, processId)) !== 'rejected') {
-      throw new ConflictException('BOOKING_TRANSFER_CHANGED');
-    }
+    return this.bookings.adjust(
+      {
+        referenceId,
+        rejectedTransfer: { paymentId, transactionId, duringCustomerRequest },
+      },
+      step,
+      processId,
+    );
   }
 
   async tourRevenue(query: BookingOverviewQuery, context: GrpcCallContext) {
@@ -208,6 +190,16 @@ export class BookingPaymentService implements OnModuleInit {
         ? await this.bookings.tourRevenue(locale, totals)
         : [],
     };
+  }
+
+  async paymentBookingId(paymentId: string) {
+    const payment = await requestGrpcReadData(
+      this.payments.getPayment,
+      { paymentId },
+      {},
+    );
+
+    return payment.bookingCode ? payment.referenceId : undefined;
   }
 
   options({ search }: PaymentBookingsQuery) {
@@ -227,6 +219,8 @@ export class BookingPaymentService implements OnModuleInit {
       holdExpiresAt,
       totalVnd,
       updatingFare,
+      paidVnd: projectedPaid,
+      retainedVnd: projectedRetained,
       createdAt,
     } = await this.bookings.get(id);
     const {
@@ -234,11 +228,18 @@ export class BookingPaymentService implements OnModuleInit {
       retainedVnd = paidVnd,
       pendingVnd,
       depositPaid,
-    } = await requestGrpcReadData(
-      this.payments.getBookingCollections,
-      { referenceId: id },
-      context,
-    );
+    } = updatingFare
+      ? {
+          paidVnd: projectedPaid,
+          retainedVnd: projectedRetained,
+          pendingVnd: 0,
+          depositPaid: false,
+        }
+      : await requestGrpcReadData(
+          this.payments.getBookingCollections,
+          { referenceId: id },
+          context,
+        );
 
     return {
       id,
@@ -272,37 +273,6 @@ export class BookingPaymentService implements OnModuleInit {
 
     if (paidVnd !== (expectedPaidVnd ?? 0)) {
       throw new ConflictException('BOOKING_BALANCE_CHANGED');
-    }
-  }
-
-  async syncRevisions(context: GrpcCallContext, id?: string) {
-    const pending = await this.bookings.pendingRevisions(id);
-
-    for (const { bookingId } of pending) {
-      if (
-        context.signal?.aborted ||
-        (context.deadline !== undefined &&
-          Date.now() >= Number(context.deadline))
-      ) {
-        return;
-      }
-
-      try {
-        await this.bookings.deliverRevisions(
-          bookingId,
-          async ({ request, processId }) => {
-            await requestGrpcData(
-              this.payments.reviseBookingCollections,
-              request,
-              { ...context, processId },
-            );
-          },
-        );
-      } catch {
-        this.logger.warn(
-          `Will retry payment revision for booking ${bookingId}`,
-        );
-      }
     }
   }
 
@@ -558,6 +528,8 @@ export class BookingPaymentService implements OnModuleInit {
       booking,
       paymentBlocked,
       unverifiedTransfer,
+      adjusting,
+      intervention,
       departureChangeRunId,
       checkoutRunId,
       checkoutPaymentChoice,
@@ -570,6 +542,14 @@ export class BookingPaymentService implements OnModuleInit {
       !cancelledDeparture &&
       !isBookingExpired(booking, this.clock.now());
 
+    if (adjusting) {
+      return {
+        booking,
+        payment: undefined,
+        canCreate: false,
+        paymentNotice: intervention ? 'contactSupport' : 'updatingFare',
+      };
+    }
     if (unverifiedTransfer) {
       return {
         booking,
@@ -791,6 +771,11 @@ export class BookingPaymentService implements OnModuleInit {
       locale,
       paymentId,
     );
+
+    if (customer.adjusting) {
+      throw new ConflictException('BOOKING_PAYMENT_UNAVAILABLE');
+    }
+
     const requestedPayment = await requestGrpcReadData(
       this.payments.getPayment,
       { paymentId, bookingId },
@@ -910,17 +895,17 @@ export class BookingPaymentService implements OnModuleInit {
     }
   }
 
-  async closeCheckout(referenceId: string, processId?: string) {
-    return requestGrpcData(
-      this.payments.reviseBookingCollections,
+  closeCheckout(referenceId: string, step: AdjustmentStep, processId?: string) {
+    return this.bookings.adjust(
       { referenceId, cancelled: true },
-      { processId, retryOwned: true },
-      this.sagaConfiguration.grpcTimeoutMs,
+      step,
+      processId,
     );
   }
 
   async syncDepartureChange(
     runId: string,
+    step: AdjustmentStep,
     referenceId: string,
     collectionIds: string[],
     processId?: string,
@@ -931,63 +916,41 @@ export class BookingPaymentService implements OnModuleInit {
     );
 
     if (limits) {
-      const context = { processId, retryOwned: true };
-      const { grpcTimeoutMs } = this.sagaConfiguration;
-      const { departureChangeApplied } = await requestGrpcReadData(
-        this.payments.getBookingCollections,
-        { referenceId, departureChangeId: runId },
-        context,
-        grpcTimeoutMs,
+      return this.bookings.adjust(
+        {
+          referenceId,
+          totalVnd: limits.totalVnd,
+          holdExpiresAt: limits.holdExpiresAt?.toISOString(),
+          departureChange: { id: runId, collectionIds },
+        },
+        step,
+        processId,
       );
-
-      if (!departureChangeApplied) {
-        await requestGrpcData(
-          this.payments.reviseBookingCollections,
-          {
-            referenceId,
-            totalVnd: limits.totalVnd,
-            holdExpiresAt: limits.holdExpiresAt?.toISOString(),
-            departureChange: { id: runId, collectionIds },
-          },
-          context,
-          grpcTimeoutMs,
-        );
-      }
     }
 
     await this.bookings.finishDepartureChange(referenceId, runId);
+
+    return true;
   }
 
-  async closeDepartureCollections(
+  closeDepartureCollections(
     {
       bookingId,
       departureId,
       processId,
     }: { bookingId: string; departureId: string; processId: string },
     collectionIds: string[],
+    step: AdjustmentStep,
   ) {
-    const request = {
-      referenceId: bookingId,
-      cancelledDepartureId: departureId,
-    };
-    const context = { processId, retryOwned: true };
-    const { grpcTimeoutMs } = this.sagaConfiguration;
-    const { departureCancellationApplied } = await requestGrpcReadData(
-      this.payments.getBookingCollections,
-      request,
-      context,
-      grpcTimeoutMs,
-    );
-
-    if (departureCancellationApplied) {
-      return;
-    }
-
-    await requestGrpcData(
-      this.payments.reviseBookingCollections,
-      { ...request, cancelled: true, cancelledCollections: { collectionIds } },
-      context,
-      grpcTimeoutMs,
+    return this.bookings.adjust(
+      {
+        referenceId: bookingId,
+        cancelledDepartureId: departureId,
+        cancelled: true,
+        cancelledCollections: { collectionIds },
+      },
+      step,
+      processId,
     );
   }
 

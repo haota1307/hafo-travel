@@ -15,11 +15,13 @@ import {
 import { ConfigService } from '@nestjs/config';
 
 import type { SendEmailRequest } from '@common/interfaces/grpc/notification/v1/notification';
-import { normalizeError } from '@common/utils/error.util';
-import {
-  OutboxWorker,
-  type OutboxFailure,
-} from '@common/utils/outbox-worker.util';
+import type {
+  EmailLookup,
+  PreparedEmail,
+} from '@common/interfaces/grpc/notification/v1/notification';
+import type { EmailResult } from '@common/interfaces/kafka/email.dto';
+import { KafkaService, sendEmail } from '@common/kafka';
+import { OutboxWorker } from '@common/utils/outbox-worker.util';
 
 import { AccountEmailService } from '@identity/email-outbox/services/account-email.service';
 import { EmailActionTokenService } from '@identity/email-outbox/services/email-action-token.service';
@@ -35,7 +37,6 @@ const START_LIMIT_MS = 15 * 60_000;
 const LINK_TTL_MS = 30 * 60_000;
 const RETRY_DELAYS_MS = [5000, 15_000, 30_000, 60_000, 180_000];
 const MAX_ATTEMPTS = RETRY_DELAYS_MS.length + 1;
-type DeliveryResult = 'sent' | 'cancelled' | 'expired' | 'failed' | 'lost';
 
 function deliveryDeadline(entry: ClaimedEmail) {
   return (
@@ -59,13 +60,14 @@ export class EmailOutboxPublisher
 {
   private readonly logger = new Logger(EmailOutboxPublisher.name);
   private readonly encryptionKey: Buffer;
-  private readonly worker: OutboxWorker<ClaimedEmail, DeliveryResult>;
+  private readonly worker: OutboxWorker<ClaimedEmail, void>;
 
   constructor(
     private readonly repository: EmailOutboxRepository,
     private readonly outbox: EmailOutboxService,
     private readonly mail: AccountEmailService,
     private readonly tokens: EmailActionTokenService,
+    private readonly kafka: KafkaService,
     configuration: ConfigService,
   ) {
     const { RF_TOKEN_KEY } =
@@ -77,20 +79,34 @@ export class EmailOutboxPublisher
       name: 'email',
       logger: this.logger,
       claim: (now, lease) => this.repository.claim(now, lease),
-      deliver: (entry) => this.deliver(entry),
-      complete: (entry, result, now) => this.complete(entry, result, now),
-      fail: (entry, failure, now) => this.fail(entry, failure, now),
-      classifyError: (error) => {
-        const { statusCode: code } = normalizeError(error);
+      deliver: async (entry) => {
+        const now = new Date(Date.now());
 
-        return {
-          code,
-          permanent: code < 500 && ![408, 425, 429, 499].includes(code),
-        };
+        if (!entry.linkExpiresAt && terminalDelivery(entry, now)) {
+          await this.outbox.finish(entry, 'failed', now);
+
+          return;
+        }
+
+        await this.kafka.sendCommand(
+          sendEmail,
+          { requestId: entry.id, kind: 'account', source: 'identity' },
+          {
+            key: entry.id,
+            processId: entry.processId,
+            messageId: entry.leaseToken,
+          },
+        );
       },
-      maxAttempts: MAX_ATTEMPTS,
-      delayMs: (attempt) =>
-        Math.round(RETRY_DELAYS_MS[attempt - 1] * (0.9 + Math.random() * 0.2)),
+      complete: () => Promise.resolve(),
+      fail: (entry, failure, now) =>
+        this.repository.retry(
+          entry,
+          new Date(now.getTime() + 5000),
+          now,
+          entry.attempts,
+        ),
+      classifyError: () => ({ code: 'broker' }),
     });
   }
 
@@ -106,22 +122,75 @@ export class EmailOutboxPublisher
     return this.worker.runDue();
   }
 
-  private async deliver(entry: ClaimedEmail): Promise<DeliveryResult> {
+  async accept({ requestId, status }: EmailResult, leaseToken: string) {
+    const entry = await this.repository.current(requestId, leaseToken);
+
+    if (!entry) {
+      return;
+    }
+
+    const now = new Date(Date.now());
+
+    if (status === 'retry') {
+      const terminal = terminalDelivery(entry, now);
+
+      if (terminal) {
+        await this.outbox.finish(entry, terminal, now);
+
+        return;
+      }
+
+      const delay = RETRY_DELAYS_MS[Math.max(0, entry.attempts - 1)];
+      const next = new Date(
+        Math.min(
+          deliveryDeadline(entry),
+          now.getTime() + Math.round(delay * (0.9 + Math.random() * 0.2)),
+        ),
+      );
+      await this.repository.retry(entry, next, now, entry.attempts);
+
+      return;
+    }
+
+    await this.outbox.finish(
+      entry,
+      status === 'skipped' ? 'cancelled' : status,
+      now,
+    );
+  }
+
+  async prepare({
+    requestId,
+    leaseToken,
+  }: EmailLookup): Promise<PreparedEmail> {
+    const entry = await this.repository.current(requestId, leaseToken);
+
+    if (!entry) {
+      return { status: 'lost' };
+    }
+
     const beforeLookup = terminalDelivery(entry, new Date(Date.now()));
 
     if (beforeLookup) {
-      return beforeLookup;
+      return { status: beforeLookup };
     }
 
-    const eligible = await this.outbox.isEligible(entry);
+    const eligible = await this.outbox.isEligible(entry).catch(() => undefined);
+
+    if (eligible === undefined) {
+      await this.repository.beginSend(entry, new Date(Date.now()));
+
+      return { status: 'retry' };
+    }
+
     const now = new Date(Date.now());
     const afterLookup = terminalDelivery(entry, now);
 
     if (afterLookup) {
-      return afterLookup;
+      return { status: afterLookup };
     }
     if (!eligible) {
-      return 'cancelled';
+      return { status: 'skipped' };
     }
 
     let prepared: Parameters<EmailOutboxRepository['beginSend']>[2];
@@ -158,60 +227,16 @@ export class EmailOutboxPublisher
     const afterPreparation = terminalDelivery(entry, startAt);
 
     if (afterPreparation) {
-      return afterPreparation;
+      return { status: afterPreparation };
     }
 
     const started = await this.repository.beginSend(entry, startAt, prepared);
 
     if (!started.modifiedCount) {
-      return 'lost';
+      return { status: 'lost' };
     }
 
-    entry.linkExpiresAt ??= prepared?.linkExpiresAt;
-    await this.mail.deliver(request, { processId: entry.processId });
-
-    return 'sent';
-  }
-
-  private async complete(
-    entry: ClaimedEmail,
-    result: DeliveryResult,
-    now: Date,
-  ) {
-    if (result === 'lost') {
-      return;
-    }
-
-    const recorded = await this.outbox.finish(entry, result, now);
-
-    if (recorded && result === 'failed') {
-      this.logger.warn({
-        outbox: 'email',
-        entryId: entry.id,
-        attempts: entry.attempts,
-        reason: entry.attempts >= MAX_ATTEMPTS ? 'exhausted' : 'start_timeout',
-        message: 'Email delivery ended before provider acknowledgement',
-      });
-    }
-  }
-
-  private fail(entry: ClaimedEmail, failure: OutboxFailure, now: Date) {
-    const deadline = deliveryDeadline(entry);
-
-    if (failure.retryAt && now.getTime() < deadline) {
-      const nextAttemptAt = new Date(
-        Math.min(deadline, failure.retryAt.getTime()),
-      );
-
-      return this.repository.retry(entry, nextAttemptAt, now, failure.attempt);
-    }
-
-    return this.outbox.finish(
-      entry,
-      failure.retryAt && entry.linkExpiresAt ? 'expired' : 'failed',
-      now,
-      failure.attempt,
-    );
+    return { status: 'ready', request };
   }
 
   private encodePayload(id: string, request: SendEmailRequest) {

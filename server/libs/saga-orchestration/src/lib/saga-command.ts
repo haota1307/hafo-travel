@@ -223,9 +223,7 @@ export async function runCommand<Context, Result>(
   const leaseUntil = Math.min(attempt.deadlineAt, startedAt + leaseMs);
   const signalToken = randomUUID();
 
-  if ('name' in progress) {
-    progress.signalTokenFingerprint = fingerprintCreateInput({ signalToken });
-  }
+  progress.signalTokenFingerprint = fingerprintCreateInput({ signalToken });
 
   Object.assign(progress, attempt);
   delete progress.error;
@@ -245,9 +243,7 @@ export async function runCommand<Context, Result>(
 
   const { response, finishedAt } = delivery;
 
-  if ('name' in progress) {
-    delete progress.signalTokenFingerprint;
-  }
+  delete progress.signalTokenFingerprint;
 
   if ('result' in response) {
     return {
